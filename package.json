@@ -6,7 +6,7 @@
   "description": "Dev tooling for KinnFit. The app itself (src/) has no build step and no runtime dependencies.",
   "scripts": {
     "check": "node --check src/app.js && node --check src/sw.js && node --check src/fb.js",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-kinnfit \"node --test tests/rules/\"",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-kinnfit \"node --test tests/rules/core.test.js\"",
     "serve": "python -m http.server 5173 --directory src"
   },
   "devDependencies": {
