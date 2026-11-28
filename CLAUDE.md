@@ -77,6 +77,16 @@ https://claude.ai/artifact/7rwMhCeFa3MxH1zi9Vx8SR (doc id `378fc676-6c97-47a0-a0
 - Write only verified facts: re-run checks or re-read live status before changing a number.
 - Never paste secrets, user personal data or Firestore document contents into it. Counts and states only.
 
+## Git and deploys
+
+Code is in the private GitHub repo **pranilsk/kinnfit** (`main` = what is live or about to be).
+- Work on a branch (`feature/…`, `fix/…`, `release/vX.Y.Z`), open a pull request with `gh pr create`; the
+  **checks** workflow (`.github/workflows/checks.yml`) runs every gate on it. Merging is the owner's call.
+- Production deploys run only through the **deploy** workflow (`.github/workflows/deploy.yml`), started by the
+  owner (Actions > deploy > Run workflow, type `deploy`). It publishes Firestore rules, then the site.
+  Claude never triggers it, never runs `wrangler`/`firebase deploy` itself, and never touches GitHub secrets.
+- Never commit secrets; `.gitignore` blocks keys, logs, `releases/` and local settings.
+
 KinnFit-specific rules:
 - Never read all of `src/app.js` (~500 KB). Grep for the function first.
 - Never deploy, publish rules, delete Firestore data or disable users. Prepare the steps; the owner runs them.
