@@ -155,7 +155,12 @@ The folder `Desktop\KinnFit Claude Kit` holds copies: `agents\`, `skills\`, `con
 - If you change a file in `.claude\`, re-copy it to the kit.
 
 ## 9. Known gaps / next steps
-- No automated tests yet beyond the static gate. Firestore rules tests need Node + Java (firebase-engineer writes the cases in `tests/rules/`).
 - App Check key is empty. Enabling it is the top security recommendation.
-- **No git or GitHub, by the owner's choice.** Backup comes from OneDrive sync of this folder. Before a release, `kinnfit-release` should copy `src/` to `releases/vX.Y.Z/` so the previous version (site and rules) can be re-uploaded if a release goes wrong.
-- Plugin commands that need git/GitHub won't work here: `spec:triage`, `spec:create`, `spec:complete`, `spec:status`, `spec:diff`, `ticket:execute` and `ticket:complete`. The ticket-guard hooks stay inactive without a git repo. Skills, agents, `intake`, `common-ground` and `discovery:*` are unaffected.
+
+## 10. GitHub and deploys (set up 28 Nov 2026)
+- **Repo:** private [pranilsk/kinnfit](https://github.com/pranilsk/kinnfit), branch `main`. The GitHub CLI (`gh`) is signed in on this PC as `pranilsk`; commits use the GitHub no-reply address.
+- **checks workflow** (`.github/workflows/checks.yml`): on every pull request and push to `main`, on a Windows runner: release-consistency gate, JS syntax, 16 Firestore rules tests (emulator), 57 guardrail evals.
+- **deploy workflow** (`.github/workflows/deploy.yml`): runs only when the owner clicks **Actions > deploy > Run workflow** on `main` and types `deploy`. Order: checks, then publish `src/firestore.rules` to `kinn-d90ff`, then `wrangler pages deploy src` to project `kinnfit`, then confirm kinnfit.com serves the new `sw.js` version.
+- **Secrets** (GitHub > Settings > Secrets > Actions, owner-managed): `CLOUDFLARE_API_TOKEN` (Pages: Edit), `CLOUDFLARE_ACCOUNT_ID`, `FIREBASE_SERVICE_ACCOUNT` (service account `github-deploy` with Firebase Rules Admin + Service Usage Consumer).
+- **Release flow:** branch, then PR, then checks pass, then the owner merges, then the owner runs deploy. Rollback = revert PR and run deploy again. `kinnfit-release` follows this.
+- `releases/` folder snapshots are retired (ignored by git). Plugin commands `spec:*` and `ticket:*` work now that there is a git repo.
