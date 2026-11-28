@@ -1,0 +1,24 @@
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+coverage/
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+evals/results/
+loops/logs/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
+.wrangler/
+*.log
+# Folder snapshots were the no-git history; git and GitHub keep history now.
+releases/
+# Service-account keys or tokens must never be committed (they live in GitHub Secrets).
+*-service-account*.json
+*.pem
+*.key

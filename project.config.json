@@ -1,0 +1,29 @@
+{
+  "name": "kinnfit",
+  "version": "3.11.1",
+  "stack": {
+    "frontend": "Vanilla JS ES modules PWA, no build step (src/app.js, src/style.css, src/sw.js), MapLibre GL + OpenFreeMap tiles",
+    "backend": "Firebase Auth (email/password) + Firestore security rules (src/firestore.rules); Cloudflare Worker push.kinnfit.com for web push",
+    "database": "Cloud Firestore, asia-south1 (Mumbai), Spark free plan",
+    "hosting": "Cloudflare Pages (kinnfit.com), security headers in src/_headers",
+    "language": "JavaScript, HTML, CSS"
+  },
+  "gates": {
+    "install":   "npm ci",
+    "lint":      "powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-kinnfit.ps1",
+    "typecheck": "npm run check",
+    "test":      "npm run test:rules",
+    "build":     ""
+  },
+  "gateOrder": ["lint", "typecheck", "test", "build"],
+  "loop": {
+    "maxIterations": 5,
+    "maxFilesChangedPerIteration": 10,
+    "protectedPaths": ["evals/", ".claude/hooks/", ".claude/settings.json", "project.config.json"]
+  },
+  "_examples": {
+    "node-ts":  { "install": "npm ci", "lint": "npm run lint", "typecheck": "npx tsc --noEmit", "test": "npm test -- --run", "build": "npm run build" },
+    "python":   { "install": "pip install -r requirements.txt", "lint": "ruff check .", "typecheck": "mypy src", "test": "pytest -q", "build": "" },
+    "flutter":  { "install": "flutter pub get", "lint": "flutter analyze", "typecheck": "", "test": "flutter test", "build": "flutter build apk --debug" }
+  }
+}

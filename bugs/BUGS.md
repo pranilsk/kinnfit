@@ -1,0 +1,94 @@
+# Bug Backlog
+
+The `bug-fix-loop` skill and `loops/bug-fix-loop.ps1` work top to bottom through **Open**.
+Each entry needs a reproduction; the fixer writes a failing test from it first.
+
+Format:
+
+```
+### BUG-NNN: <short title>
+- Severity: critical | high | medium | low
+- Found by: <role or person>, <date>
+- Repro: <steps or failing command>
+- Expected: <...>
+- Actual: <...>
+- Status: open | in-progress | fixed (<commit/test name>) | wont-fix (<reason>) | blocked (<question>)
+```
+
+## Open
+
+### BUG-001: Pinch zoom is blocked (accessibility)
+- Severity: medium
+- Found by: pwa-engineer research, 2026-11-28
+- Repro: open kinnfit.com on a phone and pinch to zoom; `src/index.html` line 5 sets `maximum-scale=1, user-scalable=no`
+- Expected: people with low vision can zoom (WCAG 2.2 SC 1.4.4 Resize Text)
+- Actual: zoom is disabled
+- Status: open (product decision: removing it may change how inputs zoom on iOS; test on iPhone first)
+
+### BUG-002: CSP allows inline scripts (`'unsafe-inline'` in script-src)
+- Severity: medium
+- Found by: cloudflare-engineer research, 2026-11-28
+- Repro: `src/_headers` line 6, `script-src 'self' 'unsafe-inline' …`
+- Expected: no inline script execution, which blocks most injected-script attacks
+- Actual: any injected inline script would run; the only inline script is the splash timeout in `src/index.html` line 27
+- Status: open (move the splash timeout into a file or pin it with a sha256 hash, then remove `'unsafe-inline'`)
+
+### Secure-phase review of v3.11.0 (2026-11-28)
+Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-compliance (PR). File:line refers to v3.11.0 (`releases/v3.11.0/`). Repro for each = the exploit scenario in the review; fixers write a failing test or check first.
+
+| ID | Severity | Area | Where | Issue | Fix | Status |
+|---|---|---|---|---|---|---|
+| SEC-01 | blocker | XSS | app.js:3639, rules:96-100 | Story footer puts `ev.nc` into innerHTML unescaped; rules don't type-check `nc` | `nc is int` in owner write rule; escape in app | fixed, live in v3.11.1 (28 Nov 2026); test SEC-01 |
+| TS-01 | blocker | Reporting | app.js:163, 1400, 4341 | No report on feed posts, photos, comments, profiles, usernames, group chats; reasons lack under-18, threats, sexual content, scam, impersonation | Report on every UGC surface; full reason list, under-18 first | fixed in v3.11.1: comments, stories, friend profiles, Clubs, messages; gaps logged as TS-16 |
+| TS-02 | blocker | Location | rules:136-138, app.js:2027-2063 | Any user can list any ~1 km `near` cell and walk the city; GPS refresh lets someone follow a person; `cell` and `hide` exposed | Owner decision: retire People nearby, or restrict it | fixed, live in v3.11.1 (28 Nov 2026); test TS-02 |
+| PR-01 | blocker | Policy | privacy.html:65-68 | OpenFreeMap, Google Fonts and Mozilla/Microsoft push services not named; "only Google and Cloudflare" is inaccurate | Name all processors | fixed, live in v3.11.1 (owner to review policy text) |
+| PR-02 | blocker | Deletion | app.js:1651-1698 | Delete account leaves `usernames/{name}`, filed reports and own chat/Club messages | Delete username doc, own messages and filed reports (rules need a delete path for reports) | fixed, live in v3.11.1 (28 Nov 2026); chat names map may remain, disclosed in policy |
+| PR-03 | blocker | Breach | docs/ | No breach runbook (72-hour Board report) | Add docs/BREACH-RUNBOOK.md | fixed: docs/BREACH-RUNBOOK.md (owner to fill contacts and Board channel) |
+| SEC-02 | high | XSS | app.js:3746, 3771-3772, rules:41-43 | Partner's raw `days` values (`water`, `sleep`) rendered unescaped; no field validation on days | Coerce to numbers / escape; validate days fields | fixed in app (values coerced + escaped); days rules validation still open |
+| SEC-03 / TS-04 | high | Women-only | rules:316, app.js:2138, 2464 | `profile.sex` is self-set, so women-only huddles can be joined by anyone; UI says "only women" | Say "based on profile, not verified"; consider set-once field | open |
+| TS-05 | high | Age | rules:31, 37-38 | `dob` null passes `adultDob`; year-only check lets 17-year-olds pass; public card/huddle don't require dob | Require dob; full-date compare; check dob on public/huddle create | open |
+| TS-06 | high | Block | app.js:4317, rules:219-244, 354-362 | Block is client-side only; blocked person stays in groups/huddles, can still send requests | Server-side `blocks` enforced in rules; leave shared groups | open |
+| TS-03 | high | Meetups | app.js:2538-2541 | No safety card before joining a huddle | One-time safety card before first join/ask | open |
+| TS-07 | high | Grievance | terms.html:52-53 | No grievance officer, 24 h acknowledgement, 15-day resolution, NCII 24 h takedown (IT Rules 2021, verify with counsel) | Publish officer and timelines | open |
+| TS-08 | high | Impersonation | rules:18, 29, 169 | No Unicode normalisation; usernames allow `admin`, `kinnfit`, `support`; okName missing on many name fields (also SEC-07) | Reserved usernames; okName on every name field; confusables check in app | open |
+| PR-04 | high | Consent | app.js:649, privacy.html:52 | One bundled consent checkbox; no point-of-collection notice | Short notice at sign-up; separate opt-ins | open |
+| PR-05 | high | Defaults | app.js:257, 292, 1046 | Birthday and feed sharing on by default | Default off or ask at onboarding | open |
+| PR-06 | high | Retention | privacy.html:76 | Inactive deletion promised with no notice period; not implemented | 48 h+ notice and a job, or remove the promise | open |
+| PR-07 | high | Retention | privacy.html:75 | Reports/feedback 12-month retention not enforced | Purge job or reword | open |
+| SEC-04 | medium | Huddles | rules:302, 320 | Huddles listable worldwide with attendee names and exact venue | Require cell filter; attendee names to members only | open |
+| SEC-05 | medium | Nearby | rules:136-146 | `hide` list enforced client-side only and readable | Enforce in rules or store privately | open |
+| SEC-06 | medium | Notifs | rules:64-71 | Friend can overwrite another's notification; `fromName` not okName | Create only; okName | open |
+| SEC-08 | medium | Plans | rules:272-276 | Plan edits and `msg` unvalidated | Validate on update and create | open |
+| SEC-09 | medium | Abuse | rules:155-169, 378-391 | Unlimited reports/feedback/areas/usernames; `reports.at` forgeable | `at == request.time`; one username per uid; App Check | open |
+| TS-09 | medium | Meetups | rules:326-327 | Host can move venue after people joined | Lock place/lat/lng once joined, or re-confirm | open |
+| TS-10 | medium | Scams | rules:310, app.js:2607 | Free-text pay field invites prepayment scams | "Never pay before meeting" warning | open |
+| TS-11 | medium | Defaults | app.js:290, 346 | Profiles public by default | Default private | open |
+| TS-12 | medium | Reports | app.js:4341 | Report copies private message text into `reports` | Keep as evidence; disclose in policy | open |
+| PR-08 | medium | Grievance | privacy.html:85 | No Data Protection Board route; personal Gmail as contact | Add Board route; role mailbox | open |
+| PR-09 | medium | Age/couples | privacy.html:42-44 | DOB purpose and couples health sharing consent not explicit | State purpose; explicit couples consent | open |
+| PR-10 | medium | Feedback | privacy.html:45 | Feedback stores version, screen, online status not listed | List the fields | open |
+| PR-11 | medium | Export | app.js:1702 | Export may not cover every collection | Test export against all user collections | open |
+| PR-12 | medium | Logs | privacy.html:46-47 | No log retention stated | State it | open |
+| SEC-10 | medium | Deletion | app.js:1651-1693 | Same as PR-02 (messages, username, reports left) | Fixed with PR-02 | fixed with PR-02 in v3.11.1 |
+| SEC-11 | low | Couples | rules:25, 40 | Partner can read the whole users doc, not just health data | Split shareable data | open |
+| SEC-12 | low | Feed | rules:96-110 | Owner can forge reactions/seen; friends nudge nc | Validate maps | open |
+| SEC-13 | low | Push | sw.js:47-52 | notificationclick opens off-origin URLs | Same-origin only | open |
+| SEC-14 | low | Admin | config.js:19-22, rules:27 | Owner emails in public bundle; hard-coded admin email | Custom claim; role mailbox | open |
+| SEC-15 | low | Dependencies | fb.js, maplibre-gl-csp.js | Firebase SDK 10.12.2, MapLibre 4.7.1 pinned by hand | Update; record versions | open |
+| TS-13 | low | Nearby | rules:135-146 | Expired nearby entries never removed | TTL policy | open |
+| TS-14 | low | Runs | app.js:3058 | Stored routes not trimmed at start/end | Trim 300 m | open |
+| TS-15 | low | Areas | rules:157-163 | Area counts can be inflated | Noted | open |
+| PR-13 | low | Policy | config.js:24 | legalUpdated says v3.4 | Update with policy changes | open |
+| PR-14 | low | Nominee | privacy.html:84 | No in-app nominee route | Optional | open |
+| TS-16 | medium | Reporting | app.js:1349, 3647 | Non-friend profiles/usernames and feed posts outside the story view still have no report button; a Club host can't be reported as a person | Add report to public profile view and feed cards | open |
+| SEC-16 | low | Reports | rules:374-376 | Report fields `chat/msg/about/text/at` aren't type-checked; quoted text and time can be invented | Type checks and `at == request.time`; moderators check the source doc | open |
+| CODE-01 | low | Dead code | app.js:2046, 2072, 4216, 4312 | Retired People nearby code still tries to write `near/` (rules now deny; line 2046 has no catch) | Remove the dead code | open |
+| PR-15 | low | Breach | docs/BREACH-RUNBOOK.md | Contacts and Board channel blank; no email template; Firebase/Cloudflare logs not set to 1-year retention | Owner fills contacts; add template; configure log retention | open |
+| BUG-003 | low | UI | app.js reactorsSheet (opened at 1231) | "Seen by" sheet on a feed post shows "NaN undefined" instead of the time the friend saw it (seen with v3.11.1 on the owner account, 28 Nov 2026) | Format the `seen` timestamp (Firestore Timestamp, not a number) with the app's time helper; add a check | open |
+| CSP-03 | low | CSP | live console, kinnfit.com | Cloudflare Web Analytics beacon (static.cloudflareinsights.com) is injected but blocked by CSP, so analytics don't work; Firebase Auth's apis.google.com loader also blocked (not needed for email sign-in) | Owner: turn Web Analytics off in Cloudflare, or allow it in CSP and name it in privacy.html | open |
+
+Standing checks passed: browser API key is referrer-restricted to kinnfit.com (other referrers and no referrer are blocked); admin email matches in rules and config. App Check still off.
+
+## Fixed
+
+_None yet._

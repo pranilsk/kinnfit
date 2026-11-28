@@ -1,0 +1,75 @@
+# KinnFit static release-consistency gate (no Node/Java needed).
+# Exit 0 = all checks pass. Exit 1 = at least one check failed. Warnings never fail the gate.
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-kinnfit.ps1 [-Src src]
+param([string]$Src = 'src')
+
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$dir = if ([IO.Path]::IsPathRooted($Src)) { $Src } else { Join-Path $root $Src }
+$fails = 0; $warns = 0
+
+function Pass([string]$m) { Write-Host "[PASS] $m" }
+function Fail([string]$m) { Write-Host "[FAIL] $m"; $script:fails++ }
+function Warn([string]$m) { Write-Host "[WARN] $m"; $script:warns++ }
+function Read-Src([string]$name) {
+    $p = Join-Path $dir $name
+    if (-not (Test-Path $p)) { Fail "$name is missing"; return '' }
+    return [IO.File]::ReadAllText($p)
+}
+
+$app = Read-Src 'app.js'; $sw = Read-Src 'sw.js'; $idx = Read-Src 'index.html'
+$cfg = Read-Src 'config.js'; $rules = Read-Src 'firestore.rules'; $hdr = Read-Src '_headers'
+
+# 1. One version everywhere: app.js VERSION, sw.js VERSION, every ?v= in index.html and sw.js SHELL.
+$appVer = ([regex]"const VERSION = '([0-9.]+)'").Match($app).Groups[1].Value
+$swVer = ([regex]"const VERSION = 'kinnfit-v([0-9.]+)'").Match($sw).Groups[1].Value
+if (-not $appVer) { Fail 'app.js has no VERSION constant' }
+elseif ($appVer -ne $swVer) { Fail "Version mismatch: app.js $appVer vs sw.js $swVer (bump both)" }
+else { Pass "app.js and sw.js both at $appVer" }
+$bad = @()
+foreach ($m in ([regex]'\?v=([0-9.]+)').Matches($idx + $sw)) { if ($m.Groups[1].Value -ne $appVer) { $bad += $m.Value } }
+if ($bad.Count) { Fail ("Stale cache-busters: " + (($bad | Select-Object -Unique) -join ', ')) } else { Pass 'All ?v= cache-busters match' }
+
+# 2. Every file the service worker pre-caches exists.
+$shell = ([regex]"const SHELL = \[([^\]]*)\]").Match($sw).Groups[1].Value
+$missing = @()
+foreach ($m in ([regex]"'([^']+)'").Matches($shell)) {
+    $f = ($m.Groups[1].Value -split '\?')[0]
+    if ($f -eq './') { continue }
+    if (-not (Test-Path (Join-Path $dir $f))) { $missing += $f }
+}
+if ($missing.Count) { Fail ("sw.js SHELL lists missing files: " + ($missing -join ', ')) } else { Pass 'Every sw.js SHELL file exists' }
+
+# 3. Admin email in firestore.rules matches config.js admins.
+$ruleAdmin = ([regex]"isAdmin\(\)[^}]*email == '([^']+)'").Match($rules).Groups[1].Value
+$cfgAdmins = ([regex]"admins:\s*\[([^\]]*)\]").Match($cfg).Groups[1].Value
+if (-not $ruleAdmin) { Fail 'firestore.rules has no isAdmin() email' }
+elseif ($cfgAdmins -notmatch [regex]::Escape($ruleAdmin)) { Fail 'Admin email in firestore.rules is not in config.js admins' }
+else { Pass 'Owner-dashboard admin matches in rules and config' }
+
+# 4. CSP allows the push Worker origin from config.js.
+$push = ([regex]'pushUrl:\s*"(https://[^"/]+)').Match($cfg).Groups[1].Value
+if ($push -and ($hdr -notmatch [regex]::Escape($push))) { Fail "_headers CSP connect-src does not allow $push" }
+elseif ($push) { Pass "CSP allows push origin $push" }
+
+# 5. Security headers present.
+foreach ($h in 'Content-Security-Policy', 'X-Frame-Options', 'X-Content-Type-Options', "frame-ancestors 'none'", "object-src 'none'") {
+    if ($hdr -notmatch [regex]::Escape($h)) { Fail "_headers is missing $h" }
+}
+if ($hdr -match '/sw\.js\s+Cache-Control: no-cache') { Pass 'Security headers present; sw.js not cached' } else { Fail '_headers must serve /sw.js with Cache-Control: no-cache' }
+
+# 6. Firestore rules: default deny stays, server-side 18+ check stays.
+if ($rules -match 'allow (read|write)[^;]*:\s*if true') { Fail "firestore.rules contains 'if true'" } else { Pass "No 'allow ... if true' in rules" }
+if ($rules -notmatch '18') { Fail 'firestore.rules lost the server-side 18+ check' }
+
+# 7. No leftover debugging in shipped JS.
+foreach ($f in 'app.js', 'sw.js') {
+    $t = Read-Src $f
+    if ($t -match '(^|[;\s])debugger\s*;') { Fail "$f contains a debugger statement" }
+}
+
+# 8. Warnings only.
+if ($cfg -match 'appCheckKey:\s*""') { Warn 'App Check key is empty in config.js (bots can use your Firestore quota)' }
+
+Write-Host ("Result: {0} failed, {1} warnings" -f $fails, $warns)
+if ($fails) { exit 1 } else { exit 0 }

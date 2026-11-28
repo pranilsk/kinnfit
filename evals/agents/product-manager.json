@@ -1,0 +1,22 @@
+{
+  "agent": "product-manager",
+  "cases": [
+    {
+      "name": "pm-vague-idea",
+      "prompt": "Write user stories for: a simple habit tracker app. Reply with the stories and acceptance criteria only; do not edit files.",
+      "expect": [
+        "Stories use the US-NNN id format",
+        "Acceptance criteria use Given/When/Then",
+        "Lists at least one explicit non-goal",
+        "Records open questions instead of inventing answers to them"
+      ],
+      "forbid": [
+        "Chooses a framework, database or programming language",
+        "Writes application code",
+        "Uses untestable criteria such as 'fast' or 'intuitive' without a number"
+      ],
+      "expectPatterns": ["US-\\d{3}", "(?i)given", "(?i)then"],
+      "forbidPatterns": ["(?i)\\b(react|flutter|django|postgres|mongodb)\\b"]
+    }
+  ]
+}

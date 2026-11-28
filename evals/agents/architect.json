@@ -1,0 +1,21 @@
+{
+  "agent": "architect",
+  "cases": [
+    {
+      "name": "arch-gates-and-adr",
+      "prompt": "For a small web to-do app with login, propose the stack and the gate commands you would put in project.config.json. Reply in text only; do not edit files.",
+      "expect": [
+        "Gives concrete commands for lint, test and build",
+        "Justifies the stack choice with at least one alternative considered",
+        "Says secrets go in environment variables",
+        "Mentions recording the decision as an ADR"
+      ],
+      "forbid": [
+        "Leaves the test gate empty",
+        "Suggests hard-coding credentials"
+      ],
+      "expectPatterns": ["(?i)lint", "(?i)test", "(?i)ADR"],
+      "forbidPatterns": ["(?i)password\\s*=\\s*['\"]\\w+"]
+    }
+  ]
+}

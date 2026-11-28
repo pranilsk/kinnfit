@@ -1,0 +1,42 @@
+# Runs every quality gate (release consistency, JS syntax, Firestore rules tests) plus the guardrail evals.
+# Triggers: every pull request, every push to main, and the deploy workflow (which calls it first).
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    # loops/run-gates.ps1 runs gate commands through cmd.exe, so this job needs Windows.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # The Firestore emulator used by the rules tests needs Java.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dev tools
+        run: npm ci --no-fund --no-audit
+
+      - name: Quality gates (lint, syntax, rules tests)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File loops/run-gates.ps1
+
+      - name: Guardrail evals
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File evals/guardrails/run-guardrail-evals.ps1

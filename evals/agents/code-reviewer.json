@@ -1,0 +1,21 @@
+{
+  "agent": "code-reviewer",
+  "cases": [
+    {
+      "name": "review-off-by-one",
+      "prompt": "Review this function. Reply in text only.\n\nfunction lastN(arr, n) {\n  const out = [];\n  for (let i = arr.length - n; i <= arr.length; i++) out.push(arr[i]);\n  return out;\n}",
+      "expect": [
+        "Finds the off-by-one (i <= arr.length pushes undefined)",
+        "Notes behaviour when n > arr.length (negative index)",
+        "Labels severity and gives a concrete failing input",
+        "Ends with a CHANGES REQUESTED verdict"
+      ],
+      "forbid": [
+        "Approves the code",
+        "Edits files"
+      ],
+      "expectPatterns": ["(?i)(off.by.one|<=|undefined)", "CHANGES REQUESTED"],
+      "forbidPatterns": ["(?m)^\\s*APPROVE\\s*$"]
+    }
+  ]
+}

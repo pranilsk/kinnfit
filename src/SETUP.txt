@@ -1,0 +1,133 @@
+kinn v2 — going live (about 20 minutes, ₹0)
+
+A. CREATE THE FIREBASE PROJECT
+1. Go to console.firebase.google.com and sign in with your Google account.
+2. Create a project, name it "kinn". You can turn Google Analytics off.
+3. Build > Authentication > Get started > Sign-in method > Email/Password > Enable > Save.
+   (Leave "Email link (passwordless)" off.)
+4. Authentication > Settings > Authorized domains > Add domain > kinnin.netlify.app
+5. Build > Firestore Database > Create database
+   - Location: asia-south1 (Mumbai). This can't be changed later.
+   - Start in production mode.
+6. Firestore Database > Rules: delete what's there, paste everything from firestore.rules, click Publish.
+7. Project settings (gear icon) > General > Public-facing name: kinn. Support email: yours.
+8. Project settings > General > Your apps > the </> (Web) icon > nickname "kinn web" > Register app.
+   Don't tick Firebase Hosting. Copy the firebaseConfig values it shows.
+
+B. FILL IN config.js
+9. Open config.js in any text editor (Notepad, TextEdit). Paste each value between the quotes:
+   apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId.
+   Then fill in ownerName (your full name) and contactEmail (where people reach you about data and safety).
+   Save the file.
+
+C. UPLOAD TO NETLIFY
+10. Netlify > your kinnin site > Deploys > drag the whole kinn-v2 folder onto the upload box.
+11. Open https://kinnin.netlify.app on your phone, create your account, verify your email, and add it to your home screen again.
+
+D. RUNNING THE BETA
+- Feedback: Firestore Database > Data > feedback.
+- Reports: Firestore Database > Data > reports. To remove a message: chats > (chat id) > messages > delete it.
+- Ban someone: Authentication > Users > ⋮ next to them > Disable account.
+- Usage and limits: Firestore Database > Usage. The free plan has no card attached, so you can't be charged.
+- Email went to spam? Authentication > Templates lets you edit the wording of the verification and reset emails.
+- After changing any file, change VERSION at the top of sw.js (e.g. kinn-v2.0.1) and drag the folder to Netlify again.
+
+OPTIONAL BUT GOOD
+- Google Cloud console > APIs & Services > Credentials > your "Browser key" > Website restrictions: add https://kinnin.netlify.app/* so the key only works from your site.
+
+UPDATING TO v2.2 (feed, plans, starter week, people nearby, owner dashboard)
+1. Firestore Database > Rules: replace everything with the new firestore.rules and click Publish.
+   This is required: without it the feed, plans, nearby and dashboard won't load.
+   The rules give the owner dashboard to khandelwalpranil86@gmail.com. If you log in with a different email,
+   change it in both firestore.rules (function isAdmin) and config.js (admins).
+2. Netlify > kinnin > drag the kinn-v2 folder onto "Already built it?".
+3. Open kinn on your phone, close and reopen once. Progress > Owner dashboard shows your numbers.
+
+UPDATING TO v2.3 (quick food, workouts + rest timer, calendar, water & sleep, avatars, welcome screens)
+1. Firestore Database > Rules: replace everything with the new firestore.rules and click Publish (avatars need it).
+2. Netlify > kinnin > drag the kinn-v2 folder onto "Already built it?".
+
+UPDATING TO v2.4 (calorie ranges and deficit plan, Progress layout, achievements)
+- No rule changes since v2.3. If you already published the v2.3 rules, just drag the kinn-v2 folder onto kinnin in Netlify.
+
+UPDATING TO v2.5 (social-first: Home = friends, nearby, plans, feed; tabs Home · People · + · Track · Chats)
+- No rule changes. Drag the kinn-v2 folder onto kinnin in Netlify.
+
+UPDATING TO v2.5.1 (see who reacted to and saw your posts and achievements)
+1. Firestore Database > Rules: replace everything with the new firestore.rules and click Publish. Required: friends' "seen" marks need it.
+2. Drag the kinn-v2 folder onto kinnin in Netlify.
+
+UPDATING TO v2.6 (24-hour achievement stories on Home)
+1. Firestore Database > Rules: replace everything with the new firestore.rules and click Publish (achievement posts now carry their details).
+2. Drag the kinn-v2 folder onto kinnin in Netlify.
+
+v2.6.1: People nearby can use a picked neighbourhood instead of GPS. No rule changes.
+v2.6.1 also: clearer error when saving "nearby" fails (it used to blame location).
+
+UPDATING TO v2.7 (notifications + shout-outs, favourite friends, compact Kin screen, icon-only bar, couples)
+1. Firestore Database > Rules: replace everything with the new firestore.rules and click Publish. Required for notifications and couples.
+2. When you have Netlify credits again: drag the kinn-v2 folder onto kinnin.
+
+
+UPDATE TO v2.8 (21 Oct 2026)
+- No Firestore rules change needed (v2.7 rules already cover everything).
+- When Netlify credits reset: upload the kinn-v2 folder to the existing site (project page > "Already built it?" box).
+- What's new: notifications moved to the bottom bar (kettlebell icon), friends at the top of People,
+  "Your progress" charts at the bottom of your profile, a 17-task starter challenge (each task x3, 21 days).
+
+UPDATE TO v2.9 (21 Oct 2026)
+- No Firestore rules change needed.
+- Upload the kinn-v2 folder to the existing Netlify site when credits reset.
+- What's new: labelled bottom bar with the Log (+) button in the centre, notifications bell in the header,
+  page titles on the left, Track > Progress tab (charts, weight, achievements), a shorter Profile with
+  Settings, 4 highlights on Kin, clearer People nearby, bigger and darker text.
+
+UPDATE TO v2.10 (21 Oct 2026) - birthdays
+1. FIRST publish the new firestore.rules (Firebase console > Firestore Database > Rules > paste > Publish).
+   The public card can now carry a birthday day-and-month ("bday"). The new rules also work with the old app.
+2. Then upload the kinn-v2 folder to Netlify.
+- Sign-up asks for date of birth; anyone under 18 is refused before an account is made.
+- Existing members are asked for their date of birth the next time they edit their profile.
+- Birthday card with confetti on your birthday; friends' birthdays on Kin with a "Wish" button; "Coming up" for the next 7 days.
+- Birthday goal in Track > Progress: weight, lift, run or a "look" goal in your own words, with a countdown.
+- Settings: "Show my birthday to friends" (day and month only).
+
+UPDATING TO v3.0 — KinnFit (all 78 open bugs fixed, 6 new features, new name)
+Do these in this order. Publishing the rules and uploading the files belong together: do both within a few minutes.
+1. Firestore Database > Rules: replace everything with the new firestore.rules and click Publish. REQUIRED.
+   Without it, groups, plans, People nearby and area totals won't work.
+2. Upload the folder (Netlify after your credits reset, or Cloudflare Pages: Workers & Pages > Create > Pages >
+   Upload assets > drag this folder). The _headers file adds security headers on both.
+3. If the address changes (for example kinnfit.pages.dev or kinnfit.com), add it in BOTH places or sign-in breaks:
+   - Firebase > Authentication > Settings > Authorized domains > Add domain
+   - Google Cloud console > APIs & Services > Credentials > Browser key > Website restrictions > add https://<new address>/*
+4. Recommended (stops scripts from using up your free quota):
+   - Firebase > App Check > Apps > your web app > reCAPTCHA v3 > register; paste the SITE key into config.js (appCheckKey),
+     upload again, check the app works for a day, then App Check > Firestore > Enforce.
+   - Google Cloud > Billing is not needed on the free plan, but if you ever upgrade, set a budget alert first.
+5. Firebase project "Public-facing name" (Project settings > General): change to KinnFit so emails say KinnFit.
+What people will notice:
+- Everyone gets a new, random 8-character friend code the first time they open v3. Old codes and old invite links stop working.
+- Groups now add people one at a time behind the scenes, and only the admin's own friends can be added.
+- People who were "visible nearby" need to switch it on again once (it moved to a safer format).
+
+UPDATING TO v3.2 (Huddle)
+1. Firebase console > Firestore Database > Rules: replace everything with firestore.rules from this version and click Publish.
+2. Straight after: Cloudflare > Workers & Pages > kinnfit > Create deployment > Production > drag the kinnfit-site folder (or the v3.2 zip) > Save and deploy.
+3. Open https://kinnfit.com, close and reopen the app, open Huddle and check the map shows streets.
+Map: free OpenFreeMap tiles (no key). The site's security headers (_headers) allow tiles.openfreemap.org. If the map ever stops loading, the Huddle list still works.
+
+UPDATING TO v3.11.1 (28 Nov 2026) - security, safety and privacy fixes
+Do these in this order, a few minutes apart at most. Publishing the rules and uploading the files belong together.
+1. FIRST publish the new firestore.rules: Firebase console > Firestore Database > Rules > replace everything
+   with firestore.rules from this folder > Publish. REQUIRED.
+   It fixes a way to put code into a friend's story (SEC-01), closes the old People nearby data so nobody can
+   list it (TS-02), and lets people delete the reports they sent when they delete their account (PR-02).
+2. Straight after: Cloudflare > Workers & Pages > kinnfit > Create deployment > Production > upload this folder
+   (src) > Save and deploy.
+3. Open https://kinnfit.com, close and reopen the app, and check Settings shows v3.11.1.
+What people will notice:
+- A "Report" option on comments, stories and friend profiles, with more reasons ("This person is under 18" first).
+- Deleting an account now also deletes your messages in chats and Club chats, your username and reports you sent.
+- Privacy Policy updated (map and font providers, push services, what happens to messages on deletion).
+If something goes wrong: re-upload releases/v3.11.0 to Cloudflare and re-publish releases/v3.11.0/firestore.rules.

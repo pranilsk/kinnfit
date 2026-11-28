@@ -1,0 +1,391 @@
+rules_version = '2';
+// KinnFit security rules (v3.11.1). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v3.11.1: story comment count must be a number (SEC-01); People nearby closed (TS-02); you can read and delete reports you filed (PR-02).
+// v3.11.0: usernames registry (/usernames), public/private account flag, and public-profile feed reads.
+// v3.5.x: photo field (okPhoto: data:image/ URL, size-capped) on public card, feed events, and chat messages.
+// Health logs are readable only by their owner (and a partner both people agreed to, while still friends).
+// Friends see only the small public activity card.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function me() { return request.auth.uid; }
+    function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+    function otherOf(list) { return list[0] == me() ? list[1] : list[0]; }
+    function isFriend(other) { return exists(/databases/$(database)/documents/friends/$(pairId(me(), other))); }
+    // A profile is public unless its owner set private:true on the public card. Missing card = treat as not public.
+    function profilePublic(uid) { return exists(/databases/$(database)/documents/public/$(uid)) && get(/databases/$(database)/documents/public/$(uid)).data.get('private', false) != true; }
+    // Usernames: lowercase letters, digits and underscore, 3-20 chars.
+    function okUsername(n) { return n is string && n.matches('^[a-z0-9_]{3,20}$'); }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function okPhoto(v, max) { return str(v, max) && v.matches('data:image/[A-Za-z0-9/;:,+=.-]+'); }
+    function newData() { return request.resource.data; }
+    function changed() { return newData().diff(resource.data).affectedKeys(); }
+    function partnerDoc(other) { return /databases/$(database)/documents/partners/$(pairId(me(), other)); }
+    // A couple link only works while the two are still friends, so unfriending or blocking ends it straight away.
+    function isPartner(other) { return exists(partnerDoc(other)) && get(partnerDoc(other)).data.status == 'active' && isFriend(other); }
+    // The owner dashboard. Change this if you log in with a different email.
+    function isAdmin() { return verified() && request.auth.token.email == 'khandelwalpranil86@gmail.com'; }
+    // Names can't pretend to be the app or its team.
+    function okName(n) { return str(n, 40) && n.size() > 0 && !n.lower().matches('^ *kinn *$') && !n.lower().matches('.*(kinnfit|kinn ?team|official|admin|moderator|support).*'); }
+    // 18+ check on the server (by year of birth).
+    function adultDob(d) { return d == null || (d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && int(d.split('-')[0]) <= request.time.year() - 18); }
+
+    // Private profile, settings and daily logs: owner only (plus an agreed partner, read only).
+    match /users/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && adultDob(newData().get('dob', null))
+        && (!('profile' in newData()) || newData().profile == null || adultDob(newData().profile.get('dob', null)));
+      allow delete: if signedIn() && me() == uid;
+      allow read: if verified() && isPartner(uid);
+      match /days/{day} {
+        allow read, write: if signedIn() && me() == uid;
+        allow read: if verified() && isPartner(uid);
+      }
+    }
+
+    // Couples: one person asks, the other accepts. Either can end it (delete) at any time.
+    match /partners/{id} {
+      allow read: if verified() && me() in resource.data.members;
+      allow create: if verified()
+        && newData().keys().hasOnly(['members', 'status', 'from', 'at'])
+        && newData().members.size() == 2 && me() in newData().members && newData().from == me()
+        && newData().status == 'pending' && id == pairId(newData().members[0], newData().members[1])
+        && isFriend(otherOf(newData().members));
+      allow update: if verified() && me() in resource.data.members && resource.data.from != me()
+        && resource.data.status == 'pending' && newData().status == 'active'
+        && changed().hasOnly(['status', 'at']) && isFriend(otherOf(resource.data.members));
+      allow delete: if signedIn() && me() in resource.data.members;
+    }
+
+    // Notifications: friends can drop a note into your inbox.
+    match /notifs/{uid}/items/{nid} {
+      allow read, delete: if signedIn() && me() == uid;
+      allow create, update: if verified() && me() != uid && isFriend(uid)
+        && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
+        && newData().from == me() && str(newData().fromName, 40)
+        && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite']
+        && (!('text' in newData()) || str(newData().text, 140))
+        && (!('emoji' in newData()) || str(newData().emoji, 8))
+        && (!('ref' in newData()) || str(newData().ref, 80))
+        && newData().at == request.time;
+      allow delete: if verified() && resource.data.from == me();
+    }
+
+    // Public activity card. Fetched one at a time by id (no listing).
+    match /public/{uid} {
+      allow get: if verified();
+      allow create, update: if verified() && me() == uid
+        && newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private'])
+        && (!('avatar' in newData()) || str(newData().avatar, 24))
+        && (!('photo' in newData()) || okPhoto(newData().photo, 60000))
+        && (!('bday' in newData()) || (str(newData().bday, 5) && newData().bday.matches('^[01][0-9]-[0-3][0-9]$')))
+        && (!('lastMoved' in newData()) || str(newData().lastMoved, 10))
+        && (!('lastAt' in newData()) || newData().lastAt is int)
+        && (!('noNudge' in newData()) || newData().noNudge is bool)
+        && (!('username' in newData()) || okUsername(newData().username))
+        && (!('private' in newData()) || newData().private is bool)
+        && okName(newData().name) && str(newData().code, 12) && str(newData().lastActive, 10)
+        && newData().streak is int && newData().weekMin is int;
+      allow delete: if signedIn() && me() == uid;
+
+      // Feed posts. Owner + friends always; plus anyone verified when the owner's profile is public.
+      // Friends may only change their own reaction and "seen" time.
+      match /events/{eid} {
+        allow read: if verified() && (me() == uid || isFriend(uid) || profilePublic(uid));
+        allow create, update: if verified() && me() == uid
+          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo'])
+          && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
+          && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
+          && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
+          && str(newData().text, 120) && str(newData().kind, 20);
+        allow update: if verified() && isFriend(uid)
+          && changed().hasOnly(['reactions', 'seen'])
+          && newData().get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([me()])
+          && newData().get('seen', {}).diff(resource.data.get('seen', {})).affectedKeys().hasOnly([me()])
+          && (!(me() in newData().get('reactions', {})) || str(newData().reactions[me()], 8))
+          && (!(me() in newData().get('seen', {})) || newData().seen[me()] is timestamp);
+        // Comment count: the owner or a friend can only add or remove 1 at a time.
+        allow update: if verified() && (me() == uid || isFriend(uid))
+          && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
+          && (newData().nc == resource.data.get('nc', 0) + 1 || newData().nc == resource.data.get('nc', 0) - 1);
+        allow delete: if signedIn() && me() == uid;
+
+        // Comments: only the post's owner and their friends can read or write them.
+        // You can delete your own comments; the owner can delete any comment on their post.
+        match /comments/{cid} {
+          allow read: if verified() && (me() == uid || isFriend(uid));
+          allow create: if verified() && (me() == uid || isFriend(uid))
+            && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()
+            && str(newData().name, 40) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
+            && newData().at == request.time;
+          allow delete: if signedIn() && (resource.data.from == me() || me() == uid);
+        }
+      }
+    }
+
+    // Anonymous usage numbers for the owner dashboard.
+    match /stats/{uid} {
+      allow read: if (signedIn() && me() == uid) || isAdmin();
+      allow create, update: if signedIn() && me() == uid
+        && newData().keys().hasOnly(['joined', 'active', 'msgs', 'reacts', 'plans', 'updatedAt'])
+        && newData().active is list && newData().active.size() <= 120;
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // People nearby was retired in v3.2 (replaced by Club). v3.11.1 closes it fully (TS-02):
+    // nobody can read or write entries any more; owners can only delete their old one.
+    match /near/{cell}/people/{uid} {
+      allow get: if signedIn() && me() == uid;
+      allow delete: if signedIn() && me() == uid;
+    }
+    // Old (v2) nearby entries: owners can only delete them.
+    match /nearby/{uid} {
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // Area activity counts (anonymous): number of workouts and minutes per area per week. Each write adds one workout.
+    match /areas/{id} {
+      allow read: if verified();
+      allow create: if verified() && newData().keys().hasOnly(['area', 'week', 'w', 'm'])
+        && str(newData().area, 40) && str(newData().week, 10) && id == newData().area + '_' + newData().week
+        && newData().w == 1 && newData().m is int && newData().m >= 1 && newData().m <= 300;
+      allow update: if verified() && changed().hasOnly(['w', 'm'])
+        && newData().w == resource.data.w + 1
+        && newData().m - resource.data.m >= 1 && newData().m - resource.data.m <= 300;
+    }
+
+    // Usernames: name -> uid. Create-only, so a handle can never be taken over while it's in use.
+    // To change your handle you delete your old one (frees it) then create the new one.
+    match /usernames/{name} {
+      allow get: if verified();
+      allow create: if verified() && newData().keys().hasOnly(['uid']) && newData().uid == me() && okUsername(name);
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // Friend codes: code -> uid. Create-only, so a code can never be taken over.
+    match /codes/{code} {
+      allow get: if verified();
+      allow create: if verified() && newData().keys().hasOnly(['uid']) && newData().uid == me()
+        && code.size() >= 6 && code.size() <= 12;
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // Friend requests: id is "<from>_<to>".
+    match /requests/{id} {
+      allow read: if verified() && (resource.data.to == me() || resource.data.from == me());
+      allow create: if verified()
+        && newData().keys().hasOnly(['from', 'to', 'fromName', 'toName', 'fromCode', 'at', 'inv'])
+        && newData().from == me() && newData().to != me()
+        && id == me() + '_' + newData().to
+        && str(newData().fromName, 40) && str(newData().toName, 40)
+        && (!('fromCode' in newData()) || str(newData().fromCode, 12))
+        && (!('inv' in newData()) || newData().inv == true)
+        && newData().at == request.time;
+      allow delete: if signedIn() && (resource.data.to == me() || resource.data.from == me());
+    }
+
+    // Friendships: id is the two uids sorted and joined with "_". Only the person who received a request can create it.
+    match /friends/{id} {
+      allow read: if verified() && me() in resource.data.members;
+      allow create: if verified()
+        && newData().keys().hasOnly(['members', 'at'])
+        && newData().members.size() == 2 && me() in newData().members
+        && id == pairId(newData().members[0], newData().members[1])
+        && exists(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me()));
+      allow delete: if signedIn() && me() in resource.data.members;
+    }
+
+    // Chats: 1-to-1 ("dm", friends only) and groups (up to 30 people).
+    // A group starts with just its creator; admins then add people one at a time, and only people who are THEIR friends.
+    match /chats/{chatId} {
+      allow read: if verified() && me() in resource.data.members;
+
+      allow create: if verified()
+        && newData().keys().hasOnly(['type', 'name', 'members', 'names', 'admins', 'createdBy', 'lastText', 'lastAt', 'lastBy', 'at', 'goal'])
+        && newData().createdBy == me() && me() in newData().members
+        && (
+          (newData().type == 'dm' && newData().members.size() == 2
+            && chatId == pairId(newData().members[0], newData().members[1])
+            && isFriend(otherOf(newData().members)))
+          ||
+          (newData().type == 'group' && newData().members == [me()] && newData().admins == [me()]
+            && str(newData().name, 40) && newData().name.size() > 0)
+        );
+
+      allow update: if verified() && me() in resource.data.members && (
+        // last-message preview after sending (or after deleting your last message)
+        (changed().hasOnly(['lastText', 'lastAt', 'lastBy'])
+          && newData().lastBy == me() && str(newData().lastText, 90))
+        ||
+        // your own nickname in this group (always shown next to your real name)
+        (resource.data.type == 'group' && changed().hasOnly(['nicks'])
+          && newData().nicks.diff(resource.data.get('nicks', {})).affectedKeys().hasOnly([me()])
+          && (!(me() in newData().nicks) || str(newData().nicks[me()], 20)))
+        ||
+        // leave: remove only yourself; admins can only lose you
+        (changed().hasOnly(['members', 'admins'])
+          && newData().members.toSet() == resource.data.members.toSet().difference([me()].toSet())
+          && newData().get('admins', []).toSet() == resource.data.get('admins', []).toSet().difference([me()].toSet()))
+        ||
+        // group admins: add ONE friend of yours at a time (added at the end of the list)
+        (resource.data.type == 'group' && me() in resource.data.admins
+          && changed().hasOnly(['members'])
+          && newData().members.size() == resource.data.members.size() + 1
+          && newData().members.hasAll(resource.data.members)
+          && newData().members.size() <= 30
+          && isFriend(newData().members[newData().members.size() - 1]))
+        ||
+        // group admins: remove one member (and their admin role)
+        (resource.data.type == 'group' && me() in resource.data.admins
+          && changed().hasOnly(['members', 'admins'])
+          && resource.data.members.toSet().difference(newData().members.toSet()).size() == 1
+          && newData().members.toSet().difference(resource.data.members.toSet()).size() == 0
+          && newData().members.hasAll(newData().admins))
+        ||
+        // group admins: make another member an admin, rename, set the group goal
+        (resource.data.type == 'group' && me() in resource.data.admins
+          && changed().hasOnly(['name', 'admins', 'goal'])
+          && newData().members.hasAll(newData().admins) && newData().admins.size() >= 1
+          && (!('goal' in newData()) || (newData().goal is int && newData().goal >= 0 && newData().goal <= 20000))
+          && str(newData().name, 40) && newData().name.size() > 0)
+      );
+      allow delete: if false;
+
+      // Plans: anyone in the chat can see them and say "I'm in" (adding or removing only themselves).
+      // The creator can edit; the creator or a group admin can cancel.
+      match /plans/{planId} {
+        function chatOf() { return get(/databases/$(database)/documents/chats/$(chatId)).data; }
+        allow read: if verified() && me() in chatOf().members;
+        allow create: if verified() && me() in chatOf().members
+          && newData().keys().hasOnly(['by', 'title', 'place', 'when', 'going', 'at', 'msg'])
+          && newData().by == me() && newData().going == [me()]
+          && str(newData().title, 40) && newData().title.size() > 0 && str(newData().place, 60)
+          && newData().when is timestamp;
+        allow update: if verified() && me() in chatOf().members && (
+          (changed().hasOnly(['going'])
+            && (newData().going.toSet() == resource.data.going.toSet().union([me()].toSet())
+                || newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet())))
+          || (resource.data.by == me() && changed().hasOnly(['title', 'place', 'when'])));
+        allow delete: if verified() && (resource.data.by == me() || me() in chatOf().get('admins', []));
+      }
+
+      match /messages/{msgId} {
+        function chat() { return get(/databases/$(database)/documents/chats/$(chatId)).data; }
+        function canPost() {
+          let c = chat();
+          return me() in c.members && (c.type == 'group' || isFriend(otherOf(c.members)));
+        }
+        allow read: if verified() && me() in chat().members;
+        allow create: if verified() && canPost()
+          && newData().keys().hasOnly(['from', 'text', 'at', 'photo'])
+          && newData().from == me()
+          && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
+          && (!('text' in newData()) || (newData().text is string && newData().text.size() <= 1000))
+          && (('photo' in newData()) || (newData().text is string && newData().text.size() > 0))
+          && newData().at == request.time;
+        allow delete: if verified() && resource.data.from == me();
+      }
+    }
+
+    // Huddles: public meet-ups at public places. Anyone signed in can find them by area (cell = ~27 km square).
+    // Entry fees are shown only; people pay the host directly. Hosts choose instant join or approve-each-person.
+    function okKind(k) { return k in ['run', 'walk', 'gym', 'yoga', 'cycle', 'sport', 'hike', 'dance', 'other']; }
+    function hudOk(d) {
+      return d.keys().hasOnly(['by', 'byName', 'title', 'kind', 'when', 'dur', 'place', 'lat', 'lng', 'cell', 'fee', 'pay', 'mode', 'cap', 'women', 'going', 'names', 'nope', 'note', 'status', 'at', 'edited'])
+        && okName(d.byName) && str(d.title, 60) && d.title.size() > 0 && okKind(d.kind)
+        && d.when is timestamp && d.when < request.time + duration.value(61, 'd')
+        && d.dur is int && d.dur >= 15 && d.dur <= 600
+        && str(d.place, 80) && d.place.size() > 0
+        && d.lat is number && d.lng is number && d.lat > -90 && d.lat < 90 && d.lng > -180 && d.lng < 180
+        // math.floor gives a decimal (51.0), so turn it into a whole number first to match the app's "51_310".
+        && d.cell == string(int(math.floor(d.lat * 4))) + '_' + string(int(math.floor(d.lng * 4)))
+        && d.fee is int && d.fee >= 0 && d.fee <= 5000 && str(d.pay, 80)
+        && d.mode in ['open', 'ask'] && d.cap is int && d.cap >= 2 && d.cap <= 50
+        && d.going is list && d.going.size() <= d.cap && d.by in d.going
+        && d.women is bool && str(d.note, 200) && d.status in ['on', 'off']
+        && d.names is map && d.nope is list && d.nope.size() <= 100 && d.edited is bool;
+    }
+    function womanOrAny(h) { return h.women == false || get(/databases/$(database)/documents/users/$(me())).data.profile.sex == 'f'; }
+    function hudOf(hid) { return get(/databases/$(database)/documents/huddles/$(hid)).data; }
+    match /huddles/{hid} {
+      allow get: if verified();
+      allow list: if verified() && request.query.limit <= 100;
+      allow create: if verified() && hudOk(newData())
+        && newData().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()])
+        && newData().nope.size() == 0 && newData().status == 'on' && newData().edited == false
+        && newData().when > request.time && newData().at == request.time && womanOrAny(newData());
+      // The host edits details, cancels, lets people in (only people who asked), or removes people.
+      allow update: if verified() && resource.data.by == me() && newData().by == me() && hudOk(newData())
+        && changed().hasOnly(['title', 'kind', 'when', 'dur', 'place', 'lat', 'lng', 'cell', 'fee', 'pay', 'mode', 'cap', 'women', 'going', 'names', 'nope', 'note', 'status', 'edited'])
+        && (newData().fee <= resource.data.fee || resource.data.going.size() == 1)
+        && (!('when' in changed()) || newData().when > request.time)
+        && (
+          newData().going == resource.data.going
+          || (newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going)
+              && exists(/databases/$(database)/documents/huddles/$(hid)/asks/$(newData().going[newData().going.size() - 1])))
+          || (newData().going.size() < resource.data.going.size() && resource.data.going.hasAll(newData().going))
+        );
+      // Anyone else: join an open Huddle (adding only yourself, while there's space), or leave one.
+      allow update: if verified() && resource.data.by != me()
+        && changed().hasOnly(['going', 'names'])
+        && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()])
+        && (
+          (resource.data.mode == 'open' && resource.data.status == 'on' && resource.data.when > request.time
+            && !(me() in resource.data.going) && !(me() in resource.data.nope)
+            && newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going) && me() in newData().going
+            && newData().going.size() <= resource.data.cap
+            && me() in newData().names && str(newData().names[me()], 20) && womanOrAny(resource.data))
+          ||
+          (me() in resource.data.going
+            && newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet())
+            && !(me() in newData().names))
+        );
+      allow delete: if verified() && resource.data.by == me();
+
+      // Requests to join a Huddle where the host approves each person.
+      match /asks/{uid} {
+        allow get: if verified() && (uid == me() || hudOf(hid).by == me());
+        allow list: if verified() && hudOf(hid).by == me() && request.query.limit <= 50;
+        allow create: if verified() && uid == me()
+          && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && newData().name.size() > 0 && newData().at == request.time
+          && hudOf(hid).mode == 'ask' && hudOf(hid).status == 'on' && hudOf(hid).when > request.time
+          && !(me() in hudOf(hid).going) && !(me() in hudOf(hid).nope) && hudOf(hid).going.size() < hudOf(hid).cap
+          && womanOrAny(hudOf(hid));
+        allow delete: if verified() && (uid == me() || hudOf(hid).by == me());
+      }
+
+      // Chat inside a Huddle: text-only, readable and postable only by people going to it. Sender or host can delete.
+      match /messages/{msgId} {
+        allow read: if verified() && me() in hudOf(hid).going;
+        allow create: if verified() && me() in hudOf(hid).going && hudOf(hid).status == 'on'
+          && newData().keys().hasOnly(['from', 'text', 'at'])
+          && newData().from == me()
+          && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 1000
+          && newData().at == request.time;
+        allow delete: if verified() && (resource.data.from == me() || hudOf(hid).by == me());
+      }
+    }
+
+    // Safety reports and feedback: you can send them; the owner reads them. You can delete your own feedback (account deletion).
+    match /reports/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.by == me());
+      allow delete: if signedIn() && resource.data.by == me();
+      allow create: if verified() && newData().by == me()
+        && newData().keys().hasOnly(['by', 'chat', 'msg', 'about', 'text', 'reason', 'note', 'at'])
+        && str(newData().reason, 40) && str(newData().note, 1000) && str(newData().text, 1000);
+    }
+    match /feedback/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.by == me());
+      allow delete: if signedIn() && resource.data.by == me();
+      allow create: if verified() && newData().by == me()
+        && newData().keys().hasOnly(['by', 'email', 'type', 'text', 'version', 'screen', 'online', 'ua', 'at'])
+        && str(newData().text, 2000) && newData().text.size() > 0 && str(newData().type, 30)
+        && str(newData().email, 200) && str(newData().ua, 200);
+    }
+
+    // Everything else is closed.
+  }
+}

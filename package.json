@@ -1,0 +1,17 @@
+{
+  "name": "kinnfit-workspace",
+  "version": "3.11.0",
+  "private": true,
+  "type": "module",
+  "description": "Dev tooling for KinnFit. The app itself (src/) has no build step and no runtime dependencies.",
+  "scripts": {
+    "check": "node --check src/app.js && node --check src/sw.js && node --check src/fb.js",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-kinnfit \"node --test tests/rules/\"",
+    "serve": "python -m http.server 5173 --directory src"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.0.0"
+  }
+}
