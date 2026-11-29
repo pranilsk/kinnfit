@@ -1,7 +1,7 @@
 import * as fb from './fb.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '3.11.1';
+const VERSION = '3.12.0';
 const APP = 'KinnFit';
 const TERMS_VERSION = '2026-10-23';
 
@@ -299,7 +299,15 @@ function publish(){
 function lastMovedDay(){for(let i=0;i<60;i++){const k=addDays(today(),-i);if(movedOn(k))return k;}return '';}
 function myName(){return ((S.profile&&S.profile.name)||(U&&U.name)||'Friend').slice(0,40);}
 // Names that pretend to be the app or its team aren't allowed (same check as the database rules).
-function badName(n){const l=String(n||'').toLowerCase();return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|official|admin|moderator|support)/.test(l);}
+// Objectionable words (TS-18). Checked before sending and masked when shown, so text sent from an old version is hidden too.
+const BAD_WORDS='fuck\\w*|motherfuck\\w*|cunts?|bitch\\w*|whores?|sluts?|cocks?|puss(?:y|ies)|nigg(?:er|a)s?|fag(?:got)?s?|retards?|rap(?:e|ed|es|ing|ist|ists)|kys|kill ?your ?self|send ?nudes?|chutiy\\w*|madarchod\\w*|ma?dar ?chod|b(?:e|a)?h?e?n ?chod\\w*|bhosd\\w*|randi\\w*|gaand\\w*|gandu\\w*|lund|lauda|lavda|loda|harami\\w*';
+const BAD_SRC='(^|[^a-z])('+BAD_WORDS+')(?=[^a-z]|$)';
+function plainWords(t){return String(t||'').toLowerCase().replace(/0/g,'o').replace(/[1!]/g,'i').replace(/3/g,'e').replace(/[4@]/g,'a').replace(/[5$]/g,'s').replace(/7/g,'t');}
+function hasBadWords(t){return new RegExp(BAD_SRC,'i').test(plainWords(t));}
+// plainWords keeps the length, so a match in the plain copy masks the same letters in the original.
+function maskBad(t){t=String(t||'');const plain=plainWords(t);if(!new RegExp(BAD_SRC,'i').test(plain))return t;const out=t.split(''),re=new RegExp(BAD_SRC,'gi');let m;while((m=re.exec(plain))){const st=m.index+m[1].length;for(let i=st;i<st+m[2].length;i++)out[i]='•';if(!m[0].length)re.lastIndex++;}return out.join('');}
+const BAD_MSG='That has words that aren’t allowed on KinnFit. Please reword it.';
+function badName(n){const l=String(n||'').toLowerCase();return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|official|admin|moderator|support)/.test(l)||hasBadWords(n);}
 
 // ---------------- loading ----------------
 async function loadAll(){
@@ -1476,7 +1484,7 @@ function renderMsgs(){
     const showName=c.type==='group'&&!mine&&(!prev||prev.from!==m.from);
     const nm=c.members.includes(m.from)?memberName(c,m.from):'Former member';
     html+=`<div class="msgrow ${mine?'mine':''}">${showName?`<span class="from">${esc(nm)}</span>`:''}
-      <button class="bub ${mine?'mine':''}${m.photo?' hasphoto':''}" data-act="msg" data-id="${esc(m.id)}">${m.photo?`<img class="msgimg" src="${esc(m.photo)}" alt="Photo" draggable="false">`:''}${m.text?esc(m.text):''}<span class="t">${m.at?new Date(m.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'Sending…'}</span></button>
+      <button class="bub ${mine?'mine':''}${m.photo?' hasphoto':''}" data-act="msg" data-id="${esc(m.id)}">${m.photo?`<img class="msgimg" src="${esc(m.photo)}" alt="Photo" draggable="false">`:''}${m.text?esc(mine?m.text:maskBad(m.text)):''}<span class="t">${m.at?new Date(m.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'Sending…'}</span></button>
       ${view.msgAction===m.id?`<div class="msgacts">${mine?`<button class="chip" data-act="delmsg" data-id="${esc(m.id)}">Delete</button>`:`<button class="chip" data-act="report" data-id="${esc(m.id)}">Report</button><button class="chip danger" data-act="block" data-uid="${esc(m.from)}">Block ${esc(nm)}</button>`}<button class="chip" data-act="msg" data-id="${esc(m.id)}">Close</button></div>`:''}</div>`;
   });
   el.innerHTML=html;
@@ -1485,6 +1493,7 @@ function renderMsgs(){
 let lastSent={t:'',at:0,chat:''};
 async function sendMsg(text){
   text=text.trim().slice(0,1000); if(!text||!view.chat||deleting) return;
+  if(hasBadWords(text)){toast(BAD_MSG);return;}
   if(lastSent.t===text&&lastSent.chat===view.chat&&Date.now()-lastSent.at<1500) return;
   lastSent={t:text,at:Date.now(),chat:view.chat};
   const id=view.chat, mid=rid();
@@ -1547,7 +1556,7 @@ function renderHudMsgs(){
     const showName=!mine&&(!prev||prev.from!==m.from);
     const nm=hudName(h,m.from);
     html+=`<div class="msgrow ${mine?'mine':''}">${showName?`<span class="from">${esc(nm)}</span>`:''}
-      <button class="bub ${mine?'mine':''}" data-act="hudmsg" data-id="${esc(m.id)}">${m.text?esc(m.text):''}<span class="t">${m.at?new Date(m.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'Sending…'}</span></button>
+      <button class="bub ${mine?'mine':''}" data-act="hudmsg" data-id="${esc(m.id)}">${m.text?esc(mine?m.text:maskBad(m.text)):''}<span class="t">${m.at?new Date(m.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'Sending…'}</span></button>
       ${view.msgAction===m.id?`<div class="msgacts">${mine?`<button class="chip" data-act="hdelmsg" data-id="${esc(m.id)}">Delete</button>`:`<button class="chip" data-act="hudreport" data-id="${esc(m.id)}">Report</button><button class="chip danger" data-act="block" data-uid="${esc(m.from)}">Block ${esc(nm)}</button>`}<button class="chip" data-act="hudmsg" data-id="${esc(m.id)}">Close</button></div>`:''}</div>`;
   });
   el.innerHTML=html;
@@ -1555,6 +1564,7 @@ function renderHudMsgs(){
 }
 async function sendHudMsg(text){
   text=text.trim().slice(0,1000); if(!text||!view.hudchat||deleting) return;
+  if(hasBadWords(text)){toast(BAD_MSG);return;}
   const hid=view.hudchat;
   if(lastHudSent.t===text&&lastHudSent.hid===hid&&Date.now()-lastHudSent.at<1500) return;
   lastHudSent={t:text,at:Date.now(),hid:hid};
@@ -1839,7 +1849,7 @@ function feedItem(ev){
   const rx=ev.reactions||{}, counts={}; Object.values(rx).forEach(e=>{if(e)counts[e]=(counts[e]||0)+1;}); const myR=rx[U.uid]||'';
   const raw=String(ev.text||'').replace(/^joined kinn(?!fit)\b/i,'joined KinnFit'), text=mine?raw.replace(/^is /,'are '):raw, rs=reactSummary(ev);
   const nc=Math.max(0,ev.nc||0), fid='cmt-'+ev.uid+'-'+ev.id;
-  const seenLine=mine?`<button class="seenline" data-act="reactors" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}">👀 Seen by ${rs.seen.length}</button>`:'';
+  const seenLine=mine?`<button class="seenline" data-act="reactors" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}">👀 Seen by ${rs.seen.length}</button>`:`<button class="seenline" data-act="postreport" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" data-text="${esc(raw.slice(0,200))}" aria-label="Report ${esc(name)}’s post">⚑ Report</button>`;
   return `<div class="feeditem ${ev.kind==='win'?'winitem':''}" ${mine?'':`data-evu="${esc(ev.uid)}" data-evid="${esc(ev.id)}"`}>${mine?av(ev.uid,myName(),40):`<button data-act="friend" data-uid="${esc(ev.uid)}" aria-label="${esc(name)}" style="border-radius:50%;align-self:flex-start">${av(ev.uid,name,40)}</button>`}<div class="grow" style="min-width:0"><div class="feedtext">${ev.kind==='win'?'<span class="wintag">🏆 Achievement</span>':''}<b>${esc(name)}</b> ${esc(text)}</div><div class="meta">${timeLabel(ev.at)}</div>
     ${nc?`<button class="cmtlink" data-act="cmts" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}">💬 ${nc===1?'View 1 comment':'View all '+nc+' comments'}</button>`:''}
     <form class="cmtform" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"><label class="sr" for="${esc(fid)}">Comment on ${mine?'your':esc(name)+'’s'} post</label><input class="cmtin" id="${esc(fid)}" maxlength="280" autocomplete="off" placeholder="${mine?'Reply…':'Comment…'}"><button class="cmtsend" type="submit" aria-label="Send comment">${ICON.send}</button></form>${seenLine}</div></div>`;
@@ -1849,6 +1859,7 @@ let cmtCache={};
 async function loadComments(uid,id){try{cmtCache[uid+'/'+id]=await fb.list(`public/${uid}/events/${id}/comments`,{orderBy:['at','asc'],limit:100});}catch(e){cmtCache[uid+'/'+id]=null;}if(view.sheet&&view.sheet.type==='cmts')renderLayer();}
 async function postComment(uid,id,text,input){
   text=String(text||'').trim().slice(0,280); if(!text||!U||deleting) return;
+  if(hasBadWords(text)){toast(BAD_MSG);return;}
   const ev=(social.feed||[]).find(x=>x.uid===uid&&x.id===id), k='cm'+uid+id; if(!busyStart(k)) return;
   const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), path=`public/${uid}/events/${id}/comments/${cid}`;
   try{
@@ -1887,7 +1898,7 @@ function cmtsSheetHTML(s){
   const body=list===undefined?`<div class="hempty" style="margin:0"><span class="spin" aria-hidden="true"></span></div>`
     :list===null?`<span class="small-note">Couldn’t load comments. Check your connection.</span>`
     :!list.length?`<span class="small-note">No comments yet. Say something nice!</span>`
-    :`<div class="cmtlist">${list.filter(c=>!S.blocked.includes(c.from)).map(c=>`<div class="cmt">${av(c.from,c.name,32)}<div class="grow" style="min-width:0"><div class="cmtbubble"><b>${c.from===U.uid?'You':esc(c.name||personName(c.from))}</b> ${esc(c.text)}</div><span class="meta">${timeLabel(c.at)}</span></div>${c.from===U.uid||owner?`<button class="hx" data-act="cmtdel" data-uid="${esc(s.uid)}" data-id="${esc(s.id)}" data-cid="${esc(c.id)}" aria-label="Delete comment">×</button>`:''}${c.from!==U.uid?`<button class="hx" data-act="cmtreport" data-uid="${esc(s.uid)}" data-id="${esc(s.id)}" data-cid="${esc(c.id)}" aria-label="Report comment" title="Report">⚑</button>`:''}</div>`).join('')}</div>`;
+    :`<div class="cmtlist">${list.filter(c=>!S.blocked.includes(c.from)).map(c=>`<div class="cmt">${av(c.from,c.name,32)}<div class="grow" style="min-width:0"><div class="cmtbubble"><b>${c.from===U.uid?'You':esc(c.name||personName(c.from))}</b> ${esc(c.from===U.uid?c.text:maskBad(c.text))}</div><span class="meta">${timeLabel(c.at)}</span></div>${c.from===U.uid||owner?`<button class="hx" data-act="cmtdel" data-uid="${esc(s.uid)}" data-id="${esc(s.id)}" data-cid="${esc(c.id)}" aria-label="Delete comment">×</button>`:''}${c.from!==U.uid?`<button class="hx" data-act="cmtreport" data-uid="${esc(s.uid)}" data-id="${esc(s.id)}" data-cid="${esc(c.id)}" aria-label="Report comment" title="Report">⚑</button>`:''}</div>`).join('')}</div>`;
   return `<h2>Comments</h2>${head}${body}
     <form class="cmtform big" data-uid="${esc(s.uid)}" data-id="${esc(s.id)}"><label class="sr" for="cmtsheetin">Write a comment</label><input class="cmtin" id="cmtsheetin" maxlength="280" autocomplete="off" placeholder="${owner?'Reply…':'Add a comment…'}"><button class="cmtsend" type="submit" aria-label="Send comment">${ICON.send}</button></form>`;
 }
@@ -2629,6 +2640,22 @@ function huddleSheetHTML(s){
 
 // ---------------- owner dashboard ----------------
 function isAdminUser(){return !!U&&(CFG.admins||[]).map(x=>String(x).toLowerCase()).includes(String(U.email||'').toLowerCase());}
+// Where the reported thing lives (TS-17). Report fields come from the reporter, so only known shapes are accepted,
+// and the owner sees the real stored text (not the reporter's copy) before removing anything.
+function reportPath(r){const c=String(r.chat||''),m=String(r.msg||''),id=/^[A-Za-z0-9_-]{1,128}$/;
+  if(c==='post'&&/^public\/[A-Za-z0-9_-]+\/events\/[A-Za-z0-9_-]+$/.test(m))return m;
+  if(c==='comment'&&/^public\/[A-Za-z0-9_-]+\/events\/[A-Za-z0-9_-]+\/comments\/[A-Za-z0-9_-]+$/.test(m))return m;
+  if(c==='huddle'&&id.test(m))return 'huddles/'+m;
+  if(c.startsWith('hud:')&&id.test(c.slice(4))&&id.test(m))return 'huddles/'+c.slice(4)+'/messages/'+m;
+  if(!['profile','nearby','post','comment','huddle'].includes(c)&&id.test(c)&&id.test(m))return 'chats/'+c+'/messages/'+m;
+  return null;}
+function adminReportTools(r){const A=social.admin||{},k=(A.chk||{})[r.id],path=reportPath(r);
+  const done=`<button class="chip" data-act="admdone" data-id="${esc(r.id)}">Close report</button>`;
+  if(!path)return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${done}<span class="meta">To suspend this person: Firebase console › Authentication › find user ${esc(r.about)} › Disable account.</span></div>`;
+  if(!k)return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="chip" data-act="admcheck" data-id="${esc(r.id)}">Check content</button>${done}</div>`;
+  if(k.removed)return `<div class="row" style="gap:8px;margin-top:8px"><span class="meta">Removed.</span>${done}</div>`;
+  if(k.text==null)return `<div class="row" style="gap:8px;margin-top:8px"><span class="meta">Already gone.</span>${done}</div>`;
+  return `<div class="stack" style="margin-top:8px"><div class="meta">Stored now:</div><div class="quote">${esc(k.text)}</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="chip" data-act="admremove" data-id="${esc(r.id)}">Remove it</button>${done}</div></div>`;}
 async function loadAdmin(){
   const safe=p=>p.catch(e=>({err:(e&&e.code)||'error'}));
   const [st,fbk,rep]=await Promise.all([safe(fb.list('stats',{})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(fb.list('reports',{orderBy:['at','desc'],limit:30}))]);
@@ -2647,7 +2674,7 @@ function vAdmin(){
   const mx=Math.max(1,...days.map(d=>d.n)), W=320, H=110, bw=W/14;
   const chartSvg=`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Members who opened KinnFit each day, last 14 days">${days.map((d,i)=>`<rect x="${i*bw+3}" y="${H-18-(d.n/mx)*(H-30)}" width="${bw-6}" height="${(d.n/mx)*(H-30)}" rx="4" fill="${i===13?'var(--indigo)':'var(--lav)'}"><title>${short(d.k)}: ${d.n}</title></rect><text x="${i*bw+bw/2}" y="${H-18-(d.n/mx)*(H-30)-4}" text-anchor="middle">${d.n||''}</text>`).join('')}<text x="3" y="${H-4}">${short(days[0].k)}</text><text x="${W}" y="${H-4}" text-anchor="end">Today</text></svg>`;
   const fbList=A.fbk.err?`<span class="small-note">Couldn’t load feedback (${esc(A.fbk.err)}).</span>`:A.fbk.length?`<div class="list">${A.fbk.map(f=>`<div class="item" style="align-items:flex-start"><div class="grow"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip" style="padding:3px 9px;font-size:12px">${esc(f.type)}</span><span class="meta">${timeLabel(f.at)} · v${esc(f.version||'')} · ${esc(f.screen||'')}</span></div><div style="margin-top:6px;white-space:pre-wrap;font-size:14px">${esc(f.text)}</div>${f.email?`<a class="meta" href="mailto:${esc(f.email)}">${esc(f.email)}</a>`:''}</div></div>`).join('')}</div>`:'<span class="small-note">No feedback yet.</span>';
-  const repList=A.rep.err?`<span class="small-note">Couldn’t load reports (${esc(A.rep.err)}).</span>`:A.rep.length?`<div class="list">${A.rep.map(r=>`<div class="item" style="align-items:flex-start"><div class="grow"><div class="name">${esc(r.reason)}</div><div class="quote" style="margin:6px 0">${esc(r.text)}</div>${r.note?`<div class="meta">Note: ${esc(r.note)}</div>`:''}<div class="meta">${timeLabel(r.at)} · chat ${esc(r.chat)} · message ${esc(r.msg)} · about user ${esc(r.about)}</div></div></div>`).join('')}</div>`:'<span class="small-note">No reports. 🎉</span>';
+  const repList=A.rep.err?`<span class="small-note">Couldn’t load reports (${esc(A.rep.err)}).</span>`:A.rep.length?`<div class="list">${A.rep.map(r=>`<div class="item" style="align-items:flex-start"><div class="grow"><div class="name">${esc(r.reason)}</div><div class="quote" style="margin:6px 0">${esc(r.text)}</div>${r.note?`<div class="meta">Note: ${esc(r.note)}</div>`:''}<div class="meta">${timeLabel(r.at)} · chat ${esc(r.chat)} · message ${esc(r.msg)} · about user ${esc(r.about)}</div>${adminReportTools(r)}</div></div>`).join('')}</div>`:'<span class="small-note">No reports. 🎉</span>';
   return header('Owner dashboard','Only you can see this page.')+`
   <div class="grid3 tiles">${tiles.map(x=>`<div class="card tile"><span class="label">${x[0]}</span><span class="num tilev">${x[1]}</span></div>`).join('')}</div>
   <section class="card"><h2 style="font-size:17px">Members who opened KinnFit each day</h2>${chartSvg}</section>
@@ -4311,6 +4338,13 @@ document.addEventListener('click',async e=>{
   if(a==='nearbyreport'){const s=view.sheet;view.sheet={type:'report',chat:'nearby',msg:'-',about:s.uid,text:'Nearby profile: '+s.name};renderLayer();return;}
   if(a==='nearbyblock'){const s=view.sheet;if(!S.blocked.includes(s.uid))S.blocked.push(s.uid);view.blockNames=Object.assign(view.blockNames||{},{[s.uid]:s.name});saveUser({blocked:fb.arrAdd(s.uid)});social.nearby=(social.nearby||[]).filter(x=>x.id!==s.uid);if(social.myNearby)fb.update(nearPath(social.myNearby.cell),{hide:S.blocked.slice(-50)}).catch(()=>{});view.sheet=null;renderLayer();render();toast('Blocked. You won’t see '+s.name+' again.');return;}
   if(a==='adminrefresh'){social.admin=null;loadAdmin();return;}
+  if(a==='admcheck'||a==='admremove'||a==='admdone'){const A=social.admin;if(!A||!Array.isArray(A.rep))return;const r=A.rep.find(x=>x.id===b.dataset.id);if(!r)return;A.chk=A.chk||{};
+    try{
+      if(a==='admcheck'){const path=reportPath(r),d=path?await fb.get(path):null;A.chk[r.id]={path,text:d?String(d.text||d.title||(d.photo?'(photo)':'(no text)')):null};}
+      else if(a==='admremove'){const k=A.chk[r.id];if(!k||!k.path)return;await fb.del(k.path);k.removed=true;toast('Removed.');}
+      else{await fb.del('reports/'+r.id);A.rep=A.rep.filter(x=>x.id!==r.id);toast('Report closed.');}
+    }catch(err){toast('Couldn’t do that ('+((err&&err.code)||'error')+').');}
+    render();return;}
   if(a==='kinseg'){view.kinSeg=b.dataset.seg;if(view.kinSeg==='feed')loadFeed(false);render();return;}
   if(a==='share'){const url=location.origin+location.pathname+'?add='+social.myCode;const text='Join me on KinnFit so we can keep each other moving. My code is '+social.myCode+'.';
     if(navigator.share){try{await navigator.share({title:'KinnFit',text:text,url:url});}catch(err){}}else{try{await navigator.clipboard.writeText(text+' '+url);toast('Invite link copied. Paste it in WhatsApp or anywhere.');}catch(err){toast('Your code is '+social.myCode);}}return;}

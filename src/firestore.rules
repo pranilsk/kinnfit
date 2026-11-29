@@ -1,5 +1,7 @@
 rules_version = '2';
-// KinnFit security rules (v3.11.1). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v3.12.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v3.12.0: blocking is enforced on the server (TS-06): a block stops requests, notes, comments, reactions, group adds and Huddle joins
+//          in both directions; the owner can remove reported posts, comments, messages and Huddles (TS-17).
 // v3.11.1: story comment count must be a number (SEC-01); People nearby closed (TS-02); you can read and delete reports you filed (PR-02).
 // v3.11.0: usernames registry (/usernames), public/private account flag, and public-profile feed reads.
 // v3.5.x: photo field (okPhoto: data:image/ URL, size-capped) on public card, feed events, and chat messages.
@@ -30,6 +32,11 @@ service cloud.firestore {
     // Names can't pretend to be the app or its team.
     function okName(n) { return str(n, 40) && n.size() > 0 && !n.lower().matches('^ *kinn *$') && !n.lower().matches('.*(kinnfit|kinn ?team|official|admin|moderator|support).*'); }
     // 18+ check on the server (by year of birth).
+    // Blocking (TS-06): the block list lives in each person's private users doc. Rules can read it; other people can't.
+    function blockList(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.get('blocked', []); }
+    function blockedBy(uid) { return exists(/databases/$(database)/documents/users/$(uid)) && me() in blockList(uid); }
+    function iBlocked(uid) { return exists(/databases/$(database)/documents/users/$(me())) && uid in blockList(me()); }
+    function blockedEither(uid) { return blockedBy(uid) || iBlocked(uid); }
     function adultDob(d) { return d == null || (d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && int(d.split('-')[0]) <= request.time.year() - 18); }
 
     // Private profile, settings and daily logs: owner only (plus an agreed partner, read only).
@@ -53,7 +60,7 @@ service cloud.firestore {
         && newData().keys().hasOnly(['members', 'status', 'from', 'at'])
         && newData().members.size() == 2 && me() in newData().members && newData().from == me()
         && newData().status == 'pending' && id == pairId(newData().members[0], newData().members[1])
-        && isFriend(otherOf(newData().members));
+        && isFriend(otherOf(newData().members)) && !blockedEither(otherOf(newData().members));
       allow update: if verified() && me() in resource.data.members && resource.data.from != me()
         && resource.data.status == 'pending' && newData().status == 'active'
         && changed().hasOnly(['status', 'at']) && isFriend(otherOf(resource.data.members));
@@ -63,7 +70,7 @@ service cloud.firestore {
     // Notifications: friends can drop a note into your inbox.
     match /notifs/{uid}/items/{nid} {
       allow read, delete: if signedIn() && me() == uid;
-      allow create, update: if verified() && me() != uid && isFriend(uid)
+      allow create, update: if verified() && me() != uid && isFriend(uid) && !blockedEither(uid)
         && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
         && newData().from == me() && str(newData().fromName, 40)
         && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite']
@@ -101,7 +108,7 @@ service cloud.firestore {
           && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
           && str(newData().text, 120) && str(newData().kind, 20);
-        allow update: if verified() && isFriend(uid)
+        allow update: if verified() && isFriend(uid) && !blockedEither(uid)
           && changed().hasOnly(['reactions', 'seen'])
           && newData().get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([me()])
           && newData().get('seen', {}).diff(resource.data.get('seen', {})).affectedKeys().hasOnly([me()])
@@ -111,17 +118,17 @@ service cloud.firestore {
         allow update: if verified() && (me() == uid || isFriend(uid))
           && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
           && (newData().nc == resource.data.get('nc', 0) + 1 || newData().nc == resource.data.get('nc', 0) - 1);
-        allow delete: if signedIn() && me() == uid;
+        allow delete: if (signedIn() && me() == uid) || isAdmin();
 
         // Comments: only the post's owner and their friends can read or write them.
         // You can delete your own comments; the owner can delete any comment on their post.
         match /comments/{cid} {
           allow read: if verified() && (me() == uid || isFriend(uid));
-          allow create: if verified() && (me() == uid || isFriend(uid))
+          allow create: if verified() && (me() == uid || (isFriend(uid) && !blockedEither(uid)))
             && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()
             && str(newData().name, 40) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
             && newData().at == request.time;
-          allow delete: if signedIn() && (resource.data.from == me() || me() == uid);
+          allow delete: if (signedIn() && (resource.data.from == me() || me() == uid)) || isAdmin();
         }
       }
     }
@@ -179,7 +186,7 @@ service cloud.firestore {
       allow create: if verified()
         && newData().keys().hasOnly(['from', 'to', 'fromName', 'toName', 'fromCode', 'at', 'inv'])
         && newData().from == me() && newData().to != me()
-        && id == me() + '_' + newData().to
+        && id == me() + '_' + newData().to && !blockedEither(newData().to)
         && str(newData().fromName, 40) && str(newData().toName, 40)
         && (!('fromCode' in newData()) || str(newData().fromCode, 12))
         && (!('inv' in newData()) || newData().inv == true)
@@ -194,7 +201,8 @@ service cloud.firestore {
         && newData().keys().hasOnly(['members', 'at'])
         && newData().members.size() == 2 && me() in newData().members
         && id == pairId(newData().members[0], newData().members[1])
-        && exists(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me()));
+        && exists(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me()))
+        && !blockedEither(otherOf(newData().members));
       allow delete: if signedIn() && me() in resource.data.members;
     }
 
@@ -236,7 +244,8 @@ service cloud.firestore {
           && newData().members.size() == resource.data.members.size() + 1
           && newData().members.hasAll(resource.data.members)
           && newData().members.size() <= 30
-          && isFriend(newData().members[newData().members.size() - 1]))
+          && isFriend(newData().members[newData().members.size() - 1])
+          && !blockedEither(newData().members[newData().members.size() - 1]))
         ||
         // group admins: remove one member (and their admin role)
         (resource.data.type == 'group' && me() in resource.data.admins
@@ -286,7 +295,7 @@ service cloud.firestore {
           && (!('text' in newData()) || (newData().text is string && newData().text.size() <= 1000))
           && (('photo' in newData()) || (newData().text is string && newData().text.size() > 0))
           && newData().at == request.time;
-        allow delete: if verified() && resource.data.from == me();
+        allow delete: if (verified() && resource.data.from == me()) || isAdmin();
       }
     }
 
@@ -337,13 +346,14 @@ service cloud.firestore {
             && !(me() in resource.data.going) && !(me() in resource.data.nope)
             && newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going) && me() in newData().going
             && newData().going.size() <= resource.data.cap
-            && me() in newData().names && str(newData().names[me()], 20) && womanOrAny(resource.data))
+            && me() in newData().names && str(newData().names[me()], 20) && womanOrAny(resource.data)
+            && !blockedEither(resource.data.by))
           ||
           (me() in resource.data.going
             && newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet())
             && !(me() in newData().names))
         );
-      allow delete: if verified() && resource.data.by == me();
+      allow delete: if (verified() && resource.data.by == me()) || isAdmin();
 
       // Requests to join a Huddle where the host approves each person.
       match /asks/{uid} {
@@ -353,7 +363,7 @@ service cloud.firestore {
           && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && newData().name.size() > 0 && newData().at == request.time
           && hudOf(hid).mode == 'ask' && hudOf(hid).status == 'on' && hudOf(hid).when > request.time
           && !(me() in hudOf(hid).going) && !(me() in hudOf(hid).nope) && hudOf(hid).going.size() < hudOf(hid).cap
-          && womanOrAny(hudOf(hid));
+          && womanOrAny(hudOf(hid)) && !blockedEither(hudOf(hid).by);
         allow delete: if verified() && (uid == me() || hudOf(hid).by == me());
       }
 
@@ -365,7 +375,7 @@ service cloud.firestore {
           && newData().from == me()
           && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 1000
           && newData().at == request.time;
-        allow delete: if verified() && (resource.data.from == me() || hudOf(hid).by == me());
+        allow delete: if (verified() && (resource.data.from == me() || hudOf(hid).by == me())) || isAdmin();
       }
     }
 

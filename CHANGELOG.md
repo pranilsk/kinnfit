@@ -2,6 +2,17 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v3.12.0 - 29 Nov 2026 (moderation and blocking)
+Rules publish needed: yes.
+
+### Safety
+- Blocking now works on the server, in both directions: a blocked person can't send a friend request, notification, comment or reaction, can't be added to your groups, and can't join or ask to join your Clubs (TS-06). Existing blocks count straight away.
+- Word filter: messages, Club chat messages, comments and names with objectionable words can't be sent, and such words from others are masked (TS-18).
+- Report button on other people's feed posts (TS-16).
+
+### Moderation
+- Owner dashboard: each report has "Check content" (shows what is stored now, not the reporter's copy), "Remove it" and "Close report". The rules let the owner delete reported posts, comments, chat and Club messages, and Clubs (TS-17). Suspending an account stays in the Firebase console.
+
 ## v3.11.1 - 28 Nov 2026 (security, safety and privacy)
 Rules publish needed: yes.
 

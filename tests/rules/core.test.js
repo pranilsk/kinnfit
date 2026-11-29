@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc, getDocs, query, collection, limit } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp } from 'firebase/firestore';
 
 let env;
 const verified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: true }).firestore();
@@ -91,4 +91,53 @@ test('unverified users cannot file reports', async () => {
 test('ordinary users cannot read the reports inbox', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'reports/r1'), { by: 'alice' }); });
   await assertFails(getDoc(doc(verified('bob'), 'reports/r1')));
+});
+
+// v3.12.0: blocking enforced on the server (TS-06) and owner content removal (TS-17)
+const owner = () => env.authenticatedContext('owner', { email: 'khandelwalpranil86@gmail.com', email_verified: true }).firestore();
+const seed = async (path, data) => env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), path), data); });
+const friends = async (a, b) => seed(`friends/${a < b ? a + '_' + b : b + '_' + a}`, { members: [a, b], at: 1 });
+const request = (from, to) => ({ from, to, fromName: 'X', toName: 'Y', at: serverTimestamp() });
+
+test('TS-06: a blocked person cannot send a friend request to the person who blocked them', async () => {
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), request('alice', 'bob')));
+  await assertSucceeds(setDoc(doc(verified('carol'), 'requests/carol_bob'), request('carol', 'bob')));
+});
+test('TS-06: you cannot send a friend request to someone you blocked', async () => {
+  await seed('users/alice', { blocked: ['bob'] });
+  await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), request('alice', 'bob')));
+});
+test('TS-06: a blocked friend cannot notify or comment', async () => {
+  await friends('alice', 'bob');
+  await seed('users/bob', { blocked: ['alice'] });
+  await seed('public/bob/events/e1', { kind: 'win', text: 'Ran', at: 1 });
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/n1'), { from: 'alice', fromName: 'Alice', kind: 'shoutout', at: serverTimestamp() }));
+  await assertFails(setDoc(doc(verified('alice'), 'public/bob/events/e1/comments/c1'), { from: 'alice', name: 'Alice', text: 'hi', at: serverTimestamp() }));
+});
+test('TS-06: a group admin cannot add someone who blocked them', async () => {
+  await friends('alice', 'bob');
+  await friends('alice', 'carol');
+  await seed('users/bob', { blocked: ['alice'] });
+  await seed('chats/g1', { type: 'group', name: 'Crew', members: ['alice'], admins: ['alice'], createdBy: 'alice' });
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1'), { members: ['alice', 'bob'] }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/g1'), { members: ['alice', 'carol'] }));
+});
+test('TS-06: you cannot join a Huddle whose host blocked you', async () => {
+  const when = Timestamp.fromMillis(Date.now() + 864e5);
+  await seed('huddles/h1', { by: 'bob', byName: 'Bob', title: 'Run', kind: 'run', when, dur: 60, place: 'Park', lat: 12.97, lng: 77.59, cell: '51_310', fee: 0, pay: '', mode: 'open', cap: 10, women: false, going: ['bob'], names: { bob: 'Bob' }, nope: [], note: '', status: 'on', at: 1, edited: false });
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(updateDoc(doc(verified('alice'), 'huddles/h1'), { going: ['bob', 'alice'], names: { bob: 'Bob', alice: 'Alice' } }));
+  await assertSucceeds(updateDoc(doc(verified('carol'), 'huddles/h1'), { going: ['bob', 'carol'], names: { bob: 'Bob', carol: 'Carol' } }));
+});
+test('TS-17: the owner can remove reported posts, comments and messages; others cannot', async () => {
+  await seed('public/bob/events/e1', { kind: 'win', text: 'x', at: 1 });
+  await seed('public/bob/events/e1/comments/c1', { from: 'bob', name: 'Bob', text: 'x', at: 1 });
+  await seed('chats/c1', { type: 'dm', members: ['bob', 'carol'] });
+  await seed('chats/c1/messages/m1', { from: 'bob', text: 'x', at: 1 });
+  await assertFails(deleteDoc(doc(verified('alice'), 'public/bob/events/e1/comments/c1')));
+  await assertFails(deleteDoc(doc(verified('alice'), 'chats/c1/messages/m1')));
+  await assertSucceeds(deleteDoc(doc(owner(), 'public/bob/events/e1/comments/c1')));
+  await assertSucceeds(deleteDoc(doc(owner(), 'public/bob/events/e1')));
+  await assertSucceeds(deleteDoc(doc(owner(), 'chats/c1/messages/m1')));
 });
