@@ -117,6 +117,14 @@ UPDATING TO v3.2 (Huddle)
 3. Open https://kinnfit.com, close and reopen the app, open Huddle and check the map shows streets.
 Map: free OpenFreeMap tiles (no key). The site's security headers (_headers) allow tiles.openfreemap.org. If the map ever stops loading, the Huddle list still works.
 
+UPDATING TO v3.12.0 (29 Nov 2026) - moderation and blocking
+Rules publish: yes. The GitHub "deploy" workflow publishes the rules and the site together (Actions > deploy > Run workflow, type deploy).
+What people will notice:
+- Blocking someone now also stops them sending requests, notes, comments and reactions, adding you to groups and joining your Clubs.
+- Messages, comments and names with offensive words can't be sent; such words from others show as dots.
+- A "Report" button under other people's feed posts.
+- Owner dashboard: Check content, Remove it and Close report on each report.
+
 UPDATING TO v3.11.1 (28 Nov 2026) - security, safety and privacy fixes
 Do these in this order, a few minutes apart at most. Publishing the rules and uploading the files belong together.
 1. FIRST publish the new firestore.rules: Firebase console > Firestore Database > Rules > replace everything

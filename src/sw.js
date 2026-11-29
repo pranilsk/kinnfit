@@ -1,7 +1,7 @@
 // Offline support for the app shell. Firebase handles offline saving of your logs on its own.
 // Bump VERSION whenever you upload new files.
-const VERSION = 'kinnfit-v3.11.1';
-const SHELL = ['./', 'index.html', 'style.css?v=3.11.1', 'app.js?v=3.11.1', 'fb.js', 'config.js?v=3.11.1', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'club-empty.jpg', 'terms.html', 'privacy.html', 'guidelines.html'];
+const VERSION = 'kinnfit-v3.12.0';
+const SHELL = ['./', 'index.html', 'style.css?v=3.12.0', 'app.js?v=3.12.0', 'fb.js', 'config.js?v=3.12.0', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'club-empty.jpg', 'terms.html', 'privacy.html', 'guidelines.html'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))); self.clients.claim(); });
 // Network first so updates show straight away, but on a very slow connection fall back to the saved copy after 3 seconds.
