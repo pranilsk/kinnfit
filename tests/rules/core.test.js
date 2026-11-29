@@ -141,3 +141,9 @@ test('TS-17: the owner can remove reported posts, comments and messages; others 
   await assertSucceeds(deleteDoc(doc(owner(), 'public/bob/events/e1')));
   await assertSucceeds(deleteDoc(doc(owner(), 'chats/c1/messages/m1')));
 });
+
+test('TS-17: the owner can close any report; other users cannot', async () => {
+  await seed('reports/r5', { by: 'alice', reason: 'spam' });
+  await assertFails(deleteDoc(doc(verified('bob'), 'reports/r5')));
+  await assertSucceeds(deleteDoc(doc(owner(), 'reports/r5')));
+});
