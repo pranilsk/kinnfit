@@ -23,7 +23,7 @@ Format:
 - Repro: open kinnfit.com on a phone and pinch to zoom; `src/index.html` line 5 sets `maximum-scale=1, user-scalable=no`
 - Expected: people with low vision can zoom (WCAG 2.2 SC 1.4.4 Resize Text)
 - Actual: zoom is disabled
-- Status: open (product decision: removing it may change how inputs zoom on iOS; test on iPhone first)
+- Status: fixed in v3.13.0 (zoom allowed; all inputs 16px on touch screens so iOS does not auto-zoom; check on a real iPhone)
 
 ### BUG-002: CSP allows inline scripts (`'unsafe-inline'` in script-src)
 - Severity: medium
@@ -45,26 +45,26 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 | PR-02 | blocker | Deletion | app.js:1651-1698 | Delete account leaves `usernames/{name}`, filed reports and own chat/Club messages | Delete username doc, own messages and filed reports (rules need a delete path for reports) | fixed, live in v3.11.1 (28 Nov 2026); chat names map may remain, disclosed in policy |
 | PR-03 | blocker | Breach | docs/ | No breach runbook (72-hour Board report) | Add docs/BREACH-RUNBOOK.md | fixed: docs/BREACH-RUNBOOK.md (owner to fill contacts and Board channel) |
 | SEC-02 | high | XSS | app.js:3746, 3771-3772, rules:41-43 | Partner's raw `days` values (`water`, `sleep`) rendered unescaped; no field validation on days | Coerce to numbers / escape; validate days fields | fixed in app (values coerced + escaped); days rules validation still open |
-| SEC-03 / TS-04 | high | Women-only | rules:316, app.js:2138, 2464 | `profile.sex` is self-set, so women-only huddles can be joined by anyone; UI says "only women" | Say "based on profile, not verified"; consider set-once field | open |
-| TS-05 | high | Age | rules:31, 37-38 | `dob` null passes `adultDob`; year-only check lets 17-year-olds pass; public card/huddle don't require dob | Require dob; full-date compare; check dob on public/huddle create | open |
+| SEC-03 / TS-04 | high | Women-only | rules:316, app.js:2138, 2464 | `profile.sex` is self-set, so women-only huddles can be joined by anyone; UI says "only women" | Say "based on profile, not verified"; consider set-once field | fixed in v3.13.0: women-only Clubs removed (existing ones labelled not verified; rules refuse new ones) |
+| TS-05 | high | Age | rules:31, 37-38 | `dob` null passes `adultDob`; year-only check lets 17-year-olds pass; public card/huddle don't require dob | Require dob; full-date compare; check dob on public/huddle create | fixed in v3.13.0: full-date 18+ check in rules (null dob still allowed for old accounts) |
 | TS-06 | high | Block | app.js:4317, rules:219-244, 354-362 | Block is client-side only; blocked person stays in groups/huddles, can still send requests | Server-side `blocks` enforced in rules; leave shared groups | fixed in v3.12.0 for requests, notes, comments, reactions, group adds, Club joins (rules tests TS-06); group chat posts from a blocked member are hidden client-side only |
-| TS-03 | high | Meetups | app.js:2538-2541 | No safety card before joining a huddle | One-time safety card before first join/ask | open |
-| TS-07 | high | Grievance | terms.html:52-53 | No grievance officer, 24 h acknowledgement, 15-day resolution, NCII 24 h takedown (IT Rules 2021, verify with counsel) | Publish officer and timelines | open |
-| TS-08 | high | Impersonation | rules:18, 29, 169 | No Unicode normalisation; usernames allow `admin`, `kinnfit`, `support`; okName missing on many name fields (also SEC-07) | Reserved usernames; okName on every name field; confusables check in app | open |
+| TS-03 | high | Meetups | app.js:2538-2541 | No safety card before joining a huddle | One-time safety card before first join/ask | fixed in v3.13.0: safety card before first Club join |
+| TS-07 | high | Grievance | terms.html:52-53 | No grievance officer, 24 h acknowledgement, 15-day resolution, NCII 24 h takedown (IT Rules 2021, verify with counsel) | Publish officer and timelines | fixed in v3.13.0: Grievance Officer and timelines in privacy/terms (verify with counsel) |
+| TS-08 | high | Impersonation | rules:18, 29, 169 | No Unicode normalisation; usernames allow `admin`, `kinnfit`, `support`; okName missing on many name fields (also SEC-07) | Reserved usernames; okName on every name field; confusables check in app | fixed in v3.13.0: reserved usernames in rules (name confusables still open) |
 | PR-04 | high | Consent | app.js:649, privacy.html:52 | One bundled consent checkbox; no point-of-collection notice | Short notice at sign-up; separate opt-ins | open |
-| PR-05 | high | Defaults | app.js:257, 292, 1046 | Birthday and feed sharing on by default | Default off or ask at onboarding | open |
-| PR-06 | high | Retention | privacy.html:76 | Inactive deletion promised with no notice period; not implemented | 48 h+ notice and a job, or remove the promise | open |
-| PR-07 | high | Retention | privacy.html:75 | Reports/feedback 12-month retention not enforced | Purge job or reword | open |
+| PR-05 | high | Defaults | app.js:257, 292, 1046 | Birthday and feed sharing on by default | Default off or ask at onboarding | fixed in v3.13.0: private by default, birthday off by default |
+| PR-06 | high | Retention | privacy.html:76 | Inactive deletion promised with no notice period; not implemented | 48 h+ notice and a job, or remove the promise | fixed in v3.13.0: promise removed from privacy.html |
+| PR-07 | high | Retention | privacy.html:75 | Reports/feedback 12-month retention not enforced | Purge job or reword | fixed in v3.13.0: owner button deletes reports older than 12 months |
 | SEC-04 | medium | Huddles | rules:302, 320 | Huddles listable worldwide with attendee names and exact venue | Require cell filter; attendee names to members only | open |
 | SEC-05 | medium | Nearby | rules:136-146 | `hide` list enforced client-side only and readable | Enforce in rules or store privately | open |
 | SEC-06 | medium | Notifs | rules:64-71 | Friend can overwrite another's notification; `fromName` not okName | Create only; okName | open |
 | SEC-08 | medium | Plans | rules:272-276 | Plan edits and `msg` unvalidated | Validate on update and create | open |
 | SEC-09 | medium | Abuse | rules:155-169, 378-391 | Unlimited reports/feedback/areas/usernames; `reports.at` forgeable | `at == request.time`; one username per uid; App Check | open |
-| TS-09 | medium | Meetups | rules:326-327 | Host can move venue after people joined | Lock place/lat/lng once joined, or re-confirm | open |
-| TS-10 | medium | Scams | rules:310, app.js:2607 | Free-text pay field invites prepayment scams | "Never pay before meeting" warning | open |
-| TS-11 | medium | Defaults | app.js:290, 346 | Profiles public by default | Default private | open |
+| TS-09 | medium | Meetups | rules:326-327 | Host can move venue after people joined | Lock place/lat/lng once joined, or re-confirm | fixed in v3.13.0: meeting point locked once others joined |
+| TS-10 | medium | Scams | rules:310, app.js:2607 | Free-text pay field invites prepayment scams | "Never pay before meeting" warning | fixed in v3.13.0: entry fees removed |
+| TS-11 | medium | Defaults | app.js:290, 346 | Profiles public by default | Default private | fixed in v3.13.0: accounts private by default |
 | TS-12 | medium | Reports | app.js:4341 | Report copies private message text into `reports` | Keep as evidence; disclose in policy | open |
-| PR-08 | medium | Grievance | privacy.html:85 | No Data Protection Board route; personal Gmail as contact | Add Board route; role mailbox | open |
+| PR-08 | medium | Grievance | privacy.html:85 | No Data Protection Board route; personal Gmail as contact | Add Board route; role mailbox | fixed in v3.13.0: Data Protection Board link added (role mailbox still owner step) |
 | PR-09 | medium | Age/couples | privacy.html:42-44 | DOB purpose and couples health sharing consent not explicit | State purpose; explicit couples consent | open |
 | PR-10 | medium | Feedback | privacy.html:45 | Feedback stores version, screen, online status not listed | List the fields | open |
 | PR-11 | medium | Export | app.js:1702 | Export may not cover every collection | Test export against all user collections | open |
@@ -82,14 +82,20 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 | PR-14 | low | Nominee | privacy.html:84 | No in-app nominee route | Optional | open |
 | TS-16 | medium | Reporting | app.js:1349, 3647 | Non-friend profiles/usernames and feed posts outside the story view still have no report button; a Club host can't be reported as a person | Add report to public profile view and feed cards | fixed in v3.12.0 (feed posts; profiles opened from any avatar already had Report) |
 | SEC-16 | low | Reports | rules:374-376 | Report fields `chat/msg/about/text/at` aren't type-checked; quoted text and time can be invented | Type checks and `at == request.time`; moderators check the source doc | open |
-| CODE-01 | low | Dead code | app.js:2046, 2072, 4216, 4312 | Retired People nearby code still tries to write `near/` (rules now deny; line 2046 has no catch) | Remove the dead code | open |
+| CODE-01 | low | Dead code | app.js:2046, 2072, 4216, 4312 | Retired People nearby code still tries to write `near/` (rules now deny; line 2046 has no catch) | Remove the dead code | fixed in v3.13.0: retired nearby functions return early |
 | PR-15 | low | Breach | docs/BREACH-RUNBOOK.md | Contacts and Board channel blank; no email template; Firebase/Cloudflare logs not set to 1-year retention | Owner fills contacts; add template; configure log retention | open |
-| BUG-003 | low | UI | app.js reactorsSheet (opened at 1231) | "Seen by" sheet on a feed post shows "NaN undefined" instead of the time the friend saw it (seen with v3.11.1 on the owner account, 28 Nov 2026) | Format the `seen` timestamp (Firestore Timestamp, not a number) with the app's time helper; add a check | open |
+| BUG-003 | low | UI | app.js reactorsSheet (opened at 1231) | "Seen by" sheet on a feed post shows "NaN undefined" instead of the time the friend saw it (seen with v3.11.1 on the owner account, 28 Nov 2026) | Format the `seen` timestamp (Firestore Timestamp, not a number) with the app's time helper; add a check | fixed in v3.13.0 |
 | SEC-17 | high | Groups | rules chats update (admin adds member) | A group admin can add any friend to a group without that person agreeing; with client-only block this is a harassment path | Invite + accept flow (pending member list), or let people turn off being added | open |
 | TS-17 | high | Moderation | rules reports/admin | Owner can only read reports; removing a post/message or suspending a user needs the Firebase console (Apple 1.2 / Play UGC want timely action) | Admin remove-content and suspend path (custom claim + rules, or a Cloud Function) | fixed in v3.12.0 (owner Check/Remove/Close in the dashboard, rules test TS-17); suspension stays in the Firebase console |
 | TS-18 | high | Filtering | app.js photo/text posts, chats | No filtering of objectionable text or images (photos stored as data URLs up to 220 KB); stores require a filtering method | Word filter on posts/comments/names; image check (SafeSearch via function) or review queue | text fixed in v3.12.0 (word filter on send + masking on display); image check still open (needs Cloud Functions/Blaze or manual review) |
-| TS-19 | medium | Terms | terms.html | No explicit "no tolerance for objectionable content or abusive users" term accepted at sign-up (Apple 1.2) | Add the clause and link guidelines.html from the sign-up consent | open |
+| TS-19 | medium | Terms | terms.html | No explicit "no tolerance for objectionable content or abusive users" term accepted at sign-up (Apple 1.2) | Add the clause and link guidelines.html from the sign-up consent | fixed in v3.13.0: zero-tolerance clause in terms and sign-up consent |
 | STORE-01 | high | Stores | docs/STORE-READINESS.md | Not submittable to App Store / Play yet: no native wrapper, no assetlinks.json, iOS push needs APNs, CSAE standards, deletion web URL, privacy/data-safety forms | See docs/STORE-READINESS.md | open |
+| UX-01 | medium | Accessibility | app.js feedItem, story bar | Tap targets too small: Report 55x18, Seen by 80x18, Show me 58x18, story + 22x22 (Apple 44pt, WCAG 24px) | Pad to 44 px min height | fixed in v3.13.0: larger tap areas |
+| COPY-01 | high | Misleading | app.js:2830 onboarding | "Private by default" screen, but accounts/posts are public by default (only food/weight private) | Private by default (TS-11) or reword | fixed in v3.13.0: accounts now private by default, so the claim is true |
+| SEC-18 | low | Disclosure | kinnfit.com/SETUP.txt, /firestore.rules | Owner notes and rules publicly downloadable | Leave them out of the upload | open |
+| SEC-19 | low | Headers | Cloudflare | No HSTS header | Enable HSTS in Cloudflare SSL/TLS | open |
+| SEO-01 | low | Site | src/ | No robots.txt (returns the app page) | Add robots.txt | fixed in v3.13.0: robots.txt |
+| STORE-02 | high | Stores | docs/STORE-READINESS.md s5 | Paid-plan features to remove or limit: women-only Clubs, Club fees, photo moderation, auto-deletion promises | See section 5 | partly fixed in v3.13.0: women-only, fees, group-chat photos, auto-delete promise removed; App Check still owner step |
 | CSP-03 | low | CSP | live console, kinnfit.com | Cloudflare Web Analytics beacon (static.cloudflareinsights.com) is injected but blocked by CSP, so analytics don't work; Firebase Auth's apis.google.com loader also blocked (not needed for email sign-in) | Owner: turn Web Analytics off in Cloudflare, or allow it in CSP and name it in privacy.html | open |
 
 Standing checks passed: browser API key is referrer-restricted to kinnfit.com (other referrers and no referrer are blocked); admin email matches in rules and config. App Check still off.

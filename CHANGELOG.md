@@ -2,6 +2,35 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v3.13.0 - 29 Nov 2026 (app store readiness)
+Rules publish needed: yes.
+
+### Removed (would need paid services to run safely)
+- Women-only Clubs: gender can't be verified for free. Existing ones show "self-declared, not verified" until they end; the rules refuse new ones.
+- Club entry fees and "how to pay" text. Existing fees show "Never pay before you meet" until they end; the rules refuse new fees.
+- Photos in group chats. Photos stay in 1-to-1 chats and posts (rules enforced).
+- The "inactive accounts are deleted after 12 months" promise.
+
+### Safety
+- 18+ checked on the full birth date on the server (TS-05).
+- Reserved usernames (admin, support, kinnfit, official, ...) can't be claimed (TS-08).
+- "Before you meet" safety card before the first Club join (TS-03).
+- The meeting point can't move once others have joined (TS-09).
+- New report reason "Child sexual abuse or exploitation", first in the list; child-safety section in the guidelines.
+- Sign-up consent names the Community guidelines and their zero-tolerance rule.
+
+### Privacy
+- Accounts are private by default (only crew sees posts); birthday sharing is off by default. Anyone who never chose public becomes private (TS-11, PR-05).
+- Privacy Policy: Grievance Officer with 24-hour acknowledgement and 15-day resolution, Data Protection Board link, "Delete your account" section that works without the app, retention text matches what happens.
+- Owner dashboard: "Delete reports older than 12 months".
+
+### Fixes
+- "Seen by" shows the time instead of "NaN undefined" (BUG-003).
+- Pinch-to-zoom works again; inputs are 16 px so iPhones don't auto-zoom (BUG-001).
+- Bigger tap areas for Report, Seen by, Show me and the story + (UX-01).
+- Retired People nearby code no longer writes to the database (CODE-01).
+- robots.txt added.
+
 ## v3.12.0 - 29 Nov 2026 (moderation and blocking)
 Rules publish needed: yes.
 

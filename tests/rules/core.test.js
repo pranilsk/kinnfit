@@ -147,3 +147,37 @@ test('TS-17: the owner can close any report; other users cannot', async () => {
   await assertFails(deleteDoc(doc(verified('bob'), 'reports/r5')));
   await assertSucceeds(deleteDoc(doc(owner(), 'reports/r5')));
 });
+
+// v3.13.0: store-readiness rules
+const iso = (d) => d.toISOString().slice(0, 10);
+const yearsAgo = (y, plusDays = 0) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - y); d.setUTCDate(d.getUTCDate() + plusDays); return iso(d); };
+const club = (over = {}) => ({ by: 'alice', byName: 'Alice', title: 'Run', kind: 'run', when: Timestamp.fromMillis(Date.now() + 864e5), dur: 60, place: 'Park', lat: 12.97, lng: 77.59, cell: '51_310', fee: 0, pay: '', mode: 'open', cap: 10, women: false, going: ['alice'], names: { alice: 'Alice' }, nope: [], note: '', status: 'on', at: serverTimestamp(), edited: false, ...over });
+
+test('TS-05: 18+ is checked on the full date, not just the year', async () => {
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice'), { dob: yearsAgo(18, 1) }));
+  await assertSucceeds(setDoc(doc(verified('bob'), 'users/bob'), { dob: yearsAgo(18, -1) }));
+});
+test('TS-08: reserved usernames cannot be claimed', async () => {
+  for (const n of ['admin', 'support', 'kinnfit_help', 'theofficial']) await assertFails(setDoc(doc(verified('alice'), 'usernames/' + n), { uid: 'alice' }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'usernames/alice_runs'), { uid: 'alice' }));
+});
+test('STORE-02: new Clubs cannot be women-only or charge a fee', async () => {
+  await assertFails(setDoc(doc(verified('alice'), 'huddles/h1'), club({ women: true })));
+  await assertFails(setDoc(doc(verified('alice'), 'huddles/h2'), club({ fee: 200, pay: 'cash' })));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'huddles/h3'), club()));
+});
+test('TS-09: the host cannot move the meeting point after others joined', async () => {
+  const base = club({ going: ['alice', 'bob'], names: { alice: 'Alice', bob: 'Bob' }, at: 1 });
+  await seed('huddles/h1', base);
+  await assertFails(updateDoc(doc(verified('alice'), 'huddles/h1'), { place: 'Other park', lat: 12.98, cell: '51_310' }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'huddles/h1'), { note: 'Bring water' }));
+});
+test('STORE-02: photos only in 1-to-1 chats, not group chats', async () => {
+  await friends('alice', 'bob');
+  await seed('chats/alice_bob', { type: 'dm', members: ['alice', 'bob'] });
+  await seed('chats/g1', { type: 'group', members: ['alice', 'bob'], admins: ['alice'] });
+  const photo = 'data:image/jpeg;base64,AAAA';
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/alice_bob/messages/m1'), { from: 'alice', photo, at: serverTimestamp() }));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/g1/messages/m1'), { from: 'alice', photo, at: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/g1/messages/m2'), { from: 'alice', text: 'hi', at: serverTimestamp() }));
+});

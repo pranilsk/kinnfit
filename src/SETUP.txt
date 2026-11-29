@@ -117,6 +117,14 @@ UPDATING TO v3.2 (Huddle)
 3. Open https://kinnfit.com, close and reopen the app, open Huddle and check the map shows streets.
 Map: free OpenFreeMap tiles (no key). The site's security headers (_headers) allow tiles.openfreemap.org. If the map ever stops loading, the Huddle list still works.
 
+UPDATING TO v3.13.0 (29 Nov 2026) - app store readiness
+Rules publish: yes. Run the GitHub "deploy" workflow (it publishes the rules), then upload the site zip from releases/ to Cloudflare Pages > kinnfit > Create deployment > Production.
+What people will notice:
+- Accounts are private by default and birthdays are hidden unless turned on.
+- Clubs: no women-only option, no entry fees, a safety card before the first join, the meeting point is fixed once people join.
+- No photos in group chats (1-to-1 chats still allow photos).
+- Pinch-to-zoom works; "Seen by" shows times; a new child-safety report reason.
+
 UPDATING TO v3.12.0 (29 Nov 2026) - moderation and blocking
 Rules publish: yes. The GitHub "deploy" workflow publishes the rules and the site together (Actions > deploy > Run workflow, type deploy).
 What people will notice:
