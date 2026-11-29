@@ -90,6 +90,12 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 | TS-18 | high | Filtering | app.js photo/text posts, chats | No filtering of objectionable text or images (photos stored as data URLs up to 220 KB); stores require a filtering method | Word filter on posts/comments/names; image check (SafeSearch via function) or review queue | text fixed in v3.12.0 (word filter on send + masking on display); image check still open (needs Cloud Functions/Blaze or manual review) |
 | TS-19 | medium | Terms | terms.html | No explicit "no tolerance for objectionable content or abusive users" term accepted at sign-up (Apple 1.2) | Add the clause and link guidelines.html from the sign-up consent | open |
 | STORE-01 | high | Stores | docs/STORE-READINESS.md | Not submittable to App Store / Play yet: no native wrapper, no assetlinks.json, iOS push needs APNs, CSAE standards, deletion web URL, privacy/data-safety forms | See docs/STORE-READINESS.md | open |
+| UX-01 | medium | Accessibility | app.js feedItem, story bar | Tap targets too small: Report 55x18, Seen by 80x18, Show me 58x18, story + 22x22 (Apple 44pt, WCAG 24px) | Pad to 44 px min height | open |
+| COPY-01 | high | Misleading | app.js:2830 onboarding | "Private by default" screen, but accounts/posts are public by default (only food/weight private) | Private by default (TS-11) or reword | open |
+| SEC-18 | low | Disclosure | kinnfit.com/SETUP.txt, /firestore.rules | Owner notes and rules publicly downloadable | Leave them out of the upload | open |
+| SEC-19 | low | Headers | Cloudflare | No HSTS header | Enable HSTS in Cloudflare SSL/TLS | open |
+| SEO-01 | low | Site | src/ | No robots.txt (returns the app page) | Add robots.txt | open |
+| STORE-02 | high | Stores | docs/STORE-READINESS.md s5 | Paid-plan features to remove or limit: women-only Clubs, Club fees, photo moderation, auto-deletion promises | See section 5 | open |
 | CSP-03 | low | CSP | live console, kinnfit.com | Cloudflare Web Analytics beacon (static.cloudflareinsights.com) is injected but blocked by CSP, so analytics don't work; Firebase Auth's apis.google.com loader also blocked (not needed for email sign-in) | Owner: turn Web Analytics off in Cloudflare, or allow it in CSP and name it in privacy.html | open |
 
 Standing checks passed: browser API key is referrer-restricted to kinnfit.com (other referrers and no referrer are blocked); admin email matches in rules and config. App Check still off.

@@ -1,59 +1,108 @@
-# KinnFit - Security and app store readiness (29 Nov 2026, v3.11.1)
+# KinnFit - App Store and Google Play readiness (v2, 29 Nov 2026, live v3.12.0 / rules v3.12.1)
 
-Scope: live Firestore rules (checked against the repo, identical), `src/_headers` CSP, `src/config.js`, app code checks, the open backlog in `bugs/BUGS.md`, and Apple App Store / Google Play policy requirements. Store policy points are from current public guidelines; confirm the exact wording when you submit.
+Store policy points come from the published Apple App Review Guidelines and Google Play policies as of late 2026. Check the exact wording when you submit.
 
-## 1. Hard blockers - the app cannot be submitted as it is
+## 1. What was tested
 
-| # | Store | Issue | What to do |
+| Check | Result |
+|---|---|
+| Quality gates (`loops/run-gates.ps1`): release consistency, JS syntax, 23 Firestore rules tests | Pass |
+| Guardrail evals | 57/57 pass |
+| Live site kinnfit.com | 200, serves v3.12.0 (service worker, index, app.js carry the new code) |
+| Live Firestore rules | v3.12.1, read back from Firebase, identical to the repo |
+| Legal pages /privacy, /terms, /guidelines | 200 (the .html URLs 308-redirect to them) |
+| Signed-out flow at 375 px (onboarding x3, sign-up form) | No overflow, all inputs labelled, 18+ notice, consent checkbox; client age check uses the full date |
+| Signed-in walkthrough at 375 px, read-only (Home, People, Track, Chats, Me, Settings) | No JS errors, no overflow, no unlabelled buttons or broken text |
+| Security headers | CSP, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy present; **no HSTS** |
+| Store files | **No** `/.well-known/assetlinks.json`, no `apple-app-site-association`, no `robots.txt` (all return the app page) |
+
+Not tested: real phones (iOS Safari / Android Chrome), push delivery, offline mode, and any flow that writes data (to avoid changing live data).
+
+## 2. New bugs found in this pass
+
+| ID | Severity | Issue | Fix |
 |---|---|---|---|
-| B1 | Both | **There is no store app.** KinnFit is a PWA (website). Neither store accepts a URL. | Android: wrap with a Trusted Web Activity (Bubblewrap / PWABuilder). iOS: wrap with Capacitor (WKWebView) plus native features. |
-| B2 | Apple | **Guideline 4.2 (minimum functionality):** a plain website in a wrapper is rejected. | Add real native value: native push (APNs), native location prompt, share sheet, offline shell, optionally HealthKit step/workout import. |
-| B3 | Apple | **Web push does not work inside an iOS wrapper.** The `kinnfit-push` Worker sends VAPID web push, which WKWebView cannot receive. The service worker / offline cache also does not run in a Capacitor WKWebView. | Add APNs (directly or via Firebase Cloud Messaging) and a native push token path in the Worker; bundle the app shell in the app. |
-| B4 | Android | **No Digital Asset Links file.** `src/.well-known/assetlinks.json` is missing, so a TWA would show a browser address bar (and can be rejected as a webview spam app). | Generate the signing key fingerprint and publish `/.well-known/assetlinks.json` with Pages. |
-| B5 | Android | **New personal developer accounts must run a closed test with at least 12 testers for 14 days** before production access. | Plan two weeks and recruit 12+ testers. |
-| B6 | Both | **User-generated content rules (Apple 1.2, Play UGC policy)** need all four: a way to filter objectionable content, report, block, and act on reports quickly. KinnFit is missing parts: <br>- **Block is client-side only** (TS-06): a blocked person can still send requests, stay in groups and huddles, and message in groups.<br>- **No content filtering** of text or photos (photos are stored as data URLs up to 220 KB with no check).<br>- **Report button missing** on non-friend profiles, usernames and feed cards outside stories (TS-16).<br>- **The owner cannot remove content or ban a user from the app**: rules only let the admin *read* reports. Removing a post or message needs the Firebase console. | Server-side `blocks` enforced in rules; a basic word filter plus image check (for example Cloud Vision SafeSearch through a function, or manual review queue); report everywhere; an admin "remove content / suspend user" path. |
-| B7 | Android | **Child Safety Standards policy** (social apps): you must publish CSAE (child sexual abuse and exploitation) standards, an in-app way to report it, a named contact, and act on it - even for an 18+ app. | Add a CSAE section to guidelines.html, a "child safety" report reason, and name the contact in Play Console. |
-| B8 | Both | **Account deletion outside the app.** In-app deletion exists (`deleteAccount`, password re-check). Play also wants a **web link** where people can ask for deletion without the app. | Add a deletion request page (or a section in privacy.html with a form/email) and put its URL in the Play Data safety form. |
-| B9 | Both | **Privacy forms must match the app:** Apple privacy labels plus a `PrivacyInfo.xcprivacy` manifest; Play Data safety form; Play **Health apps declaration** (fitness and health logs). Data collected: email, name, date of birth, sex, health and fitness logs, precise location (huddles, runs), photos, messages, usage stats. | Fill these in from privacy.html; fix the privacy gaps below first so the answers are true. |
+| BUG-003 | Low (but visible) | Still present: "Seen by" sheet shows **"NaN undefined"** instead of the time | Format the Firestore Timestamp with the app's time helper |
+| UX-01 | Medium | Tap targets too small: **⚑ Report** (55x18 px), **Seen by** (80x18), **Show me** (58x18), story **+** (22x22). Apple asks for 44x44 pt, WCAG 2.2 for at least 24x24 | Min height 44 px via padding (no layout change) |
+| COPY-01 | High for review | Onboarding says **"Private by default"**, but accounts and posts are **public** by default (only food/weight are private). Reviewers treat this as misleading | Make accounts private by default (also fixes TS-11), or change the wording |
+| SEC-18 | Low | `SETUP.txt` and `firestore.rules` are publicly downloadable from kinnfit.com (owner notes, admin email) | Exclude them from the upload (zip only the app files) |
+| SEC-19 | Low | No HSTS header | Cloudflare > SSL/TLS > Edge Certificates > HSTS on (free) |
+| SEO-01 | Low | No robots.txt | Add a 2-line robots.txt |
+| CODE-01 | Low | Retired People-nearby code still writes to `near/` (2 places; rules deny it) | Delete the dead code |
 
-## 2. High risk of rejection or removal (fix before submitting)
+## 3. Store blockers - must be fixed before submitting
 
-| # | Area | Issue | Ref |
-|---|---|---|---|
-| H1 | Misleading claim | **"Women-only" huddles are not enforced**: `profile.sex` is self-set, so anyone can join. Reviewers treat false safety claims harshly (Apple 1.1.6 / 2.3, Play deceptive behaviour). | SEC-03 / TS-04 |
-| H2 | Age | **18+ check is weak**: a missing `dob` passes `adultDob`, and only the year is compared, so some 17-year-olds pass. Apple 18+ rating and Play target-audience settings need a real gate. Some US states now require store age signals (Apple Declared Age Range, Play Age Signals): check before launch. | TS-05 |
-| H3 | Meetups | **No safety card before meeting strangers**; host can move the venue after people join; free-text pay field invites prepayment scams. | TS-03, TS-09, TS-10 |
-| H4 | Privacy defaults | Profiles **public by default**, birthday and feed sharing **on by default**, one bundled consent checkbox. Apple 5.1.1 and DPDP want clear, separate consent. | TS-11, PR-04, PR-05 |
-| H5 | Promises not kept | privacy.html promises inactive-account deletion and 12-month report/feedback deletion, but nothing does it. Store forms must match reality. | PR-06, PR-07 |
-| H6 | India law | No grievance officer and timelines (IT Rules 2021) or Data Protection Board route; contact is a personal Gmail. | TS-07, PR-08 |
-| H7 | Impersonation | Usernames like `admin`, `kinnfit`, `support` are allowed; no look-alike character check. | TS-08 |
-| H8 | Abuse / bots | **App Check is off** (`appCheckKey` empty), and nothing limits how many reports, requests, usernames or area counts one account can create. Anyone with the public config can script the database. | SEC-09, standing item |
-| H9 | Groups | **A group admin can add any friend to a group without that person agreeing** (rules: admin adds one member). Combined with client-only block, this is a harassment path. | new SEC-17 |
-| H10 | Terms | terms.html has no explicit "no tolerance for objectionable content or abusive users" clause that users accept (Apple 1.2 asks for it). guidelines.html covers the rules but isn't framed as an accepted EULA term. | new TS-19 |
+| # | Store | Blocker | End-to-end solution | Cost |
+|---|---|---|---|---|
+| B1 | Both | **There is no store app.** KinnFit is a website (PWA). | Android: wrap as a **Trusted Web Activity** with Bubblewrap/PWABuilder (the site stays the app). iOS: **Capacitor** shell that bundles `src/` (see B2-B3). | Free tools |
+| B2 | Apple | **Guideline 4.2: a website in a wrapper is rejected.** | Add real native value in the iOS build: native push (APNs), native location prompt, share sheet, offline bundled shell, optional **HealthKit** step/workout import, home-screen widgets later. | Free |
+| B3 | Apple | **Web push and the service worker don't work inside an iOS app.** The `kinnfit-push` Worker sends VAPID web push only. | Use **Firebase Cloud Messaging** (free) in the Capacitor app; store the FCM token; teach the Worker to send FCM HTTP v1 messages besides web push. Bundle the app shell in the app instead of relying on the service worker. | Free (FCM, Workers free tier) |
+| B4 | Google | **No Digital Asset Links file**, so a TWA shows a browser bar and can be rejected as a webview spam app. | Generate the app signing key, publish `src/.well-known/assetlinks.json` with its SHA-256 fingerprint, and add a `_headers` rule so it is served as JSON. | Free |
+| B5 | Google | **New personal developer accounts need a closed test with 12+ testers for 14 days** before production. | Recruit 12 testers (friends, gym crew), run the closed test, keep them active for 14 days. | Free (time) |
+| B6 | Both | **User-generated content rules** (Apple 1.2, Play UGC): filter, report, block, act quickly, and accepted terms. Done in v3.12.0: server blocking, report on all surfaces, owner remove, text filter. **Still missing:** (a) photo filtering, (b) a "no tolerance for objectionable content" term accepted at sign-up (TS-19), (c) group posts from a blocked person are still visible to others. | (a) see Section 5 (paid, so limit/remove); (b) add the clause to terms.html and the sign-up checkbox text; (c) leave as is (others can report) or auto-leave shared groups on block. | Free except (a) |
+| B7 | Google | **Child Safety Standards policy** for social apps: published CSAE standards, an in-app way to report it, a named contact, compliance with law. Applies even to 18+ apps. | Add a "Child safety" section to guidelines.html, a report reason "Child sexual abuse or exploitation" (first in the list), and your contact in Play Console. | Free |
+| B8 | Google | **Account deletion web link** (usable without the app). In-app deletion exists. | Add a "Delete your account" section to /privacy with steps and an email/form link; put that URL in the Play Data safety form. | Free |
+| B9 | Both | **Privacy forms must match reality**: Apple privacy labels + `PrivacyInfo.xcprivacy`, Play Data safety, Play **Health apps declaration**, Play **location permission declaration**. Data: email, name, date of birth, sex, health/fitness logs, precise location (Clubs, runs), photos, messages, usage stats. | Fill them from privacy.html after the privacy fixes in Section 4. Declare location as foreground only. | Free |
+| B10 | Both | **Developer accounts.** | Apple Developer Program (US$99/year) and Google Play Console (US$25 once). You also need a Mac or a cloud Mac build service for iOS (Codemagic has a free tier). | **Paid store fees, unavoidable** |
 
-## 3. Security findings in the live rules and config (not store blockers on their own)
+## 4. High risk of rejection or later removal - fix before submitting
 
-| Severity | Issue | Ref |
+| # | Issue | Solution (all free) |
 |---|---|---|
-| Medium | Huddles can be listed worldwide (limit 100) with attendee names and exact venue | SEC-04 |
-| Medium | A friend can overwrite a notification another friend sent; `fromName` not name-checked | SEC-06 |
-| Medium | Plan edits and `msg` not validated | SEC-08 |
-| Medium | `users/{uid}/days` writes have no field validation (partner sees the values) | SEC-02 (rules part) |
-| Medium | CSP still allows `'unsafe-inline'` scripts | BUG-002 |
-| Low | Report fields and `at` time can be invented | SEC-16, SEC-09 |
-| Low | Partner can read the whole `users` doc, not just shared health data | SEC-11 |
-| Low | Notification click can open off-site URLs | SEC-13 |
-| Low | Admin email is hard-coded in rules and visible in the public `config.js` | SEC-14 |
-| Low | Firebase SDK 10.12.2 and MapLibre 4.7.1 are old, hand-pinned copies | SEC-15 |
-| Low | Pinch zoom disabled (`user-scalable=no`): accessibility issue reviewers may flag | BUG-001 |
-| Low | Cloudflare analytics beacon injected but blocked by CSP | CSP-03 |
+| H1 | **"Women-only" Clubs aren't enforced** (sex is self-set). A false safety claim. | **Remove the women-only option** (real verification needs a paid ID service). See Section 5. |
+| H2 | **Weak 18+ check on the server** (missing or year-only birth date passes) (TS-05). | Require a full birth date in the rules and compare the full date; keep the client check. Use **Apple Declared Age Range** and **Google Play Age Signals** (free) in the native apps where the law requires them. |
+| H3 | **Meetup safety**: no safety notice before meeting strangers (TS-03); host can move the venue after people join (TS-09); free-text payment field invites prepayment scams (TS-10). | One-time safety card before first join; lock place/time once others have joined (or notify everyone); **remove the fee/payment fields** (see Section 5) or show "Never pay before you meet". |
+| H4 | **Privacy defaults and consent**: public profiles, birthday and feed sharing on by default; one bundled consent checkbox (TS-11, PR-04, PR-05) and COPY-01. | Private by default; separate opt-ins for birthday and feed sharing; short notice at sign-up. |
+| H5 | **Promises the app doesn't keep**: privacy.html says inactive accounts and reports/feedback are deleted after 12 months, but nothing does it (PR-06, PR-07). | Automatic deletion needs scheduled Cloud Functions (paid). **Remove the promises** from privacy.html, and add an owner-dashboard "Delete reports older than 12 months" button (free, rules already allow it). |
+| H6 | **India IT Rules / DPDP**: no grievance officer, response timelines or Data Protection Board route; contact is a personal Gmail (TS-07, PR-08). | Name a grievance officer (you), publish timelines (acknowledge 24 h, resolve 15 days), add the Board route, use a role address (for example support@kinnfit.com via Cloudflare Email Routing, free). |
+| H7 | **Impersonation**: usernames like `admin`, `kinnfit`, `support` allowed (TS-08). | Reserved-username list in rules and app. |
+| H8 | **App Check is off**; no per-account limits on reports, requests, usernames (SEC-09). Bots could drain the free Firestore quota. | Turn on App Check with **reCAPTCHA v3 (free)** on web and **Play Integrity / App Attest (free)** in the apps; enforce after a day of monitoring. |
+| H9 | **Group add without consent** (SEC-17). | Invite + accept: added people appear as "invited" until they accept. |
+| H10 | **Accessibility**: pinch-zoom disabled (BUG-001), small tap targets (UX-01). | Remove `maximum-scale=1, user-scalable=no`; 44 px targets. |
 
-What is already good: every collection is closed by default; health logs are owner-only (plus an agreed partner); email verification is required for social actions; field allow-lists and size caps on most writes; friend-only DMs; People nearby fully closed; in-app account deletion and data export; report reasons on comments, posts, profiles, huddles and chats; email/password sign-in only, so **Sign in with Apple is not required**.
+## 5. Features that need a paid plan - recommendation: remove or limit them
 
-## 4. Suggested order
+KinnFit runs on the free Firebase **Spark** plan and Cloudflare's free tier. These would need **Firebase Blaze (pay as you go)** or a paid service:
 
-1. Server-side block, report everywhere, admin remove/suspend, basic text and photo filtering, CSAE section (B6, B7).
-2. Fix the age gate, women-only wording, group consent, safety card, privacy defaults and the policy promises (H1-H7, H9, H10).
-3. Turn on App Check (H8).
-4. Android first: assetlinks.json, Bubblewrap TWA, Data safety + Health declaration, deletion URL, 12-tester closed test (B4, B5, B8, B9).
-5. iOS: Capacitor shell, APNs push, bundled offline shell, privacy manifest, then submit (B1-B3, B9).
+| Feature / need | Why it costs | Recommendation (free) |
+|---|---|---|
+| **Automatic photo moderation** (nudity/violence check on uploads) | Needs Cloud Functions + Cloud Vision (Blaze) | **Limit photos**: remove photo upload from **group chats** and from **public** posts (photos only in 1-to-1 chats and friends-only posts), keep Report + owner Remove. If you want zero risk, **remove photo uploads entirely** (keep emoji avatars). |
+| **Verified women-only Clubs** | Needs a paid ID/gender verification service | **Remove the women-only option.** |
+| **Entry fees on Clubs** (fee + "pay the host" text) | Safe in-app payments need a payment provider (fees) and Apple/Google payment rules | **Remove the fee and payment fields**; Clubs become free meetups. |
+| **Automatic deletion** of inactive accounts / old reports | Needs scheduled Cloud Functions (Blaze) | **Remove the promises** from the privacy policy; owner deletes old reports with a dashboard button. |
+| **In-app account suspension** | Needs the Admin SDK on a server (Functions) | Keep suspending in **Firebase console > Authentication > Disable** (free). |
+| **Server-side rate limiting / spam scoring** | Functions | App Check (free) + rules caps. |
+
+Everything else (FCM push, App Check with reCAPTCHA v3 / Play Integrity / App Attest, Cloudflare Pages + Worker, Bubblewrap, Capacitor, Health Connect / HealthKit) is free at KinnFit's size. Watch the Spark limit of **50,000 Firestore reads a day**: the new block checks add a few reads per write.
+
+## 6. Lower-severity items (fix when convenient)
+
+SEC-04 (Clubs listable worldwide with names and exact venue), SEC-05, SEC-06 (notification overwrite), SEC-08 (plan edits unvalidated), SEC-02 rules part (daily-log fields unvalidated), BUG-002 (CSP allows inline scripts), SEC-11, SEC-12, SEC-13 (notification click can open other sites), SEC-14 (admin email public), SEC-15 (Firebase SDK 10.12.2 and MapLibre 4.7.1 are old), SEC-16, TS-12 to TS-15, PR-09 to PR-15, CSP-03, SEC-18, SEC-19, SEO-01, CODE-01, BUG-003. Full list: `bugs/BUGS.md`.
+
+## 7. End-to-end plan
+
+**Step 1 - Web fixes (free, one release, v3.13.0)**
+1. Remove features: women-only option, Club fee/payment fields, photos in group chats and public posts (or all photos).
+2. Privacy: private by default (fixes COPY-01), separate opt-ins, remove the auto-deletion promises, add grievance officer + Board route + role email, add "Delete your account" web section (B8).
+3. Safety: server-side full-date 18+ check, safety card before first Club join, lock venue after joins, reserved usernames, group invite + accept, child-safety section and report reason (B7), "no tolerance" term at sign-up (B6b).
+4. Fix BUG-003, UX-01, BUG-001, CODE-01; add robots.txt; stop uploading SETUP.txt and firestore.rules; turn on HSTS.
+5. Turn on App Check (reCAPTCHA v3), monitor a day, enforce.
+6. Gates, `/kinnfit-secure`, deploy (rules via workflow, site via zip upload).
+
+**Step 2 - Android (Google Play) - about 1-2 weeks including the 14-day test**
+1. Play Console account (US$25).
+2. Bubblewrap: `bubblewrap init --manifest https://kinnfit.com/manifest.webmanifest`, package `com.kinnfit.app`, build signed AAB.
+3. Publish `/.well-known/assetlinks.json` (B4) and verify the TWA opens without a browser bar.
+4. Store listing, screenshots (Figma file already has 45 screens), content rating questionnaire (18+, user interaction, shares location), Data safety, Health apps declaration, location declaration (foreground), child-safety contact, deletion URL, target audience 18+.
+5. Closed test: 12+ testers for 14 days (B5), then request production.
+
+**Step 3 - iOS (App Store) - about 2-4 weeks**
+1. Apple Developer Program (US$99/year); Mac or Codemagic free tier.
+2. Capacitor project that bundles `src/`; plugins: push (FCM), geolocation, share, camera (if photos kept), optional HealthKit.
+3. Push: FCM tokens on iOS, Worker sends via FCM (B3).
+4. Sign-in stays email/password (no Sign in with Apple needed).
+5. Privacy manifest, App Privacy labels, age rating 18+, review notes with a demo account and an explanation of report/block/moderation.
+6. TestFlight beta, then submit.
+
+**Step 4 - After launch**
+Weekly `/kinnfit-operate`: reports answered within 24 hours, quota check, crash/feedback review.
