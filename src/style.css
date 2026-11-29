@@ -67,7 +67,7 @@ h2{font-size:21px;letter-spacing:-.03em;font-weight:700;margin:0;text-wrap:balan
 .item .name{font-weight:700;font-size:14px}
 .item .meta{color:var(--muted);font-size:12.5px;font-weight:600}
 .x{width:30px;height:30px;border-radius:9px;background:var(--s2);color:var(--muted);font-weight:800;flex-shrink:0}
-.input{width:100%;min-width:0;max-width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--chipb);background:var(--card);font-size:15px;box-sizing:border-box}
+.input{width:100%;min-width:0;max-width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--chipb);background:var(--card);font-size:16px;box-sizing:border-box}
 .stepper{display:flex;align-items:center;justify-content:space-between;padding:5px;border-radius:14px;background:var(--s2);flex:1;min-width:0}
 .stepper button{flex:0 0 auto}
 .stepper button{width:34px;height:34px;border-radius:10px;background:var(--card);font-size:18px;font-weight:800}
@@ -1136,3 +1136,9 @@ select.hbtn{-webkit-appearance:none;appearance:none;text-align:center;text-align
 .createwrap .cta.accent{background:#1F9E73}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .createwrap .acttile2.on{background:#15362B}:root:not([data-theme="light"]) .createwrap{background:radial-gradient(120% 60% at 100% 0,rgba(31,158,115,.18),transparent 60%),var(--bg)}}
 :root[data-theme="dark"] .createwrap .acttile2.on{background:#15362B}
+
+/* v3.13.0 UX-01: bigger tap areas for small text buttons, without changing how they look */
+.seenline,.splus,button[data-sheet="install"]:not(.chip){position:relative}
+.seenline::after,.splus::after,button[data-sheet="install"]:not(.chip)::after{content:"";position:absolute;inset:-13px -6px}
+/* v3.13.0 BUG-001: zoom is allowed again, so keep every field at 16px on phones to stop iOS auto-zooming on focus */
+@media (pointer:coarse){input,textarea,select{font-size:16px!important}}

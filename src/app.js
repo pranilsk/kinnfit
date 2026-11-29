@@ -1,7 +1,7 @@
 import * as fb from './fb.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '3.12.0';
+const VERSION = '3.13.0';
 const APP = 'KinnFit';
 const TERMS_VERSION = '2026-10-23';
 
@@ -160,7 +160,7 @@ const SLOTS = ['Breakfast','Lunch','Snack','Dinner'];
 const ACTIVITY = [['Mostly sitting',1.2],['Light (1–3 days a week)',1.375],['Moderate (3–5 days)',1.55],['Very active (6–7 days)',1.725]];
 const GOALS = [['lose','Lose fat',-400],['keep','Stay where I am',0],['gain','Build muscle',250]];
 const FEEDBACK_TYPES = ['Idea','Bug','Slow loading','Lost data','Stats','Something else'];
-const REPORT_REASONS = ['This person is under 18','Threats or violence','Harassment or bullying','Sexual content or nudity','Scam, money or selling','Pretending to be someone else','Body shaming','Unsafe health advice','Spam','Something else'];
+const REPORT_REASONS = ['Child sexual abuse or exploitation','This person is under 18','Threats or violence','Harassment or bullying','Sexual content or nudity','Scam, money or selling','Pretending to be someone else','Body shaming','Unsafe health advice','Spam','Something else'];
 const NUDGES = ['👋 Let’s move today?','🔥 Keep the streak going!','🏃 Walk later? I’m in.'];
 
 // ---------------- helpers ----------------
@@ -254,7 +254,7 @@ async function once(key, fn){ if(busy.has(key)) return; busy.add(key); try{ retu
 let unsubs = [], msgUnsub = null, pendingWrites = 0, online = navigator.onLine;
 let importOffer = false;
 
-function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, nearbyPrefs:null, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, wins:[], favFriends:[], notifSeenAt:0, bgoal:null, shareBday:true};}
+function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, nearbyPrefs:null, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, wins:[], favFriends:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true};}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);}
 let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?`<div class="toast" role="status">${esc(msg)}</div>`:'';clearTimeout(toastT);if(msg)toastT=setTimeout(()=>toast(''),2800);}
 
@@ -289,7 +289,7 @@ function publish(){
   if(S.username) body.username=S.username;
   if(S.private===true) body.private=true;
   if(lastAtPub) body.lastAt=lastAtPub;
-  if(S.shareBday!==false&&S.profile&&S.profile.dob) body.bday=S.profile.dob.slice(5);
+  if(S.shareBday===true&&S.profile&&S.profile.dob) body.bday=S.profile.dob.slice(5);
   const key=JSON.stringify(Object.assign({},body,{lastAt:0,photo:S.photo?'y':''}))+'|'+today();
   if(key===lastPub) return; lastPub=key;
   fb.set(`public/${U.uid}`, Object.assign(body,{updatedAt:fb.now()})).catch(()=>{});
@@ -351,7 +351,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.nearbyPrefs=u.nearbyPrefs||null; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday!==false; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private===true;
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.nearbyPrefs=u.nearbyPrefs||null; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false;
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -654,7 +654,7 @@ function vAuth(){
       <label class="label" for="su-email">Email</label><input class="input" id="su-email" type="email" autocomplete="email" required>
       <label class="label" for="su-pw">Password (8 or more characters)</label><input class="input" id="su-pw" type="password" autocomplete="new-password" minlength="8" required>
       <label class="label" for="su-dob">Date of birth</label><input class="input" id="su-dob" type="date" min="1925-01-01" required><span class="small-note" style="margin-top:-6px">KinnFit is for people aged 18 and over.</span>
-      <label class="check"><input type="checkbox" id="su-terms" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, and to KinnFit storing my logs to run the app</span></label>
+      <label class="check"><input type="checkbox" id="su-terms" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a>, <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="guidelines.html" target="_blank" rel="noopener">Community guidelines</a> (no abuse, harassment, hate or sexual content: accounts that break them are removed), and to KinnFit storing my logs to run the app</span></label>
       ${msg}<button class="cta" type="submit">Create account ${ICON.arrow}</button></form>
       <div class="authswitch">Already have an account? <button class="linkbtn" data-act="authmode" data-mode="signin">Log in</button></div>`;
   else form=`<form id="f-forgot" class="stack"><p class="sub">Enter your email and we’ll send a link to set a new password.</p>
@@ -1051,7 +1051,7 @@ function settingsSheet(s){
       <span class="small-note">Your food, weight and daily logs are always private — only you (and a partner you link) ever see those numbers. This only controls your <b>achievements and posts</b>.</span></section>`;
   if(sec==='sharing') return H('Sharing & nudges')+`<section class="card setcard" aria-label="Sharing">
       <div class="row between"><span class="setlab">Share workouts with your crew</span><button class="switch" role="switch" aria-checked="${S.shareFeed!==false}" data-act="sharefeed" aria-label="Share workouts"><span></span></button></div>
-      <div class="row between"><span class="setlab">Show my birthday<small>Day and month only, never the year</small></span><button class="switch" role="switch" aria-checked="${S.shareBday!==false}" data-act="sharebday" aria-label="Show my birthday"><span></span></button></div>
+      <div class="row between"><span class="setlab">Show my birthday<small>Day and month only, never the year</small></span><button class="switch" role="switch" aria-checked="${S.shareBday===true}" data-act="sharebday" aria-label="Show my birthday"><span></span></button></div>
       <div class="row between"><span class="setlab">Let my crew nudge me<small>A “let’s move” nudge when you’ve been quiet</small></span><button class="switch" role="switch" aria-checked="${S.noNudge!==true}" data-act="nonudge" aria-label="Let friends nudge me"><span></span></button></div></section>`;
   if(sec==='notif') return H('Notifications')+`<section class="card setcard">${pushRow()}</section>`;
   if(sec==='appearance') return H('Appearance')+`<section class="card setcard"><div class="row between"><span class="setlab">Theme</span><div class="seg" style="grid-template-columns:repeat(3,auto)" role="tablist" aria-label="Appearance">${['auto','light','dark'].map(t=>`<button role="tab" aria-selected="${S.theme===t}" data-act="theme" data-theme-v="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div></div>${isStandalone()?'':`<div class="row between"><span class="setlab">Add to home screen</span><button class="chip" data-act="sheet" data-sheet="install">Show me</button></div>`}</section>`;
@@ -1340,6 +1340,15 @@ function sheetHTML(){
       <textarea class="input" id="fbtext" rows="5" maxlength="2000" required></textarea>
       <label class="check"><input type="checkbox" id="fbcontact" checked> You can email me about this</label>
       <button class="cta" type="submit">Send feedback ${ICON.arrow}</button></form>`;
+  } else if(s.type==='hsafe'){
+    inner=`<h2>Before you meet</h2><span class="sub">Clubs are meetups with people you may not know yet.</span>
+      <ul class="stack" style="gap:8px;padding-left:18px;margin:0">
+        <li>Meet only in busy public places, and get there on your own.</li>
+        <li>Tell a friend where you’re going and when you’ll be back.</li>
+        <li>Never pay anyone before you meet, and never share codes or passwords.</li>
+        <li>Leave any time you feel unsafe. You can report or block anyone from the Club page.</li>
+        <li>In an emergency in India, call 112.</li></ul>
+      <button class="cta" data-act="hsafeok" data-id="${esc(s.id)}">I understand, continue</button>`;
   } else if(s.type==='delete'){
     inner=`<h2>Delete your account?</h2><span class="sub">This permanently deletes your profile, every meal, set and weight, your posts and comments, plans, Clubs you host, feedback, friends list and friend code. Messages you sent in group chats stay visible to the group but show as “Former member”. This can’t be undone. It takes a few seconds; keep the page open.</span>
       <form id="delform" class="stack"><label class="label" for="delpw">Enter your password to confirm</label><input class="input" id="delpw" type="password" autocomplete="current-password" required>
@@ -1424,7 +1433,7 @@ function openChat(id){
     <header class="chathead" id="chathead"></header>
     <div class="plans" id="plans" hidden></div>
     <div class="msgs" id="msgs" aria-live="polite"></div>
-    <form class="composer" id="sendform"><label class="sr" for="msgin">Message</label><button class="photobtn" type="button" data-act="chatphoto" aria-label="Send a photo">📷</button><textarea id="msgin" rows="1" maxlength="1000" placeholder="Message"></textarea><button class="sendbtn" type="submit" aria-label="Send">${ICON.send}</button></form></div>`;
+    <form class="composer" id="sendform"><label class="sr" for="msgin">Message</label>${(social.chats.find(x=>x.id===id)||{}).type==='dm'?'<button class="photobtn" type="button" data-act="chatphoto" aria-label="Send a photo">📷</button>':''}<textarea id="msgin" rows="1" maxlength="1000" placeholder="Message"></textarea><button class="sendbtn" type="submit" aria-label="Send">${ICON.send}</button></form></div>`;
   document.body.classList.add('noscroll');
   renderChatHead(); renderMsgs(); watchPlans(id);
   {const c0=social.chats.find(x=>x.id===id); if(c0) ensurePubs(c0.members).then(()=>{renderPlans();renderChatHead();renderMsgs();});}
@@ -2051,6 +2060,7 @@ function untilLabel(ms){if(ms-Date.now()>7*864e5)return 'you turn it off';const 
 // Nearby profiles live in ~1 km squares (near/<square>/people/<you>), so nobody can list the whole city in one go.
 const nearPath=(cell,uid)=>`near/${cell}/people/${uid||U.uid}`;
 async function goNearby(o){
+  toast('People nearby has been retired. Try Clubs instead.'); return;
   const ar=o.pick&&AREAS.find(x=>x[0]===o.pick), c=ar?{latitude:ar[1],longitude:ar[2]}:await getPos(), cell=cellOf(c.latitude,c.longitude), until=new Date(Date.now()+o.hours*3600e3);
   const doc={name:myName(),avatar:avString(),area:(o.area||'').slice(0,40),cell:cell,interests:(o.interests||[]).slice(0,6),until:until,active:activity().lastActive||'',hide:S.blocked.slice(-50)};
   const old=social.myNearby&&social.myNearby.cell; if(old&&old!==cell) fb.del(nearPath(old)).catch(()=>{});
@@ -2069,6 +2079,7 @@ async function loadMyNearby(u){
 }
 async function stopNearbyDoc(){const m=social.myNearby;const cell=(m&&m.cell)||ls.get('kinn-cell');if(cell){try{await fb.del(nearPath(cell));}catch(e){}}}
 async function loadNearby(cell){
+  social.nearby=[]; return;
   cell=cell||(social.myNearby&&social.myNearby.cell)||ls.get('kinn-cell'); if(!cell) return;
   try{
     const now=Date.now(), out=[];
@@ -2078,6 +2089,7 @@ async function loadNearby(cell){
   render();
 }
 async function refreshMyNearby(){
+  return;
   const m=social.myNearby; if(!m||m.until<Date.now()) return;
   if(S.nearbyPrefs&&S.nearbyPrefs.pick){loadNearby(m.cell);return;}
   try{const c=await getPos(),cell=cellOf(c.latitude,c.longitude);if(cell!==m.cell){const doc=Object.assign({},m,{cell:cell,active:activity().lastActive||'',until:new Date(m.until)});delete doc.id;delete doc.dist;await fb.set(nearPath(cell),doc);fb.del(nearPath(m.cell)).catch(()=>{});m.cell=cell;ls.set('kinn-cell',cell);saveUser({nearbyCell:cell});}}catch(e){}
@@ -2472,16 +2484,11 @@ function renderHostPage(){
         <div class="hstepnav"><button type="button" class="cta ghost" data-act="hoststep" data-to="1" style="justify-content:center">Back</button><button type="button" class="cta accent" data-act="hoststep" data-to="3" style="justify-content:center">Continue</button></div>
       </section>
       <section class="hstep-sec${step===3?' on':''}" data-s="3">
-        <fieldset class="hfs"><legend class="label">Entry</legend>
-          <div class="seg2"><label><input type="radio" name="hfee" value="free" ${!h||!h.fee?'checked':''}> Free</label><label><input type="radio" name="hfee" value="paid" ${h&&h.fee?'checked':''}> Entry fee</label></div>
-          <div id="hpaid" class="stack" style="gap:8px" ${h&&h.fee?'':'hidden'}><div class="row"><span class="rupee" aria-hidden="true">₹</span><label class="sr" for="hfeev">Entry fee in rupees</label><input class="input" id="hfeev" inputmode="numeric" maxlength="5" placeholder="200" value="${h&&h.fee?h.fee:''}" style="flex:1"></div>
-            <label class="label" for="hpay">How people pay you</label><input class="input" id="hpay" maxlength="80" placeholder="UPI: yourname@okaxis, or cash at the spot" value="${h&&h.pay?esc(h.pay):''}">
-            <span class="small-note">People pay you directly. KinnFit doesn’t collect or refund money.${h&&(h.going||[]).length>1?' The fee can’t go up now that people have joined.':''}</span></div></fieldset>
         <fieldset class="hfs"><legend class="label">Who can join</legend>
           <div class="seg2"><label><input type="radio" name="hmode" value="open" ${!h||h.mode==='open'?'checked':''}> Anyone, instantly</label><label><input type="radio" name="hmode" value="ask" ${h&&h.mode==='ask'?'checked':''}> I approve each person</label></div></fieldset>
         <div class="stack" style="gap:6px"><label class="label" for="hcap">Max people, including you</label>
           <div class="hstep"><button type="button" class="hbtn" data-act="hcapstep" data-d="-1" aria-label="One fewer">−</button><input class="input" id="hcap" inputmode="numeric" maxlength="2" value="${h?h.cap:8}"><button type="button" class="hbtn" data-act="hcapstep" data-d="1" aria-label="One more">+</button></div></div>
-        ${mySex()==='f'||(h&&h.women)?`<label class="hcheck"><input type="checkbox" id="hwomen" ${h&&h.women?'checked':''}><span><b>Women only</b><span class="meta" style="display:block">Only women can see and join</span></span></label>`:''}
+        
         <label class="label" for="hnote">Note for people joining <span class="meta">(optional)</span></label><textarea class="input" id="hnote" rows="3" maxlength="200" placeholder="Easy pace, all levels. Look for the red cap.">${h&&h.note?esc(h.note):''}</textarea>
         <p class="formmsg" id="herr" role="alert"></p>
         <div class="hstepnav"><button type="button" class="cta ghost" data-act="hoststep" data-to="2" style="justify-content:center">Back</button><button class="cta" type="submit" style="justify-content:center">${h?'Save changes':'Create club 🎉'}</button></div>
@@ -2518,8 +2525,8 @@ async function submitHuddle(form){
   const h=hud.edit?hud.rows.find(x=>x.id===hud.edit):null;
   const title=$('#ht').value.trim(), place=$('#hplace').value.trim(), kind=$('#hk').value, dur=+$('#hdur').value;
   const when=new Date($('#hdate').value+'T'+$('#htime').value);
-  const paid=form.querySelector('input[name="hfee"]:checked').value==='paid', fee=paid?Math.round(num($('#hfeev').value)||0):0, pay=paid?$('#hpay').value.trim():'';
-  const mode=form.querySelector('input[name="hmode"]:checked').value, cap=Math.round(num($('#hcap').value)||0), women=!!($('#hwomen')&&$('#hwomen').checked), note=$('#hnote').value.trim();
+  const paid=false, fee=h?(h.fee||0):0, pay=h?String(h.pay||''):'';
+  const mode=form.querySelector('input[name="hmode"]:checked').value, cap=Math.round(num($('#hcap').value)||0), women=!!(h&&h.women), note=$('#hnote').value.trim();
   if(!title) return say('Give your Club a name.');
   if(isNaN(when.getTime())) return say('Pick a date and time.');
   if(when.getTime()<Date.now()+10*60000) return say('Pick a time at least 10 minutes from now.');
@@ -2534,8 +2541,9 @@ async function submitHuddle(form){
   if(!h&&hud.rows.filter(x=>x.by===U.uid&&x.status!=='off'&&hEnd(x)>Date.now()).length>=HMAXHOST) return say('You can host up to '+HMAXHOST+' upcoming Clubs at a time.');
   if(badName(title)) return say('That name isn’t allowed. Please pick another.');
   const lat=Math.round(hud.pin.lat*1e5)/1e5, lng=Math.round(hud.pin.lng*1e5)/1e5;
+  if(h&&(h.going||[]).length>1&&(place!==h.place||lat!==h.lat||lng!==h.lng)) return say('People have already joined, so the meeting point can’t move. Cancel this Club and create a new one instead.');
   const data={title:title.slice(0,60),kind,when,dur,place:place.slice(0,80),lat,lng,cell:hCell(lat,lng),fee,mode,cap,women,note:note.slice(0,200)};
-  data.pay=paid?pay.slice(0,80):'';
+  data.pay=pay.slice(0,80);
   if(!busyStart('hhost')) return; btn.disabled=true; err.textContent='Saving…'; err.classList.add('ok');
   try{
     if(h){ data.edited=true; await fb.update('huddles/'+h.id,data); Object.assign(h,data,{when:when.getTime()}); toast('Club updated.'); }
@@ -2555,6 +2563,7 @@ async function submitHuddle(form){
 function busyStart(k){if(busy.has(k))return false;busy.add(k);return true;}
 function busyEnd(k){busy.delete(k);}
 async function hJoin(id){
+  if(!ls.get('kinn-hsafe')){view.sheet={type:'hsafe',id:id};renderLayer();return;}
   const h=hud.rows.find(x=>x.id===id); if(!h||!busyStart('hj'+id)) return;
   try{
     if(h.mode==='ask'){ await fb.set(`huddles/${id}/asks/${U.uid}`,{name:firstName(myName()),at:fb.now()}); S.hAsks=(S.hAsks||[]).concat([id]).slice(-50); saveUser({hAsks:fb.arrAdd(id)}); pushSend({t:'hask',h:id}); toast('Request sent. You’ll see it here when '+firstName(h.byName)+' says yes.'); }
@@ -2624,9 +2633,9 @@ function huddleSheetHTML(s){
       <div><span class="label">Going</span><b>${n} of ${h.cap}</b><span class="meta">${st==='full'?'Full':left+' left'}</span></div>
     </div>
     <a class="hplace" href="${mapsUrl}" target="_blank" rel="noopener"><span aria-hidden="true">📍</span><span class="grow"><b>${esc(h.place)}</b><span class="meta" style="display:block">${typeof h.km==='number'?esc(kmLabel(h.km))+' away · ':''}Open in Maps ↗</span></span></a>
-    ${h.fee>0?`<div class="tip stack" style="gap:4px"><b>Entry ₹${fmt(h.fee)}</b><span>Pay ${esc(firstName(h.byName))} directly: ${esc(h.pay||'ask the host')}. KinnFit doesn’t collect or refund money.</span></div>`:''}
+    ${h.fee>0?`<div class="tip stack" style="gap:4px"><b>Entry ₹${fmt(h.fee)}</b><span>Pay ${esc(firstName(h.byName))} directly: ${esc(h.pay||'ask the host')}. Never pay before you meet. KinnFit doesn’t collect or refund money.</span></div>`:''}
     ${h.note?`<div class="quote">${esc(h.note)}</div>`:''}
-    ${h.women?'<span class="htag">Women only</span>':''}
+    ${h.women?'<span class="htag">Women only (self-declared, not verified)</span>':''}
     <div class="stack" style="gap:8px"><span class="label">Who’s going</span><div class="hpeople">${names.map(x=>`<span class="hperson">${av(x.u,x.n,30)}<span>${esc(x.n)}${x.u===h.by?' <span class="meta">host</span>':''}</span>${host&&x.u!==h.by&&st!=='ended'?`<button class="hx" data-act="hremoveask" data-id="${esc(h.id)}" data-uid="${esc(x.u)}" aria-label="Remove ${esc(x.n)}">×</button>`:''}</span>`).join('')}</div></div>
     ${host&&h.mode==='ask'&&st!=='off'&&st!=='ended'?`<div class="stack" style="gap:8px"><span class="label">Asking to join ${asks.length?'('+asks.length+')':''}</span>${asks.length?asks.map(a=>`<div class="item">${av(a.id,a.name,34)}<div class="grow name">${esc(a.name)}</div><div class="hask2"><button class="hbtn" data-act="hno" data-id="${esc(h.id)}" data-uid="${esc(a.id)}">Decline</button><button class="hbtn on" data-act="hyes" data-id="${esc(h.id)}" data-uid="${esc(a.id)}">Let in</button></div></div>`).join(''):'<span class="small-note">No requests yet.</span>'}</div>`:''}
     ${view.confirm&&view.confirm.k==='hremove'?`<div class="tip stack">Remove ${esc((h.names||{})[view.confirm.uid]||'them')}? They won’t be able to join again.<div class="row"><button class="cta small" data-act="hremoveyes" data-id="${esc(h.id)}" data-uid="${esc(view.confirm.uid)}">Remove</button><button class="cta small ghost" data-act="confirmno">Keep</button></div></div>`:''}
@@ -2679,7 +2688,7 @@ function vAdmin(){
   <div class="grid3 tiles">${tiles.map(x=>`<div class="card tile"><span class="label">${x[0]}</span><span class="num tilev">${x[1]}</span></div>`).join('')}</div>
   <section class="card"><h2 style="font-size:17px">Members who opened KinnFit each day</h2>${chartSvg}</section>
   <section class="card"><div class="row between"><h2 style="font-size:17px">Feedback</h2><button class="linkbtn" style="font-size:12.5px" data-act="adminrefresh">Refresh</button></div>${fbList}</section>
-  <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<span class="small-note">To act on a report, open Firestore → chats → that chat → messages, or disable the account in Authentication → Users.</span></section>
+  <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">To act on a report, open Firestore → chats → that chat → messages, or disable the account in Authentication → Users.</span></section>
   <p class="small-note">Numbers count members on version 2.2 or later. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
 }
 
@@ -3623,6 +3632,7 @@ function newReactionsBanner(){
   const what=ev.kind==='win'?'your achievement':'your post';
   return `<button class="card rxbanner" data-act="reactors" data-uid="${esc(U.uid)}" data-id="${esc(eid)}" data-clearrx="1"><span style="font-size:26px">${esc(em)}</span><span class="grow" style="text-align:left"><b>${esc(personName(uid))}</b> reacted to ${what}${more?` <span class="meta">and ${more} more new reaction${more>1?'s':''}</span>`:''}</span><span class="label golabel" style="color:var(--accent)">See</span></button>`;
 }
+function tsMs(v){return v&&typeof v.toMillis==='function'?v.toMillis():v&&typeof v.seconds==='number'?v.seconds*1000:(+v||0);}
 function reactorsSheet(s){
   const ev=(s.uid===U.uid&&social.myEv&&social.myEv[s.id])||(social.feed||[]).find(e=>e.uid===s.uid&&e.id===s.id)||{};
   const rx=ev.reactions||{}, who=Object.keys(rx).filter(k=>rx[k]), seen=Object.keys(ev.seen||{}).filter(k=>k!==U.uid&&!rx[k]);
@@ -3630,7 +3640,7 @@ function reactorsSheet(s){
   return `<h2>${mine?'Your post':esc(personName(s.uid))+'’s post'}</h2><div class="quote">${ev.kind==='win'?'🏆 ':''}${esc(personName(s.uid))} ${esc(txt||'')}</div>
     <span class="label">Reactions · ${who.length}</span>
     ${who.length?`<div class="list">${who.map(u=>`<div class="item">${av(u,personName(u),36)}<span class="grow name">${esc(personName(u))}</span><span style="font-size:22px">${esc(rx[u])}</span></div>`).join('')}</div>`:'<span class="small-note">No reactions yet.</span>'}
-    ${mine?`<span class="label">Seen by · ${seen.length+who.filter(u=>u!==U.uid).length}</span>${seen.length?`<div class="list">${seen.map(u=>`<div class="item">${av(u,personName(u),36)}<span class="grow name">${esc(personName(u))}</span><span class="meta">${timeLabel(ev.seen[u])}</span></div>`).join('')}</div>`:''}<span class="small-note">Friends who opened their feed after you posted. People who reacted have seen it too.</span>`:''}
+    ${mine?`<span class="label">Seen by · ${seen.length+who.filter(u=>u!==U.uid).length}</span>${seen.length?`<div class="list">${seen.map(u=>`<div class="item">${av(u,personName(u),36)}<span class="grow name">${esc(personName(u))}</span><span class="meta">${timeLabel(tsMs(ev.seen[u]))}</span></div>`).join('')}</div>`:''}<span class="small-note">Friends who opened their feed after you posted. People who reacted have seen it too.</span>`:''}
     ${mine&&ev.kind==='win'?`<button class="cta ghost" data-act="winsharebyevent" data-id="${esc(s.id)}">Share the picture again</button>`:''}`;
 }
 // ---------------- 24-hour stories (achievements) ----------------
@@ -4274,7 +4284,7 @@ document.addEventListener('click',async e=>{
   if(a==='feedall'){view.feedAll=!view.feedAll;render();return;}
   if(a==='bgtype'){view.sheet.gtype=b.dataset.v;renderLayer();return;}
   if(a==='bgdone'){if(S.bgoal){S.bgoal.done=true;saveUser({bgoal:S.bgoal});render();toast('🎉 Goal reached. Proud of you!');confetti();}return;}
-  if(a==='sharebday'){S.shareBday=S.shareBday===false;saveUser({shareBday:S.shareBday});lastPub='';publish();render();toast(S.shareBday?'Friends will see your birthday (day and month).':'Your birthday is hidden from friends.');return;}
+  if(a==='sharebday'){S.shareBday=S.shareBday!==true;saveUser({shareBday:S.shareBday});lastPub='';publish();render();toast(S.shareBday?'Friends will see your birthday (day and month).':'Your birthday is hidden from friends.');return;}
   if(a==='bdaywish'){const id=b.dataset.uid,nm=String((social.pubs[id]||{}).name||'').split(' ')[0];view.sheet={type:'shout',uid:id,text:'🎂 Happy birthday'+(nm?', '+nm:'')+'! Have an amazing year',bday:true};renderLayer();return;}
   if(a==='progseg'){view.progSeg=b.dataset.v;render();return;}
   if(a==='progrange'){view.progRange=+b.dataset.v;render();return;}
@@ -4320,6 +4330,7 @@ document.addEventListener('click',async e=>{
   if(a==='hopen'){openHuddleSheet(b.dataset.id);return;}
   if(a==='hmenu'){view.hmenu=!view.hmenu;renderLayer();if(view.hmenu){const m=document.querySelector('.fmenu .mitem');if(m)m.focus();}return;}
   if(a==='hjoin'){hJoin(b.dataset.id);return;}
+  if(a==='hsafeok'){ls.set('kinn-hsafe','1');const id=b.dataset.id;view.sheet=null;renderLayer();if(id)hJoin(id);return;}
   if(a==='hleave'){view.confirm='hleave';renderLayer();return;}
   if(a==='hleaveyes'){hLeave(b.dataset.id);return;}
   if(a==='hunask'){hUnask(b.dataset.id);return;}
@@ -4338,6 +4349,7 @@ document.addEventListener('click',async e=>{
   if(a==='nearbyreport'){const s=view.sheet;view.sheet={type:'report',chat:'nearby',msg:'-',about:s.uid,text:'Nearby profile: '+s.name};renderLayer();return;}
   if(a==='nearbyblock'){const s=view.sheet;if(!S.blocked.includes(s.uid))S.blocked.push(s.uid);view.blockNames=Object.assign(view.blockNames||{},{[s.uid]:s.name});saveUser({blocked:fb.arrAdd(s.uid)});social.nearby=(social.nearby||[]).filter(x=>x.id!==s.uid);if(social.myNearby)fb.update(nearPath(social.myNearby.cell),{hide:S.blocked.slice(-50)}).catch(()=>{});view.sheet=null;renderLayer();render();toast('Blocked. You won’t see '+s.name+' again.');return;}
   if(a==='adminrefresh'){social.admin=null;loadAdmin();return;}
+  if(a==='admpurge'){try{const cut=new Date(Date.now()-365*864e5);const old=await fb.list('reports',{where:[['at','<',cut]],limit:200});for(const r of old)await fb.del('reports/'+r.id);toast(old.length?'Deleted '+old.length+' old reports.':'No reports older than 12 months.');social.admin=null;loadAdmin();}catch(err){toast('Couldn’t delete old reports ('+((err&&err.code)||'error')+').');}return;}
   if(a==='admcheck'||a==='admremove'||a==='admdone'){const A=social.admin;if(!A||!Array.isArray(A.rep))return;const r=A.rep.find(x=>x.id===b.dataset.id);if(!r)return;A.chk=A.chk||{};
     try{
       if(a==='admcheck'){const path=reportPath(r),d=path?await fb.get(path):null;A.chk[r.id]={path,text:d?String(d.text||d.title||(d.photo?'(photo)':'(no text)')):null};}
@@ -4376,7 +4388,7 @@ document.addEventListener('click',async e=>{
       view.sheet=null;renderLayer();closeChat();toast('You left '+(c.name||'the group')+'.');}
     catch(err){toast('Couldn’t leave. Check your connection.');}finally{busy.delete('leave');}return;}
   if(a==='msg'){view.msgAction=view.msgAction===b.dataset.id?null:b.dataset.id;renderMsgs();return;}
-  if(a==='chatphoto'){const cid=view.chat;if(!cid)return;pickImage(f=>{toast('Preparing your photo…');shrinkImage(f,{max:1080,maxBytes:150000,quality:0.72}).then(d=>sendPhotoMsg(cid,d)).catch(er=>toast((er&&er.message)||'Couldn’t use that image.'));});return;}
+  if(a==='chatphoto'){const cid=view.chat;if(!cid||(social.chats.find(x=>x.id===cid)||{}).type!=='dm')return;pickImage(f=>{toast('Preparing your photo…');shrinkImage(f,{max:1080,maxBytes:150000,quality:0.72}).then(d=>sendPhotoMsg(cid,d)).catch(er=>toast((er&&er.message)||'Couldn’t use that image.'));});return;}
   if(a==='delmsg'){const cid=view.chat,mid=b.dataset.id,m=social.msgs.find(x=>x.id===mid);try{await fb.del(`chats/${cid}/messages/${mid}`);view.msgAction=null;
     // If it was the last message, the chat list no longer shows its text.
     const c=social.chats.find(x=>x.id===cid);if(c&&m&&c.lastBy===U.uid&&c.lastText===String(m.text).slice(0,90))fb.update('chats/'+cid,{lastText:'Message deleted',lastAt:c.lastAt||fb.now(),lastBy:U.uid}).catch(()=>{});
