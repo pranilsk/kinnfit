@@ -1,5 +1,6 @@
 rules_version = '2';
-// KinnFit security rules (v3.12.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v3.12.1). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v3.12.1: the owner can close (delete) any report from the dashboard.
 // v3.12.0: blocking is enforced on the server (TS-06): a block stops requests, notes, comments, reactions, group adds and Huddle joins
 //          in both directions; the owner can remove reported posts, comments, messages and Huddles (TS-17).
 // v3.11.1: story comment count must be a number (SEC-01); People nearby closed (TS-02); you can read and delete reports you filed (PR-02).
@@ -382,7 +383,7 @@ service cloud.firestore {
     // Safety reports and feedback: you can send them; the owner reads them. You can delete your own feedback (account deletion).
     match /reports/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.by == me());
-      allow delete: if signedIn() && resource.data.by == me();
+      allow delete: if (signedIn() && resource.data.by == me()) || isAdmin();
       allow create: if verified() && newData().by == me()
         && newData().keys().hasOnly(['by', 'chat', 'msg', 'about', 'text', 'reason', 'note', 'at'])
         && str(newData().reason, 40) && str(newData().note, 1000) && str(newData().text, 1000);
