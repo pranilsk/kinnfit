@@ -5,7 +5,7 @@ description: Phase 3 of KinnFit development - design the flow and every screen s
 
 # Phase 3 - Design
 
-1. Use the `ux-designer` agent with the story IDs.
+1. Use the `ux-designer` agent with the story IDs. It runs on Opus at max effort and always loads the `ui-ux-pro-max` skill (design data, UX guidelines and a pre-delivery checklist, tuned for KinnFit in `references/kinnfit.md`).
 2. Ground it in the real app first:
    - Grep `src/style.css` for `--` custom properties (colours, radius, spacing). Reuse them; new tokens need a reason.
    - Find the nearest existing screen in `src/app.js` (`render*`/`open*` functions) and reuse its patterns: sheets in `#layer`, toasts, tab bar, header bell.
