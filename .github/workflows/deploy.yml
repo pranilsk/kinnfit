@@ -1,7 +1,9 @@
 # Production deploy for KinnFit. Runs ONLY when the owner clicks "Run workflow" on GitHub (Actions > deploy),
 # so that click is the go-live approval. Order matters: checks -> Firestore rules -> Cloudflare Pages site.
+# Google sign-in is keyless (Workload Identity Federation): GitHub proves the run comes from pranilsk/kinnfit main,
+# and Google lets it act as github-deploy@kinn-d90ff (Firebase Rules Admin, Service Usage Consumer/Viewer).
+# Pool "github", provider "kinnfit-repo" (condition: repository pranilsk/kinnfit, ref refs/heads/main). No JSON key.
 # Secrets (set by the owner in GitHub > Settings > Secrets and variables > Actions; never in this repo):
-#   FIREBASE_SERVICE_ACCOUNT  JSON key of a service account with the "Firebase Rules Admin" role on kinn-d90ff
 #   CLOUDFLARE_API_TOKEN      API token with "Cloudflare Pages: Edit" on the KinnFit account
 #   CLOUDFLARE_ACCOUNT_ID     the Cloudflare account ID (not secret, kept with the others for simplicity)
 name: deploy
@@ -37,6 +39,9 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write   # lets GitHub issue the token Google checks; no stored key
     environment:
       name: production
       url: https://kinnfit.com
@@ -53,24 +58,23 @@ jobs:
 
       - name: Check the secrets are set
         env:
-          FB: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CFA: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           missing=""
-          [ -z "$FB" ] && missing="$missing FIREBASE_SERVICE_ACCOUNT"
           [ -z "$CF" ] && missing="$missing CLOUDFLARE_API_TOKEN"
           [ -z "$CFA" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
           if [ -n "$missing" ]; then echo "Missing secrets:$missing"; exit 1; fi
 
+      - name: Sign in to Google Cloud as github-deploy (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: kinn-d90ff
+          workload_identity_provider: projects/810328580058/locations/global/workloadIdentityPools/github/providers/kinnfit-repo
+          service_account: github-deploy@kinn-d90ff.iam.gserviceaccount.com
+
       - name: 1. Publish Firestore rules (src/firestore.rules)
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx firebase deploy --only firestore:rules --project kinn-d90ff --non-interactive
-          rm -f "$RUNNER_TEMP/sa.json"
+        run: npx firebase deploy --only firestore:rules --project kinn-d90ff --non-interactive
 
       - name: 2. Deploy site (src/) to Cloudflare Pages project "kinnfit"
         env:
