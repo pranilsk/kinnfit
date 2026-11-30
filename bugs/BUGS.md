@@ -70,7 +70,7 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 | PR-11 | medium | Export | app.js:1702 | Export may not cover every collection | Test export against all user collections | open |
 | PR-12 | medium | Logs | privacy.html:46-47 | No log retention stated | State it | open |
 | SEC-10 | medium | Deletion | app.js:1651-1693 | Same as PR-02 (messages, username, reports left) | Fixed with PR-02 | fixed with PR-02 in v3.11.1 |
-| SEC-11 | low | Couples | rules:25, 40 | Partner can read the whole users doc, not just health data | Split shareable data | open |
+| SEC-11 | low | Couples | rules:25, 40 | Partner can read the whole users doc, not just health data | Split shareable data | fixed in v3.13.1 (partners read only share/<uid>: chosen categories, no profile or routes; rules tests LC-06) |
 | SEC-12 | low | Feed | rules:96-110 | Owner can forge reactions/seen; friends nudge nc | Validate maps | open |
 | SEC-13 | low | Push | sw.js:47-52 | notificationclick opens off-origin URLs | Same-origin only | open |
 | SEC-14 | low | Admin | config.js:19-22, rules:27 | Owner emails in public bundle; hard-coded admin email | Custom claim; role mailbox | open |

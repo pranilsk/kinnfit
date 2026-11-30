@@ -117,6 +117,12 @@ UPDATING TO v3.2 (Huddle)
 3. Open https://kinnfit.com, close and reopen the app, open Huddle and check the map shows streets.
 Map: free OpenFreeMap tiles (no key). The site's security headers (_headers) allow tiles.openfreemap.org. If the map ever stops loading, the Huddle list still works.
 
+UPDATING TO v3.13.1 (30 Nov 2026) - security fixes
+Rules publish: yes (run the GitHub deploy workflow), then upload releases/kinnfit-v3.13.1-site.zip to Cloudflare Pages.
+What people will notice:
+- Invite links send a friend request instead of adding you straight away.
+- Partners: the couple page shows food, water, sleep and workouts; weight only if you tap "Share weight". Partners see each other's data once both have opened the updated app.
+
 UPDATING TO v3.13.0 (29 Nov 2026) - app store readiness
 Rules publish: yes. Run the GitHub "deploy" workflow (it publishes the rules), then upload the site zip from releases/ to Cloudflare Pages > kinnfit > Create deployment > Production.
 What people will notice:

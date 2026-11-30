@@ -181,3 +181,28 @@ test('STORE-02: photos only in 1-to-1 chats, not group chats', async () => {
   await assertFails(setDoc(doc(verified('alice'), 'chats/g1/messages/m1'), { from: 'alice', photo, at: serverTimestamp() }));
   await assertSucceeds(setDoc(doc(verified('alice'), 'chats/g1/messages/m2'), { from: 'alice', text: 'hi', at: serverTimestamp() }));
 });
+
+// v3.13.1: LC-05 forced friendship, LC-06 partner over-sharing
+const partners = async (a, b) => { await friends(a, b); await seed('partners/' + (a < b ? a + '_' + b : b + '_' + a), { members: [a, b], status: 'active', from: a, at: 1 }); };
+test('LC-05: friend requests cannot carry the auto-accept invite flag', async () => {
+  await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), { ...request('alice', 'bob'), inv: true }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'requests/alice_bob'), request('alice', 'bob')));
+});
+test('LC-06: a partner can no longer read the private profile or raw day logs', async () => {
+  await partners('alice', 'bob');
+  await seed('users/bob', { dob: adultDob, profile: { weight: 70 } });
+  await seed('users/bob/days/2026-11-30', { water: 4, route: [{ lat: 12.9, lng: 77.5 }] });
+  await assertFails(getDoc(doc(verified('alice'), 'users/bob')));
+  await assertFails(getDoc(doc(verified('alice'), 'users/bob/days/2026-11-30')));
+});
+test('LC-06: a partner reads only the shared view; other friends cannot', async () => {
+  await partners('alice', 'bob');
+  await friends('bob', 'carol');
+  await assertSucceeds(setDoc(doc(verified('bob'), 'share/bob'), { T: { kLo: 1800, kHi: 2100, p: 110 }, cats: { weight: false }, custom: [], at: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(verified('bob'), 'share/bob/days/2026-11-30'), { food: [], water: 4, sleep: 7, sets: [], acts: [] }));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'share/bob/days/2026-11-30')));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'share/bob')));
+  await assertFails(getDoc(doc(verified('carol'), 'share/bob/days/2026-11-30')));
+  await assertFails(setDoc(doc(verified('alice'), 'share/bob/days/2026-11-29'), { water: 1 }));
+  await assertFails(setDoc(doc(verified('bob'), 'share/bob/days/2026-11-29'), { water: 1, route: [] }));
+});

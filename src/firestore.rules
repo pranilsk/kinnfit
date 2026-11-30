@@ -1,5 +1,7 @@
 rules_version = '2';
-// KinnFit security rules (v3.13.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v3.13.1). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v3.13.1: requests can no longer carry the auto-accept invite flag (LC-05); partners read only the shared view in share/{uid},
+//          never the private profile or raw day logs (LC-06).
 // v3.13.0: 18+ checked on the full birth date (TS-05); reserved usernames (TS-08); new Clubs can't be women-only or charge a fee;
 //          the host can't move the meeting point after others joined (TS-09); photos only in 1-to-1 chats.
 // v3.12.1: the owner can close (delete) any report from the dashboard.
@@ -53,10 +55,26 @@ service cloud.firestore {
         && adultDob(newData().get('dob', null))
         && (!('profile' in newData()) || newData().profile == null || adultDob(newData().profile.get('dob', null)));
       allow delete: if signedIn() && me() == uid;
-      allow read: if verified() && isPartner(uid);
       match /days/{day} {
         allow read, write: if signedIn() && me() == uid;
-        allow read: if verified() && isPartner(uid);
+      }
+    }
+
+    // What a partner may see (LC-06): written by the owner with only the categories they share. No profile, birthday or routes.
+    match /share/{uid} {
+      allow read: if verified() && (me() == uid || isPartner(uid));
+      allow create, update: if signedIn() && me() == uid
+        && newData().keys().hasOnly(['T', 'cats', 'custom', 'at'])
+        && (!('custom' in newData()) || (newData().custom is list && newData().custom.size() <= 40));
+      allow delete: if signedIn() && me() == uid;
+      match /days/{day} {
+        allow read: if verified() && (me() == uid || isPartner(uid));
+        allow create, update: if signedIn() && me() == uid
+          && newData().keys().hasOnly(['food', 'water', 'sleep', 'sets', 'acts', 'weight'])
+          && (!('food' in newData()) || (newData().food is list && newData().food.size() <= 80))
+          && (!('sets' in newData()) || (newData().sets is list && newData().sets.size() <= 200))
+          && (!('acts' in newData()) || (newData().acts is list && newData().acts.size() <= 30));
+        allow delete: if signedIn() && me() == uid;
       }
     }
 
@@ -191,12 +209,11 @@ service cloud.firestore {
     match /requests/{id} {
       allow read: if verified() && (resource.data.to == me() || resource.data.from == me());
       allow create: if verified()
-        && newData().keys().hasOnly(['from', 'to', 'fromName', 'toName', 'fromCode', 'at', 'inv'])
+        && newData().keys().hasOnly(['from', 'to', 'fromName', 'toName', 'fromCode', 'at'])
         && newData().from == me() && newData().to != me()
         && id == me() + '_' + newData().to && !blockedEither(newData().to)
         && str(newData().fromName, 40) && str(newData().toName, 40)
         && (!('fromCode' in newData()) || str(newData().fromCode, 12))
-        && (!('inv' in newData()) || newData().inv == true)
         && newData().at == request.time;
       allow delete: if signedIn() && (resource.data.to == me() || resource.data.from == me());
     }

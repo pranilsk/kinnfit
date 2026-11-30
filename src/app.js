@@ -1,7 +1,7 @@
 import * as fb from './fb.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '3.13.0';
+const VERSION = '3.13.1';
 const APP = 'KinnFit';
 const TERMS_VERSION = '2026-10-23';
 
@@ -263,7 +263,7 @@ let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?`<div clas
 function dayWrite(k, data){
   if(!U||deleting) return Promise.resolve();
   const p=fb.set(`users/${U.uid}/days/${k}`, data, true).catch(e=>{if(U&&!deleting)toast('Couldn’t save. '+authError(e));});
-  schedulePublish(); pushStatusSoon(); return p;
+  p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); return p;
 }
 const actRaw = a=>a._raw||(a.id?{id:a.id,kind:a.kind,min:a.min}:{kind:a.kind,min:a.min});
 function addFoodEntry(k,e){S.food[k]=(S.food[k]||[]).concat([e]);return dayWrite(k,{food:fb.arrAdd(e)});}
@@ -351,7 +351,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.nearbyPrefs=u.nearbyPrefs||null; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false;
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.nearbyPrefs=u.nearbyPrefs||null; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false;
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -452,8 +452,8 @@ function watchNotifs(){
 // Two people who add each other at the same moment become friends straight away.
 async function autoMatchRequests(){
   for(const r of social.reqIn){
-    // Auto-connect when: they joined through your invite link (r.inv), or you both added each other.
-    const connect=r.inv===true||social.reqOut.some(o=>o.to===r.from);
+    // Auto-connect only when you both added each other. Invite-link requests wait for your OK (LC-05).
+    const connect=social.reqOut.some(o=>o.to===r.from);
     if(connect&&!social.friends.includes(r.from)&&!S.blocked.includes(r.from)&&!busy.has('match'+r.from)){busy.add('match'+r.from);try{await acceptReq(r.from,true);}finally{setTimeout(()=>busy.delete('match'+r.from),3000);}}
   }
   // A request to someone who is already a friend is left over: tidy it up.
@@ -1618,12 +1618,11 @@ async function requestFriend(other,fromInvite,label){
   try{
     const p=await fb.get('public/'+other); const nm=(p&&p.name)||(label||'your friend');
     const req={from:U.uid,to:other,fromName:myName(),toName:String(nm).slice(0,40),fromCode:social.myCode,at:fb.now()};
-    if(fromInvite) req.inv=true; // joined through their invite link → they'll auto-connect, no accept needed
     await fb.set(`requests/${U.uid}_${other}`,req);
     if(p) social.pubs[other]=p;
     pushSend({t:'req',to:other});
     try{const back=await fb.get(`requests/${other}_${U.uid}`);if(back){await acceptReq(other,true);return;}}catch(e){}
-    toast(fromInvite?('Connecting you with '+nm+'…'):('Request sent to '+nm+'. You’ll be friends when they accept.'));
+    toast('Request sent to '+nm+'. You’ll be friends when they accept.');
   }catch(e){console.warn(e);toast('Request already sent, or you’re offline. Try again later.');}
 }
 // Kept for old invite links (?add=CODE) and the auto-connect on verify. The in-app UI uses @usernames now.
@@ -1676,6 +1675,7 @@ async function deleteAccount(pw){
   try{
     const uid=U.uid; stopListeners();
     await disablePush(true,true);
+    await clearShare(uid);
     const days=await fb.list(`users/${uid}/days`,{});
     for(let i=0;i<days.length;i+=400) await fb.batch(days.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/days/${d.id}`})));
     const chats=await fb.list('chats',{where:[['members','array-contains',uid]]});
@@ -3780,15 +3780,37 @@ function watchPartner(){
   partnerUnsubs.push(fb.watch('partners',{where:[['members','array-contains',U.uid]]},rows=>{
     const act=rows.find(r=>r.status==='active'), inc=rows.find(r=>r.status==='pending'&&r.from!==U.uid), out=rows.find(r=>r.status==='pending'&&r.from===U.uid);
     social.partner=act?act.members.find(m=>m!==U.uid):null; social.partnerDoc=act||null; social.partnerReq=inc||null; social.partnerOut=out||null;
-    if(social.partner) loadPartner(); render();
+    if(social.partner){loadPartner();syncShareOnce();} render();
   },()=>{}));
 }
+// LC-06: partners read only this shared view (share/<uid>), never the private profile or raw day logs.
+// Shared: food, water, sleep, gym sets, activities, plus weight only if switched on. Never routes, birthday or body details.
+function shareDay(k){
+  const ss=(S.sessions||[]).find(s=>s.date===k), d={food:((S.food||{})[k]||[]).slice(0,80),water:Number((S.water||{})[k])||0,sets:ss&&ss.sets?ss.sets.slice(0,200):[],acts:(S.acts||[]).filter(a=>a.date===k).slice(0,30).map(a=>({kind:a.kind,min:a.min}))};
+  const sl=(S.sleep||{})[k]; if(sl!=null) d.sleep=Number(sl)||0;
+  if(S.shareWeight===true&&(S.weights||{})[k]!=null) d.weight=S.weights[k];
+  return d;
+}
+function shareMeta(days){
+  let T=null; try{if(S.profile){const t=targets();T={kLo:Math.round(t.kLo),kHi:Math.round(t.kHi),p:Math.round(t.p)};}}catch(e){}
+  const used=new Set(); days.forEach(k=>((S.food||{})[k]||[]).forEach(e=>used.add(e.food)));
+  return {T:T,cats:{weight:S.shareWeight===true},custom:(S.custom||[]).filter(c=>used.has(c.id)).slice(0,40),at:fb.now()};
+}
+let shareT=null, shareQ=new Set(), shareFullDone=false;
+function shareSoon(k){if(!U||!social.partner||deleting)return;shareQ.add(k);clearTimeout(shareT);shareT=setTimeout(flushShare,4000);}
+async function flushShare(full){
+  if(!U||!social.partner||deleting)return;
+  const days=full?Array.from({length:8},(_,i)=>addDays(today(),-i)):[...shareQ]; shareQ.clear();
+  try{await fb.batch([{op:'set',path:`share/${U.uid}`,data:shareMeta(days)}].concat(days.map(k=>({op:'set',path:`share/${U.uid}/days/${k}`,data:shareDay(k)}))));}catch(e){}
+}
+function syncShareOnce(){if(shareFullDone||!social.partner)return;shareFullDone=true;flushShare(true);}
+async function clearShare(uid){try{const ds=await fb.list(`share/${uid}/days`,{});for(let i=0;i<ds.length;i+=400)await fb.batch(ds.slice(i,i+400).map(d=>({op:'delete',path:`share/${uid}/days/${d.id}`})));await fb.del('share/'+uid);}catch(e){}shareFullDone=false;}
 let partnerAt=0;
 async function loadPartner(force){
   const pid=social.partner; if(!pid||(!force&&Date.now()-partnerAt<30000)) return; partnerAt=Date.now();
   try{
-    const u=await fb.get('users/'+pid), rows=await fb.list(`users/${pid}/days`,{idFrom:addDays(today(),-28)});
-    const P={profile:u&&u.profile, food:{}, weights:{}, sessions:[], acts:[], water:{}, sleep:{}, custom:(u&&u.custom)||[]};
+    const u=await fb.get('share/'+pid), rows=await fb.list(`share/${pid}/days`,{idFrom:addDays(today(),-28)});
+    const P={profile:null, T:(u&&u.T)||null, food:{}, weights:{}, sessions:[], acts:[], water:{}, sleep:{}, custom:(u&&u.custom)||[]};
     rows.forEach(r=>{const k=r.id;if(r.food&&r.food.length)P.food[k]=r.food;if(r.weight!=null)P.weights[k]=r.weight;if(r.sets&&r.sets.length)P.sessions.push({date:k,sets:r.sets});(r.acts||[]).forEach(a=>P.acts.push({date:k,kind:a.kind,min:a.min}));if(r.water)P.water[k]=Number(r.water)||0;if(r.sleep!=null)P.sleep[k]=Number(r.sleep)||0;});
     P.sessions.sort((a,b)=>a.date<b.date?-1:1); social.partnerData=P; social.partnerErr=null;
   }catch(e){social.partnerErr=(e&&e.code)||'error';}
@@ -3808,7 +3830,7 @@ function vCouple(){
   const pid=social.partner; if(!pid) return header('Couple','')+`<div class="card"><span class="small-note">You’re not linked with a partner. Open a friend and tap “Link as partner”.</span><button class="cta" data-act="tab" data-tab="people">Choose a friend</button></div>`;
   const p=social.pubs[pid]||{name:'Partner'}, nm=String(p.name).split(' ')[0];
   if(!social.partnerData){loadPartner(true);return header('You & '+esc(nm))+skelList(2);}
-  const me=daySummary(), them=withData(social.partnerData,daySummary);
+  const me=daySummary(), them=withData(social.partnerData,daySummary); if(!them.T&&social.partnerData.T) them.T=social.partnerData.T;
   const col=(x,name,uid)=>`<div class="ccol"><div class="row" style="gap:8px">${av(uid,name,34,x.active)}<b>${esc(name)}</b></div>
       <div class="cstat"><span class="label">Eaten</span><b class="num">${fmt(x.kcal)}</b><span class="meta">${x.T?'of '+fmt(x.T.kLo)+'–'+fmt(x.T.kHi):''}</span>${x.T?`<span class="bar" style="height:5px"><span style="width:${Math.min(100,x.kcal/x.T.kHi*100)}%;background:var(--ink)"></span></span>`:''}</div>
       <div class="cstat"><span class="label">Protein</span><b class="num">${fmt(x.p)} g</b><span class="meta">${x.T?'aim '+x.T.p+' g':''}</span></div>
@@ -3823,6 +3845,7 @@ function vCouple(){
     `<section class="card"><div class="cgrid">${col(me,'You',U.uid)}${col(them,nm,pid)}</div></section>
     <section class="card"><h2 style="font-size:17px">This week together</h2><div class="cweek">${wk.map(d=>`<div><span class="meta">${'SMTWTFS'[new Date(d.k).getDay()]}</span><span class="cdot ${d.a?'on':''}" title="You"></span><span class="cdot b ${d.b?'on':''}" title="${esc(nm)}"></span></div>`).join('')}</div>
       <span class="small-note"><span class="cdot on legend"></span> You moved · <span class="cdot b on legend"></span> ${esc(nm)} moved · ${wk.filter(d=>d.a&&d.b).length} days you both moved</span></section>
+    <section class="card row between"><span class="small-note" style="flex:1">${esc(nm)} sees your food, water, sleep and workouts. Weight is ${S.shareWeight===true?'shared':'private'}. Never your routes, birthday or body details.</span><button class="chip" data-act="shareweight">${S.shareWeight===true?'Hide weight':'Share weight'}</button></section>
     <div class="row"><button class="cta" data-act="shout" data-uid="${esc(pid)}" style="flex:1;justify-content:center">👏 Cheer ${esc(nm)}</button><button class="cta ghost small" data-act="dm" data-uid="${esc(pid)}" style="flex:1">Message</button></div>
     ${view.confirm==='endcouple'?`<div class="tip stack">Unlink from ${esc(nm)}? You’ll both stop seeing each other’s logs straight away. You stay friends.<div class="row"><button class="cta small" data-act="partnerend">Unlink</button><button class="cta small ghost" data-act="confirmno2">Keep</button></div></div>`:`<button class="linkbtn" data-act="askendcouple" style="font-size:13px">Unlink partner</button>`}`;
 }
@@ -4186,7 +4209,8 @@ document.addEventListener('click',async e=>{
   if(a==='partnerreq'){view.fmenu=false;view.confirm='partner';renderLayer();return;}
   if(a==='partnerreqyes'){const id=b.dataset.uid;view.confirm=null;await once('partner'+id,()=>requestPartner(id));renderLayer();return;}
   if(a==='partneraccept'){const r=social.partnerReq;if(!r||busy.has('pacc'))return;busy.add('pacc');setTimeout(()=>busy.delete('pacc'),2000);await acceptPartner(r);return;}
-  if(a==='partnerend'){const d=social.partnerDoc||social.partnerReq||social.partnerOut;if(!d)return;try{await fb.del('partners/'+d.id);social.partnerData=null;view.confirm=null;if(view.tab==='couple'){view.tab='home';}render();toast('Unlinked.');}catch(e){toast('Couldn’t unlink. Try again.');}return;}
+  if(a==='shareweight'){S.shareWeight=S.shareWeight!==true;saveUser({shareWeight:S.shareWeight});shareFullDone=false;syncShareOnce();render();toast(S.shareWeight?'Your partner can now see your weight.':'Weight is private again.');return;}
+  if(a==='partnerend'){const d=social.partnerDoc||social.partnerReq||social.partnerOut;if(!d)return;try{await fb.del('partners/'+d.id);clearShare(U.uid);social.partnerData=null;view.confirm=null;if(view.tab==='couple'){view.tab='home';}render();toast('Unlinked.');}catch(e){toast('Couldn’t unlink. Try again.');}return;}
   if(a==='askendcouple'){view.confirm='endcouple';render();return;}
   if(a==='confirmno2'){view.confirm=null;render();return;}
   if(a==='story'){openStories(b.dataset.uid);return;}

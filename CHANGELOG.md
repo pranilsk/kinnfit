@@ -2,6 +2,13 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v3.13.1 - 30 Nov 2026 (security fixes)
+Rules publish needed: yes.
+
+### Security
+- Forced friendship closed (LC-05): a friend request could carry an "invite" flag that made the other person's app accept it automatically, so knowing someone's username was enough. The flag is gone and the rules refuse it; invite-link requests now wait for the person to accept. Only two people adding each other connect automatically.
+- Partners see only what's shared (LC-06): a linked partner could read your whole private profile and every daily log, including run routes. Partners now read a separate shared view with food, water, sleep, workouts and activities, plus weight only if you turn it on. Your profile, birthday, body details and routes stay private. Ending the partnership or deleting your account removes the shared view.
+
 ## v3.13.0 - 29 Nov 2026 (app store readiness)
 Rules publish needed: yes.
 
