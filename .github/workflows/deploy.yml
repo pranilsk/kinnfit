@@ -73,8 +73,8 @@ jobs:
           workload_identity_provider: projects/810328580058/locations/global/workloadIdentityPools/github/providers/kinnfit-repo
           service_account: github-deploy@kinn-d90ff.iam.gserviceaccount.com
 
-      - name: 1. Publish Firestore rules (src/firestore.rules)
-        run: npx firebase deploy --only firestore:rules --project kinn-d90ff --non-interactive
+      - name: 1. Publish Firestore rules and indexes
+        run: npx firebase deploy --only firestore:rules,firestore:indexes --project kinn-d90ff --non-interactive
 
       - name: 2. Deploy site (src/) to Cloudflare Pages project "kinnfit"
         env:

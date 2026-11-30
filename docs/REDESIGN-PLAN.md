@@ -219,3 +219,15 @@ Everything ships together as **v4.0.0**: one PR, one rules publish, one site zip
 4. Agree reminders use calendar files and in-app notices (no scheduled push).
 5. Name a Grievance Officer contact address (for example `grievance@kinnfit.com` via Cloudflare Email Routing).
 6. Fill `docs/PRD.md` user stories, or let the product-manager agent draft them from this plan.
+
+## 9. Go-live checklist (collected during the build)
+
+| # | Step | Who | Added |
+|---|---|---|---|
+| 1 | Grant **Cloud Datastore Index Admin** to `github-deploy@kinn-d90ff` (the deploy now publishes `firestore.indexes.json` too) | Owner or Claude in the console | P2 |
+| 2 | Run the deploy workflow (publishes rules + indexes) **before** testing posting on the preview, because new posts carry `aud` | Owner | P2 |
+| 3 | Test a real password change with a test account on the preview (REST path, ADR 0001) | Owner + Claude | P1 |
+| 4 | Expect everyone to see the re-consent screen once (TERMS_VERSION 2026-11-30) | Info | P1 |
+| 5 | For about a week, friends won't see pre-4.0 posts until each owner opens the new app, which tags their old posts `aud: crew` | Info | P2 |
+| 6 | Old cached apps can't send notifications until they update (new id format) | Info | P2 |
+| 7 | Upload the v4.0.0 site zip, check live, tag v4.0.0 | Owner + Claude | Plan |
