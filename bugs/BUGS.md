@@ -23,7 +23,7 @@ Format:
 - Repro: open kinnfit.com on a phone and pinch to zoom; `src/index.html` line 5 sets `maximum-scale=1, user-scalable=no`
 - Expected: people with low vision can zoom (WCAG 2.2 SC 1.4.4 Resize Text)
 - Actual: zoom is disabled
-- Status: fixed in v3.13.0 (zoom allowed; all inputs 16px on touch screens so iOS does not auto-zoom; check on a real iPhone)
+- Status: partly fixed in v3.13.0 (viewport allows zoom, inputs 16px) but app.js still blocks pinch gestures in script (see LC-01); finish by removing the gesture/touchmove blockers
 
 ### BUG-002: CSP allows inline scripts (`'unsafe-inline'` in script-src)
 - Severity: medium
@@ -96,6 +96,28 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 | SEC-19 | low | Headers | Cloudflare | No HSTS header | Enable HSTS in Cloudflare SSL/TLS | open |
 | SEO-01 | low | Site | src/ | No robots.txt (returns the app page) | Add robots.txt | fixed in v3.13.0: robots.txt |
 | STORE-02 | high | Stores | docs/STORE-READINESS.md s5 | Paid-plan features to remove or limit: women-only Clubs, Club fees, photo moderation, auto-deletion promises | See section 5 | partly fixed in v3.13.0: women-only, fees, group-chat photos, auto-delete promise removed; App Check still owner step |
+| LC-01 | medium | accessibility, store review | app.js:4413-4415 | Pinch-zoom still blocked by script even though BUG-001 is marked fixed | Remove the gesture and two-finger touchmove blockers (F15) | open (found in lifecycle audit 30 Nov 2026; confirmed in code) |
+| LC-02 | medium | accessibility | index.html:28 | Whole `<main>` is `aria-live`, so every render is announced | Remove it; use one status region (F15) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-03 | medium | data | app.js:4073 | Food added from search lands on today while another day is shown | Use the shown date (F3) | open (found in lifecycle audit 30 Nov 2026; confirmed in code) |
+| LC-04 | medium | data | app.js:4075 | Removing food on a past or planned day does nothing | Use the shown date (F3) | open (found in lifecycle audit 30 Nov 2026; confirmed in code) |
+| LC-05 | high | safety, consent | app.js:453-457, 1621; rules:199 | Anyone can force a friendship with `inv: true`, which the target's app auto-accepts | Inviter-created invite tokens (F7) | open (found in lifecycle audit 30 Nov 2026; confirmed in code) |
+| LC-06 | high | privacy | rules:56, 59; app.js:3790 | A linked partner can read the whole private profile and all day logs including GPS routes (wider than SEC-11 says) | Shared mirror of chosen categories (F10) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-07 | medium | misleading | app.js:2839 vs 4115, 935 | Welcome says friends never see the numbers; rep-record posts and the crew list show numbers | New copy and sharing model (F1, F2) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-08 | low | misleading | app.js:1353 vs 1687 | Delete-account copy says group messages stay; the code deletes them | New copy (F12) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-09 | low | store: deletion must be findable | terms.html:47 | Points to "Progress > Delete account", which doesn't exist | New path (F12) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-10 | medium | DPDP | app.js:6, 320, 3913 | No re-consent when the terms version changes | F1-18 | open (found in lifecycle audit 30 Nov 2026) |
+| LC-11 | medium | store UGC | app.js:163 | Report reasons lack hate, self-harm and intimate-image abuse | New reason list (F13) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-12 | medium | WCAG 2.2.2 | app.js:3647, 3708 | Stories auto-advance with no pause | Pause control; no auto-advance under reduced motion (F2) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-13 | medium | SEC-06 confirmed | app.js:4030; rules:80 | Club invite notifications from different friends overwrite each other | Create-only, sender-specific ids (F11) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-14 | low | consent | app.js:1341 | Feedback contact permission pre-ticked | Off by default (F14) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-15 | low | UX | app.js:3840, 3802 | Couple accept toast points to a card that is never rendered | Couple card on You (F10) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-16 | low | UX | app.js:2285 | Club footer still talks about fees paid to the host | Remove (F9) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-17 | low | CODE-01 leftovers | app.js:339, 1981, 3577 | Retired nearby code still runs at login; starter task and Home empty state mention it | Remove (F1, F2, F6) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-18 | low | UX | app.js:4344 | Blocking a Club host leaves you on their going list | Leave their Clubs on block (F9) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-19 | low | UX | app.js:4266-4267 | A failed reaction isn't rolled back | Roll back with a message (F2) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-20 | low | UX | app.js:234-244 | Suspended accounts see a raw error code | F1-10 | open (found in lifecycle audit 30 Nov 2026) |
+| LC-21 | low | UX | app.js:1445 | Message text lost when sending fails | Keep text, retry (F8) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-22 | low | data loss | app.js:4149 | Routines silently capped at 12, oldest dropped | Clear limit and message (F4) | open (found in lifecycle audit 30 Nov 2026) |
 | CSP-03 | low | CSP | live console, kinnfit.com | Cloudflare Web Analytics beacon (static.cloudflareinsights.com) is injected but blocked by CSP, so analytics don't work; Firebase Auth's apis.google.com loader also blocked (not needed for email sign-in) | Owner: turn Web Analytics off in Cloudflare, or allow it in CSP and name it in privacy.html | open |
 
 Standing checks passed: browser API key is referrer-restricted to kinnfit.com (other referrers and no referrer are blocked); admin email matches in rules and config. App Check still off.
