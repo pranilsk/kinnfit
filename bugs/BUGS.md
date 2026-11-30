@@ -23,7 +23,7 @@ Format:
 - Repro: open kinnfit.com on a phone and pinch to zoom; `src/index.html` line 5 sets `maximum-scale=1, user-scalable=no`
 - Expected: people with low vision can zoom (WCAG 2.2 SC 1.4.4 Resize Text)
 - Actual: zoom is disabled
-- Status: partly fixed in v3.13.0 (viewport allows zoom, inputs 16px) but app.js still blocks pinch gestures in script (see LC-01); finish by removing the gesture/touchmove blockers
+- Status: fixed in 4.0.0-alpha.1 (branch release/v4.0.0, not live yet): viewport allows zoom (v3.13.0), inputs 16px, and the gesture/touchmove blockers are gone (LC-01). Live until the v4.0.0 release ships.
 
 ### BUG-002: CSP allows inline scripts (`'unsafe-inline'` in script-src)
 - Severity: medium
@@ -96,10 +96,10 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 | SEC-19 | low | Headers | Cloudflare | No HSTS header | Enable HSTS in Cloudflare SSL/TLS | open |
 | SEO-01 | low | Site | src/ | No robots.txt (returns the app page) | Add robots.txt | fixed in v3.13.0: robots.txt |
 | STORE-02 | high | Stores | docs/STORE-READINESS.md s5 | Paid-plan features to remove or limit: women-only Clubs, Club fees, photo moderation, auto-deletion promises | See section 5 | partly fixed in v3.13.0: women-only, fees, group-chat photos, auto-delete promise removed; App Check still owner step |
-| LC-01 | medium | accessibility, store review | app.js:4413-4415 | Pinch-zoom still blocked by script even though BUG-001 is marked fixed | Remove the gesture and two-finger touchmove blockers (F15) | open (found in lifecycle audit 30 Nov 2026; confirmed in code) |
-| LC-02 | medium | accessibility | index.html:28 | Whole `<main>` is `aria-live`, so every render is announced | Remove it; use one status region (F15) | open (found in lifecycle audit 30 Nov 2026) |
-| LC-03 | medium | data | app.js:4073 | Food added from search lands on today while another day is shown | Use the shown date (F3) | open (found in lifecycle audit 30 Nov 2026; confirmed in code) |
-| LC-04 | medium | data | app.js:4075 | Removing food on a past or planned day does nothing | Use the shown date (F3) | open (found in lifecycle audit 30 Nov 2026; confirmed in code) |
+| LC-01 | medium | accessibility, store review | app.js:4413-4415 | Pinch-zoom still blocked by script even though BUG-001 is marked fixed | Remove the gesture and two-finger touchmove blockers (F15) | fixed in 4.0.0-alpha.1 on release/v4.0.0 (blockers removed; pinch events no longer cancelled). Live at v4.0.0 go-live. |
+| LC-02 | medium | accessibility | index.html:28 | Whole `<main>` is `aria-live`, so every render is announced | Remove it; use one status region (F15) | fixed in 4.0.0-alpha.1 on release/v4.0.0 (`<main>` has no aria-live; one `#status` region). Live at v4.0.0 go-live. |
+| LC-03 | medium | data | app.js:4073 | Food added from search lands on today while another day is shown | Use the shown date (F3) | fixed in 4.0.0-alpha.1 on release/v4.0.0 (blockers removed; pinch events no longer cancelled). Live at v4.0.0 go-live. |
+| LC-04 | medium | data | app.js:4075 | Removing food on a past or planned day does nothing | Use the shown date (F3) | fixed in 4.0.0-alpha.1 on release/v4.0.0 (blockers removed; pinch events no longer cancelled). Live at v4.0.0 go-live. |
 | LC-05 | high | safety, consent | app.js:453-457, 1621; rules:199 | Anyone can force a friendship with `inv: true`, which the target's app auto-accepts | Inviter-created invite tokens (F7) | fixed in v3.13.1 (rules refuse the invite flag; no auto-accept; rules test LC-05) |
 | LC-06 | high | privacy | rules:56, 59; app.js:3790 | A linked partner can read the whole private profile and all day logs including GPS routes (wider than SEC-11 says) | Shared mirror of chosen categories (F10) | fixed in v3.13.1 (partners read only share/<uid>; rules tests LC-06) |
 | LC-07 | medium | misleading | app.js:2839 vs 4115, 935 | Welcome says friends never see the numbers; rep-record posts and the crew list show numbers | New copy and sharing model (F1, F2) | open (found in lifecycle audit 30 Nov 2026) |
@@ -112,7 +112,7 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 | LC-14 | low | consent | app.js:1341 | Feedback contact permission pre-ticked | Off by default (F14) | open (found in lifecycle audit 30 Nov 2026) |
 | LC-15 | low | UX | app.js:3840, 3802 | Couple accept toast points to a card that is never rendered | Couple card on You (F10) | open (found in lifecycle audit 30 Nov 2026) |
 | LC-16 | low | UX | app.js:2285 | Club footer still talks about fees paid to the host | Remove (F9) | open (found in lifecycle audit 30 Nov 2026) |
-| LC-17 | low | CODE-01 leftovers | app.js:339, 1981, 3577 | Retired nearby code still runs at login; starter task and Home empty state mention it | Remove (F1, F2, F6) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-17 | low | CODE-01 leftovers | app.js:339, 1981, 3577 | Retired nearby code still runs at login; starter task and Home empty state mention it | Remove (F1, F2, F6) | fixed in 4.0.0-alpha.1 on release/v4.0.0 (login routine, nearby sheets/handlers, starter and Home text removed; only the delete-account cleanup of an old entry remains). Live at v4.0.0 go-live. |
 | LC-18 | low | UX | app.js:4344 | Blocking a Club host leaves you on their going list | Leave their Clubs on block (F9) | open (found in lifecycle audit 30 Nov 2026) |
 | LC-19 | low | UX | app.js:4266-4267 | A failed reaction isn't rolled back | Roll back with a message (F2) | open (found in lifecycle audit 30 Nov 2026) |
 | LC-20 | low | UX | app.js:234-244 | Suspended accounts see a raw error code | F1-10 | open (found in lifecycle audit 30 Nov 2026) |

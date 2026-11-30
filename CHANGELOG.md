@@ -2,6 +2,16 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.0.0-alpha.1 - 30 Nov 2026 (P0 foundation, branch release/v4.0.0, NOT live)
+Rules publish needed: no. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
+
+### Added
+- 4.0 design tokens (--k-*) and components (.k-*) in light and dark, an SVG icon set (src/ui4/icons.js), core modules (src/ui4/core/), the new tab bar Home, Crew, + Log, Clubs, You, a Log sheet, and system-state screens (offline, update, error, too many tries, logged out, verify email, not found, confirm dialog, toasts).
+- Update banner: a new service worker now waits and the app offers Reload (held back during a live run, workout or typed message).
+
+### Fixed
+- LC-01 pinch-zoom no longer blocked by script. LC-02 `<main>` no longer aria-live. LC-17 retired People-nearby code removed.
+
 ## v3.13.1 - 30 Nov 2026 (security fixes)
 Rules publish needed: yes.
 

@@ -1,8 +1,13 @@
 // Offline support for the app shell. Firebase handles offline saving of your logs on its own.
 // Bump VERSION whenever you upload new files.
-const VERSION = 'kinnfit-v3.13.1';
-const SHELL = ['./', 'index.html', 'style.css?v=3.13.1', 'app.js?v=3.13.1', 'fb.js', 'config.js?v=3.13.1', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'club-empty.jpg', 'terms.html', 'privacy.html', 'guidelines.html'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
+// v4.0: a new version WAITS until the page asks for it ({type:'SKIP_WAITING'} from the Reload banner) or every tab is closed,
+// so a page never runs old JS against a new cache in the middle of a run or workout. The first install activates at once.
+const VERSION = 'kinnfit-v4.0.0-alpha.1';
+const SHELL = ['./', 'index.html', 'style.css?v=4.0.0-alpha.1', 'app.js?v=4.0.0-alpha.1', 'fb.js', 'config.js?v=4.0.0-alpha.1',
+  'ui4/icons.js', 'ui4/shell.js', 'ui4/states.js', 'ui4/core/format.js', 'ui4/core/dom.js', 'ui4/core/toast.js', 'ui4/core/dialog.js',
+  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'club-empty.jpg', 'terms.html', 'privacy.html', 'guidelines.html'];
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL))); });
+self.addEventListener('message', (e) => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))); self.clients.claim(); });
 // Network first so updates show straight away, but on a very slow connection fall back to the saved copy after 3 seconds.
 // Always check with the server (cache: 'no-cache'), so the browser's own 4-hour cache can never serve an old app.
