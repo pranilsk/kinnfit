@@ -1,0 +1,200 @@
+// KinnFit 4.0 sign-up and sign-in screens (F1-02 to F1-10, F1-18). Pure markup and validators: no Firebase, no app state.
+// ui4/p1.js owns the state (view.su, view.lg, view.rs) and calls these with it. Everything the user types is escaped.
+import {icon} from './icons.js';
+import {esc,validDay,ageOn,today} from './core/format.js';
+import {field,withError,stepHeader,banner,btn} from './core/forms.js';
+
+// ---- the three lines shown on the "We've updated our terms" screen (LC-10). Edit when TERMS_VERSION changes. ----
+export const TERMS_CHANGES=[
+  'Deleting your account now also deletes the messages you sent in group chats. The old text said they stayed.',
+  'Where to find it: You > Settings > Account and security > Delete account, plus a way to delete without the app.',
+  'New: Take a break (hide your profile without deleting), and a 30-day gap between @username changes.'
+];
+
+export const mmss=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+// ---- validators (pure, unit-testable) ----
+export function validEmail(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||'').trim()); }
+// 0 = too short, 1 = okay, 2 = good, 3 = strong. Never blocks anything above 8 characters; it is a hint.
+export function pwStrength(pw){
+  pw=String(pw||''); if(pw.length<8) return {level:0,label:pw.length?'Too short: use at least 8 characters':'Use at least 8 characters'};
+  let k=0; if(/[a-z]/.test(pw)&&/[A-Z]/.test(pw)) k++; if(/\d/.test(pw)) k++; if(/[^A-Za-z0-9]/.test(pw)) k++; if(pw.length>=12) k++; if(pw.length>=16) k++;
+  if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwertyui|11111111)/i.test(pw)) return {level:1,label:'Easy to guess: add another word'};
+  const level=k>=3?3:k>=1?2:1;
+  return {level,label:['','Okay: a longer phrase is stronger','Good','Strong'][level]};
+}
+// Full-date age check from three typed parts. Returns {ok, dob} or {err, minor}. The hint about the minimum age is not shown before this runs.
+export function checkDob(d,m,y,ref){
+  d=String(d||'').trim(); m=String(m||'').trim(); y=String(y||'').trim();
+  if(!d||!m||!y) return {err:'Enter your day, month and year of birth.'};
+  if(!/^\d{1,2}$/.test(d)||!/^\d{1,2}$/.test(m)||!/^\d{4}$/.test(y)) return {err:'Use numbers: for example 14, 03 and 1995.'};
+  const dob=y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  if(!validDay(dob)) return {err:'That date doesn’t exist. Check the day and month.'};
+  const age=ageOn(dob,ref||today());
+  if(age<0||age>100||+y<1900) return {err:'Check your year of birth.'};
+  if(age<18) return {minor:true,dob};
+  return {ok:true,dob,age};
+}
+// The 24 h lock after an under-18 date (kept on this device only; nothing about the person is stored).
+const LOCK_KEY='kinn-u18-until';
+export const lockUnderage=ls=>ls.set(LOCK_KEY,String(Date.now()+24*3600e3));
+export const underageLocked=ls=>{const t=+ls.get(LOCK_KEY)||0;if(t&&t<Date.now()){ls.del(LOCK_KEY);return false;}return t>Date.now();};
+
+const shell=(inner,cls)=>`<div class="k-auth${cls?' '+cls:''}"><a class="k-wordmark" href="./" aria-label="KinnFit home" tabindex="-1">kinnfit</a>${inner}</div>`;
+const legal=()=>`<p class="k-legalnote"><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="terms">Terms</button><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="privacy">Privacy</button><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="guidelines">Community guidelines</button></p>`;
+const offNote=off=>off?`<p class="k-help" role="status">Needs internet. Your details are still here.</p>`:'';
+
+// ---- F1-02 Welcome ----
+const SLIDES=[
+  ['lav','dumbbell','Track it in seconds','Food, workouts, runs, water, sleep and weight in one place, in a few taps.'],
+  ['peach','users','Move with your people','See when your crew trains, cheer them on, plan sessions together.'],
+  ['volt','lock','Private by default','Your food and weight stay yours. You choose what your crew sees.']
+];
+export function welcomeHTML(i){
+  i=Math.max(0,Math.min(2,i||0)); const s=SLIDES[i];
+  return shell(`<section class="k-block k-block--${s[0]} k-welcome" id="welcome" aria-roledescription="slide" aria-label="Slide ${i+1} of 3">${icon(s[1],48)}<h1>${esc(s[2])}</h1><p>${esc(s[3])}</p></section>
+    <div class="k-dots" aria-hidden="true">${SLIDES.map((_,j)=>`<span class="${j===i?'on':''}"></span>`).join('')}</div>
+    <div class="k-navrow">${i>0?`<button type="button" class="k-btn k-btn--ghost is-auto" data-act="k4" data-k4="wback">Back</button>`:'<span></span>'}${i<2?`<button type="button" class="k-btn k-btn--ink is-auto" data-act="k4" data-k4="wnext">Next</button>`:'<span></span>'}</div>
+    <div class="k-stack">${btn('Create account','wgo',{data:' data-mode="signup"'})}${btn('I already have an account','wgo',{cls:'k-btn--ghost',data:' data-mode="signin"'})}</div>`);
+}
+
+// ---- F1-03 to F1-05: sign up in three steps, the fourth (verify) is verifyHTML ----
+export function signupHTML(su,off){
+  const e=su.err||{}, busy=su.busy;
+  if(su.step===1){
+    const emailErr=e.email==='used'?{msg:'This email already has an account.',html:'This email already has an account. <button type="button" class="k-linkbtn" data-act="k4" data-k4="useemail">Log in</button> or <button type="button" class="k-linkbtn" data-act="k4" data-k4="useemailreset">reset your password</button>.'}:e.email?{msg:e.email}:null;
+    const st=pwStrength(su.pw);
+    return shell(`${stepHeader(1,4,'Sign up progress','toauth')}
+      <h1 class="k-h1">Create your account</h1>
+      ${su.msg?banner('error',su.msg):''}
+      <form class="k-stack" data-k4form="su1" novalidate>
+      ${field(withError({id:'su-name',label:'First name',value:su.name,autocomplete:'given-name',maxlength:40,k4in:'su.name',required:true,help:'Only your first name is shown to your crew.'},e.name))}
+      ${field(withError({id:'su-email',label:'Email',type:'email',value:su.email,autocomplete:'email',k4in:'su.email',required:true,inputmode:'email',autocapitalize:'none'},emailErr&&emailErr.msg,emailErr&&emailErr.html))}
+      ${field(withError({id:'su-pw',label:'Password',type:'password',value:su.pw,autocomplete:'new-password',k4in:'su.pw',required:true,help:'8 or more characters. A short phrase is easiest to remember.'},e.pw))}
+      <div class="k-strength" data-level="${st.level}" aria-live="polite"><span class="k-strength-bars" aria-hidden="true"><i></i><i></i><i></i></span><span class="k-strength-text" id="su-st">${esc(st.label)}</span></div>
+      ${offNote(off)}
+      <button type="submit" class="k-btn k-btn--primary"${off||busy?' disabled':''}>Continue</button></form>
+      <p class="k-center">Already have an account? <button type="button" class="k-linkbtn" data-act="k4" data-k4="toauth">Log in</button></p>${legal()}`);
+  }
+  if(su.step===2){
+    return shell(`${stepHeader(2,4,'Sign up progress','suback')}
+      <h1 class="k-h1">When were you born?</h1>
+      ${su.msg?banner('error',su.msg):''}
+      <form class="k-stack" data-k4form="su2" novalidate>
+      <fieldset class="k-dob"><legend class="k-help">We use your date of birth to confirm you can join and to set your targets.</legend>
+        ${field({id:'su-d',label:'Day',value:su.d,inputmode:'numeric',maxlength:2,autocomplete:'bday-day',k4in:'su.d',placeholder:'DD'})}
+        ${field({id:'su-m',label:'Month',value:su.m,inputmode:'numeric',maxlength:2,autocomplete:'bday-month',k4in:'su.m',placeholder:'MM'})}
+        ${field({id:'su-y',label:'Year',value:su.y,inputmode:'numeric',maxlength:4,autocomplete:'bday-year',k4in:'su.y',placeholder:'YYYY'})}
+      </fieldset>
+      <span class="k-error" id="su-dob-e" role="alert"${e.dob?'':' hidden'}>${e.dob?icon('alert',16)+'<span>'+esc(e.dob)+'</span>':''}</span>
+      <button type="submit" class="k-btn k-btn--primary">Continue</button></form>${legal()}`);
+  }
+  // step 3: consent
+  const canGo=su.cTerms&&!off&&!busy;
+  const sw=(k,label,sub,on)=>`<div class="k-row k-row--static"><span class="k-row-main"><span id="sw-${k}">${esc(label)}</span><small>${esc(sub)}</small></span><button type="button" class="k-switch" role="switch" aria-checked="${on?'true':'false'}" aria-labelledby="sw-${k}" data-act="k4" data-k4="suswitch" data-key="${k}"><i></i></button></div>`;
+  return shell(`${stepHeader(3,4,'Sign up progress','suback')}
+    <h1 class="k-h1">Your agreement</h1>
+    ${su.msg?banner('error',su.msg):''}
+    <form class="k-stack" data-k4form="su3" novalidate>
+    <label class="k-check"><input type="checkbox" id="su-terms" data-k4in="su.cTerms"${su.cTerms?' checked':''}${e.terms?' aria-invalid="true" aria-describedby="su-terms-e"':''}><span>I agree to the <button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="terms">Terms</button>, <button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="privacy">Privacy Policy</button> and <button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="guidelines">Community guidelines</button>, including zero tolerance for abuse, harassment, hate and sexual content. Accounts that break them are removed.</span></label>
+    <span class="k-error" id="su-terms-e" role="alert"${e.terms?'':' hidden'}>${icon('alert',16)}<span>Tick this box to create your account.</span></span>
+    <p class="k-help">KinnFit stores your food, workout, weight, water and sleep logs to run the app. Only you see them unless you choose to share.</p>
+    <h2 class="k-h2">Optional. You can change these any time.</h2>
+    <div class="k-list">${sw('bday','Show my birthday to my crew','Day and month only, never the year.',su.bday)}${sw('pub','Make my profile public','Off means only your crew sees your posts and achievements.',su.pub)}${sw('mail','Email me occasional product news','No sharing of your email.',su.mail)}</div>
+    ${offNote(off)}
+    <button type="submit" class="k-btn k-btn--primary" data-k4="create"${canGo&&!busy?'':' disabled'}>${busy?'Creating account…':'Create account'}</button></form>${legal()}`);
+}
+
+// ---- F1-06 Not eligible. Nothing is saved; the form is gone, the date can't be edited back. ----
+export function notEligibleHTML(){
+  return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('shield',32)}</span>
+    <h1 id="kst">KinnFit is for adults</h1><p>Sorry, you can’t create an account. If you think this is a mistake, contact us.</p>
+    <div class="k-dialog-actions" style="width:100%;max-width:320px">${btn('Close','u18close',{cls:'k-btn--ghost'})}</div>${legal()}</section>`);
+}
+
+// ---- F1-07 Verify your email ----
+export function verifyHTML(email,o){
+  o=o||{}; const cool=o.cool>0;
+  return shell(`${stepHeader(4,4,'Sign up progress',null)}
+    <section class="k-empty" aria-labelledby="kst" style="padding-top:var(--k-sp-5)"><span class="k-empty-ic" aria-hidden="true">${icon('mail',32)}</span>
+    <h1 id="kst">Check your inbox</h1>
+    <p>Tap the link we sent to <b>${esc(email)}</b>. Look in Spam or Promotions too.</p>
+    <p class="k-help" id="vwait" role="status">Waiting for you to tap the link…</p>
+    ${o.msg?`<div style="width:100%">${banner(o.ok?'ok':'error',o.msg)}</div>`:''}
+    <div class="k-dialog-actions" style="width:100%;max-width:320px">
+      ${btn("I've verified my email",'verified')}
+      <button type="button" class="k-btn k-btn--ghost" id="resendbtn" data-act="k4" data-k4="resend"${cool?' disabled':''}>${cool?'Resend in '+mmss(o.cool):'Resend email'}</button>
+      ${btn('Change email','changeemail',{cls:'k-btn--ghost'})}
+      <button type="button" class="k-linkbtn" data-act="signout">Log out</button></div></section>`);
+}
+
+// ---- F1-08 Log in ----
+export function loginHTML(lg,off){
+  const fails=lg.fails||0;
+  const hint=fails>=3?`Wrong tries so far: ${fails}. After a few more, log in pauses for a few minutes. You can reset your password instead.`:'';
+  return shell(`<h1 class="k-h1">Welcome back</h1>
+    ${lg.msg?banner('error',lg.msg):''}
+    <form class="k-stack" data-k4form="login" novalidate>
+    ${field(withError({id:'li-email',label:'Email',type:'email',value:lg.email,autocomplete:'email',k4in:'lg.email',required:true,inputmode:'email',autocapitalize:'none'},lg.errEmail))}
+    ${field(withError({id:'li-pw',label:'Password',type:'password',value:lg.pw,autocomplete:'current-password',k4in:'lg.pw',required:true},lg.errPw))}
+    ${hint?`<p class="k-help" role="status">${esc(hint)}</p>`:''}
+    ${offNote(off)}
+    <button type="submit" class="k-btn k-btn--primary"${off||lg.busy?' disabled':''}>${lg.busy?'Checking…':'Log in'}</button></form>
+    <p class="k-center"><button type="button" class="k-linkbtn" data-act="k4" data-k4="toforgot">Forgot password?</button></p>
+    <p class="k-center">New to KinnFit? <button type="button" class="k-linkbtn" data-act="k4" data-k4="tosignup">Create an account</button></p>${legal()}`);
+}
+
+// ---- F1-09 Reset password (neutral message: never says whether an account exists) ----
+export function resetHTML(rs,off){
+  const cool=rs.cool>0;
+  return shell(`<h1 class="k-h1">Reset your password</h1>
+    ${rs.sent?banner('ok','If an account exists for that email, a reset link is on its way. Check Spam too.'):''}
+    ${rs.msg?banner('error',rs.msg):''}
+    <form class="k-stack" data-k4form="reset" novalidate>
+    <p class="k-help">Enter your email and we’ll send a link to set a new password.</p>
+    ${field(withError({id:'rs-email',label:'Email',type:'email',value:rs.email,autocomplete:'email',k4in:'rs.email',required:true,inputmode:'email',autocapitalize:'none'},rs.err))}
+    ${offNote(off)}
+    <button type="submit" class="k-btn k-btn--primary" id="rsbtn"${off||cool||rs.busy?' disabled':''}>${cool?'Send again in '+mmss(rs.cool):rs.sent?'Send again':'Send reset link'}</button></form>
+    <p class="k-center"><button type="button" class="k-linkbtn" data-act="k4" data-k4="toauth">Back to log in</button></p>`);
+}
+
+// ---- F1-10 Account unavailable (LC-20). Suspended, or a deletion that did not finish. ----
+export function unavailableHTML(o){
+  o=o||{}; const mail=o.email||'';
+  if(o.deleting){
+    return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('alert',32)}</span>
+      <h1 id="kst">Deleting your account isn’t finished</h1><p>Some of your data is still waiting to be deleted. Enter your password to finish. This can’t be undone.</p>
+      <form class="k-stack" data-k4form="finishdel" style="width:100%;max-width:320px" novalidate>
+      ${field(withError({id:'fd-pw',label:'Password',type:'password',autocomplete:'current-password',required:true,k4in:'fd.pw'},o.err))}
+      <button type="submit" class="k-btn k-btn--danger"${o.busy?' disabled':''}>${o.busy?'Deleting…':'Finish deleting'}</button>
+      <button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button></form></section>`);
+  }
+  return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('shield',32)}</span>
+    <h1 id="kst">This account is suspended</h1>
+    <p>It broke our Community guidelines. If you think this is a mistake, email our Grievance Officer${mail?` at <a class="k-link" href="mailto:${esc(mail)}?subject=${encodeURIComponent('Suspended account')}">${esc(mail)}</a>`:' (see our Privacy Policy for the address)'}. We reply within 24 hours and resolve complaints within 15 days.</p>
+    <div class="k-dialog-actions" style="width:100%;max-width:320px">${mail?`<a class="k-btn k-btn--primary" href="mailto:${esc(mail)}?subject=${encodeURIComponent('Suspended account')}">Contact us</a>`:''}<button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button></div>
+    <span class="k-code">Code: suspended</span></section>`);
+}
+
+// ---- F1-18 Re-consent (LC-10) ----
+export function reconsentHTML(o){
+  o=o||{}; const off=o.off;
+  return shell(`<h1 class="k-h1">We’ve updated our terms</h1>
+    <p>Here’s what changed:</p>
+    <ul class="k-changes">${TERMS_CHANGES.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+    <p><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="terms">Read the full Terms</button> and <button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="privacy">Privacy Policy</button></p>
+    ${o.msg?banner('error',o.msg):''}
+    <form class="k-stack" data-k4form="reconsent" novalidate>
+    <label class="k-check"><input type="checkbox" id="rc-ok" data-k4in="rc.ok"${o.ok?' checked':''}><span>I agree to the updated Terms and Privacy Policy.</span></label>
+    ${off?'<p class="k-help" role="status">Needs internet.</p>':''}
+    <button type="submit" class="k-btn k-btn--primary"${off||o.busy||!o.ok?' disabled':''}>${o.busy?'Saving…':'Agree and continue'}</button></form>
+    <div class="k-stack"><p class="k-help">Prefer not to agree? You can download your data or delete your account.</p>
+    ${btn('Download my data','rcexport',{cls:'k-btn--ghost'})}${btn('Delete my account','rcdelete',{cls:'k-btn--ghost'})}
+    ${btn('Log out','rclogout',{cls:'k-btn--ghost'})}</div>`);
+}
+
+// ---- Take a break: shown at login when the account is still on a break (US-066 AC3) ----
+export function breakEndHTML(){
+  return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('moon',32)}</span>
+    <h1 id="kst">End your break?</h1><p>Your profile is hidden and your reminders are paused. End your break to show up for your crew again.</p>
+    <div class="k-dialog-actions" style="width:100%;max-width:320px">${btn('End my break','breakend')}${btn('Stay on break','breakstay',{cls:'k-btn--ghost'})}</div></section>`);
+}

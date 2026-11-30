@@ -4,11 +4,14 @@ import {$,ls,announce} from './ui4/core/dom.js';
 import * as K from './ui4/shell.js';
 import * as ST from './ui4/states.js';
 import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS} from './ui4/core/toast.js';
+import * as P1 from './ui4/p1.js';
+import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.0.0-alpha.1';
+const VERSION = '4.0.0-alpha.2';
 const APP = 'KinnFit';
-const TERMS_VERSION = '2026-10-23';
+// v4.0.0-alpha.2: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
+const TERMS_VERSION = '2026-11-30';
 
 // ---------------- food list (approximate values per typical serving; check against the Indian Food Composition Tables) ----------------
 const FOODS = [
@@ -232,6 +235,7 @@ function authError(e){
   if(c.includes('weak-password')) return 'Use at least 8 characters for your password.';
   if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found')) return 'Email or password is wrong. Try again or reset your password.';
   if(c.includes('too-many-requests')){view.tooMany=true;return 'Too many tries. Wait a few minutes and try again.';}
+  if(c.includes('user-disabled')){view.suspended=true;return 'This account is suspended.';}
   if(c.includes('network')) return 'No internet connection. Check it and try again.';
   if(c.includes('requires-recent-login')) return 'For safety, enter your password again.';
   return 'Something went wrong ('+(c||'unknown')+'). Try again.';
@@ -248,7 +252,7 @@ async function once(key, fn){ if(busy.has(key)) return; busy.add(key); try{ retu
 let unsubs = [], msgUnsub = null, pendingWrites = 0, online = navigator.onLine;
 let importOffer = false;
 
-function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, wins:[], favFriends:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true};}
+function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, wins:[], favFriends:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);}
 let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(msg):'';clearTimeout(toastT);if(msg)toastT=setTimeout(()=>toast(''),TOAST_MS);}
 
@@ -282,6 +286,7 @@ function publish(){
   const body={name:myName(), code:social.myCode, lastActive:a.lastActive, lastMoved:lastMovedDay(), streak:a.streak, weekMin:weekMinutes(), avatar:avString(), noNudge:S.noNudge===true}; if(S.photo) body.photo=S.photo;
   if(S.username) body.username=S.username;
   if(S.private===true) body.private=true;
+  if(S.away===true) body.away=true;
   if(lastAtPub) body.lastAt=lastAtPub;
   if(S.shareBday===true&&S.profile&&S.profile.dob) body.bday=S.profile.dob.slice(5);
   const key=JSON.stringify(Object.assign({},body,{lastAt:0,photo:S.photo?'y':''}))+'|'+today();
@@ -314,18 +319,23 @@ async function loadAll(){
     if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()};await fb.set(`users/${U.uid}`,u,true);}
     S=emptyState();
     applyUserDoc(u);
+    // A delete that didn't finish: offer to finish it (F1-10).
+    if(u.deleting===true){view.finishDelete=true;view.screen='auth';render();return;}
     S.pendingDob=u.dob||null;
     S.stats=st||{joined:u.createdAt?dayKey(u.createdAt):today()};
     rows.forEach(addDayRow);
     S.sessions.sort((a,b)=>a.date<b.date?-1:1);
     social.myCode=(u.code&&u.codeV===2)?u.code:await claimCode(u.code);
-    try{await claimUsername();}catch(e){}
+    if(S.profile){try{await claimUsername();}catch(e){}}
     if(S.profile&&(!S.challenge||(S.challenge.v!==2&&!S.challenge.hidden))){S.challenge={start:today(),v:2};saveUser({challenge:S.challenge});}
     startListeners(); scheduleStats();
     try{const old=JSON.parse(ls.get('kinn-tracker-v1')||'null');importOffer=!!(old&&!old.sample&&(Object.keys(old.food||{}).length||(old.sessions||[]).length||Object.keys(old.weights||{}).length))&&!ls.get('kinn-imported-'+U.uid);}catch(e){importOffer=false;}
     try{ls.del('kinn-workout-'+today());const wk=JSON.parse(ls.get(workoutKey())||'null');if(wk&&wk.ex)view.workout=wk;}catch(e){}
-    view.screen='app'; view.tab='home'; ls.set('kinn-was-in','1');
-    if(!S.profile){view.sheet={type:'onboard',draft:{name:U.name||'',sex:'m',age:21,height:170,weight:70,activity:1,goal:'keep'}};}
+    view.screen='app'; view.tab='home'; ls.set('kinn-was-in','1'); view.suspended=false; view.finishDelete=false;
+    // Gates (LC-10, Take a break): updated terms first, then the "End your break?" prompt, then first-time setup.
+    view.reconsent=P1.needsReconsent(u); let asked=false; try{asked=sessionStorage.getItem('kinn-break-asked')==='1';}catch(e){}
+    view.breakPrompt=!!S.profile&&S.away===true&&!view.reconsent&&!asked&&!view.breakAsked;
+    view.setup=null; if(!S.profile) P1.startSetup();
     applyTheme(); render(); renderLayer();
     schedulePublish();
     loadOlderDays();
@@ -336,6 +346,7 @@ async function loadAll(){
     if(pend){try{sessionStorage.removeItem('kinn-add');}catch(e){} ls.del('kinn-add'); if(u.inviteCode) saveUser({inviteCode:fb.delField()}); view.tab='friends';render();addFriend(pend,true);}
   }catch(e){
     console.error(e);
+    if(String((e&&e.code)||'').includes('user-disabled')){view.suspended=true;view.screen='auth';render();return;}
     view.screen=online?'error':'offline'; view.errCode=(e&&e.code)||'unavailable'; render();
   }
 }
@@ -344,7 +355,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false;
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0;
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -394,13 +405,27 @@ async function claimUsername(){
   }
   return null;
 }
-// Change your handle later: claim the new one (create-only), then free the old one.
+// First @username (no cooldown stamp): claim it (create-only), then record it on the private doc.
+async function claimFirstUsername(next){
+  next=slugName(next); const why=usernameProblem(next); if(why) return {err:why};
+  try{ if(await fb.get('usernames/'+next)) return {err:'@'+next+' is taken. Try another.',taken:true}; }catch(e){}
+  try{ await fb.set('usernames/'+next,{uid:U.uid}); }catch(e){ return {err:'@'+next+' is taken. Try another.',taken:true}; }
+  S.username=next; await fb.set(`users/${U.uid}`,{username:next},true);
+  lastPub=''; schedulePublish(); return {ok:true,name:next};
+}
+// Change your handle later (F12-04): once every 30 days. The rules need usernameChangedAt == server time on the same write.
 async function changeUsername(next){
-  next=slugName(next); if(!okUsername(next)) return {err:'Use 3–20 letters, numbers or _.'};
+  next=slugName(next); const why=usernameProblem(next); if(why) return {err:why};
   if(next===S.username) return {ok:true,name:next};
-  try{ if(await fb.get('usernames/'+next)) return {err:'@'+next+' is taken. Try another.'}; }catch(e){}
-  try{ await fb.set('usernames/'+next,{uid:U.uid}); }catch(e){ return {err:'@'+next+' is taken. Try another.'}; }
-  const old=S.username; S.username=next; await fb.set(`users/${U.uid}`,{username:next},true);
+  if(!S.username) return claimFirstUsername(next);
+  const until=(S.usernameChangedAt||0)+30*864e5;
+  if(until>Date.now()) return {err:'You can change it again on '+new Date(until).toLocaleDateString('en-IN',{day:'numeric',month:'short'})+'.'};
+  try{ if(await fb.get('usernames/'+next)) return {err:'@'+next+' is taken. Try another.',taken:true}; }catch(e){}
+  try{ await fb.set('usernames/'+next,{uid:U.uid}); }catch(e){ return {err:'@'+next+' is taken, or you changed it recently. Try again later.',taken:true}; }
+  const old=S.username;
+  try{ await fb.set(`users/${U.uid}`,{username:next,usernameChangedAt:fb.now()},true); }
+  catch(e){ fb.del('usernames/'+next).catch(()=>{}); return {err:'Couldn’t save your new @username. Try again.'}; }
+  S.username=next; S.usernameChangedAt=Date.now();
   if(old&&old!==next) fb.del('usernames/'+old).catch(()=>{});
   lastPub=''; schedulePublish(); return {ok:true,name:next};
 }
@@ -463,7 +488,7 @@ async function refreshPubs(force){
 // ---------------- calculations ----------------
 function foodOf(id){return FOODS.find(f=>f.id===id)||S.custom.find(f=>f.id===id);}
 function dayTotals(k){const t={kcal:0,p:0,c:0,f:0};(S.food[k]||[]).forEach(e=>{const f=foodOf(e.food);if(!f)return;t.kcal+=f.kcal*e.qty;t.p+=f.p*e.qty;t.c+=f.c*e.qty;t.f+=f.f*e.qty;});return t;}
-function bmr(p){return 10*p.weight+6.25*p.height-5*p.age+(p.sex==='f'?-161:5);}
+function bmr(p){return 10*p.weight+6.25*p.height-5*p.age+(p.sex==='f'?-161:p.sex==='x'?-78:5);}
 function weightSeries(n){const out=[];const t=today();for(let i=n-1;i>=0;i--){const k=addDays(t,-i);out.push({k:k,w:S.weights[k]});}return out;}
 function avg7(k){let s=0,c=0;for(let i=0;i<7;i++){const w=S.weights[addDays(k,-i)];if(w){s+=w;c++;}}return c?s/c:null;}
 function realBurn(){
@@ -633,33 +658,7 @@ const av = (uid,name,size=40,on=false)=>{const ph=photoOf(uid),A=avatarOf(uid);
 
 // ---------------- auth screens ----------------
 function legalLinks(){return `<a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="guidelines.html">Community guidelines</a>`;}
-function vAuth(){
-  const m=view.authMode, msg=view.authMsg?`<p class="formmsg${view.authOk?' ok':''}" role="alert">${esc(view.authMsg)}</p>`:'';
-  let form='';
-  if(m==='signin') form=`<form id="f-signin" class="stack">
-      <label class="label" for="si-email">Email</label><input class="input" id="si-email" type="email" autocomplete="email" required>
-      <label class="label" for="si-pw">Password</label><input class="input" id="si-pw" type="password" autocomplete="current-password" required>
-      ${msg}<button class="cta" type="submit">Log in ${ICON.arrow}</button></form>
-      <button class="linkbtn" data-act="authmode" data-mode="forgot">Forgot password?</button>
-      <div class="authswitch">New to KinnFit? <button class="linkbtn" data-act="authmode" data-mode="signup">Create an account</button></div>`;
-  else if(m==='signup') form=`<form id="f-signup" class="stack">
-      <label class="label" for="su-name">First name</label><input class="input" id="su-name" autocomplete="given-name" maxlength="40" required>
-      <label class="label" for="su-email">Email</label><input class="input" id="su-email" type="email" autocomplete="email" required>
-      <label class="label" for="su-pw">Password (8 or more characters)</label><input class="input" id="su-pw" type="password" autocomplete="new-password" minlength="8" required>
-      <label class="label" for="su-dob">Date of birth</label><input class="input" id="su-dob" type="date" min="1925-01-01" required><span class="small-note" style="margin-top:-6px">KinnFit is for people aged 18 and over.</span>
-      <label class="check"><input type="checkbox" id="su-terms" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a>, <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="guidelines.html" target="_blank" rel="noopener">Community guidelines</a> (no abuse, harassment, hate or sexual content: accounts that break them are removed), and to KinnFit storing my logs to run the app</span></label>
-      ${msg}<button class="cta" type="submit">Create account ${ICON.arrow}</button></form>
-      <div class="authswitch">Already have an account? <button class="linkbtn" data-act="authmode" data-mode="signin">Log in</button></div>`;
-  else form=`<form id="f-forgot" class="stack"><p class="sub">Enter your email and we’ll send a link to set a new password.</p>
-      <label class="label" for="fp-email">Email</label><input class="input" id="fp-email" type="email" autocomplete="email" required>
-      ${msg}<button class="cta" type="submit">Send reset link ${ICON.arrow}</button></form>
-      <button class="linkbtn" data-act="authmode" data-mode="signin">Back to log in</button>`;
-  return `<div class="authwrap"><div class="authhero"><span class="wordmark" style="font-size:40px">kinnfit</span>
-    <h1>${m==='signup'?'Make your account':m==='forgot'?'Reset your password':'Move with your people.'}</h1>
-    <p class="sub">Track food, lifts and weight, and see when your friends are moving too. Beta for the first 100 members.</p></div>
-    <div class="card">${form}</div><p class="small-note center">${legalLinks()}</p></div>`;
-}
-function vVerify(){ return ST.verifyEmail(U.email,view.authMsg,view.authOk); }
+function vVerify(){ return P1.verifyHTML(); }
 function vSetup(){
   return `<div class="authwrap"><div class="authhero"><span class="wordmark" style="font-size:40px">kinnfit</span><h1>Almost live</h1>
     <p class="sub">This copy of KinnFit isn’t connected to a database yet. Open <b>config.js</b>, paste your Firebase web app settings, and upload the folder again.</p></div></div>`;
@@ -1146,6 +1145,7 @@ function friendChecklist(exclude){
 }
 function sheetHTML(){
   const s=view.sheet; if(!s) return '';
+  if(s.type==='settings4') return P1.settingsHTML();
   let inner='', closable=s.type!=='onboard';
   if(s.type==='pick'){
     const f=foodOf(s.food), q=s.qty;
@@ -1309,11 +1309,6 @@ function sheetHTML(){
         <li>Leave any time you feel unsafe. You can report or block anyone from the Club page.</li>
         <li>In an emergency in India, call 112.</li></ul>
       <button class="cta" data-act="hsafeok" data-id="${esc(s.id)}">I understand, continue</button>`;
-  } else if(s.type==='delete'){
-    inner=`<h2>Delete your account?</h2><span class="sub">This permanently deletes your profile, every meal, set and weight, your posts and comments, plans, Clubs you host, feedback, friends list and friend code. Messages you sent in group chats stay visible to the group but show as “Former member”. This can’t be undone. It takes a few seconds; keep the page open.</span>
-      <form id="delform" class="stack"><label class="label" for="delpw">Enter your password to confirm</label><input class="input" id="delpw" type="password" autocomplete="current-password" required>
-      <p class="formmsg" id="delerr" role="alert"></p>
-      <button class="cta" type="submit" style="background:var(--coral);color:#fff">Delete my account</button></form>`;
   } else if(s.type==='friend'){
     const p=social.pubs[s.uid]||{name:'Friend'}, st=statusOf(p), first=esc(String(p.name).split(' ')[0]), fav=(S.favFriends||[]).includes(s.uid), ls_=liveStreak(p);
     const partnerItem=social.partner===s.uid?`<button role="menuitem" class="mitem" data-act="tab" data-tab="couple">💑 Open couple page</button>`:social.partnerOut&&social.partnerOut.members.includes(s.uid)?`<span class="mitem muted" role="menuitem" aria-disabled="true">💑 Partner request sent</span>`:!social.partner?`<button role="menuitem" class="mitem" data-act="partnerreq" data-uid="${esc(s.uid)}">💑 Link as partner</button>`:'';
@@ -1389,8 +1384,10 @@ let layerOpener=null;
 function renderLayer(){
   const L=$('#layer'), had=!!L.firstElementChild;
   L.innerHTML=sheetHTML(); bindLayerForms();
-  const sh=L.querySelector('.sheet');
-  if(sh&&!had){layerOpener=document.activeElement;const h=sh.querySelector('h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
+  const sh=L.querySelector('.sheet,.k-page');
+  // A full-screen settings page makes the screen behind it inert, so keyboard focus and screen readers stay inside it.
+  try{const full=!!L.querySelector('.k-page');const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
+  if(sh&&!had){layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
   else if(!sh&&had){const o=layerOpener;layerOpener=null;if(o&&o.isConnected&&o.focus&&!view.sheet){try{o.focus({preventScroll:true});}catch(e){}}}
 }
 
@@ -1573,6 +1570,7 @@ async function addByUsername(raw){
   try{
     const rec=await fb.get('usernames/'+name);
     if(!rec||!rec.uid){toast('No one has @'+name+'. Check the spelling.');return;}
+    const pc=await fb.get('public/'+rec.uid).catch(()=>null); if(pc&&pc.away===true){toast('No one has @'+name+'. Check the spelling.');return;}
     await requestFriend(rec.uid,false,'@'+name);
     const inp=$('#addname'); if(inp) inp.value=''; view.frSearch='';
   }catch(e){console.warn(e);toast('Couldn’t reach that account. Try again.');}
@@ -1585,6 +1583,7 @@ async function requestFriend(other,fromInvite,label){
   if(social.reqOut&&social.reqOut.find(r=>r.to===other)){toast('Request already sent to '+(label||'them')+'.');return;}
   try{
     const p=await fb.get('public/'+other); const nm=(p&&p.name)||(label||'your friend');
+    if(p&&p.away===true){toast('That person can’t be added right now.');return;}
     const req={from:U.uid,to:other,fromName:myName(),toName:String(nm).slice(0,40),fromCode:social.myCode,at:fb.now()};
     await fb.set(`requests/${U.uid}_${other}`,req);
     if(p) social.pubs[other]=p;
@@ -1629,23 +1628,27 @@ async function signOut(){
   // This phone stops getting the account's notifications.
   await disablePush(true); deleting=true;
   // Nothing personal stays behind on this browser for the next person.
-  try{ls.del(workoutKey());ls.del('kinn-dob');ls.del('kinn-cell');ls.del('kinn-was-in');}catch(e){}
+  try{ls.del(workoutKey());ls.del('kinn-dob');ls.del('kinn-cell');ls.del('kinn-was-in');if(U)ls.del('kinn-setup-'+U.uid);ls.del('kinn-last-export');}catch(e){}
   try{await fb.logOut();}catch(e){}
   try{await fb.clearCache();}catch(e){}
   if(fb.isMock){deleting=false;hideBlocker();return;}
   location.reload();
 }
-async function deleteAccount(pw){
-  const msg=$('#delerr'); const say=t=>{if(msg)msg.textContent=t;};
-  try{ say('Checking your password…'); await fb.reauth(pw); }catch(e){ say(authError(e)); return; }
-  // From here on nothing else can be saved, and the whole app is covered so it can't be used while deleting.
-  deleting=true; cancelTimers(); showBlocker('Deleting your account and data… Keep this page open.');
+// Returns {ok:true}, {wrongPassword:true,err}, or {err}. onStep(i) reports progress for the checklist (F12-14 step 3).
+async function deleteAccount(pw,onStep){
+  const step=i=>{try{onStep&&onStep(i);}catch(e){}};
+  try{ await fb.reauth(pw); }catch(e){ const c=(e&&e.code)||''; return {wrongPassword:!/network|too-many/.test(c),err:c.includes('network')?'No internet. Try again when you’re back online.':c.includes('too-many')?'Too many tries. Wait a few minutes and try again.':'That password isn’t right.'}; }
+  // Mark the delete as started, so a run that stops half-way can be finished the next time the app opens (F1-10).
+  try{ await Promise.race([fb.set(`users/${U.uid}`,{deleting:true},true),new Promise(r=>setTimeout(r,6000))]); }catch(e){}
+  // From here on nothing else can be saved.
+  deleting=true; cancelTimers(); step(0);
   try{
     const uid=U.uid; stopListeners();
     await disablePush(true,true);
     await clearShare(uid);
     const days=await fb.list(`users/${uid}/days`,{});
     for(let i=0;i<days.length;i+=400) await fb.batch(days.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/days/${d.id}`})));
+    step(1);
     const chats=await fb.list('chats',{where:[['members','array-contains',uid]]});
     for(const c of chats){
       // Take yourself off every plan, and cancel the plans you made.
@@ -1660,12 +1663,15 @@ async function deleteAccount(pw){
         await fb.update('chats/'+c.id,{members:fb.arrDel(uid),admins:fb.arrDel(uid)});
       }catch(e){}
     }
+    step(2);
     const fr=await fb.list('friends',{where:[['members','array-contains',uid]]});
     const rin=await fb.list('requests',{where:[['to','==',uid]]}), rout=await fb.list('requests',{where:[['from','==',uid]]});
     const ops=fr.map(f=>({op:'delete',path:'friends/'+f.id})).concat(rin.concat(rout).map(r=>({op:'delete',path:'requests/'+r.id})));
     for(let i=0;i<ops.length;i+=400) await fb.batch(ops.slice(i,i+400));
+    step(3);
     try{const evs=await fb.list(`public/${uid}/events`,{});for(const e of evs)await delEventWithComments(`public/${uid}/events/${e.id}`).catch(()=>{});}catch(e){}
     for(const cp of (S.myCmts||[])){try{await fb.del(cp);const ep=cp.split('/comments/')[0];if(!ep.startsWith('public/'+uid+'/'))await fb.update(ep,{nc:fb.inc(-1)}).catch(()=>{});}catch(e){}}
+    step(4);
     // Clubs: delete the ones you host, leave the ones you joined, and withdraw your requests.
     try{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:100});
       for(const h of hs){
@@ -1681,17 +1687,31 @@ async function deleteAccount(pw){
     try{const ps=await fb.list('partners',{where:[['members','array-contains',uid]]});for(const pp of ps)await fb.del('partners/'+pp.id);}catch(e){}
     try{const fbk=await fb.list('feedback',{where:[['by','==',uid]]});for(const f of fbk)await fb.del('feedback/'+f.id).catch(()=>{});}catch(e){}
     try{const rps=await fb.list('reports',{where:[['by','==',uid]]});for(const r of rps)await fb.del('reports/'+r.id).catch(()=>{});}catch(e){}
+    step(5);
     try{await fb.del('stats/'+uid);}catch(e){}
     if(social.myCode) try{await fb.del('codes/'+social.myCode);}catch(e){}
     if(S.username) try{await fb.del('usernames/'+S.username);}catch(e){}
     try{await fb.del('public/'+uid);}catch(e){}
     await fb.del('users/'+uid);
+    ls.del('kinn-was-in');
     await fb.deleteAuthUser();
-    ['kinn-tracker-v1','kinn-dob','kinn-add','kinn-cell'].forEach(k=>ls.del(k));
+    ['kinn-tracker-v1','kinn-dob','kinn-add','kinn-cell','kinn-setup-'+uid,'kinn-last-export'].forEach(k=>ls.del(k));
     await fb.clearCache();
-    hideBlocker(); view.sheet=null; renderLayer(); toast('Your account and data have been deleted.');
-  }catch(e){console.error(e);deleting=false;hideBlocker();say('Something went wrong while deleting. Try again, or email us and we’ll delete it for you.');}
+    deleting=false;
+    return {ok:true};
+  }catch(e){console.error(e);deleting=false;return {err:'Some data couldn’t be deleted yet. We’ll finish the next time you open KinnFit, or email us.'};}
 }
+// Settings helpers (used by ui4/p1.js)
+function setPrivate(on){S.private=on;saveUser({private:on});lastPub='';publish();render();toast(on?'Private: only your crew can see your achievements and posts.':'Public: anyone on KinnFit can see your achievements and posts.');}
+function setBirthday(on){S.shareBday=on;saveUser({shareBday:on});lastPub='';publish();render();toast(on?'Your crew will see your birthday (day and month).':'Your birthday is hidden from your crew.');}
+function setTheme(v){S.theme=v;ls.set('kinn-theme',v);saveUser({theme:v});applyTheme();}
+// Take a break: an away flag on the private doc and on the public card. Others' apps hide you while it is on.
+async function setAway(on){
+  S.away=on; await Promise.race([fb.set(`users/${U.uid}`,{away:on},true),new Promise(r=>setTimeout(r,8000))]);
+  lastPub=''; publish(); pushStatusSoon(500);
+}
+function waitPending(ms){return new Promise(res=>{const t0=Date.now();(function chk(){if(pendingWrites<=0||Date.now()-t0>ms)res();else setTimeout(chk,150);})();});}
+async function installNow(){if(installEvt){installEvt.prompt();try{await installEvt.userChoice;}catch(err){}installEvt=null;}render();}
 function cancelTimers(){clearTimeout(pubTimer);clearTimeout(statT);clearTimeout(readsT);clearInterval(restT);}
 function showBlocker(t){let el=document.getElementById('blocker');if(!el){el=document.createElement('div');el.id='blocker';el.className='blocker';el.setAttribute('role','alert');document.body.appendChild(el);}el.innerHTML='<div class="blockcard"><span class="spin" aria-hidden="true"></span><b>'+esc(t)+'</b></div>';}
 function hideBlocker(){const el=document.getElementById('blocker');if(el)el.remove();}
@@ -2080,6 +2100,7 @@ function hState(h){
 }
 function hudVisible(h){
   if(!h||!U) return false; if(S.blocked.includes(h.by)) return false;
+  if(h.by!==U.uid&&social.pubs[h.by]&&social.pubs[h.by].away===true) return false; // the host is on a break
   if(h.women&&mySex()!=='f'&&h.by!==U.uid) return false;
   return true;
 }
@@ -2747,19 +2768,6 @@ function confetti(){
 }
 
 // ---------------- welcome and skeletons ----------------
-const WELCOME=[
-  ['lime','Track it in seconds','Indian dishes, gym sets and weight. KinnFit works out your daily targets and tells you exactly what to lift next time.',`<div class="wl-ill"><span class="chip">Idli × 3</span><span class="chip">Dal tadka</span><span class="chip" aria-pressed="true">62.5 kg × 9</span><span class="chip">+ Glass</span></div>`],
-  ['lav','Move with your people','See when friends are active, cheer them on, and make plans to run, lift or walk together.',`<div class="wl-ill"><span class="wl-av" style="background:#FFC6B4">🦊</span><span class="wl-av" style="background:#CDF56A">🐼</span><span class="wl-av" style="background:#FFD66B">⚡</span><span class="chip">🔥 3</span><span class="chip">📅 Run · Sat 6am</span></div>`],
-  ['peach','Private by default','Your food and weight are only yours. Friends see that you moved, never the numbers. Free, with no ads.',`<div class="wl-ill"><span class="wl-big">🔒</span></div>`]
-];
-function vWelcome(){
-  const i=view.welcome||0, w=WELCOME[i];
-  return `<div class="authwrap welcome" id="welcome"><span class="wordmark" style="font-size:32px">kinnfit</span>
-    <section class="block ${w[0]} wl-card">${w[3]}<h1 style="margin-top:8px">${w[1]}</h1><p style="margin:0;font-size:16px;font-weight:600;line-height:1.45">${w[2]}</p></section>
-    <div class="dots" aria-label="Step ${i+1} of 3">${WELCOME.map((_,j)=>`<span class="${j===i?'on':''}"></span>`).join('')}</div>
-    ${i<2?`<button class="cta" data-act="wnext">Next ${ICON.arrow}</button>`:`<button class="cta" data-act="wdone" data-mode="signup">Create my account ${ICON.arrow}</button>`}
-    <button class="linkbtn" data-act="wdone" data-mode="signin">I already have an account</button></div>`;
-}
 function skelHome(){return `<div class="top home"><span class="skel" style="width:40px;height:40px;border-radius:50%"></span><span class="wordmark">kinnfit</span><span class="skel" style="width:40px;height:40px;border-radius:12px"></span></div>
   <span class="skel" style="height:34px;width:80%"></span><span class="skel" style="height:34px;width:55%;margin-top:-8px"></span>
   <span class="skel" style="height:190px;border-radius:26px"></span><span class="skel" style="height:110px;border-radius:22px"></span><span class="skel" style="height:150px;border-radius:22px"></span>`;}
@@ -3448,7 +3456,7 @@ function bdayCards(){
 }
 
 // ---------------- social-first home ----------------
-function friendRows(){return social.friends.filter(id=>!S.blocked.includes(id)).map(id=>({id,p:social.pubs[id]||{name:'…'}})).sort((a,b)=>(statusOf(b.p).on-statusOf(a.p).on)||(((b.p.lastActive||'')>(a.p.lastActive||''))?1:-1));}
+function friendRows(){return social.friends.filter(id=>!S.blocked.includes(id)&&!(social.pubs[id]&&social.pubs[id].away===true)).map(id=>({id,p:social.pubs[id]||{name:'…'}})).sort((a,b)=>(statusOf(b.p).on-statusOf(a.p).on)||(((b.p.lastActive||'')>(a.p.lastActive||''))?1:-1));}
 function shortStatus(p){if(!p||!p.lastActive)return '–';const l=lastDayOf(p);if(l>=today())return 'today';const d=Math.round((new Date(today())-new Date(l))/864e5);return d===1?'1 day':d+' days';}
 function storyFace(uid,name,st){const sp=st&&st.slice().reverse().find(e=>typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/');return sp?`<span class="av" style="width:58px;height:58px;overflow:hidden;background:var(--s2)"><img class="avimg" src="${esc(sp.photo)}" alt="" draggable="false"></span>`:av(uid,name,58);}
 function storiesRow(fr){
@@ -3799,18 +3807,20 @@ function render(){
   const app=$('#app'), snap=captureInputs(app), tabs=$('#tabs');
   if(view.screen==='app'){
     if(S.profile) enableBackGuard();
-    app.innerHTML=!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?((view.trackSeg||'today')==='food'?vFood():view.trackSeg==='gym'?vGym():view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?crewHead('chats')+vChats():view.tab==='admin'?vAdmin():view.tab==='alerts'?vAlerts():view.tab==='couple'?vCouple():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
-    tabs.parentElement.hidden=false;
+    // Full-screen gates come first: updated terms, the break prompt, then first-time setup.
+    const gate=view.reconsent?P1.reconsentHTML():view.breakPrompt?P1.breakPromptHTML():view.setup?P1.setupHTML():null;
+    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?((view.trackSeg||'today')==='food'?vFood():view.trackSeg==='gym'?vGym():view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?crewHead('chats')+vChats():view.tab==='admin'?vAdmin():view.tab==='alerts'?vAlerts():view.tab==='couple'?vCouple():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
+    tabs.parentElement.hidden=gate!=null;
     tabs.innerHTML=K.tabBarHTML(view,{crew:social.reqIn.length+unreadCount()});
     const bn=(!online?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
-    if(bn) app.insertAdjacentHTML('afterbegin',bn);
+    if(bn&&gate==null) app.insertAdjacentHTML('afterbegin',bn);
   } else {
     tabs.parentElement.hidden=true;
-    app.innerHTML=view.screen==='auth'?(view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():!ls.get('kinn-welcomed')?vWelcome():vAuth()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome();
+    app.innerHTML=view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():!ls.get('kinn-welcomed')?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome();
   }
   if(view.screen!=='loading') hideSplash();
   restoreInputs(app,snap);
-  bindAppForms();
+  bindAppForms(); P1.afterRender();
   try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':'clubs')):view.tab):'';}catch(e){}
   try{syncClubMap();}catch(e){}
   if(view.screen==='app') setTimeout(watchSeen,60);
@@ -3825,25 +3835,7 @@ function bindAppForms(){
   const gwi=$('#gw'); if(gwi){gwi.addEventListener('input',e=>{const v=parseFloat(e.target.value);view.gW=isNaN(v)?0:Math.max(0,v);});}
   const gri=$('#gr'); if(gri){gri.addEventListener('input',e=>{const v=parseInt(e.target.value,10);view.gR=isNaN(v)?1:Math.max(1,v);});}
   const wf=$('#wform'); if(wf){wf.addEventListener('submit',e=>{e.preventDefault();const v=num($('#wt').value);if(!(v>=30&&v<=300)){toast('Enter your weight in kg between 30 and 300, for example 72.4.');return;}S.weights[today()]=r1(v);S.profile.weight=r1(v);dayWrite(today(),{weight:r1(v)});saveUser({profile:{weight:r1(v)}});$('#wt').value='';render();toast('Saved '+r1(v)+' kg for today.');});}
-  // A new mistake replaces the old error message as soon as you start typing again.
-  document.querySelectorAll('#f-signin input,#f-signup input,#f-forgot input').forEach(el=>el.addEventListener('input',()=>{if(view.authMsg){view.authMsg='';const m=document.querySelector('.authwrap .formmsg');if(m)m.remove();}}));
   const au=$('#f-adduser'); if(au){const ai=$('#addname'); if(ai)ai.addEventListener('input',e=>{view.addName=e.target.value;}); au.addEventListener('submit',e=>{e.preventDefault();addByUsername($('#addname').value);});}
-  const fs=$('#f-signin'); if(fs){fs.addEventListener('submit',async e=>{e.preventDefault();const b=fs.querySelector('button');b.disabled=true;view.authMsg='';try{await fb.signIn($('#si-email').value.trim(),$('#si-pw').value);}catch(err){view.authMsg=authError(err);view.authOk=false;render();}b.disabled=false;});}
-  const fu=$('#f-signup'); if(fu){fu.addEventListener('submit',async e=>{e.preventDefault();
-    const name=$('#su-name').value.trim(), email=$('#su-email').value.trim(), pw=$('#su-pw').value;
-    if(pw.length<8){view.authMsg='Use at least 8 characters for your password.';render();return;}
-    const dob=$('#su-dob').value;
-    if(!dob||!validDay(dob)){view.authMsg='Enter your date of birth.';render();return;}
-    if(ageOn(dob)<18){view.authMsg='Sorry, KinnFit is only for people aged 18 and over. You can join once you turn 18.';view.authOk=false;render();return;}
-    if(ageOn(dob)>100){view.authMsg='Check your date of birth.';render();return;}
-    if(!$('#su-terms').checked){view.authMsg='Please agree to the terms to continue.';render();return;}
-    if(badName(name)){view.authMsg='Please use your own first name.';render();return;}
-    ls.set('kinn-dob',dob);
-    const b=fu.querySelector('button');b.disabled=true;view.authMsg='';
-    let inv=null; try{inv=sessionStorage.getItem('kinn-add')||ls.get('kinn-add');}catch(e){}
-    try{const u=await fb.signUp(email,pw,name);const doc={termsVersion:TERMS_VERSION,termsAcceptedAt:fb.now(),adult:true,dob:dob,createdAt:fb.now()};if(inv)doc.inviteCode=String(inv).slice(0,12);await fb.set(`users/${u.uid}`,doc,true);}
-    catch(err){view.authMsg=authError(err);view.authOk=false;render();}b.disabled=false;});}
-  const ff=$('#f-forgot'); if(ff){ff.addEventListener('submit',async e=>{e.preventDefault();try{await fb.resetPw($('#fp-email').value.trim());view.authMsg='If that email has an account, a reset link is on its way. Check Spam too.';view.authOk=true;}catch(err){view.authMsg=authError(err);view.authOk=false;}render();});}
 }
 function bindLayerForms(){
   if(view.sheet&&view.sheet.type==='avcrop'){ initCrop(); }
@@ -3937,7 +3929,6 @@ function bindLayerForms(){
     try{await fb.add('feedback',{by:U.uid,email:$('#fbcontact').checked?U.email:'',type:view.sheet.kind||'Something else',text:t.slice(0,2000),version:VERSION,screen:view.tab,online:navigator.onLine,ua:navigator.userAgent.slice(0,200),at:fb.now()});
       bumpC('feedback');view.sheet=null;renderLayer();toast('Thanks! Your feedback reached the KinnFit team.');}
     catch(err){b.disabled=false;toast('Couldn’t send. Check your connection and try again.');}});}
-  const df=$('#delform'); if(df){df.addEventListener('submit',e=>{e.preventDefault();df.querySelector('button').disabled=true;deleteAccount($('#delpw').value).finally(()=>{const b=df.querySelector('button');if(b)b.disabled=false;});});}
   const gf=$('#gform'); if(gf){gf.addEventListener('submit',async e=>{e.preventDefault();
     const name=$('#gname').value.trim().slice(0,40), ids=[...gf.querySelectorAll('input[name=gm]:checked')].map(x=>x.value).slice(0,29);
     if(!name){$('#gerr').textContent='Give the group a name.';return;} if(!ids.length){$('#gerr').textContent='Pick at least one friend.';return;}
@@ -3969,6 +3960,7 @@ function bindLayerForms(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]'); if(!b) return;
   const a=b.dataset.act;
+  if(a==='k4'){ if(b.tagName==='A'||b.dataset.k4==='legal') e.preventDefault(); P1.click(b.dataset.k4,b,e); return; }
   if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
@@ -4018,9 +4010,9 @@ document.addEventListener('click',async e=>{
   if(a==='starterend'){if(S.challenge){S.challenge.endSeen=true;S.challenge.hidden=true;saveUser({challenge:S.challenge});}render();return;}
   if(a==='notifmore'){notifLimit=Math.min(500,notifLimit+100);watchNotifs();return;}
   if(a==='msgmore'){msgLimit+=80;watchMsgs(view.chat);return;}
-  if(a==='sheet'&&b.dataset.sheet==='onboardagain'){view.sheet={type:'onboard',draft:{name:U.name||'',sex:'m',age:21,height:170,weight:70,activity:1,goal:'keep'}};renderLayer();return;}
+  if(a==='sheet'&&b.dataset.sheet==='onboardagain'){P1.startSetup();render();return;}
   if(a==='sheet'&&b.dataset.sheet==='achieve'){openStoryCompose();return;}
-  if(a==='sheet'){const t=b.dataset.sheet;view.confirm=null;view.sheet=t==='activity'?{type:'activity',kind:'Walk',min:30}:t==='profile'?{type:'profile',draft:Object.assign({},S.profile)}:t==='feedback'?{type:'feedback',kind:'Idea'}:{type:t};renderLayer();return;}
+  if(a==='sheet'){const t=b.dataset.sheet;view.confirm=null;view.sheet=t==='settings'?{type:'settings4',sec:'home',st:{},stack:[]}:t==='activity'?{type:'activity',kind:'Walk',min:30}:t==='profile'?{type:'profile',draft:Object.assign({},S.profile)}:t==='feedback'?{type:'feedback',kind:'Idea'}:{type:t};renderLayer();return;}
   if(a==='fbtype'){const txt=$('#fbtext')?$('#fbtext').value:'';view.sheet.kind=b.dataset.v;renderLayer();$('#fbtext').value=txt;return;}
   if(a==='akind'){view.sheet.kind=b.dataset.kind;renderLayer();return;}
   if(a==='amin'){view.sheet.min=Math.max(5,Math.min(240,view.sheet.min+parseInt(b.dataset.d,10)));renderLayer();return;}
@@ -4157,7 +4149,7 @@ document.addEventListener('click',async e=>{
     renderLayer();return;}
   if(a==='privacy'){S.private=S.private!==true;saveUser({private:S.private});lastPub='';publish();renderLayer();render();toast(S.private?'Private — only your crew can see your achievements and posts.':'Public — anyone on KinnFit can see your achievements and posts.');return;}
   if(a==='setopen'){if(view.sheet&&view.sheet.type==='settings'){view.sheet.sec=b.dataset.sec;renderLayer();}return;}
-  if(a==='setback'){if(view.sheet&&view.sheet.type==='settings'){view.sheet.sec='';renderLayer();}return;}
+  if(a==='setback'){if(view.sheet&&view.sheet.type==='settings'){view.sheet={type:'settings4',sec:'home',st:{},stack:[]};renderLayer();}return;}
   if(a==='shareuser'){const handle='@'+(S.username||''),url=location.origin+location.pathname,text='Add me on KinnFit: '+handle;try{if(navigator.share){await navigator.share({text:text+' '+url});}else{await navigator.clipboard.writeText(handle);toast('Copied '+handle);}}catch(e){}return;}
   if(a==='pace'){S.profile.pace=b.dataset.v;saveUser({profile:{pace:S.profile.pace}});render();const T=targets();toast('Plan updated: '+fmt(T.kLo)+'–'+fmt(T.kHi)+' kcal a day.');return;}
   if(a==='undo'){const f=undoFn;undoFn=null;toast('');if(f)f();return;}
@@ -4335,12 +4327,15 @@ function checkNewDay(){if(today()===shownDay)return;shownDay=today();if(view.scr
 setInterval(checkNewDay,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkNewDay();pushStatusSoon(3000);}});
 window.addEventListener('focus',checkNewDay);
+document.addEventListener('input',e=>P1.input(e));
+document.addEventListener('change',e=>P1.input(e));
+document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k4form]');if(k)P1.submit(k.dataset.k4form,k,e);});
 document.addEventListener('submit',e=>{const f=e.target.closest&&e.target.closest('.cmtform');if(!f)return;e.preventDefault();const i=f.querySelector('.cmtin');postComment(f.dataset.uid,f.dataset.id,i.value,i);});
 // v4.0 (LC-01): pinch-zoom is allowed everywhere. The old gesturestart/touchmove blockers were removed; the map handles its own gestures.
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
  document.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)<50)return;const i=view.welcome||0;view.welcome=dx<0?Math.min(2,i+1):Math.max(0,i-1);render();},{passive:true});}
 window.addEventListener('offline',()=>{online=false;render();});
-window.addEventListener('keydown',e=>{if(storyState&&!view.sheet){if(e.key==='Escape'){closeStories();return;}if(e.key==='ArrowRight'){storyStep(1);return;}if(e.key==='ArrowLeft'){storyStep(-1);return;}}if(e.key==='Escape'&&hud.open&&!view.sheet){if(hud.page==='host'){hud.page='list';hud.edit=null;destroyMaps();renderHud(true);loadHuddles(false);}else closeHuddles();return;}if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}else if(view.hudchat)closeHudChat();else if(view.chat)closeChat();}});
+window.addEventListener('keydown',e=>{if(storyState&&!view.sheet){if(e.key==='Escape'){closeStories();return;}if(e.key==='ArrowRight'){storyStep(1);return;}if(e.key==='ArrowLeft'){storyStep(-1);return;}}if(e.key==='Escape'&&hud.open&&!view.sheet){if(hud.page==='host'){hud.page='list';hud.edit=null;destroyMaps();renderHud(true);loadHuddles(false);}else closeHuddles();return;}if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}else if(view.hudchat)closeHudChat();else if(view.chat)closeChat();}});
 // ---------------- phone notifications (web push through the kinnfit-push worker) ----------------
 // The worker checks each item in the database with the sender's own login, then pings the other person's phone.
 const PUSH_URL=String(CFG.pushUrl||'').replace(/\/$/,''), PUSH_KEY=CFG.pushKey||'';
@@ -4406,7 +4401,7 @@ async function pushStatus(force){
   try{
     const k=today(), meals=[...new Set((S.food[k]||[]).map(f=>f.slot).filter(Boolean))], off=S.pushOff||[];
     const wd=lastWorkoutDay();
-    const body={day:k,meals,water:S.water[k]||0,moved:movedOn(k),streak:activity().streak,name:firstName(myName()),p:targets().p,tz:-new Date().getTimezoneOffset(),lim:off.includes('rem')?0:(S.remN||2),woAt:wd?Date.parse(wd+'T12:00:00'):0};
+    const body={day:k,meals,water:S.water[k]||0,moved:movedOn(k),streak:activity().streak,name:firstName(myName()),p:targets().p,tz:-new Date().getTimezoneOffset(),lim:(off.includes('rem')||S.away===true)?0:(S.remN||2),woAt:wd?Date.parse(wd+'T12:00:00'):0};
     const sig=JSON.stringify(body), at=+(ls.get('kinn-pst-at')||0);
     if(!force&&sig===ls.get('kinn-pst')&&Date.now()-at<30*60000) return;
     await pushCall('/status',body); ls.set('kinn-pst',sig); ls.set('kinn-pst-at',String(Date.now()));
@@ -4463,7 +4458,7 @@ async function checkVerified(auto){
     const u=await fb.refreshUser();
     if(u&&u.emailVerified){ stopVerifyWatch(); U=u; view.authMsg=''; loadAll(); return true; }
     if(!auto){ view.authMsg='Not verified yet. Tap the link in the email, then come back here.'; view.authOk=false; render(); }
-  }catch(e){ if(!auto){ view.authMsg=authError(e); view.authOk=false; render(); } }
+  }catch(e){ if(String((e&&e.code)||'').includes('user-disabled')){stopVerifyWatch();view.suspended=true;view.screen='auth';render();} else if(!auto){ view.authMsg=authError(e); view.authOk=false; render(); } }
   finally{ verifyBusy=false; }
   return false;
 }
@@ -4487,7 +4482,7 @@ else{
   fb.onPending(n=>{const was=pendingWrites;pendingWrites=n;if((was>0)!==(n>0)&&view.screen==='app'){const el=document.querySelector('.syncpill');if(!el||!n)render();}});
   fb.onUser(u=>{
     if(!u){if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
-    U=u;
+    U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
   });
@@ -4506,6 +4501,12 @@ function applyUpdate(){
   const w=swReg&&swReg.waiting; if(!w){location.reload();return;}
   w.postMessage({type:'SKIP_WAITING'});
 }
+// ---- P1 (v4.0.0-alpha.2): hand the controller what it needs ----
+try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
+P1.init({fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
+  online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,getInstallEvt:()=>installEvt,installNow,targets,bmiOf,minHealthyKg,myName,badName,isAdminUser,
+  changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
+  supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
 if('serviceWorker' in navigator && !fb.isMock){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;reloading=true;location.reload();});
   window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(reg=>{

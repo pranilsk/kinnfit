@@ -2,9 +2,10 @@
 // Bump VERSION whenever you upload new files.
 // v4.0: a new version WAITS until the page asks for it ({type:'SKIP_WAITING'} from the Reload banner) or every tab is closed,
 // so a page never runs old JS against a new cache in the middle of a run or workout. The first install activates at once.
-const VERSION = 'kinnfit-v4.0.0-alpha.1';
-const SHELL = ['./', 'index.html', 'style.css?v=4.0.0-alpha.1', 'app.js?v=4.0.0-alpha.1', 'fb.js', 'config.js?v=4.0.0-alpha.1',
-  'ui4/icons.js', 'ui4/shell.js', 'ui4/states.js', 'ui4/core/format.js', 'ui4/core/dom.js', 'ui4/core/toast.js', 'ui4/core/dialog.js',
+const VERSION = 'kinnfit-v4.0.0-alpha.2';
+const SHELL = ['./', 'index.html', 'style.css?v=4.0.0-alpha.2', 'app.js?v=4.0.0-alpha.2', 'fb.js', 'config.js?v=4.0.0-alpha.2',
+  'ui4/icons.js', 'ui4/shell.js', 'ui4/states.js', 'ui4/core/format.js', 'ui4/core/dom.js', 'ui4/core/toast.js', 'ui4/core/dialog.js', 'ui4/core/forms.js',
+  'ui4/p1.js', 'ui4/auth.js', 'ui4/setup.js', 'ui4/settings.js', 'ui4/account.js', 'ui4/identity.js', 'ui4/legal.js',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'club-empty.jpg', 'terms.html', 'privacy.html', 'guidelines.html'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL))); });
 self.addEventListener('message', (e) => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });

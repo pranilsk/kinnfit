@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField } from 'firebase/firestore';
 
 let env;
 const verified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: true }).firestore();
@@ -205,4 +205,44 @@ test('LC-06: a partner reads only the shared view; other friends cannot', async 
   await assertFails(getDoc(doc(verified('carol'), 'share/bob/days/2026-11-30')));
   await assertFails(setDoc(doc(verified('alice'), 'share/bob/days/2026-11-29'), { water: 1 }));
   await assertFails(setDoc(doc(verified('bob'), 'share/bob/days/2026-11-29'), { water: 1, route: [] }));
+});
+
+// v4.0.0-alpha.2 (P1): Take a break flag and the 30-day username limit
+test('P1: public card accepts away as a boolean only', async () => {
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), away: true }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), away: false }));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), away: 'yes' }));
+});
+test('P1: a first username can be set with no cooldown stamp', async () => {
+  await seed('users/alice', { dob: adultDob });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'usernames/alice_runs'), { uid: 'alice' }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'users/alice'), { username: 'alice_runs' }));
+});
+test('P1: changing a username must stamp usernameChangedAt with the server time', async () => {
+  await seed('users/alice', { dob: adultDob, username: 'alice_runs' });
+  await assertFails(updateDoc(doc(verified('alice'), 'users/alice'), { username: 'alice_two' }));
+  await assertFails(updateDoc(doc(verified('alice'), 'users/alice'), { username: 'alice_two', usernameChangedAt: Timestamp.fromMillis(1) }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'users/alice'), { username: 'alice_two', usernameChangedAt: serverTimestamp() }));
+});
+test('P1: usernameChangedAt cannot be forged, moved back or removed to dodge the limit', async () => {
+  await seed('users/alice', { dob: adultDob, username: 'alice_runs', usernameChangedAt: Timestamp.fromMillis(Date.now() - 5 * 864e5) });
+  await assertFails(updateDoc(doc(verified('alice'), 'users/alice'), { usernameChangedAt: Timestamp.fromMillis(1) }));
+  await assertFails(updateDoc(doc(verified('alice'), 'users/alice'), { usernameChangedAt: deleteField() }));
+  await assertFails(setDoc(doc(verified('bob'), 'users/bob'), { dob: adultDob, usernameChangedAt: Timestamp.fromMillis(1) }));
+});
+test('P1: a new username cannot be claimed within 30 days of the last change, but can after', async () => {
+  await seed('users/alice', { dob: adultDob, username: 'alice_runs', usernameChangedAt: Timestamp.fromMillis(Date.now() - 5 * 864e5) });
+  await assertFails(setDoc(doc(verified('alice'), 'usernames/alice_new'), { uid: 'alice' }));
+  await seed('users/bob', { dob: adultDob, username: 'bob_runs', usernameChangedAt: Timestamp.fromMillis(Date.now() - 31 * 864e5) });
+  await assertSucceeds(setDoc(doc(verified('bob'), 'usernames/bob_new'), { uid: 'bob' }));
+});
+test('P1: the old username can always be released (delete) so it is free for others', async () => {
+  await seed('usernames/alice_runs', { uid: 'alice' });
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'usernames/alice_runs')));
+});
+test('P1: old apps still work: profile edits and the first username claim need no new fields', async () => {
+  await seed('users/carol', { dob: adultDob });
+  await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { profile: { name: 'Carol', weight: 60 }, termsVersion: '2026-10-23' }, { merge: true }));
+  await assertSucceeds(setDoc(doc(verified('carol'), 'usernames/carol1'), { uid: 'carol' }));
+  await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { username: 'carol1' }, { merge: true }));
 });
