@@ -1,0 +1,420 @@
+// KinnFit 4.0 P4 controller: Crew (F7) and, through p4m.js, Chats (F8). app.js calls init(api) once and routes data-act="kc" clicks here.
+// The Crew tab itself is drawn into the main page (crewPage); everything else is a page or sheet in #k3layer.
+import * as PG from './core/pages.js';
+import {icon} from './icons.js';
+import {esc, today} from './core/format.js';
+import {confirmDialog} from './core/dialog.js';
+import * as C from './crew.js';
+import {qrSvg} from './qr.js';
+import * as P2 from './p2.js';
+import {X, st, REG, U, S, SO, online, nm, first, face, blocked, isFriend, ls, lsJson, act, btn, ghost, small, ibtn, chip, err, banner, empty, field, sw, swRow, navRow, check, page, sheet, offlineNote,
+  top, draw, push, replace, pop, closeAll, openSheet, closeSheet, isOpen, sentLog, noteSent, copyText, download, openReport} from './p4x.js';
+import * as M from './p4m.js';
+
+export {isOpen};
+export function init(api) {
+  X.A = api; M.setup();
+  document.addEventListener('input', input);
+  document.addEventListener('change', input);
+  document.addEventListener('submit', e => { const f = e.target.closest && e.target.closest('[data-kcform]'); if (f) { e.preventDefault(); const h = REG.submits[f.dataset.kcform]; if (h) h(f); } });
+  window.addEventListener('pagehide', () => { try { M.flush(); flushRemove(); } catch (e) { /* closing */ } });
+}
+const A = () => X.A;
+const toast = m => A().toast(m);
+
+// ---------------- listeners (group invites addressed to me) ----------------
+export function start() {
+  const un = A().fb.watch('ginvites', { where: [['to', '==', U().uid]] }, rows => { st.ginv = rows; sigReset(); A().render(); M.onInvites(); }, e => console.warn('ginvites', e));
+  return un;
+}
+export function stop() { st.ginv = []; }
+export function reset() { closeAll(); st.stack = []; st.sheet = null; st.f = {}; st.invs = null; st.lk = { state: 'idle' }; st.seg = 'friends'; st.q = ''; M.reset(); }
+let lastSig = '';
+const sigReset = () => { lastSig = ''; };
+// Called after every app render: redraw an open page only when the data it shows changed.
+export function onRender() {
+  if (!isOpen() || !U()) return;
+  const so = SO(), sig = [so.friends.length, so.reqIn.length, so.reqOut.length, so.chats.map(c => c.id + (c.lastAt || '') + (c.members || []).length + (c.invited || []).length + (c.admins || []).length).join(), st.ginv.length, blocked().length, online()].join('|');
+  if (sig === lastSig) return; lastSig = sig;
+  const t = top(); if (t && t.p === 'chat') M.onChats(); else draw();
+}
+export function back() { if (st.sheet) { closeSheet(); return true; } if (isOpen()) { pop(); return true; } return false; }
+
+// ---------------- the Crew tab (drawn into the main page) ----------------
+const SEGS = [['friends', 'Friends'], ['requests', 'Requests'], ['chats', 'Chats'], ['groups', 'Groups']];
+const pendingReq = () => SO().reqIn.filter(r => C.reqInVisible(r, Date.now())).length;
+const groupInviteCount = () => st.ginv.filter(g => C.ginvState(g, Date.now(), blocked()) === 'live').length;
+export const unreadChats = () => M.unreadCount();
+export function crewPage(force, club) {
+  if (force) st.seg = force; else if (club && st.seg === 'chats') st.seg = 'friends';
+  const n = { requests: pendingReq(), chats: M.unreadCount(), groups: groupInviteCount() };
+  const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Crew">${SEGS.map(s => `<button type="button" role="tab" aria-selected="${st.seg === s[0]}" ${act('seg', { v: s[0] })}>${s[1]}${n[s[0]] ? ` <span class="k-badge" aria-label="${n[s[0]]} new">${n[s[0]] > 9 ? '9+' : n[s[0]]}</span>` : ''}</button>`).join('')}</div>`;
+  const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
+  const head = `<div class="top"><h1 class="ptitle">Crew</h1><span class="k-topbtns">${ibtn('plus', 'Add a friend', 'add')}</span></div>`;
+  return head + seg + `<div class="k4-body" role="tabpanel">${offlineNote()}${body}</div>`;
+}
+function friendRowHTML(x) {
+  const st_ = A().statusOf(x.p), fav = (S().favFriends || []).includes(x.id), min = A().liveWeekMin(x.p);
+  return `<button type="button" class="k-row is-link" ${act('friend', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="k-row-main">${esc(x.p.name)}${fav ? ' <span class="k4-star" aria-label="Favourite">' + icon('star', 14, { filled: true }) + '</span>' : ''}<small>${esc(st_.text)}${min > 0 ? ' · ' + min + ' min this week' : ''}</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`;
+}
+function friendsBody() {
+  const all = A().friendRows(), q = st.q.trim().toLowerCase();
+  const list = q ? all.filter(x => String((x.p && x.p.name) || '').toLowerCase().includes(q) || String((x.p && x.p.username) || '').toLowerCase().includes(q)) : all;
+  const now = list.filter(x => A().statusOf(x.p).on);
+  const bd = C.birthdaysSoon(all.map(x => x.id), SO().pubs, today(), 14);
+  const sh = `<div class="k4-actions">${small('Add friend', 'add', { icon: 'plus' })}${small('My code', 'mycode', { icon: 'qr' })}${small('Invite link', 'invites', { icon: 'link' })}</div>`;
+  if (!all.length) return empty('users', 'Your crew starts here', 'No crew yet. Add friends by @username or invite link.', `<div class="k4-stack">${btn('Add friend', 'add', { icon: 'plus' })}${ghost('Share my @username', 'shareuser', { icon: 'share' })}${ghost('Create invite link', 'invites', { icon: 'link' })}</div>`)
+    + (pendingReq() ? banner('', 'users', `${pendingReq()} request${pendingReq() > 1 ? 's' : ''} waiting.`, small('See requests', 'seg', { d: { v: 'requests' } })) : '');
+  return `${pendingReq() ? banner('', 'users', `${pendingReq()} request${pendingReq() > 1 ? 's are' : ' is'} waiting for you.`, small('See requests', 'seg', { d: { v: 'requests' } })) : ''}
+    ${bd.length ? `<button type="button" class="k-row is-link k4-card" ${act('bdays')}>${icon('calendar', 22)}<span class="k-row-main">${bd[0].days === 0 ? 'Birthday today: ' + esc(first(nm(bd[0].id))) : 'Birthdays coming up'}<small>${bd.length} in the next 14 days</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>` : ''}
+    ${sh}
+    <div class="k-field"><label class="k-label" for="kcsearch">Search your crew</label><input class="k-input" id="kcsearch" type="search" data-kcin="q" value="${esc(st.q)}" placeholder="Name or @username" autocomplete="off" autocapitalize="off"></div>
+    ${now.length && !q ? `<section aria-label="Active now"><h2 class="k-group-title">Active now</h2><div class="k4-strip">${now.map(x => `<button type="button" class="k4-face" ${act('friend', { uid: x.id })}>${face(x.id, 52, x.p.name)}<span>${esc(first(x.p.name))}</span></button>`).join('')}</div></section>` : ''}
+    ${q ? '' : P2.closeRow()}
+    <section aria-label="All friends"><h2 class="k-group-title">${q ? 'Results' : 'All friends'} <span class="k-help">${list.length}</span></h2>
+      ${list.length ? `<div class="k-list">${list.map(friendRowHTML).join('')}</div>` : `<p class="k-help" role="status">No one in your crew matches “${esc(st.q.trim())}”.</p>`}</section>
+    <div class="k-list k4-more">${navRow('ban', 'Blocked people', '', 'blocked', {}, blocked().length ? String(blocked().length) : '')}</div>`;
+}
+function requestsBody() {
+  const now = Date.now(), inn = SO().reqIn.filter(r => C.reqInVisible(r, now)), out = SO().reqOut.filter(r => !isFriend(r.to));
+  const rin = inn.map(r => `<div class="k-row k-row--static k4-req">${face(r.from, 40, r.fromName)}<span class="k-row-main"><button type="button" class="k-linkbtn k4-name" ${act('person', { uid: r.from })}>${esc(r.fromName)}</button><small>${(SO().pubs[r.from] || {}).username ? '@' + esc(SO().pubs[r.from].username) + ' · ' : ''}${r.inv ? 'Sent from your invite link' : 'Wants to be friends'}</small></span>
+      <span class="k4-reqbtns">${small('Accept', 'accept', { d: { uid: r.from }, dis: !online() })}${small('Decline', 'decline', { d: { uid: r.from }, dis: !online() })}<button type="button" class="k-iconbtn" ${act('reqmore', { uid: r.from })} aria-label="More for ${esc(r.fromName)}">${icon('more', 22)}</button></span></div>`).join('');
+  const rout = out.map(r => { const s = C.reqOutState(r, now); return `<div class="k-row k-row--static">${face(r.to, 40, r.toName)}<span class="k-row-main">${esc(r.toName || 'A friend')}<small>${s === 'expired' ? 'Expired. You can send it again.' : 'Sent · expires in ' + C.reqDaysLeft(r, now) + ' days'}</small></span>${small(s === 'expired' ? 'Remove' : 'Cancel', 'cancelreq', { d: { uid: r.to } })}</div>`; }).join('');
+  return `${!online() ? '' : ''}<section aria-label="Received"><h2 class="k-group-title">Received</h2>${inn.length ? `<div class="k-list">${rin}</div><p class="k-help">Not sure it’s them? Tap the name to preview first. Declining is private: they aren’t told.</p>` : '<p class="k-help">No requests waiting.</p>'}</section>
+    <section aria-label="Sent"><h2 class="k-group-title">Sent</h2>${out.length ? `<div class="k-list">${rout}</div>` : '<p class="k-help">You have no requests out.</p>'}</section>`;
+}
+
+// ---------------- requests ----------------
+const lookupBlocked = uid => blocked().includes(uid);
+export async function sendRequest(uid, name, tok) {
+  const me = U().uid, now = Date.now(), fb = A().fb;
+  if (!online()) return 'offline';
+  if (uid === me) return 'self';
+  if (isFriend(uid)) return 'friend';
+  if (lookupBlocked(uid)) return 'notfound';
+  if (SO().reqIn.find(r => r.from === uid && C.reqInVisible(r, now))) { await A().acceptReq(uid); return 'accepted'; }
+  if (!C.canSendMore(sentLog(), now)) return 'limit';
+  const old = SO().reqOut.find(r => r.to === uid);
+  try {
+    if (old) { if (C.reqExpired(old, now)) await fb.del('requests/' + me + '_' + uid); else return 'pending'; }
+    const req = { from: me, to: uid, fromName: A().myName(), toName: String(name || 'Friend').slice(0, 40), at: fb.now() };
+    if (SO().myCode) req.fromCode = SO().myCode;
+    const path = 'requests/' + me + '_' + uid;
+    if (tok) { req.inv = tok; const inv = await fb.get('invites/' + tok); await fb.batch([{ op: 'set', path, data: req }, { op: 'update', path: 'invites/' + tok, data: { uses: (inv.uses || 0) + 1 } }]); }
+    else await fb.set(path, req);
+    noteSent(); A().pushSend({ t: 'req', to: uid });
+    try { const back_ = await fb.get('requests/' + uid + '_' + me); if (back_ && C.reqInVisible(Object.assign({}, back_, { at: back_.at }), now)) { await A().acceptReq(uid, true); return 'accepted'; } } catch (e) { /* they have not asked us */ }
+    return 'ok';
+  } catch (e) { console.warn(e); return e && e.code === 'permission-denied' ? 'denied' : 'error'; }
+}
+const SEND_MSG = { ok: 'Request sent. You’ll be friends when they accept.', accepted: 'You are now friends.', pending: 'You already sent a request.', friend: 'You’re already friends.', self: 'That’s you.', limit: 'You’ve sent 20 requests today. Try again tomorrow.', offline: 'Needs internet.', denied: 'You can’t send a request to this person right now.', error: 'Couldn’t send the request. Try again.', notfound: 'You can’t send a request to this person right now.' };
+REG.clicks.accept = async b => { const u = b.dataset.uid; if (!online()) { toast('Needs internet.'); return; } const r = SO().reqIn.find(x => x.from === u); await A().acceptReq(u); A().announce('You and ' + first(r ? r.fromName : nm(u)) + ' are now friends.'); };
+REG.clicks.decline = async b => {
+  const u = b.dataset.uid; if (!online()) { toast('Needs internet.'); return; }
+  try { await A().fb.update('requests/' + u + '_' + U().uid, { declined: true }); SO().reqIn = SO().reqIn.filter(r => r.from !== u); A().render(); toast('Request removed.'); }
+  catch (e) { try { await A().fb.del('requests/' + u + '_' + U().uid); SO().reqIn = SO().reqIn.filter(r => r.from !== u); A().render(); toast('Request removed.'); } catch (e2) { toast('Couldn’t decline. Try again.'); } }
+};
+REG.clicks.cancelreq = async b => {
+  const u = b.dataset.uid, r = SO().reqOut.find(x => x.to === u); if (!online()) { toast('Needs internet.'); return; }
+  try { await A().fb.del('requests/' + U().uid + '_' + u); SO().reqOut = SO().reqOut.filter(x => x.to !== u); A().render(); draw();
+    if (r && !C.reqExpired(r, Date.now())) A().toastAction('Request cancelled.', 'Undo', async () => { const res = await sendRequest(u, r.toName); if (res !== 'ok') toast(SEND_MSG[res]); }, 8000); else toast('Removed.'); }
+  catch (e) { toast('Couldn’t cancel. Try again.'); }
+};
+REG.clicks.reqmore = b => openSheet({ t: 'reqmore', uid: b.dataset.uid });
+REG.sheets.reqmore = s => { const r = SO().reqIn.find(x => x.from === s.uid) || {}; return sheet(r.fromName || 'Request', `<div class="k-list">${navRow('user', 'Preview profile', '', 'person', { uid: s.uid })}${navRow('flag', 'Report', '', 'reportperson', { uid: s.uid })}${navRow('ban', 'Block', 'They aren’t told', 'block', { uid: s.uid })}</div>`); };
+REG.clicks.seg = b => { st.seg = b.dataset.v; A().view.tab = st.seg === 'chats' ? 'chats' : 'people'; if (st.seg !== 'chats') A().view.clubSeg = 'crew'; A().render(); window.scrollTo(0, 0); A().announce(({ friends: 'Friends', requests: 'Requests', chats: 'Chats', groups: 'Groups' })[st.seg]); };
+
+// ---------------- add a friend (F7-02) and the person preview (F7-03) ----------------
+REG.clicks.add = () => { st.f.uname = ''; st.lk = { state: 'idle' }; push({ p: 'add' }); };
+REG.views.add = () => {
+  const lk = st.lk, un = S().username;
+  const msg = { notfound: 'No one has @' + (lk.name || '') + '. Check the spelling.', self: 'That’s your own @username.', offline: 'Needs internet to search.', error: 'Couldn’t reach that account. Try again.', limit: SEND_MSG.limit }[lk.state];
+  return page('Add a friend', `<form data-kcform="lookup" class="k-form" novalidate>
+      <div class="k-field"><label class="k-label" for="kcun">Friend’s @username</label><span class="k4-at"><span aria-hidden="true">@</span><input class="k-input" id="kcun" data-kcin="uname" maxlength="20" autocapitalize="off" autocomplete="off" autocorrect="off" value="${esc(st.f.uname || '')}" aria-describedby="kcun-h"></span><span class="k-help" id="kcun-h">Ask your friend for their @username.</span></div>
+      ${msg ? err(msg) : ''}<button type="submit" class="k-btn k-btn--primary"${lk.state === 'searching' ? ' disabled' : ''}>${lk.state === 'searching' ? 'Searching…' : 'Find'}</button></form>
+    ${lk.state === 'found' ? personCard(lk.uid, lk.pub) : ''}
+    <div class="k-list k4-more">${un ? `<button type="button" class="k-row is-link" ${act('shareuser')}>${icon('share', 22)}<span class="k-row-main">Share my @username<small>@${esc(un)}</small></span></button>` : ''}${navRow('link', 'Create invite link', 'Expires; you approve every request', 'invites')}${navRow('qr', 'My code', 'Show a QR code', 'mycode')}</div>`);
+};
+REG.views.add.after = () => { if (!st.f.uname && !st.sheet) { const i = document.getElementById('kcun'); if (i && document.activeElement === document.body) i.focus(); } };
+REG.submits.lookup = async () => {
+  const name = String(st.f.uname || '').toLowerCase().replace(/[^a-z0-9_]+/g, '').slice(0, 20);
+  if (name.length < 3) { st.lk = { state: 'notfound', name }; draw(); return; }
+  if (!online()) { st.lk = { state: 'offline' }; draw(); return; }
+  if (name === S().username) { st.lk = { state: 'self', name }; draw(); return; }
+  st.lk = { state: 'searching', name }; draw();
+  try {
+    const rec = await A().fb.get('usernames/' + name);
+    if (!rec || !rec.uid || lookupBlocked(rec.uid)) { st.lk = { state: 'notfound', name }; draw(); return; }
+    const pub = await A().fb.get('public/' + rec.uid).catch(() => null);
+    if (!pub || pub.away === true) { st.lk = { state: 'notfound', name }; draw(); return; }
+    SO().pubs[rec.uid] = pub; st.lk = { state: 'found', uid: rec.uid, pub, name }; draw();
+  } catch (e) { st.lk = { state: 'error', name }; draw(); }
+};
+// One card for a person who is not (yet) a friend. A private account shows only the name and @username.
+function personCard(uid, pub, o) {
+  o = o || {}; const now = Date.now(), name = (pub && pub.name) || (o.name) || 'Someone', f = isFriend(uid), lim = pub && pub.private === true && !f;
+  const rin = SO().reqIn.find(r => r.from === uid && C.reqInVisible(r, now)), rout = SO().reqOut.find(r => r.to === uid);
+  let actions = '';
+  if (uid === U().uid) actions = '<p class="k-help">This is you.</p>';
+  else if (f) actions = `<p class="k-help">You’re already friends.</p>${btn('Open profile', 'friend', { d: { uid } })}`;
+  else if (rin) actions = `<div class="k3-row2">${btn('Accept', 'accept', { d: { uid }, dis: !online() })}${ghost('Decline', 'decline', { d: { uid }, dis: !online() })}</div>`;
+  else if (rout && !C.reqExpired(rout, now)) actions = `<p class="k-help" role="status">Request sent.</p>${ghost('Cancel request', 'cancelreq', { d: { uid } })}`;
+  else actions = `${btn(o.invitedBy ? 'Add ' + first(name) : 'Send request', 'sendreq', { d: { uid, name, tok: o.tok || '' }, dis: !online() })}${!online() ? '<p class="k-help">Needs internet.</p>' : ''}`;
+  return `<section class="k-card k4-person" aria-label="${esc(name)}">${face(uid, 72, name)}<h2>${esc(name)}</h2>${pub && pub.username ? `<span class="k-help">@${esc(pub.username)}</span>` : ''}
+    ${o.invitedBy ? `<p class="k4-invby">${esc(first(name))} invited you.</p>` : ''}
+    ${lim ? `<p class="k-help">${esc(first(name))}’s account is private. You’ll see ${esc(first(name))}’s posts once you’re friends.</p>` : ''}
+    ${o.stats && !lim ? '' : ''}${actions}${uid !== U().uid && !f ? `<div class="k4-linkrow">${small('Report', 'reportperson', { d: { uid } })}${small('Block', 'block', { d: { uid } })}</div>` : ''}</section>`;
+}
+REG.clicks.sendreq = async b => {
+  const d = b.dataset; b.disabled = true;
+  const res = await sendRequest(d.uid, d.name, d.tok || null);
+  if (st.landing) st.landing.done = res;
+  toast(SEND_MSG[res] || SEND_MSG.error);
+  if (res === 'denied' && st.lk.state === 'found') st.lk = { state: 'notfound', name: st.lk.name };
+  A().render(); draw();
+};
+REG.clicks.person = async b => {
+  const uid = b.dataset.uid; st.sheet = null;
+  if (!SO().pubs[uid]) { try { const p = await A().fb.get('public/' + uid); if (p) SO().pubs[uid] = p; } catch (e) { /* shows the name we have */ } }
+  if (isFriend(uid)) { openFriend(uid); return; }
+  push({ p: 'person', uid });
+};
+REG.views.person = t => { const r = SO().reqIn.find(x => x.from === t.uid) || SO().reqOut.find(x => x.to === t.uid) || {}; return page('Profile', personCard(t.uid, SO().pubs[t.uid], { name: r.fromName || r.toName })); };
+
+// ---------------- friend profile (F7-04) and menu (F7-05) ----------------
+export function openFriend(uid) {
+  if (!uid) return;
+  if (uid === U().uid) return;
+  if (!isFriend(uid)) { REG.clicks.person({ dataset: { uid } }); return; }
+  if (top() && top().p === 'friend' && top().uid === uid) return;
+  push({ p: 'friend', uid });
+}
+REG.clicks.friend = b => openFriend(b.dataset.uid);
+REG.views.friend = t => {
+  const uid = t.uid, p = SO().pubs[uid] || { name: 'Friend' }, s = A().statusOf(p), fn = esc(first(p.name)), away = p.away === true, shares = !!p.lastActive;
+  const recent = (SO().feed || []).filter(e => e.uid === uid).slice(0, 3);
+  const partner = SO().partner === uid ? ' <span aria-label="partner">💑</span>' : '';
+  return page(p.name || 'Friend', `<section class="k-card k4-person">${face(uid, 80, p.name)}<h2>${esc(p.name)}${partner}</h2>${p.username ? `<span class="k-help">@${esc(p.username)}</span>` : ''}
+      ${away ? `<p class="k-help" role="status">${fn} is taking a break.</p>` : shares ? `<div class="k-stats"><div class="k-stat"><b>${A().liveStreak(p) > 1 ? A().liveStreak(p) : 0}</b><span>day streak</span></div><div class="k-stat"><b>${A().liveWeekMin(p)}</b><span>active min this week</span></div></div><p class="k-help">${esc(s.text)}</p>` : `<p class="k-help">${fn} keeps their activity private.</p>`}
+      <div class="k4-stack">${btn('Message', 'dm', { d: { uid }, icon: 'chat' })}<div class="k3-row2">${ghost('Cheer', 'cheer', { d: { uid }, icon: 'heart' })}${!s.on && !p.noNudge && !away ? ghost('Nudge', 'nudge', { d: { uid } }) : ''}</div></div></section>
+    <section aria-label="Recent"><h2 class="k-group-title">Recent</h2>${recent.length ? `<div class="k-list">${recent.map(e => `<div class="k-row k-row--static"><span class="k-row-main">${esc(e.text || 'Shared a moment')}<small>${esc(A().timeLabel(e.at))}</small></span></div>`).join('')}</div>` : `<p class="k-help">Nothing shared recently.</p>`}</section>`,
+    { right: ibtn('more', 'More options for ' + (p.name || 'friend'), 'fmenu', { uid }) });
+};
+REG.clicks.dm = async b => { const uid = b.dataset.uid; if (!online()) { toast('Needs internet to start a chat.'); return; } closeAll(); await A().openDM(uid); };
+REG.clicks.cheer = b => openSheet({ t: 'cheer', uid: b.dataset.uid });
+REG.sheets.cheer = s => sheet('Cheer ' + first(nm(s.uid)), `<div class="k-list">${['Great work today!', 'You’re on fire 🔥', 'Proud of you', 'Keep it going 💪'].map(t => `<button type="button" class="k-row is-link" ${act('cheersend', { uid: s.uid, t })}><span class="k-row-main">${esc(t)}</span></button>`).join('')}</div>`);
+REG.clicks.cheersend = async b => {
+  const uid = b.dataset.uid, lk = 'kinn-shouts-' + uid + '-' + today(), n = +(ls.get(lk) || 0);
+  if (!online()) { toast('Needs internet.'); return; }
+  if (n >= 3) { toast('You’ve sent 3 cheers today. Save some for tomorrow.'); return; }
+  ls.set(lk, String(n + 1)); closeSheet();
+  try { await A().sendNotifStrict(uid, 'shout_' + Date.now() + '_' + U().uid, { kind: 'shoutout', text: b.dataset.t.slice(0, 100) }); toast('Cheer sent.'); } catch (e) { toast('Couldn’t send. Try again.'); }
+};
+REG.clicks.nudge = b => { closeSheet(); A().P2click('nudgeopen', b); };
+REG.clicks.fmenu = b => openSheet({ t: 'fmenu', uid: b.dataset.uid });
+REG.sheets.fmenu = s => {
+  const uid = s.uid, p = SO().pubs[uid] || {}, close = (S().closeFriends || []).includes(uid), muted = P2.isMuted(uid), partner = SO().partner === uid;
+  const pOut = SO().partnerOut && SO().partnerOut.members.includes(uid);
+  return sheet(p.name || 'Friend', `<div class="k-list">
+    ${swRow(close, 'closetoggle', 'Close friend', 'They see your Close friends posts', { uid })}
+    ${partner ? navRow('heart', 'Open couple page', '', 'couple') : pOut ? `<div class="k-row k-row--static"><span class="k-row-main">Partner request sent</span></div>` : !SO().partner ? navRow('heart', 'Ask to be partners', 'You both see each other’s logs', 'partnerask', { uid }) : ''}
+    ${swRow(muted, 'mutetoggle', 'Mute activity', 'Hide their posts and stories', { uid })}
+    ${navRow('user', 'Remove friend', '', 'removefriend', { uid })}
+    ${navRow('flag', 'Report', '', 'reportperson', { uid })}
+    <button type="button" class="k-row k-row--danger is-link" ${act('block', { uid })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(first(p.name))}</span></button></div>`);
+};
+REG.clicks.closetoggle = async b => { if (!online()) { toast('Needs internet.'); return; } await P2.setClose(b.dataset.uid, !(S().closeFriends || []).includes(b.dataset.uid)); draw(); };
+REG.clicks.mutetoggle = b => { const u = b.dataset.uid; if (P2.isMuted(u)) P2.unmuteFriend(u); else P2.muteFriend(u); closeSheet(); };
+REG.clicks.partnerask = async b => { if (!online()) { toast('Needs internet.'); return; } const u = b.dataset.uid, ok = await confirmDialog({ title: 'Ask ' + first(nm(u)) + ' to be partners?', body: 'Once they accept, you both see each other’s food, workouts, water, sleep and weight. Either of you can unlink any time.', confirmLabel: 'Send request', cancelLabel: 'Not now' }); if (!ok) return; closeSheet(); await A().requestPartner(u); toast('Partner request sent.'); };
+REG.clicks.couple = () => { closeAll(); A().view.tab = 'couple'; A().render(); };
+REG.clicks.reportperson = b => { const u = b.dataset.uid, p = SO().pubs[u] || {}; st.sheet = null; openReport({ title: 'Report ' + (p.name || 'this person'), chat: 'profile', msg: u, about: u, text: 'Profile: ' + (p.name || 'Someone') + (p.username ? ' (@' + p.username + ')' : '') }); };
+
+// ---- remove friend: confirm, hide at once, commit after 8 seconds unless Undo ----
+const pendingRemove = {};
+function flushRemove() { Object.keys(pendingRemove).forEach(u => { const p = pendingRemove[u]; clearTimeout(p.t); p.commit(); }); }
+REG.clicks.removefriend = async b => {
+  const uid = b.dataset.uid, name = nm(uid);
+  const ok = await confirmDialog({ title: 'Remove ' + first(name) + '?', body: first(name) + ' leaves your crew. You can add them again by @username. They aren’t told.', confirmLabel: 'Remove friend', cancelLabel: 'Keep friend', danger: true });
+  if (!ok) return;
+  st.sheet = null; const hidden = SO().friends.slice();
+  SO().friends = SO().friends.filter(x => x !== uid); closeAll(); A().render();
+  const commit = async () => { delete pendingRemove[uid]; try { await A().removeFriend(uid); } catch (e) { SO().friends = hidden; A().render(); toast('Couldn’t remove. Try again.'); } };
+  const t = setTimeout(commit, 8000); pendingRemove[uid] = { t, commit };
+  A().toastAction('Removed ' + first(name) + ' from your crew.', 'Undo', () => { clearTimeout(t); delete pendingRemove[uid]; SO().friends = hidden; A().render(); }, 8000);
+};
+
+// ---------------- block (F7-08), blocked list, LC-18 ----------------
+REG.clicks.block = b => { const uid = b.dataset.uid; st.f.alsoReport = false; st.f.leaveGroups = true; st.sheet = null; push({ p: 'block', uid }); };
+REG.views.block = t => {
+  const n = first(nm(t.uid));
+  return page('Block ' + n + '?', `<p>${esc(n)} won’t be able to find you, message you, see your posts, send you requests or invites, or join your Clubs. ${esc(n)} isn’t told.</p>
+    <ul class="k4-list"><li>You stop being friends, and any couple link ends.</li><li>Their messages in shared groups collapse for you.</li><li>You leave Clubs they host. If you both attend a Club, we ask first.</li><li>You can unblock any time from Crew. That doesn’t make you friends again.</li></ul>
+    <div class="k-list">${swRow(st.f.alsoReport, 'blkreport', 'Also report ' + n, 'Opens a report after you block')}${swRow(st.f.leaveGroups, 'blkgroups', 'Remove ' + n + ' from groups I admin', 'On by default')}</div>
+    <div class="k4-stack">${btn('Block ' + n, 'blockgo', { cls: 'k-btn--danger', d: { uid: t.uid }, dis: !online() })}${ghost('Cancel', 'back')}</div>${!online() ? '<p class="k-help">Needs internet.</p>' : ''}`);
+};
+REG.clicks.blkreport = () => { st.f.alsoReport = !st.f.alsoReport; draw(); };
+REG.clicks.blkgroups = () => { st.f.leaveGroups = !st.f.leaveGroups; draw(); };
+REG.clicks.blockgo = async b => { b.disabled = true; await doBlock(b.dataset.uid, { report: !!st.f.alsoReport, groups: !!st.f.leaveGroups }); };
+export async function doBlock(uid, o) {
+  o = o || {}; const me = U().uid, fb = A().fb, name = nm(uid), pub = SO().pubs[uid] || {};
+  if (!S().blocked.includes(uid)) S().blocked.push(uid);
+  try { await fb.set('users/' + me, { blocked: fb.arrAdd(uid) }, true); } catch (e) { S().blocked = S().blocked.filter(x => x !== uid); toast('Couldn’t block. Check your connection.'); return; }
+  st.blockedNames[uid] = name;
+  try { if (A().removeFriend) await A().removeFriend(uid); } catch (e) { /* the friend doc goes with the block anyway */ }
+  fb.del('requests/' + uid + '_' + me).catch(() => {}); fb.del('requests/' + me + '_' + uid).catch(() => {});
+  if (o.groups) for (const c of SO().chats.filter(x => x.type === 'group' && C.isAdmin(x, me) && C.isMember(x, uid))) { try { await fb.update('chats/' + c.id, { members: fb.arrDel(uid), admins: fb.arrDel(uid) }); } catch (e) { /* not an admin any more */ } }
+  closeAll(); A().render();
+  const left = await clubsAfterBlock(uid, first(name));
+  A().toastAction('Blocked ' + first(name) + '.' + (left ? ' You left ' + left + ' Club' + (left > 1 ? 's' : '') + ' they host.' : ''), 'Undo', () => unblock(uid, true), 8000);
+  if (o.report) openReportLater({ title: 'Report ' + name, chat: 'profile', msg: uid, about: uid, text: 'Profile: ' + name + (pub.username ? ' (@' + pub.username + ')' : '') });
+}
+function openReportLater(o) { setTimeout(() => { push({ p: 'blocked' }); openReport(o); }, 300); }
+// LC-18: blocking a Club host takes you out of their Clubs; a Club you both attend asks first.
+async function clubsAfterBlock(uid, n) {
+  const me = U().uid, fb = A().fb;
+  let mine = []; try { mine = await fb.list('huddles', { where: [['going', 'array-contains', me]], limit: 50 }); } catch (e) { return 0; }
+  const leave = async h => { try { await fb.update('huddles/' + h.id, { going: fb.arrDel(me), ['names.' + me]: fb.delField() }); if (A().clubLeft) A().clubLeft(h.id); } catch (e) { toast('Couldn’t leave ' + h.title + '.'); } };
+  const hosted = mine.filter(h => h.by === uid && h.by !== me);
+  for (const h of hosted) await leave(h);
+  for (const h of mine.filter(h => h.by !== uid && h.by !== me && (h.going || []).includes(uid))) {
+    const ok = await confirmDialog({ title: 'Leave ' + h.title + '?', body: 'You’re both going to ' + h.title + '. Leave the Club?', confirmLabel: 'Leave the Club', cancelLabel: 'Stay', danger: true });
+    if (ok) await leave(h);
+  }
+  return hosted.length;
+}
+export async function unblock(uid, quiet) {
+  S().blocked = S().blocked.filter(x => x !== uid);
+  try { await A().fb.set('users/' + U().uid, { blocked: A().fb.arrDel(uid) }, true); } catch (e) { toast('Couldn’t unblock. Try again.'); }
+  A().render(); if (isOpen()) draw(); if (!quiet) toast('Unblocked ' + first(nm(uid)) + '.'); else toast('Unblocked. You’re not friends again.');
+}
+REG.clicks.unblock = b => unblock(b.dataset.uid);
+export async function openBlocked() {
+  push({ p: 'blocked' });
+  for (const id of blocked()) if (!st.blockedNames[id] && !(SO().pubs[id] || {}).name) { try { const p = await A().fb.get('public/' + id); if (p) st.blockedNames[id] = p.name; } catch (e) { /* unknown */ } }
+  if (top() && top().p === 'blocked') draw();
+}
+REG.clicks.blocked = () => openBlocked();
+REG.views.blocked = () => page('Blocked people', `<p class="k-help">They can’t message you, find you or see your posts. Unblocking doesn’t make you friends again.</p>${blocked().length ? `<div class="k-list">${blocked().map(id => { const n = (SO().pubs[id] || {}).name || st.blockedNames[id] || 'Someone'; return `<div class="k-row k-row--static">${face(id, 40, n)}<span class="k-row-main">${esc(n)}</span>${small('Unblock', 'unblock', { d: { uid: id } })}</div>`; }).join('')}</div>` : empty('ban', 'No one blocked', 'You haven’t blocked anyone.')}`);
+
+// ---------------- birthdays (F7-09) ----------------
+export function openBirthdays() { push({ p: 'bdays' }); }
+REG.clicks.bdays = () => openBirthdays();
+REG.views.bdays = () => {
+  const list = C.birthdaysSoon(SO().friends.filter(id => !blocked().includes(id)), SO().pubs, today(), 14), md = x => { const [m, d] = x.split('-').map(Number); return d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]; };
+  const row = x => { const wished = ls.get('kinn-wish-' + x.id + '-' + today()); return `<div class="k-row k-row--static">${face(x.id, 40)}<span class="k-row-main">${esc(nm(x.id))}<small>${x.days === 0 ? 'Today' : x.days === 1 ? 'Tomorrow' : md(x.md)}</small></span>${x.days === 0 ? (wished ? '<span class="k-help">Wished</span>' : small('Wish', 'wish', { d: { uid: x.id }, dis: !online() })) : ''}</div>`; };
+  return page('Birthdays', `${list.length ? `<div class="k-list">${list.map(row).join('')}</div>` : empty('calendar', 'No birthdays soon', 'No birthdays in the next two weeks.')}<p class="k-help">Only friends who share their birthday appear here, never the year.</p>`);
+};
+REG.clicks.wish = async b => {
+  const u = b.dataset.uid; if (!online()) { toast('Needs internet.'); return; }
+  try { await A().sendDMQuiet(u, '🎂 Happy birthday, ' + first(nm(u)) + '! Have an amazing year'); ls.set('kinn-wish-' + u + '-' + today(), '1'); toast('Birthday wish sent.'); draw(); A().render(); }
+  catch (e) { toast('Couldn’t send. Try again.'); }
+};
+
+// ---------------- my code (QR) ----------------
+REG.clicks.mycode = () => push({ p: 'mycode' });
+const myLink = () => location.origin + location.pathname + '?add=' + (SO().myCode || '');
+REG.views.mycode = () => {
+  const code = SO().myCode, un = S().username;
+  return page('My code', `<section class="k-card k4-person"><h2>${un ? '@' + esc(un) : 'Your code'}</h2>${code ? `<div class="k4-qr">${qrSvg(myLink(), 'QR code to add you as a friend')}</div><p class="k-help">Friend code <b>${esc(code)}</b></p>` : '<p class="k-help">Your code is getting ready.</p>'}
+    <p class="k-help">Scanning opens your profile preview and sends a request. Nothing is added until you accept.</p>
+    <div class="k4-stack">${btn('Share my link', 'sharecode', { icon: 'share', dis: !code })}${ghost('Copy link', 'copycode', { icon: 'copy', dis: !code })}</div></section>`);
+};
+REG.clicks.copycode = async () => toast((await copyText(myLink())) ? 'Link copied.' : 'Your code is ' + SO().myCode);
+REG.clicks.sharecode = async () => { try { if (navigator.share) await navigator.share({ title: 'KinnFit', text: 'Add me on KinnFit.', url: myLink() }); else toast((await copyText(myLink())) ? 'Link copied.' : 'Your code is ' + SO().myCode); } catch (e) { /* cancelled */ } };
+REG.clicks.shareuser = async () => { const t = 'Add me on KinnFit: my username is @' + (S().username || '') + '.'; try { if (navigator.share) await navigator.share({ text: t }); else toast((await copyText(t)) ? 'Copied. Paste it in a message.' : t); } catch (e) { /* cancelled */ } };
+
+// ---------------- invite links (F7-07) ----------------
+export async function openInvites() { st.invErr = ''; st.f.invExp = st.f.invExp || 7; st.f.invMax = st.f.invMax || 5; push({ p: 'invites' }); await loadInvites(); }
+REG.clicks.invites = () => openInvites();
+async function loadInvites() {
+  if (!online()) { st.invs = st.invs || []; st.invErr = 'offline'; draw(); return; }
+  try { st.invs = (await A().fb.list('invites', { where: [['by', '==', U().uid]], limit: 50 })).sort((a, b) => (b.at || 0) - (a.at || 0)); st.invErr = ''; } catch (e) { st.invs = st.invs || []; st.invErr = 'error'; }
+  if (top() && top().p === 'invites') draw();
+}
+const inviteLink = tok => C.inviteUrl(location.origin, location.pathname, tok);
+REG.views.invites = () => {
+  const now = Date.now(), list = st.invs, live = (list || []).filter(i => C.myInviteState(i, now) === 'live').length;
+  return page('Invite link', `<p>Anyone with your link can send you a request until it expires. You still accept each one yourself, so nobody becomes your friend without your OK.</p>
+    <fieldset class="k3-fs"><legend class="k-label">Expires after</legend><div class="k-chips">${C.INV_EXPIRY.map(e => chip(e[1], 'invexp', st.f.invExp === e[0], { v: e[0] })).join('')}</div></fieldset>
+    <fieldset class="k3-fs"><legend class="k-label">Can be used</legend><div class="k-chips">${C.INV_USES.map(e => chip(e[1], 'invmax', st.f.invMax === e[0], { v: e[0] })).join('')}</div></fieldset>
+    ${live >= 5 ? '<p class="k-help">You have 5 active links. Turn one off to make another.</p>' : ''}${st.invErr === 'offline' ? err('Needs internet to make or change links.') : st.invErr === 'error' ? err('Couldn’t load your links. Try again.') : ''}
+    ${btn('Create link', 'invcreate', { icon: 'link', dis: !online() || live >= 5 })}
+    <h2 class="k-group-title">Your links</h2>
+    ${list == null ? '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>' : list.length ? `<div class="k-list">${list.map(i => invRow(i, now)).join('')}</div>` : '<p class="k-help">No links yet.</p>'}`);
+};
+function invRow(i, now) {
+  const s = C.myInviteState(i, now), label = { live: 'Expires in ' + C.expiresIn(i.exp, now), off: 'Turned off', expired: 'Expired', used: 'All uses taken' }[s];
+  return `<div class="k-row k-row--static k4-inv"><span class="k-row-main"><b class="k4-tok">…${esc(String(i.id).slice(-6))}</b><small>${esc(label)} · ${i.uses || 0} of ${i.max} used</small></span>
+    ${s === 'live' ? `<span class="k4-reqbtns">${small('Copy', 'invcopy', { d: { id: i.id } })}${small('Share', 'invshare', { d: { id: i.id } })}${small('Turn off', 'invoff', { d: { id: i.id } })}</span>` : `${small('Remove', 'invdel', { d: { id: i.id } })}`}</div>`;
+}
+REG.clicks.invexp = b => { st.f.invExp = +b.dataset.v; draw(); };
+REG.clicks.invmax = b => { st.f.invMax = +b.dataset.v; draw(); };
+REG.clicks.invcreate = async b => {
+  if (!online()) return; b.disabled = true;
+  const tok = C.inviteToken(crypto.getRandomValues(new Uint8Array(24))), days = st.f.invExp || 7, max = st.f.invMax || 5;
+  try { await A().fb.set('invites/' + tok, { by: U().uid, at: A().fb.now(), exp: new Date(Date.now() + days * C.DAY), on: true, uses: 0, max }); toast('Link created.'); await loadInvites(); }
+  catch (e) { toast('Couldn’t create the link. Try again.'); draw(); }
+};
+const invById = id => (st.invs || []).find(i => i.id === id);
+REG.clicks.invcopy = async b => toast((await copyText(inviteLink(b.dataset.id))) ? 'Link copied. Paste it in a message.' : 'Couldn’t copy.');
+REG.clicks.invshare = async b => { const u = inviteLink(b.dataset.id); try { if (navigator.share) await navigator.share({ title: 'KinnFit', text: 'Join me on KinnFit.', url: u }); else toast((await copyText(u)) ? 'Link copied.' : 'Couldn’t share.'); } catch (e) { /* cancelled */ } };
+REG.clicks.invoff = async b => {
+  const i = invById(b.dataset.id); if (!i || !online()) return;
+  const ok = await confirmDialog({ title: 'Turn off this link?', body: 'People who open it will see “This invite isn’t available.” Requests already sent stay.', confirmLabel: 'Turn off link', cancelLabel: 'Keep it on', danger: true }); if (!ok) return;
+  try { await A().fb.update('invites/' + i.id, { on: false }); i.on = false; toast('Link turned off.'); draw(); } catch (e) { toast('Couldn’t turn it off. Try again.'); }
+};
+REG.clicks.invdel = async b => { try { await A().fb.del('invites/' + b.dataset.id); st.invs = (st.invs || []).filter(i => i.id !== b.dataset.id); draw(); } catch (e) { toast('Couldn’t remove it.'); } };
+
+// ---------------- opening a link: who invited you (F7-03) ----------------
+// Opening a link never adds anyone. It shows who invited you, and Add sends a normal request that they still have to accept.
+export function rememberInvite(inv, add) { if (inv) ls.set('kinn-inv', inv); if (add) ls.set('kinn-add', add); }
+export function maybeLanding() {
+  if (!U() || !S().profile || A().view.setup || A().view.reconsent || A().view.breakPrompt || st.landing) return;
+  const tok = ls.get('kinn-inv'), code = ls.get('kinn-add'); if (!tok && !code) return;
+  ls.del('kinn-inv'); ls.del('kinn-add'); try { sessionStorage.removeItem('kinn-add'); } catch (e) { /* none */ }
+  openLanding(tok ? { tok } : { code });
+}
+export async function openLanding(o) {
+  st.landing = { state: 'loading', tok: o.tok || '', code: o.code || '' }; push({ p: 'landing' });
+  const L = st.landing, now = Date.now();
+  try {
+    if (!online()) { L.state = 'offline'; draw(); return; }
+    if (o.tok) {
+      const inv = await A().fb.get('invites/' + o.tok), s = C.inviteState(inv, now, blocked(), U().uid);
+      if (s === 'own') { L.state = 'own'; draw(); return; }
+      if (s !== 'live') { L.state = 'unavailable'; draw(); return; }
+      L.uid = inv.by;
+    } else { const c = await A().fb.get('codes/' + o.code); if (!c || !c.uid) { L.state = 'unavailable'; draw(); return; } if (c.uid === U().uid) { L.state = 'own'; draw(); return; } L.uid = c.uid; }
+    if (lookupBlocked(L.uid)) { L.state = 'unavailable'; draw(); return; }
+    const pub = await A().fb.get('public/' + L.uid).catch(() => null); if (!pub || pub.away === true) { L.state = 'unavailable'; draw(); return; }
+    SO().pubs[L.uid] = pub; L.pub = pub; L.state = 'ready'; draw();
+  } catch (e) { L.state = 'unavailable'; draw(); }
+}
+REG.views.landing = () => {
+  const L = st.landing || {}, body = {
+    loading: '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>',
+    offline: empty('wifi-off', 'Needs internet', 'Connect to see who invited you.'),
+    own: empty('link', 'This is your own link', 'Share it with a friend. They send a request and you accept.'),
+    unavailable: empty('link', 'This invite isn’t available', 'It may have expired, been turned off or used up. Ask your friend for a new one.')
+  }[L.state];
+  return page('Invite', body || `${personCard(L.uid, L.pub, { invitedBy: !!L.tok, tok: L.tok })}${L.done === 'ok' ? banner('ok', 'check', 'Request sent. You’ll be friends when ' + esc(first(L.pub.name)) + ' accepts.') : ''}${L.code && !L.tok ? '<p class="k-help">Nothing is added until they accept.</p>' : ''}`);
+};
+
+// ---------------- dispatcher ----------------
+export function click(name, b, e) {
+  const h = REG.clicks[name];
+  if (name === 'back') { pop(); return; }
+  if (name === 'sheetclose') { closeSheet(); return; }
+  if (h) { const r = h(b, e); if (r && r.catch) r.catch(er => console.warn('kc', name, er)); return; }
+  const m = M.click(name, b, e); if (m && m.catch) m.catch(er => console.warn('kc', name, er));
+}
+function input(e) {
+  const t = e.target; if (!t || !t.dataset || t.dataset.kcin == null) return;
+  const k = t.dataset.kcin, v = t.type === 'checkbox' ? t.checked : t.value;
+  if (k === 'q') { st.q = v; A().render(); return; }
+  if (k === 'cq') { st.cq = v; A().render(); return; }
+  if (k === 'rreason') { if (st.sheet) st.sheet.reason = v; return; }
+  if (e.type === 'change' && (k === 'invexp')) return;
+  st.f[k] = v; if (M.onInput) M.onInput(k, v, e);
+}
+export const { openChat, openNewMessage, openNewGroup, banners, openComing, onChats, chatsBody, groupsBody } = M;

@@ -561,3 +561,6 @@ async function storyDelete(){
   k.pending[key]={t,commit:()=>A.deleteEvent(`public/${uid}/events/${ev.id}`)};
   A.toastAction('Story deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];k.hide.delete(key);A.render();},8000);
 }
+
+// v4.0.0-alpha.5 (P4): the friend menu in Crew toggles Close friends and Mute with the same code as the Home screens.
+export { setClose, mute as muteFriend, unmute as unmuteFriend, isMuted };

@@ -8,11 +8,13 @@ import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS} from './ui4/core/toa
 import * as P1 from './ui4/p1.js';
 import * as P2 from './ui4/p2.js';
 import * as P3 from './ui4/p3.js';
+import * as P4 from './ui4/p4.js';
+import * as CR4 from './ui4/crew.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.0.0-alpha.4';
+const VERSION = '4.0.0-alpha.5';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 const TERMS_VERSION = '2026-11-30';
@@ -256,7 +258,7 @@ async function once(key, fn){ if(busy.has(key)) return; busy.add(key); try{ retu
 let unsubs = [], msgUnsub = null, pendingWrites = 0, online = navigator.onLine;
 let importOffer = false;
 
-function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, sleepd:{}, wnote:{}, wmeta:{}, wins:[], favFriends:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
+function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, sleepd:{}, wnote:{}, wmeta:{}, wins:[], favFriends:[], chatMute:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);}
 let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(msg):'';clearTimeout(toastT);if(msg)toastT=setTimeout(()=>toast(''),TOAST_MS);}
 
@@ -348,7 +350,7 @@ async function loadAll(){
     // An invite link is remembered in this browser and in the account, so verifying the email in another tab doesn't lose it.
     let pend=null; try{pend=sessionStorage.getItem('kinn-add')||ls.get('kinn-add');}catch(e){}
     pend=pend||u.inviteCode||null;
-    if(pend){try{sessionStorage.removeItem('kinn-add');}catch(e){} ls.del('kinn-add'); if(u.inviteCode) saveUser({inviteCode:fb.delField()}); view.tab='friends';render();addFriend(pend,true);}
+    if(pend){try{sessionStorage.removeItem('kinn-add');}catch(e){} ls.del('kinn-add'); if(u.inviteCode) saveUser({inviteCode:fb.delField()}); ls.set('kinn-add',String(pend));view.tab='friends';render();} // v4.0.0-alpha.5 (F1-G9): an invite link opens a preview, never an automatic request
   }catch(e){
     console.error(e);
     if(String((e&&e.code)||'').includes('user-disabled')){view.suspended=true;view.screen='auth';render();return;}
@@ -361,7 +363,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300;
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300;
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -448,8 +450,9 @@ function startListeners(){
     const pd=social.partnerDoc||social.partnerOut||social.partnerReq, po=pd&&pd.members.find(m=>m!==U.uid); if(po&&prevF.includes(po)&&!social.friends.includes(po)) fb.del('partners/'+pd.id).catch(()=>{});
     refreshPubs(true); loadFeed(true);
   },err));
-  unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from));autoMatchRequests();render();},err));
+  unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();render();},err));
   watchNotifs();
+  unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
   setTimeout(()=>loadHuddles(false),1500); // fills the Club card on Kin and People
   watchPartner();
   unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();render();},err));
@@ -602,7 +605,7 @@ function statusOf(p){
 function liveStreak(p){const l=lastDayOf(p);return p&&l>=addDays(today(),-1)?(p.streak||0):0;}
 function liveWeekMin(p){const l=lastDayOf(p);return p&&l>=addDays(today(),-6)?(p.weekMin||0):0;}
 function unreadCount(){
-  let n=0; social.chats.forEach(c=>{const seen=readAt(c.id); if(c.lastAt&&c.lastBy&&c.lastBy!==U.uid&&c.lastAt>seen&&!isHiddenChat(c)) n++;});
+  let n=0; social.chats.forEach(c=>{const seen=readAt(c.id); if(c.lastAt&&c.lastBy&&c.lastBy!==U.uid&&c.lastAt>seen&&!isHiddenChat(c)&&!(S.chatMute||[]).includes(c.id)) n++;});
   return n;
 }
 function isHiddenChat(c){return c.type==='dm'&&c.members.some(m=>S.blocked.includes(m));}
@@ -1400,7 +1403,8 @@ function renderLayer(){
 }
 
 // ---------------- chat screen ----------------
-function openChat(id){
+function openChat(id){ P4.openChat(id); } // v4.0.0-alpha.5: conversations live in ui4/p4m.js (the old screen below is kept until P8)
+function openChatOld(id){
   view.chat=id; view.msgAction=null; social.msgs=[];
   $('#chatlayer').innerHTML=`<div class="chatwrap" role="dialog" aria-modal="true" aria-label="Chat">
     <header class="chathead" id="chathead"></header>
@@ -1438,6 +1442,7 @@ function watchMsgs(id){
 }
 function closeChat(){unfitChat();view.chat=null;if(msgUnsub){msgUnsub();msgUnsub=null;}if(planUnsub){planUnsub();planUnsub=null;}$('#chatlayer').innerHTML='';document.body.classList.remove('noscroll');render();}
 let readsT=null;
+function markReadId(id){if(!id||!U)return;const t=Date.now();ls.set('kinn-read-'+id,String(t));S.reads=S.reads||{};S.reads[id]=t;clearTimeout(readsT);readsT=setTimeout(()=>saveUser({reads:{[id]:t}}),3000);}
 function markRead(){if(!view.chat||!U)return;const t=Date.now();ls.set('kinn-read-'+view.chat,String(t));S.reads=S.reads||{};S.reads[view.chat]=t;clearTimeout(readsT);const cid=view.chat;readsT=setTimeout(()=>saveUser({reads:{[cid]:t}}),3000);}
 function readAt(id){return Math.max(+(ls.get('kinn-read-'+id)||0),(S.reads||{})[id]||0);}
 function renderChatHead(){
@@ -1669,6 +1674,7 @@ async function deleteAccount(pw,onStep){
     await clearShare(uid);
     const days=await fb.list(`users/${uid}/days`,{});
     for(let i=0;i<days.length;i+=400) await fb.batch(days.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/days/${d.id}`})));
+    try{const ivs=await fb.list('invites',{where:[['by','==',uid]],limit:50}); if(ivs.length) await fb.batch(ivs.map(d=>({op:'delete',path:'invites/'+d.id})));}catch(e){} // v4.0.0-alpha.5: my invite links go with the account
     try{const rts=await fb.list(`users/${uid}/routes`,{}); for(let i=0;i<rts.length;i+=400) await fb.batch(rts.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/routes/${d.id}`})));}catch(e){} // v4.0.0-alpha.4: private run routes go with the account
     step(1);
     const chats=await fb.list('chats',{where:[['members','array-contains',uid]]});
@@ -2215,7 +2221,7 @@ function clubSegBar(seg){
 function vClub(){
   if(!hud.center) hud.center=hudDefaultCenter();
   const seg=view.clubSeg==='crew'?'crew':'clubs';
-  if(seg==='crew') return clubSegBar('crew')+crewInner();
+  if(seg==='crew') return P4.crewPage('',true); // v4.0.0-alpha.5: Crew lives in ui4/p4.js
   const base=hudFiltered(), tf=view.clubType||'all';
   const list=tf==='all'?base:base.filter(h=>h.kind===tf);
   const loading=hud.loading&&!hud.rows.length, opts=[2,5,10,20];
@@ -3509,7 +3515,7 @@ function feedSection(){
 }
 // v4.0.0-alpha.3: Home is built in ui4/p2.js (header, stories, Today hero, crew, one feed with audiences). These two are its banners.
 function vHome(){ return P2.homeHTML(); }
-function homeBanners(){ return P3.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
+function homeBanners(){ return P3.banners()+P4.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
 function trackHead(){
   return header('You')+K.youSegHTML(view.trackSeg||'today');
 }
@@ -3793,6 +3799,7 @@ let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
+  if(P4.isOpen()){P4.back();armBack();return;}
   if(P3.isOpen()){P3.back();armBack();return;}
   if(view.confirm||view.sheet||view.fmenu||view.hmenu){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
   if(storyState){try{closeStories();}catch(e){}armBack();return;}
@@ -3818,9 +3825,10 @@ function render(){
     if(S.profile) enableBackGuard();
     // Full-screen gates come first: updated terms, the break prompt, then first-time setup.
     const gate=view.reconsent?P1.reconsentHTML():view.breakPrompt?P1.breakPromptHTML():view.setup?P1.setupHTML():null;
-    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?((view.trackSeg||'today')==='food'?vFood():view.trackSeg==='gym'?vGym():view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?crewHead('chats')+vChats():view.tab==='admin'?vAdmin():view.tab==='alerts'?vAlerts():view.tab==='couple'?vCouple():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
+    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?((view.trackSeg||'today')==='food'?vFood():view.trackSeg==='gym'?vGym():view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?vAlerts():view.tab==='couple'?vCouple():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
     tabs.parentElement.hidden=gate!=null;
     tabs.innerHTML=K.tabBarHTML(view,{crew:social.reqIn.length+unreadCount()});
+    try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
     const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
     if(bn&&gate==null) app.insertAdjacentHTML('afterbegin',bn);
   } else {
@@ -3981,6 +3989,7 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.act;
   if(a==='k4'){ if(b.tagName==='A'||b.dataset.k4==='legal') e.preventDefault(); P1.click(b.dataset.k4,b,e); return; }
   if(a==='k2'){ P2.click(b.dataset.k2,b,e); return; }
+  if(a==='kc'){ P4.click(b.dataset.kc,b,e); return; } // v4.0.0-alpha.5: Crew and Chats
   if(a==='k3'){ P3.click(b.dataset.k3,b,e); return; } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
   if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
@@ -4024,6 +4033,10 @@ document.addEventListener('click',async e=>{
   if(a==='starterend'){if(S.challenge){S.challenge.endSeen=true;S.challenge.hidden=true;saveUser({challenge:S.challenge});}render();return;}
   if(a==='notifmore'){notifLimit=Math.min(500,notifLimit+100);watchNotifs();return;}
   if(a==='msgmore'){msgLimit+=80;watchMsgs(view.chat);return;}
+  if(a==='sheet'&&b.dataset.sheet==='blocked'){P4.openBlocked();return;}
+  if(a==='sheet'&&b.dataset.sheet==='newchat'){P4.openNewMessage();return;}
+  if(a==='sheet'&&b.dataset.sheet==='newgroup'){P4.openNewGroup();return;}
+  if(a==='sheet'&&b.dataset.sheet==='birthdays'){P4.openBirthdays();return;}
   if(a==='sheet'&&b.dataset.sheet==='onboardagain'){P1.startSetup();render();return;}
   if(a==='sheet'&&b.dataset.sheet==='achieve'){openStoryCompose();return;}
   if(a==='sheet'){const t=b.dataset.sheet;view.confirm=null;view.sheet=t==='settings'?{type:'settings4',sec:'home',st:{},stack:[]}:t==='activity'?{type:'activity',kind:'Walk',min:30}:t==='profile'?{type:'profile',draft:Object.assign({},S.profile)}:t==='feedback'?{type:'feedback',kind:'Idea'}:{type:t};renderLayer();return;}
@@ -4298,9 +4311,9 @@ document.addEventListener('click',async e=>{
   if(a==='accept'){const u=b.dataset.uid;once('acc'+u,()=>acceptReq(u));return;}
   if(a==='decline'){try{await fb.del(`requests/${b.dataset.uid}_${U.uid}`);toast('Request declined.');}catch(err){}return;}
   if(a==='cancelreq'){try{await fb.del(`requests/${U.uid}_${b.dataset.uid}`);toast('Request cancelled.');}catch(err){}return;}
-  if(a==='friend'){view.confirm=null;view.fmenu=false;view.sheet={type:'friend',uid:b.dataset.uid};renderLayer();return;}
+  if(a==='friend'){P4.openFriend(b.dataset.uid);return;}
   if(a==='unfriend'){view.fmenu=false;view.confirm='unfriend';renderLayer();return;}
-  if(a==='block'){if(!view.sheet||view.sheet.type!=='friend'){view.fmenu=false;view.sheet={type:'friend',uid:b.dataset.uid};}view.fmenu=false;view.confirm='block';renderLayer();return;}
+  if(a==='block'){P4.click('block',b,e);return;}
   if(a==='confirmno'){view.confirm=null;renderLayer();return;}
   if(a==='unfriendyes'){const id=b.dataset.uid;view.sheet=null;view.confirm=null;renderLayer();await removeFriend(id);toast('Removed from your friends.');return;}
   if(a==='blockyes'){const id=b.dataset.uid;if(!S.blocked.includes(id))S.blocked.push(id);saveUser({blocked:fb.arrAdd(id)});view.sheet=null;view.confirm=null;renderLayer();await removeFriend(id);
@@ -4463,6 +4476,7 @@ async function openHudById(id){
 }
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.kinnGo) handleGo(e.data.kinnGo);});
 try{const go=new URLSearchParams(location.search).get('go');if(go){pendingGo=go;history.replaceState(null,'',location.pathname);}}catch(e){}
+try{const inv=new URLSearchParams(location.search).get('inv');if(inv&&/^[A-Za-z0-9_-]{16,40}$/.test(inv)){ls.set('kinn-inv',inv);history.replaceState(null,'',location.pathname);}}catch(e){}
 try{const add=new URLSearchParams(location.search).get('add');if(add){sessionStorage.setItem('kinn-add',add);ls.set('kinn-add',add);history.replaceState(null,'',location.pathname);}}catch(e){}
 // Email verification: once they tap the link and come back to KinnFit, sign them in automatically —
 // no "I've verified" tap, no log out / log in. We re-check on a timer and whenever the app regains focus.
@@ -4497,7 +4511,7 @@ else{
   fb.init(CFG.firebase, CFG.appCheckKey);
   fb.onPending(n=>{const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)!==(n>0)&&view.screen==='app'){const el=document.querySelector('.syncpill');if(!el||!n)render();}});
   fb.onUser(u=>{
-    if(!u){try{P3.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
@@ -4532,11 +4546,15 @@ P2.init({fb,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()
   headerIcons:()=>K.headerIconsHTML(view,unreadCount(),unreadNotifs()),extraBanners:()=>homeBanners()});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
-P1.init({fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
+P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
   online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,getInstallEvt:()=>installEvt,installNow,targets,bmiOf,minHealthyKg,myName,badName,isAdminUser,
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
 // ---- P3 (v4.0.0-alpha.4): logging. Food, water, sleep, weight, workouts, runs and activities live in ui4/p3*.js. ----
+P4.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
+  P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),
+  myClubs:()=>{const m=new Map();(hud.rows||[]).concat(hud.mine||[]).forEach(h=>m.set(h.id,h));return [...m.values()].filter(h=>(h.going||[]).includes(U.uid)&&h.status!=='off'&&hEnd(h)>Date.now()).sort((a,b)=>a.when-b.when);},
+  clubLeft:id=>{(hud.rows||[]).forEach(h=>{if(h.id===id)h.going=(h.going||[]).filter(x=>x!==U.uid);});hud.mine=(hud.mine||[]).filter(h=>h.id!==id);}});
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});

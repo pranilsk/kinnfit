@@ -2,8 +2,9 @@
 // Run with: npm run test:rules   (starts the Firestore emulator, offline "demo-" project, no login needed)
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField, where, writeBatch } from 'firebase/firestore';
 
 let env;
 const verified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: true }).firestore();
@@ -98,6 +99,13 @@ const owner = () => env.authenticatedContext('owner', { email: 'khandelwalpranil
 const seed = async (path, data) => env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), path), data); });
 const friends = async (a, b) => seed(`friends/${a < b ? a + '_' + b : b + '_' + a}`, { members: [a, b], at: 1 });
 const request = (from, to) => ({ from, to, fromName: 'X', toName: 'Y', at: serverTimestamp() });
+// P4: invite one person into a group: the chat's invited list plus the ginvites card, in one batch. `cur` is the invited list before.
+const inviteTo = (uid, chat, to, cur, extra = {}) => {
+  const db = verified(uid), b = writeBatch(db);
+  b.update(doc(db, 'chats/' + chat), { invited: [...cur, to] });
+  b.set(doc(db, 'ginvites/' + chat + '_' + to), { chat, to, by: uid, byName: 'A', gname: 'Crew', n: 1, at: serverTimestamp(), ...extra });
+  return b.commit();
+};
 
 test('TS-06: a blocked person cannot send a friend request to the person who blocked them', async () => {
   await seed('users/bob', { blocked: ['alice'] });
@@ -120,8 +128,9 @@ test('TS-06: a group admin cannot add someone who blocked them', async () => {
   await friends('alice', 'carol');
   await seed('users/bob', { blocked: ['alice'] });
   await seed('chats/g1', { type: 'group', name: 'Crew', members: ['alice'], admins: ['alice'], createdBy: 'alice' });
-  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1'), { members: ['alice', 'bob'] }));
-  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/g1'), { members: ['alice', 'carol'] }));
+  // P4 (SEC-17): the admin invites instead of adding; a blocked person can't be invited, a friend can.
+  await assertFails(inviteTo('alice', 'g1', 'bob', []));
+  await assertSucceeds(inviteTo('alice', 'g1', 'carol', []));
 });
 test('TS-06: you cannot join a Huddle whose host blocked you', async () => {
   const when = Timestamp.fromMillis(Date.now() + 864e5);
@@ -483,4 +492,305 @@ test('P3 routes: a partner cannot read the route either (it is not in the shared
   await seed('users/bob/routes/r1', route());
   await assertFails(getDoc(doc(verified('alice'), 'users/bob/routes/r1')));
   await assertFails(setDoc(doc(verified('bob'), 'share/bob/days/2026-11-30'), { acts: [], route: [1, 2] }));
+});
+
+// ============ P4 (Crew and Chats): invites, request expiry and decline, group invites, last admin, plans, messages ============
+const DAY = 864e5;
+const ago = (days) => new Date(Date.now() - days * DAY);
+const ahead = (days) => new Date(Date.now() + days * DAY);
+const TOK = 'tok0123456789abcdef';
+const inviteDoc = (o = {}) => ({ by: 'alice', at: ago(0), exp: ahead(7), on: true, uses: 0, max: 5, ...o });
+const newInvite = (o = {}) => ({ by: 'alice', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + 7 * DAY), on: true, uses: 0, max: 5, ...o });
+// bob opens alice's link: the request carrying the token plus the use count going up by 1, in one batch
+const useLink = (uid, owner, tok = TOK, uses = 0, extra = {}) => {
+  const db = verified(uid), b = writeBatch(db);
+  b.set(doc(db, `requests/${uid}_${owner}`), { ...request(uid, owner), inv: tok, ...extra });
+  b.update(doc(db, 'invites/' + tok), { uses: uses + 1 });
+  return b.commit();
+};
+const seedGet = async (path) => { let out; await env.withSecurityRulesDisabled(async (ctx) => { out = await getDoc(doc(ctx.firestore(), path)); }); return out; };
+const friendDoc = { members: ['alice', 'bob'], at: serverTimestamp() };
+
+test('P4 invites: only the owner creates one, with a valid shape and an expiry of at most 30 days', async () => {
+  await assertSucceeds(setDoc(doc(verified('alice'), 'invites/' + TOK), newInvite()));
+  await assertFails(setDoc(doc(verified('bob'), 'invites/' + TOK + 'b'), newInvite())); // by is alice
+  await assertFails(setDoc(doc(verified('alice'), 'invites/short'), newInvite()));
+  await assertFails(setDoc(doc(verified('alice'), 'invites/' + TOK + 'c'), newInvite({ exp: Timestamp.fromMillis(Date.now() + 40 * DAY) })));
+  await assertFails(setDoc(doc(verified('alice'), 'invites/' + TOK + 'd'), newInvite({ exp: Timestamp.fromMillis(Date.now() - DAY) })));
+  await assertFails(setDoc(doc(verified('alice'), 'invites/' + TOK + 'e'), newInvite({ uses: 3 })));
+  await assertFails(setDoc(doc(verified('alice'), 'invites/' + TOK + 'f'), newInvite({ on: false })));
+  await assertFails(setDoc(doc(verified('alice'), 'invites/' + TOK + 'g'), newInvite({ max: 500 })));
+  await assertFails(setDoc(doc(verified('alice'), 'invites/' + TOK + 'h'), newInvite({ extra: 1 })));
+  await assertFails(setDoc(doc(unverified('alice'), 'invites/' + TOK + 'i'), newInvite()));
+});
+test('P4 invites: anyone verified reads one by token, but only the owner lists them', async () => {
+  await seed('invites/' + TOK, inviteDoc());
+  await assertSucceeds(getDoc(doc(verified('bob'), 'invites/' + TOK)));
+  await assertFails(getDoc(doc(anon(), 'invites/' + TOK)));
+  await assertSucceeds(getDocs(query(collection(verified('alice'), 'invites'), where('by', '==', 'alice'), limit(20))));
+  await assertFails(getDocs(query(collection(verified('bob'), 'invites'), where('by', '==', 'alice'), limit(20))));
+});
+test('P4 invites: the owner can only switch a link off; nobody else can edit it', async () => {
+  await seed('invites/' + TOK, inviteDoc());
+  await assertFails(updateDoc(doc(verified('bob'), 'invites/' + TOK), { on: false }));
+  await assertFails(updateDoc(doc(verified('alice'), 'invites/' + TOK), { on: true, max: 25 }));
+  await assertFails(updateDoc(doc(verified('alice'), 'invites/' + TOK), { exp: Timestamp.fromMillis(Date.now() + 20 * DAY) }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'invites/' + TOK), { on: false }));
+  await assertFails(deleteDoc(doc(verified('bob'), 'invites/' + TOK)));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'invites/' + TOK)));
+});
+test('P4 invites: opening a live link sends a normal request and raises the use count by 1', async () => {
+  await seed('invites/' + TOK, inviteDoc());
+  await assertSucceeds(useLink('bob', 'alice'));
+  const snap = await seedGet('invites/' + TOK);
+  assert.equal(snap.data().uses, 1);
+});
+test('P4 invites: a request carrying a token that is missing, off, expired, used up or someone else\'s is refused', async () => {
+  await assertFails(useLink('bob', 'alice', 'nosuchtoken0123456789', 0)); // no such token
+  await seed('invites/offtoken0123456789', inviteDoc({ on: false }));
+  await seed('invites/oldtoken0123456789', inviteDoc({ exp: ago(1) }));
+  await seed('invites/fulltoken012345678', inviteDoc({ uses: 5, max: 5 }));
+  await seed('invites/carolstoken01234567', inviteDoc({ by: 'carol' }));
+  await assertFails(useLink('bob', 'alice', 'offtoken0123456789'));
+  await assertFails(useLink('bob', 'alice', 'oldtoken0123456789'));
+  await assertFails(useLink('bob', 'alice', 'fulltoken012345678', 5));
+  await assertFails(useLink('bob', 'alice', 'carolstoken01234567')); // alice is not this token's owner
+});
+test('P4 invites: using a link must raise the count by exactly 1, and a bare flag or token cannot be used', async () => {
+  await seed('invites/' + TOK, inviteDoc());
+  await assertFails(setDoc(doc(verified('bob'), 'requests/bob_alice'), { ...request('bob', 'alice'), inv: TOK })); // no count bump
+  await assertFails(setDoc(doc(verified('bob'), 'requests/bob_alice'), { ...request('bob', 'alice'), inv: true })); // the old flag
+  const db = verified('bob'), b = writeBatch(db);
+  b.set(doc(db, 'requests/bob_alice'), { ...request('bob', 'alice'), inv: TOK });
+  b.update(doc(db, 'invites/' + TOK), { uses: 2 }); // +2
+  await assertFails(b.commit());
+  await assertFails(updateDoc(doc(verified('bob'), 'invites/' + TOK), { uses: 1 })); // a bump with no request alongside
+  await assertFails(updateDoc(doc(verified('alice'), 'invites/' + TOK), { uses: 1 })); // not even the owner
+});
+test('P4 invites: a blocked person cannot use the owner\'s link, in either direction', async () => {
+  await seed('invites/' + TOK, inviteDoc());
+  await seed('users/alice', { blocked: ['bob'] });
+  await assertFails(useLink('bob', 'alice'));
+  await env.clearFirestore();
+  await seed('invites/' + TOK, inviteDoc());
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(useLink('bob', 'alice'));
+});
+test('P4 invites: using a link never makes friends; the receiver still has to accept', async () => {
+  await seed('invites/' + TOK, inviteDoc());
+  await assertSucceeds(useLink('bob', 'alice'));
+  await assertFails(setDoc(doc(verified('bob'), 'friends/alice_bob'), friendDoc)); // the sender can't self-accept
+  await assertSucceeds(setDoc(doc(verified('alice'), 'friends/alice_bob'), friendDoc));
+});
+
+test('P4 requests: a request older than 30 days can no longer be accepted; a fresh one can', async () => {
+  await seed('requests/bob_alice', { ...request('bob', 'alice'), at: ago(31) });
+  await assertFails(setDoc(doc(verified('alice'), 'friends/alice_bob'), friendDoc));
+  await seed('requests/carol_alice', { ...request('carol', 'alice'), at: ago(29) });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'friends/alice_carol'), { members: ['alice', 'carol'], at: serverTimestamp() }));
+});
+test('P4 requests: declining is silent; the sender can\'t clear it and re-send for 30 days, and it can\'t be accepted', async () => {
+  await seed('requests/bob_alice', { ...request('bob', 'alice'), at: ago(2) });
+  await assertFails(updateDoc(doc(verified('bob'), 'requests/bob_alice'), { declined: true })); // only the receiver
+  await assertFails(updateDoc(doc(verified('alice'), 'requests/bob_alice'), { declined: false }));
+  await assertFails(updateDoc(doc(verified('alice'), 'requests/bob_alice'), { declined: true, fromName: 'Z' }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'requests/bob_alice'), { declined: true }));
+  await assertFails(deleteDoc(doc(verified('bob'), 'requests/bob_alice'))); // can't clear it to re-send
+  await assertFails(setDoc(doc(verified('bob'), 'requests/bob_alice'), request('bob', 'alice')));
+  await assertFails(setDoc(doc(verified('alice'), 'friends/alice_bob'), friendDoc));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'requests/bob_alice'))); // the receiver can tidy up
+});
+test('P4 requests: after 30 days a declined request can be cleared by the sender', async () => {
+  await seed('requests/bob_alice', { ...request('bob', 'alice'), at: ago(31), declined: true });
+  await assertSucceeds(deleteDoc(doc(verified('bob'), 'requests/bob_alice')));
+});
+test('P4 requests: a sender can still cancel a pending (not declined) request', async () => {
+  await seed('requests/bob_alice', { ...request('bob', 'alice'), at: ago(2) });
+  await assertSucceeds(deleteDoc(doc(verified('bob'), 'requests/bob_alice')));
+});
+
+// Group invites (SEC-17)
+const seedGroup = async (o = {}) => seed('chats/g1', { type: 'group', name: 'Crew', members: ['alice'], admins: ['alice'], createdBy: 'alice', ...o });
+const gcard = (to, o = {}) => ({ chat: 'g1', to, by: 'alice', byName: 'Alice', gname: 'Crew', n: 1, at: ago(1), ...o });
+test('P4 groups: a new group can only start with its creator and no invited list', async () => {
+  const g = { type: 'group', name: 'Crew', members: ['alice'], names: { alice: 'Alice' }, admins: ['alice'], createdBy: 'alice', lastText: '', lastAt: 1, lastBy: '', at: 1 };
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/g1'), g));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/g2'), { ...g, invited: ['bob'] }));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/g3'), { ...g, members: ['alice', 'bob'] }));
+});
+test('P4 groups: an admin invites a friend (invited list plus card); the old direct add is closed', async () => {
+  await friends('alice', 'bob');
+  await seedGroup();
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1'), { members: ['alice', 'bob'] })); // the old path
+  await assertSucceeds(inviteTo('alice', 'g1', 'bob', []));
+  const snap = await seedGet('chats/g1');
+  assert.deepEqual(snap.data().members, ['alice']);
+  assert.deepEqual(snap.data().invited, ['bob']);
+});
+test('P4 groups: only admins invite, only their friends, one at a time, no duplicates, nobody who is already in', async () => {
+  await friends('alice', 'bob'); await friends('alice', 'carol'); await friends('dave', 'bob'); await friends('alice', 'dave');
+  await seedGroup({ members: ['alice', 'dave'] });
+  await assertFails(inviteTo('dave', 'g1', 'bob', [])); // dave is not an admin
+  await assertFails(inviteTo('alice', 'g1', 'erin', [])); // not alice's friend
+  await assertFails(inviteTo('alice', 'g1', 'dave', [])); // already a member
+  const db = verified('alice'), b = writeBatch(db); // two at once
+  b.update(doc(db, 'chats/g1'), { invited: ['bob', 'carol'] });
+  b.set(doc(db, 'ginvites/g1_bob'), { chat: 'g1', to: 'bob', by: 'alice', byName: 'A', gname: 'Crew', n: 2, at: serverTimestamp() });
+  await assertFails(b.commit());
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1'), { invited: ['bob'] })); // no card in the batch
+  await assertSucceeds(inviteTo('alice', 'g1', 'bob', []));
+  await assertFails(inviteTo('alice', 'g1', 'bob', ['bob'])); // again
+});
+test('P4 groups: at most 20 pending invites and 30 people in all', async () => {
+  await friends('alice', 'u21');
+  const pend = Array.from({ length: 20 }, (_, i) => 'u' + (i + 1));
+  await seedGroup({ invited: pend });
+  await assertFails(inviteTo('alice', 'g1', 'u21', pend));
+  await env.clearFirestore();
+  await friends('alice', 'late');
+  await seedGroup({ members: ['alice', ...Array.from({ length: 28 }, (_, i) => 'm' + i)], invited: ['x1'] });
+  await assertFails(inviteTo('alice', 'g1', 'late', ['x1'])); // 29 + 1 pending + 1 = 31
+});
+test('P4 groups: an invitee cannot read the chat or its messages, only their own card', async () => {
+  await friends('alice', 'bob');
+  await seedGroup({ invited: ['bob'] });
+  await seed('chats/g1/messages/m1', { from: 'alice', text: 'secret plan', at: 1 });
+  await seed('ginvites/g1_bob', gcard('bob'));
+  await assertFails(getDoc(doc(verified('bob'), 'chats/g1')));
+  await assertFails(getDoc(doc(verified('bob'), 'chats/g1/messages/m1')));
+  await assertFails(setDoc(doc(verified('bob'), 'chats/g1/messages/m2'), { from: 'bob', text: 'hi', at: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'ginvites/g1_bob')));
+  await assertSucceeds(getDocs(query(collection(verified('bob'), 'ginvites'), where('to', '==', 'bob'))));
+  await assertFails(getDoc(doc(verified('carol'), 'ginvites/g1_bob')));
+});
+const accept = (uid, chat, cur, members, extra = {}) => {
+  const db = verified(uid), b = writeBatch(db);
+  b.update(doc(db, 'chats/' + chat), { members: [...members, uid], invited: cur.filter((x) => x !== uid), ...extra });
+  b.delete(doc(db, 'ginvites/' + chat + '_' + uid));
+  return b.commit();
+};
+test('P4 groups: the invitee moves only themself into members, and can then read the chat', async () => {
+  await friends('alice', 'bob');
+  await seedGroup({ invited: ['bob'] });
+  await seed('chats/g1/messages/m1', { from: 'alice', text: 'hello', at: 1 });
+  await seed('ginvites/g1_bob', gcard('bob'));
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/g1'), { members: ['alice', 'bob', 'carol'], invited: [] })); // adding someone else
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/g1'), { members: ['alice', 'bob'], invited: [], admins: ['alice', 'bob'] })); // sneaking admin
+  await assertFails(updateDoc(doc(verified('carol'), 'chats/g1'), { members: ['alice', 'carol'] })); // never invited
+  await assertSucceeds(accept('bob', 'g1', ['bob'], ['alice']));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'chats/g1/messages/m1')));
+  await assertSucceeds(setDoc(doc(verified('bob'), 'chats/g1/messages/m2'), { from: 'bob', text: 'hi', at: serverTimestamp() }));
+});
+test('P4 groups: an invite older than 14 days, or from a blocked inviter, cannot be accepted', async () => {
+  await seedGroup({ invited: ['bob'] });
+  await seed('ginvites/g1_bob', gcard('bob', { at: ago(15) }));
+  await assertFails(accept('bob', 'g1', ['bob'], ['alice']));
+  await env.clearFirestore();
+  await seedGroup({ invited: ['bob'] });
+  await seed('ginvites/g1_bob', gcard('bob'));
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(accept('bob', 'g1', ['bob'], ['alice']));
+});
+test('P4 groups: the invitee can decline, an admin can take an invite back, a stranger cannot', async () => {
+  await seedGroup({ invited: ['bob', 'carol'] });
+  await seed('ginvites/g1_bob', gcard('bob'));
+  await seed('ginvites/g1_carol', gcard('carol'));
+  await assertFails(updateDoc(doc(verified('dave'), 'chats/g1'), { invited: ['carol'] }));
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/g1'), { invited: [] })); // would also drop carol
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'chats/g1'), { invited: ['carol'] }));
+  await assertSucceeds(deleteDoc(doc(verified('bob'), 'ginvites/g1_bob')));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/g1'), { invited: [] })); // revoke carol
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'ginvites/g1_carol')));
+});
+test('P4 groups: the last admin cannot leave without handing over; the last member can', async () => {
+  await seedGroup({ members: ['alice', 'bob'] });
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1'), { members: ['bob'], admins: [] }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/g1'), { admins: ['alice', 'bob'] })); // hand over (make bob admin)
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/g1'), { members: ['bob'], admins: ['bob'] }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'chats/g1'), { members: [], admins: [] })); // the very last person
+});
+test('P4 groups: a plain member can still leave, and an admin can still remove a member', async () => {
+  await seedGroup({ members: ['alice', 'bob', 'carol'] });
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'chats/g1'), { members: ['alice', 'carol'] }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/g1'), { members: ['alice'], admins: ['alice'] }));
+});
+
+// Plans (SEC-08)
+const plan = (o = {}) => ({ by: 'alice', title: 'Saturday run', place: 'Cubbon Park gate 1', when: Timestamp.fromMillis(Date.now() + 2 * DAY), going: ['alice'], at: serverTimestamp(), msg: 'm1', ...o });
+test('P4 plans: a good plan is accepted; the old shape (no edited flag) still is', async () => {
+  await seedGroup({ members: ['alice', 'bob'] });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/g1/plans/p1'), plan()));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/g1/plans/p2'), plan({ edited: false })));
+});
+test('P4 plans: title, place and time are checked on create (types and limits)', async () => {
+  await seedGroup({ members: ['alice', 'bob'] });
+  const p = (id, o) => setDoc(doc(verified('alice'), 'chats/g1/plans/' + id), plan(o));
+  await assertFails(p('a', { title: '' }));
+  await assertFails(p('b', { title: 'x'.repeat(41) }));
+  await assertFails(p('c', { title: 42 }));
+  await assertFails(p('d', { place: 'x'.repeat(61) }));
+  await assertFails(p('e', { place: ['x'] }));
+  await assertFails(p('f', { when: Timestamp.fromMillis(Date.now() - 30 * 60000) })); // more than 15 minutes ago
+  await assertFails(p('g', { when: Timestamp.fromMillis(Date.now() + 91 * DAY) })); // more than 90 days ahead
+  await assertFails(p('h', { when: 'tomorrow' }));
+  await assertFails(p('i', { when: 1234 }));
+  await assertSucceeds(p('j', { when: Timestamp.fromMillis(Date.now() - 5 * 60000) })); // just now is fine
+  await assertSucceeds(p('k', { when: Timestamp.fromMillis(Date.now() + 89 * DAY) }));
+  await assertFails(p('l', { edited: 'yes' }));
+  await assertFails(p('m', { by: 'bob' }));
+  await assertFails(p('n', { extra: 1 }));
+});
+test('P4 plans: edits are checked the same way, and only the creator edits', async () => {
+  await seedGroup({ members: ['alice', 'bob'] });
+  await seed('chats/g1/plans/p1', { by: 'alice', title: 'Run', place: 'Park', when: ahead(2), going: ['alice'], at: 1 });
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/g1/plans/p1'), { title: 'Mine now' }));
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1/plans/p1'), { title: '' }));
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1/plans/p1'), { title: 'x'.repeat(41) }));
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1/plans/p1'), { place: 7 }));
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1/plans/p1'), { when: Timestamp.fromMillis(Date.now() + 120 * DAY) }));
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1/plans/p1'), { when: Timestamp.fromMillis(Date.now() - 3 * 3600e3) }));
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/g1/plans/p1'), { by: 'bob' }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/g1/plans/p1'), { title: 'Long run', place: 'Lalbagh', when: Timestamp.fromMillis(Date.now() + 3 * DAY), edited: true }));
+});
+test('P4 plans: "I am in" still works for members, cancel works for the creator or an admin', async () => {
+  await seedGroup({ members: ['alice', 'bob', 'carol'], admins: ['alice'] });
+  await seed('chats/g1/plans/p1', { by: 'bob', title: 'Run', place: 'Park', when: ahead(2), going: ['bob'], at: 1 });
+  await assertSucceeds(updateDoc(doc(verified('carol'), 'chats/g1/plans/p1'), { going: ['bob', 'carol'] }));
+  await assertFails(updateDoc(doc(verified('carol'), 'chats/g1/plans/p1'), { going: ['bob', 'carol', 'zed'] }));
+  await assertFails(deleteDoc(doc(verified('carol'), 'chats/g1/plans/p1')));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'chats/g1/plans/p1'))); // admin
+});
+test('P4 plans: nobody can plan or write in a 1-to-1 chat with someone who blocked them', async () => {
+  await friends('alice', 'bob');
+  await seed('chats/alice_bob', { type: 'dm', members: ['alice', 'bob'] });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/alice_bob/plans/p1'), plan()));
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(setDoc(doc(verified('alice'), 'chats/alice_bob/plans/p2'), plan()));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/alice_bob/messages/m1'), { from: 'alice', text: 'hi', at: serverTimestamp() }));
+});
+
+// Messages: reply preview and reactions
+test('P4 messages: a reply carries a short preview of the original; the preview needs its sender and a size cap', async () => {
+  await seedGroup({ members: ['alice', 'bob'] });
+  const m = (id, o) => setDoc(doc(verified('bob'), 'chats/g1/messages/' + id), { from: 'bob', text: 'yes', at: serverTimestamp(), ...o });
+  await assertSucceeds(m('m1', { rt: 'See you at 6?', rf: 'alice' }));
+  await assertFails(m('m2', { rt: 'x'.repeat(101), rf: 'alice' }));
+  await assertFails(m('m3', { rt: 'ok' })); // no sender
+  await assertFails(m('m4', { rf: 'alice' })); // sender without text
+});
+test('P4 messages: a member sets or clears only their own reaction', async () => {
+  await seedGroup({ members: ['alice', 'bob'] });
+  await seed('chats/g1/messages/m1', { from: 'alice', text: 'hi', at: 1 });
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'chats/g1/messages/m1'), { rx: { bob: '👍' } }));
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/g1/messages/m1'), { rx: { bob: '👍', alice: '❤️' } }));
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/g1/messages/m1'), { text: 'edited', rx: { bob: '👍' } }));
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/g1/messages/m1'), { rx: { bob: 'x'.repeat(9) } }));
+  await assertFails(updateDoc(doc(verified('carol'), 'chats/g1/messages/m1'), { rx: { carol: '👍' } })); // not in the chat
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'chats/g1/messages/m1'), { rx: {} }));
+});
+test('P4 notifications: group invite and plan notices are accepted kinds', async () => {
+  await friends('alice', 'bob');
+  for (const kind of ['group_invite', 'plan_new', 'plan_change', 'plan_cancel']) {
+    await assertSucceeds(setDoc(doc(verified('alice'), `notifs/bob/items/${kind}_alice`), { from: 'alice', fromName: 'Alice', kind, text: 'x', ref: 'chat:g1', at: serverTimestamp() }));
+  }
 });

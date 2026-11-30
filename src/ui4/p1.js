@@ -477,7 +477,7 @@ export async function click(name,b,e){
     case 'go': return openSettings(d.sec,{push:true});
     case 'back': return back();
     case 'closeset': return closeSettings();
-    case 'legacy': { const sec=d.sec, sheet=d.sheet; v.sheet=sec?{type:'settings',sec}:{type:sheet}; A.renderLayer(); return; }
+    case 'legacy': { const sec=d.sec, sheet=d.sheet; if(sheet==='blocked'&&A.openBlocked){A.openBlocked();return;} v.sheet=sec?{type:'settings',sec}:{type:sheet}; A.renderLayer(); return; }
     case 'owner': v.sheet=null; v.tab='admin'; A.renderLayer(); return A.render();
     case 'swprivate': {
       const S=A.getS();

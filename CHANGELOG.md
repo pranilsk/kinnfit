@@ -2,6 +2,31 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.0.0-alpha.5 - 30 Nov 2026 (P4 Crew and Chats: F7, F8, branch release/v4.0.0, NOT live)
+Rules publish needed: yes. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
+
+### Added
+- Crew tab with four segments: Friends (Active now strip, labelled search, Close friends, All friends, birthdays strip, Blocked people), Requests (Received: Preview, Accept, Decline, More with Block and Report; Sent: Cancel with Undo, "expires in N days", expired ones can be removed), Chats (group invites strip, All / Friends / Groups / Clubs filters, search, unread badges, muted icon, empty state) and Groups. Empty crew shows "No crew yet" with Add friend, Share my @username and Invite link.
+- Add a friend by exact @username with idle, searching, found, not found ("No one has @x. Check the spelling." also for someone you blocked), yourself, already friends, request pending, daily limit (20, client-side) and offline states. A private account shows only name and @username to non-friends.
+- Friend profile (stats, Message, Cheer, Nudge, recent posts, "keeps their activity private", "taking a break"), friend menu (Close friend, Ask to be partners, Mute, Remove friend, Report, Block), remove-friend confirm with an 8 s Undo before it commits, block screen listing every effect with "Also report" and "Remove from groups I admin", Blocked people with Unblock, Birthdays (today and next 14 days, Wish then "Wished", never the year), My code with a real QR code (own encoder, no library) and Share.
+- Invite links (F7-07, replaces the old auto-request for invite links, F1-G9): invites/{token} with owner, expiry (24 hours, 7 or 30 days), uses (1, 5 or 25), on/off and a use count; manage screen (create, copy, share, turn off with confirm, expired / used / off states). Opening a link shows "Asha invited you" and Add sends a NORMAL request that the inviter must accept (LC-05 stays closed); expired, off, used-up, own and blocked-inviter links say "This invite isn't available". Old ?add=CODE links open the same preview and never auto-request.
+- Chats (F8): 1-to-1 conversation with day separators, message states (sending, queued offline, failed with retry), reply, reactions, copy, report (full reason list), delete for me, delete for everyone (confirm plus 8 s Undo), blurred incoming photos with Tap to view, photo preview before sending (1-to-1 only), "no longer friends" and "you blocked" banners in place of the composer, load earlier messages, per-chat mute.
+- Group chats (SEC-17): New group (name, friends) invites instead of adding; invite card with Accept / Decline / Block / Report; group info (members and roles, Invited with Revoke, Add people, Make admin, Remove with confirm and a notice, rename, nickname, Mute, Report group, Leave); the last admin picks a new admin first; messages from someone you blocked collapse with Show.
+- Plans (F8-10, F8-11, F8-12): create and edit (title, day, time, place with "Public places only" help, reminder choice) with inline errors that match the rules, plan card with I'm in, detail with going list, Add to calendar (.ics with an alarm), Open in Maps, Can't make it with Undo, edit (creator), cancel (creator or admin, confirm, notice posted in the chat), Coming up list (Today / This week / Later), and an in-app reminder banner on Home when a plan you joined is about to start (no scheduled push on the free plan).
+- Blocking a Club host leaves their Clubs; a Club you both attend asks first (LC-18).
+
+### Rules (publish needed: yes)
+- New invites/{token}: owner-made, expiry at most 30 days, uses 1/5/25, owner can only switch off; anyone verified reads by token; a visitor can only raise uses by exactly 1, in the same batch as their request (getAfter); blocked either way is refused. A request may carry inv (a token string) only if the token is live and belongs to the person asked; the old boolean inv: true is still refused.
+- Requests: a request older than 30 days can't be accepted into friends; the receiver can decline silently (declined: true); the sender can't clear a declined request to re-send for 30 days.
+- Groups: invited list. An admin invites ONE friend at a time (up to 20 pending, 30 people in all, not blocked) together with a ginvites/{chat}_{uid} card; the invitee alone moves themself from invited to members (within 14 days, inviter not blocked) or declines; an admin can take an invite back; the old direct admin-add into members is closed; the last admin can't leave; admin-remove keeps one admin. Invitees can't read the chat.
+- Plans (SEC-08): title 1-40, place up to 60, when from 15 minutes ago to 90 days ahead on create and on edit; edited bool; at must be the server time. Messages may carry a reply preview (rt up to 100, rf) and reactions (rx, own entry only). New notification kinds group_invite, plan_new, plan_change, plan_cancel. 1-to-1 messages and plans are refused when either side has blocked.
+- 32 new rules tests; 21 failed against the alpha.4 rules (20 new plus the changed TS-06 test). Old clients: cached apps can still send requests, chat and join Clubs; they can no longer add people to a group directly (the point of SEC-17), can't post plans with times more than 15 minutes in the past, and can't use new invites.
+
+### Known gaps
+- The public card still carries streak, minutes and last-active to any verified person (US-034 AC3 needs the public/crew card split; the private-account screen only hides them). "Member since" and mutual friends are not shown for the same reason.
+- No ended flag, so "End group for everyone" is not built (US-043 AC3, needs owner approval, PRD open question 10). The 20-requests-a-day limit is a client check, not in the rules. Invite links never auto-accept (the "Accept automatically" option of US-036 is not built, on purpose).
+- Muting a chat only hides its unread count; push still arrives (the Worker would need to read the setting). The old chat screen and Crew markup stay in app.js until P8.
+
 ## v4.0.0-alpha.4 - 30 Nov 2026 (P3 logging: food, water, sleep, weight, workouts, runs, activities, branch release/v4.0.0, NOT live)
 Rules publish needed: yes. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
 

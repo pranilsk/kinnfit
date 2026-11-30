@@ -1,5 +1,11 @@
 rules_version = '2';
-// KinnFit security rules (v4.0.0-alpha.4). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.0.0-alpha.5). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.0.0-alpha.5 (P4 Crew and Chats): invites/{token} (owner-made expiring links; a request may carry one only if the rules confirm it is live, and using it
+//          raises the use count by exactly 1 in the same batch); friend requests expire after 30 days (can't be accepted later) and a receiver can decline silently
+//          (declined:true, the sender can't re-send for 30 days); group chats gain an invited list: an admin invites one friend at a time (with a ginvites card),
+//          the invitee alone moves themself into members (within 14 days, inviter not blocked) or declines, and the old direct admin-add is closed (SEC-17);
+//          the last admin can't leave; plans are validated on create and update (SEC-08); messages may carry a reply preview (rt, rf) and reactions (rx);
+//          blocking is checked on invites, group invites, plans and 1-to-1 messages.
 // v4.0.0-alpha.4: daily logs are validated (SEC-02): water 0-60, sleep 0-24, weight 20-500 as numbers, food/sets/acts/wk as capped lists, sleep detail and a weight
 //          note with fixed shapes, at most 30 fields. New private routes collection users/{uid}/routes/{id} holds the raw run path and the trimmed copy (TS-14);
 //          owner only. Old app shapes still pass.
@@ -145,7 +151,7 @@ service cloud.firestore {
           && nid.matches('.*_' + me())
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
           && newData().from == me() && str(newData().fromName, 40)
-          && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'nudge']
+          && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel']
           && (!('text' in newData()) || str(newData().text, 140))
           && (!('emoji' in newData()) || str(newData().emoji, 8))
           && (!('ref' in newData()) || str(newData().ref, 80))
@@ -279,14 +285,44 @@ service cloud.firestore {
     // Friend requests: id is "<from>_<to>".
     match /requests/{id} {
       allow read: if verified() && (resource.data.to == me() || resource.data.from == me());
+      // inv = an invite token. The token must belong to the person being asked, be switched on, not expired and not used up, and the same batch must raise its
+      // use count by 1 (getAfter). A request can never be auto-accepted: only the receiver creates the friendship (LC-05).
       allow create: if verified()
-        && newData().keys().hasOnly(['from', 'to', 'fromName', 'toName', 'fromCode', 'at'])
+        && newData().keys().hasOnly(['from', 'to', 'fromName', 'toName', 'fromCode', 'at', 'inv'])
         && newData().from == me() && newData().to != me()
         && id == me() + '_' + newData().to && !blockedEither(newData().to)
         && str(newData().fromName, 40) && str(newData().toName, 40)
         && (!('fromCode' in newData()) || str(newData().fromCode, 12))
+        && (!('inv' in newData()) || (str(newData().inv, 40) && inviteLive(newData().inv, newData().to)))
         && newData().at == request.time;
-      allow delete: if signedIn() && (resource.data.to == me() || resource.data.from == me());
+      // The receiver can decline without telling the sender: the request stays, marked declined, so it can't be sent again for 30 days.
+      allow update: if verified() && resource.data.to == me() && changed().hasOnly(['declined']) && newData().declined == true;
+      allow delete: if signedIn() && (resource.data.to == me()
+        || (resource.data.from == me() && (resource.data.get('declined', false) != true || resource.data.at < request.time - duration.value(30, 'd'))));
+    }
+
+    // Invite links (F7-07). The token is the document id. Anyone verified can read one by token; only the owner lists, switches off or deletes theirs.
+    // Someone using a link can only raise the use count by 1, while sending a request to the owner in the same batch.
+    function inviteLive(tok, owner) {
+      let i = get(/databases/$(database)/documents/invites/$(tok)).data;
+      return i.by == owner && i.on == true && i.exp > request.time && i.uses < i.max
+        && getAfter(/databases/$(database)/documents/invites/$(tok)).data.uses == i.uses + 1;
+    }
+    match /invites/{tok} {
+      allow get: if verified();
+      allow list: if verified() && resource.data.by == me() && request.query.limit <= 50;
+      allow create: if verified() && tok.size() >= 16 && tok.size() <= 40
+        && newData().keys().hasOnly(['by', 'at', 'exp', 'on', 'uses', 'max'])
+        && newData().by == me() && newData().at == request.time
+        && newData().exp is timestamp && newData().exp > request.time && newData().exp <= request.time + duration.value(30, 'd') + duration.value(1, 'h')
+        && newData().on == true && newData().uses == 0 && newData().max in [1, 5, 25];
+      allow update: if verified() && resource.data.by == me() && changed().hasOnly(['on']) && newData().on == false;
+      allow update: if verified() && resource.data.by != me() && changed().hasOnly(['uses'])
+        && resource.data.on == true && resource.data.exp > request.time
+        && newData().uses == resource.data.uses + 1 && newData().uses <= resource.data.max
+        && !blockedEither(resource.data.by)
+        && existsAfter(/databases/$(database)/documents/requests/$(me() + '_' + resource.data.by));
+      allow delete: if signedIn() && resource.data.by == me();
     }
 
     // Friendships: id is the two uids sorted and joined with "_". Only the person who received a request can create it.
@@ -297,12 +333,15 @@ service cloud.firestore {
         && newData().members.size() == 2 && me() in newData().members
         && id == pairId(newData().members[0], newData().members[1])
         && exists(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me()))
+        && get(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me())).data.at > request.time - duration.value(30, 'd')
+        && get(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me())).data.get('declined', false) != true
         && !blockedEither(otherOf(newData().members));
       allow delete: if signedIn() && me() in resource.data.members;
     }
 
     // Chats: 1-to-1 ("dm", friends only) and groups (up to 30 people).
-    // A group starts with just its creator; admins then add people one at a time, and only people who are THEIR friends.
+    // A group starts with just its creator. Admins INVITE people one at a time (invited list, only their own friends, up to 20 pending); the invitee moves
+    // themself into members, or declines. Nobody can be put straight into members (SEC-17). An invitee can't read the chat, only their ginvites card.
     match /chats/{chatId} {
       allow read: if verified() && me() in resource.data.members;
 
@@ -328,26 +367,18 @@ service cloud.firestore {
           && newData().nicks.diff(resource.data.get('nicks', {})).affectedKeys().hasOnly([me()])
           && (!(me() in newData().nicks) || str(newData().nicks[me()], 20)))
         ||
-        // leave: remove only yourself; admins can only lose you
+        // leave: remove only yourself; admins can only lose you. The last admin must hand over first (the group keeps an admin while it has members).
         (changed().hasOnly(['members', 'admins'])
           && newData().members.toSet() == resource.data.members.toSet().difference([me()].toSet())
-          && newData().get('admins', []).toSet() == resource.data.get('admins', []).toSet().difference([me()].toSet()))
-        ||
-        // group admins: add ONE friend of yours at a time (added at the end of the list)
-        (resource.data.type == 'group' && me() in resource.data.admins
-          && changed().hasOnly(['members'])
-          && newData().members.size() == resource.data.members.size() + 1
-          && newData().members.hasAll(resource.data.members)
-          && newData().members.size() <= 30
-          && isFriend(newData().members[newData().members.size() - 1])
-          && !blockedEither(newData().members[newData().members.size() - 1]))
+          && newData().get('admins', []).toSet() == resource.data.get('admins', []).toSet().difference([me()].toSet())
+          && (newData().members.size() == 0 || newData().get('admins', []).size() >= 1))
         ||
         // group admins: remove one member (and their admin role)
         (resource.data.type == 'group' && me() in resource.data.admins
           && changed().hasOnly(['members', 'admins'])
           && resource.data.members.toSet().difference(newData().members.toSet()).size() == 1
           && newData().members.toSet().difference(resource.data.members.toSet()).size() == 0
-          && newData().members.hasAll(newData().admins))
+          && newData().get('admins', []).size() >= 1 && newData().members.hasAll(newData().admins))
         ||
         // group admins: make another member an admin, rename, set the group goal
         (resource.data.type == 'group' && me() in resource.data.admins
@@ -356,6 +387,39 @@ service cloud.firestore {
           && (!('goal' in newData()) || (newData().goal is int && newData().goal >= 0 && newData().goal <= 20000))
           && str(newData().name, 40) && newData().name.size() > 0)
       );
+      // Invitations (SEC-17). Separate statements, so each has its own evaluation budget.
+      allow update: if verified() && resource.data.type == 'group' && me() in resource.data.admins
+        && changed().hasOnly(['invited'])
+        && newData().invited.size() == resource.data.get('invited', []).size() + 1
+        && newData().invited.hasAll(resource.data.get('invited', []))
+        && newData().invited.size() <= 20
+        && resource.data.members.size() + newData().invited.size() <= 30
+        && !(newData().invited[newData().invited.size() - 1] in resource.data.members)
+        && !(newData().invited[newData().invited.size() - 1] in resource.data.get('invited', []))
+        && isFriend(newData().invited[newData().invited.size() - 1])
+        && !blockedEither(newData().invited[newData().invited.size() - 1])
+        && existsAfter(/databases/$(database)/documents/ginvites/$(chatId + '_' + newData().invited[newData().invited.size() - 1]));
+      // an admin takes back one pending invite
+      allow update: if verified() && resource.data.type == 'group' && me() in resource.data.admins
+        && changed().hasOnly(['invited'])
+        && newData().get('invited', []).size() == resource.data.get('invited', []).size() - 1
+        && resource.data.get('invited', []).hasAll(newData().get('invited', []));
+      // the invitee says no: removes only themself from invited
+      allow update: if verified() && resource.data.type == 'group' && me() in resource.data.get('invited', [])
+        && changed().hasOnly(['invited'])
+        && newData().get('invited', []).toSet() == resource.data.invited.toSet().difference([me()].toSet())
+        && newData().get('invited', []).size() == resource.data.invited.size() - 1;
+      // the invitee says yes: moves only themself from invited to members, within 14 days, and not if the inviter is blocked either way
+      allow update: if verified() && resource.data.type == 'group' && me() in resource.data.get('invited', [])
+        && changed().hasOnly(['members', 'invited'])
+        && newData().members.size() == resource.data.members.size() + 1
+        && newData().members.toSet() == resource.data.members.toSet().union([me()].toSet())
+        && newData().members.size() <= 30
+        && newData().get('invited', []).toSet() == resource.data.invited.toSet().difference([me()].toSet())
+        && newData().get('invited', []).size() == resource.data.invited.size() - 1
+        && exists(/databases/$(database)/documents/ginvites/$(chatId + '_' + me()))
+        && get(/databases/$(database)/documents/ginvites/$(chatId + '_' + me())).data.at > request.time - duration.value(14, 'd')
+        && !blockedEither(get(/databases/$(database)/documents/ginvites/$(chatId + '_' + me())).data.by);
       allow delete: if false;
 
       // Plans: anyone in the chat can see them and say "I'm in" (adding or removing only themselves).
@@ -363,16 +427,25 @@ service cloud.firestore {
       match /plans/{planId} {
         function chatOf() { return get(/databases/$(database)/documents/chats/$(chatId)).data; }
         allow read: if verified() && me() in chatOf().members;
-        allow create: if verified() && me() in chatOf().members
-          && newData().keys().hasOnly(['by', 'title', 'place', 'when', 'going', 'at', 'msg'])
+        // Plans (SEC-08): a title (1-40), a place (up to 60) and a time from 15 minutes ago to 90 days ahead, checked on create AND on every edit.
+        function planWhenOk(w) { return w is timestamp && w > request.time - duration.value(15, 'm') && w < request.time + duration.value(90, 'd'); }
+        function dmOk() { return chatOf().type == 'group' || (isFriend(otherOf(chatOf().members)) && !blockedEither(otherOf(chatOf().members))); }
+        allow create: if verified() && me() in chatOf().members && dmOk()
+          && newData().keys().hasOnly(['by', 'title', 'place', 'when', 'going', 'at', 'msg', 'edited'])
           && newData().by == me() && newData().going == [me()]
           && str(newData().title, 40) && newData().title.size() > 0 && str(newData().place, 60)
-          && newData().when is timestamp;
+          && planWhenOk(newData().when)
+          && (!('at' in newData()) || newData().at == request.time)
+          && (!('msg' in newData()) || str(newData().msg, 40))
+          && (!('edited' in newData()) || newData().edited is bool);
         allow update: if verified() && me() in chatOf().members && (
           (changed().hasOnly(['going'])
             && (newData().going.toSet() == resource.data.going.toSet().union([me()].toSet())
                 || newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet())))
-          || (resource.data.by == me() && changed().hasOnly(['title', 'place', 'when'])));
+          || (resource.data.by == me() && dmOk() && changed().hasOnly(['title', 'place', 'when', 'edited'])
+            && str(newData().title, 40) && newData().title.size() > 0 && str(newData().place, 60)
+            && (!('when' in changed()) || planWhenOk(newData().when))
+            && (!('edited' in newData()) || newData().edited is bool)));
         allow delete: if verified() && (resource.data.by == me() || me() in chatOf().get('admins', []));
       }
 
@@ -380,18 +453,40 @@ service cloud.firestore {
         function chat() { return get(/databases/$(database)/documents/chats/$(chatId)).data; }
         function canPost() {
           let c = chat();
-          return me() in c.members && (c.type == 'group' || isFriend(otherOf(c.members)));
+          return me() in c.members && (c.type == 'group' || (isFriend(otherOf(c.members)) && !blockedEither(otherOf(c.members))));
         }
         allow read: if verified() && me() in chat().members;
         allow create: if verified() && canPost()
-          && newData().keys().hasOnly(['from', 'text', 'at', 'photo'])
+          && newData().keys().hasOnly(['from', 'text', 'at', 'photo', 'rt', 'rf'])
           && newData().from == me()
+          && (!('rt' in newData()) || (str(newData().rt, 100) && 'rf' in newData() && str(newData().rf, 40)))
+          && (!('rf' in newData()) || 'rt' in newData())
           && (!('photo' in newData()) || (okPhoto(newData().photo, 220000) && chat().type == 'dm'))
           && (!('text' in newData()) || (newData().text is string && newData().text.size() <= 1000))
           && (('photo' in newData()) || (newData().text is string && newData().text.size() > 0))
           && newData().at == request.time;
+        // Reactions (rx: uid -> emoji): any member who can post may set or clear only their own entry.
+        allow update: if verified() && canPost() && changed().hasOnly(['rx'])
+          && newData().get('rx', {}).diff(resource.data.get('rx', {})).affectedKeys().hasOnly([me()])
+          && (!(me() in newData().get('rx', {})) || str(newData().rx[me()], 8));
         allow delete: if (verified() && resource.data.from == me()) || isAdmin();
       }
+    }
+
+    // Group invite cards (F8-09): what the invitee may see before accepting (name, who invited, member count; never the messages).
+    // Created by an admin in the same batch that adds the invitee to invited; removed by the invitee, the inviter or any admin.
+    match /ginvites/{id} {
+      allow read: if verified() && (resource.data.to == me() || resource.data.by == me());
+      allow create: if verified() && newData().keys().hasOnly(['chat', 'to', 'by', 'byName', 'gname', 'n', 'at'])
+        && newData().by == me() && id == newData().chat + '_' + newData().to
+        && str(newData().byName, 40) && str(newData().gname, 40) && newData().n is int && newData().n >= 1 && newData().n <= 30
+        && newData().at == request.time
+        && get(/databases/$(database)/documents/chats/$(newData().chat)).data.type == 'group'
+        && me() in get(/databases/$(database)/documents/chats/$(newData().chat)).data.admins
+        && newData().to in getAfter(/databases/$(database)/documents/chats/$(newData().chat)).data.get('invited', [])
+        && isFriend(newData().to) && !blockedEither(newData().to);
+      allow delete: if verified() && (resource.data.to == me() || resource.data.by == me()
+        || me() in get(/databases/$(database)/documents/chats/$(resource.data.chat)).data.get('admins', []));
     }
 
     // Huddles: public meet-ups at public places. Anyone signed in can find them by area (cell = ~27 km square).

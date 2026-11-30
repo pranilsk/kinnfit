@@ -234,4 +234,8 @@ Everything ships together as **v4.0.0**: one PR, one rules publish, one site zip
 | 8 | Decide the weigh-in confirm limits (placeholder: 3 kg or 5 percent, `WEIGHT_JUMP` in `src/ui4/log.js`) | Owner | P3 |
 | 9 | Runs saved before 4.0 keep their untrimmed route in the day log. Decide whether to leave them, or add a one-off clean-up in P8 | Owner | P3 |
 | 10 | Real-phone checks before go-live: location prompt and blocked flow on iPhone Safari (Home Screen app) and Android Chrome, Wake Lock while tracking, vibration and sound at the end of rest, a workout resumed after the app is swiped away, logs queued in airplane mode and uploaded after | Owner + Claude | P3 |
-| 11 | Upload the v4.0.0 site zip, check live, tag v4.0.0 | Owner + Claude | Plan |
+| 11 | The deploy also publishes the P4 rules (invites, request expiry and decline, group invites, plan checks, message replies and reactions). **Cached 3.x apps can no longer add people to a group directly** (the old admin-add is closed on purpose, SEC-17); they can still chat, send requests and join Clubs | Owner (deploy workflow) | P4 |
+| 12 | Test on the preview with two real test accounts: send a request from an invite link and accept it; invite to a group and accept; block a Club host; download a plan .ics on iPhone and Android and check the alarm | Owner + Claude | P4 |
+| 13 | Scan the "My code" QR with a real phone camera (verified only by an independent decode in tests, not a camera) | Owner | P4 |
+| 14 | Decide: the public/crew card split (US-034 AC3), the ended flag for "End group" (PRD question 10), and a rules-side 20-requests-a-day counter | Owner | P4 |
+| 15 | Upload the v4.0.0 site zip, check live, tag v4.0.0 | Owner + Claude | Plan |
