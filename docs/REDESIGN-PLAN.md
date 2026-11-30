@@ -2,12 +2,28 @@
 
 Turns the Figma redesign ([file](https://www.figma.com/design/NtgG3zuZpdxX31Ox9TdyBa), 232 screens) and `docs/UX-LIFECYCLES.md` into working releases. Written 30 Nov 2026 against v3.13.1 (`app.js` 4,595 lines / 510 KB / 481 functions, `style.css` 1,144 lines, no build step, Firebase Spark plan, Cloudflare Pages).
 
+## 0. Release model (owner decision, 30 Nov 2026): one release
+
+Everything ships together as **v4.0.0**: one PR, one rules publish, one site zip. The phases below are **internal build milestones** on a single branch (`release/v4.0.0`), not separate public releases.
+
+- Each milestone ends with gates, rules tests and browser tests passing on the branch, plus a commit. Nothing goes live in between.
+- Before go-live, the owner reviews the whole app on a Cloudflare **preview deployment** of the branch. The new rules are tested on the emulator only; live rules stay at v3.13.1 until go-live.
+- Go-live steps:
+  1. Full `/kinnfit-secure`.
+  2. Merge.
+  3. Run the deploy workflow, which publishes the rules.
+  4. Upload the v4.0.0 zip.
+  5. Live check, then tag.
+- Rules accept both old and new app data shapes, so cached old apps keep working.
+- **Rollback:** re-upload the v3.13.1 zip and republish the v3.13.1 rules from the tag.
+- The `ui4` flag is not needed for users. The new UI replaces the old one at go-live; old UI code is deleted in milestone P8 before release.
+
 ## 1. Approach
 
 | Decision | Choice | Why |
 |---|---|---|
 | Rewrite or evolve? | **Evolve, area by area.** No big-bang rewrite. | The app is live with real users. Each phase ships on its own and can be rolled back. |
-| Old and new UI side by side | **`ui4` flag** per user (Settings → "Try the new look", default off; owner and beta testers first). Old screens stay until an area's new screens pass review, then the flag becomes default and old code is deleted. | Lets you test on real phones without risking everyone. |
+| Old and new UI side by side | **Build-time only.** During the build, new screens replace old ones on the branch; the owner tests on the preview link. | One release, as decided. |
 | Code structure | **Split `app.js` into ES modules** (`src/ui4/*.js`), still no build step (`index.html` already uses `type="module"`). One module per area plus `core/` (state, store, router, sheet, toast, icons). | 510 KB in one file is the main risk for every change. Modules are cached separately, keeping updates small. |
 | Styles | **`style.css` → tokens + components.** Add the 4.0 tokens (light/dark) and component classes from the design-system page; old classes stay until their screens are replaced. | Matches the Figma components 1:1. |
 | Data | **Additive.** New fields and collections only; never rename or delete fields old clients still read until the old UI is gone. | Old cached app versions keep working during rollout. |
