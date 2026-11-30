@@ -2,6 +2,32 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.0.0-alpha.4 - 30 Nov 2026 (P3 logging: food, water, sleep, weight, workouts, runs, activities, branch release/v4.0.0, NOT live)
+Rules publish needed: yes. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
+
+### Added
+- The centre Log sheet now has seven tiles (Food, Workout, Run, Weight, Water, Sleep, Share a win) that open the new screens, plus a row for Log an activity. A workout or run in progress reads "Back to your workout" / "Back to your run"; Share a win says "Needs internet" offline. New code: ui4/p3.js (router), p3f.js (food and health), p3w.js (workouts), p3r.js (runs), log.js (pure rules, unit tested), kit.js and core/pages.js (full-screen page plus bottom sheet with focus return, inert background, Esc), core/ctx.js.
+- Food (F3): day diary with a macros hero, four meals, previous/next day and a calendar (edit up to 30 days back, plan up to 7 ahead), search with All / Recent / Favourites / Mine, a no-result state (Add it yourself, prefilled, or Quick add calories), portion sheet (amount, serving or grams, meal, live macro preview, favourite), add with a 5 s Undo, edit or move an entry, remove with an 8 s Undo, copy a meal or a whole day with one Undo, custom dish with inline checks (kcal 1 to 4,999, macros cannot add up to more than the calories), edit and delete your dishes with Undo, a nutrition breakdown, and a day-complete moment (toast and a badge, confetti only if reduced motion is off).
+- Water (glasses, goal 8, stops at 20, check plus text at goal, Undo, today or yesterday), sleep (bed and wake times or hours, quality, empty by default, 0 to 14 h, Clear with Undo) and weight (7-day trend, sparkline, private note, a confirm when a weigh-in differs from the last one by 3 kg or 5 percent; the limits are WEIGHT_JUMP in ui4/log.js, an open PRD question).
+- Offline queue: every logging screen shows a chip with the count of logs waiting to sync ("2 logs waiting to sync", "Saving 1 log", "All saved"), a sync sheet that explains, an offline banner, and a Home banner. Everything is saved on the phone first.
+- Workouts (F4): hub (Start empty workout, Repeat last, routines with last-done date, Log a past workout, History, Warm-up, Interval timer, Rest timer), routine preview, builder (reorder, remove), live workout with a timer bar, set rows prefilled from last time, tick to log (each ticked set is saved to its day at once), "Add the weight you lifted." inline error, New best badge, rest timer pill and sheet (-15, +15, Skip, vibration and optional sound, digits only under reduced motion, "Keep KinnFit open to hear the timer"), add and create exercise, exercise detail with history (cards under 4 sessions, a chart from 4), finish check for unticked sets, discard confirm that says how many sets go, a summary (time, sets, volume, new bests) with a Share switch that is OFF by default, Save as routine, history and past-set edit/delete with Undo, and resume after the app closes (the active workout is saved to localStorage on every change; Home shows a banner).
+- Runs and activities (F5): start screen (type, GPS state, Voice updates, Keep screen on, Hide start and end of shared map), a location primer before the browser prompt, a blocked screen with platform steps, Track time only and Log it manually, a finding-GPS state, a dark live screen (distance, time, pace, kcal, Pause/Resume, Lock with Hold to unlock, GPS-lost banner "GPS signal lost. Still timing.", offline note), finish confirm ("Finish your run? 5.2 km in 31:08"), a short-run sheet (Save anyway, Save as timed activity, Discard), a summary with splits and a Your route / Shared copy switch, route privacy (200, 300, 500 or 1000 m), a run card (Share picture, Post to crew; nothing posts on its own), history and detail with Delete (8 s Undo), a manual activity log (kind, 15/30/45/60 or typed minutes, date, start time, intensity, estimated kcal; 5 to 600 min, no future start) and a saved moment with Undo. An interrupted run is offered back on Home so what was recorded can be saved.
+
+### Rules (publish needed: yes)
+- `users/{uid}/days/{day}` (SEC-02, US-017): `water` number 0-60, `sleep` 0-24, `weight` 20-500, `food` list at most 150, `sets` 400, `acts` 60, `wk` 12, `wnote` string at most 200, `sleepd` map {bed, wake, q 1-5}, at most 30 fields. Other fields are still allowed, so v3.13.1 apps keep working.
+- New owner-only `users/{uid}/routes/{id}` for the raw run path and the trimmed shareable copy (flat whole-number lists, each at most 12,000 numbers). The partner share view `share/{uid}` is unchanged: sleep detail, weight notes, workout names and routes are deliberately not shared.
+- 10 new rules tests (7 of them failed against the v3.13.1 rules) and 24 new unit tests.
+
+### Fixed
+- LC-03 and LC-04 (food add and remove use the day on screen, also in the older You > Food screen), LC-07 (no auto-posts from logging a set: first set, new best and rep records), LC-22 (30 routines, never dropped, clear message), TS-14 (route trimmed before the shareable copy is saved), SEC-02 rules part.
+- The older "Track me" launcher and the old Log tiles now open the new screens.
+
+### Known gaps
+- The old You > Today / Food / Gym screens and the old run layer are still in app.js and are deleted in P8. The weight-jump limits (3 kg or 5 percent) need a product decision.
+- Runs saved before 4.0 keep their untrimmed route inside the day log; they show on the new detail screen but the "Shared copy" is empty for them. Deleting such a run removes the route.
+- The Live Run screen draws the route as a simple line (no map tiles) to save battery and work offline; summary and detail do the same. No new network origin was added.
+- Web apps cannot ring or buzz in the background, so the rest and interval timers need KinnFit open (the screen says so). iOS has no Background Sync; queued logs upload the next time the app is open and online.
+- Run recovery after the app closes saves the recorded points, it cannot keep tracking while closed.
 ## v4.0.0-alpha.3 - 30 Nov 2026 (P2 Home, feed and stories, branch release/v4.0.0, NOT live)
 Rules publish needed: yes. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
 

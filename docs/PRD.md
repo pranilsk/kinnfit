@@ -806,6 +806,6 @@ Owner decisions still pending. Nothing below has been decided; stories assume th
 10. **"End group for everyone"** needs an `ended` flag in the rules. Approve? Affects US-043.
 11. **Starter challenge.** Keep it (opt-in, healthy tasks only, as written) or drop it? Affects US-033.
 12. **Success-metric targets and measurement.** Confirm the proposed targets, and approve counting method (aggregate counts from the owner dashboard, no per-user analytics) or allow a privacy-reviewed analytics tool. Baselines for D7/D30 do not exist yet.
-13. **Weight-jump threshold** for the "confirm big change" check (US-030) and the **safe-minimum calorie** values (US-031): who signs off (owner, or a qualified reviewer)?
+13. **Weight-jump threshold** for the "confirm big change" check (US-030) and the **safe-minimum calorie** values (US-031): who signs off (owner, or a qualified reviewer)? Build status (alpha.4): the weigh-in confirm uses 3 kg or 5 percent from the last weigh-in as a placeholder, set in one place (`WEIGHT_JUMP` in src/ui4/log.js); the safe-minimum values are untouched.
 14. **Language.** English only for v4.0.0 (assumed). Add Hindi or other Indian languages later?
 15. **Counsel review** of Grievance Officer timelines, NCII takedown and DPDP consent wording (marked "verify with counsel" in BUGS.md).

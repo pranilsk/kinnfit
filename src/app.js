@@ -7,10 +7,12 @@ import * as ST from './ui4/states.js';
 import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS} from './ui4/core/toast.js';
 import * as P1 from './ui4/p1.js';
 import * as P2 from './ui4/p2.js';
+import * as P3 from './ui4/p3.js';
+import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.0.0-alpha.3';
+const VERSION = '4.0.0-alpha.4';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 const TERMS_VERSION = '2026-11-30';
@@ -254,7 +256,7 @@ async function once(key, fn){ if(busy.has(key)) return; busy.add(key); try{ retu
 let unsubs = [], msgUnsub = null, pendingWrites = 0, online = navigator.onLine;
 let importOffer = false;
 
-function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, wins:[], favFriends:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
+function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, sleepd:{}, wnote:{}, wmeta:{}, wins:[], favFriends:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);}
 let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(msg):'';clearTimeout(toastT);if(msg)toastT=setTimeout(()=>toast(''),TOAST_MS);}
 
@@ -333,6 +335,7 @@ async function loadAll(){
     startListeners(); scheduleStats();
     try{const old=JSON.parse(ls.get('kinn-tracker-v1')||'null');importOffer=!!(old&&!old.sample&&(Object.keys(old.food||{}).length||(old.sessions||[]).length||Object.keys(old.weights||{}).length))&&!ls.get('kinn-imported-'+U.uid);}catch(e){importOffer=false;}
     try{ls.del('kinn-workout-'+today());const wk=JSON.parse(ls.get(workoutKey())||'null');if(wk&&wk.ex)view.workout=wk;}catch(e){}
+    try{P3.restore();}catch(e){}
     view.screen='app'; view.tab='home'; ls.set('kinn-was-in','1'); view.suspended=false; view.finishDelete=false;
     // Gates (LC-10, Take a break): updated terms first, then the "End your break?" prompt, then first-time setup.
     view.reconsent=P1.needsReconsent(u); let asked=false; try{asked=sessionStorage.getItem('kinn-break-asked')==='1';}catch(e){}
@@ -358,14 +361,15 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0;
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300;
 }
-function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
+function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
   const k=r.id;
   if(r.food&&r.food.length) S.food[k]=r.food;
   if(r.weight!=null) S.weights[k]=r.weight;
   if(r.water) S.water[k]=r.water; if(r.sleep!=null) S.sleep[k]=r.sleep;
+  if(r.sleepd&&typeof r.sleepd==='object') S.sleepd[k]=r.sleepd; if(typeof r.wnote==='string'&&r.wnote) S.wnote[k]=r.wnote; if(Array.isArray(r.wk)&&r.wk.length) S.wmeta[k]=r.wk; // v4.0.0-alpha.4: sleep detail, private weight note, workout list
   if(r.sets&&r.sets.length) S.sessions.push({date:k,sets:r.sets});
   (r.acts||[]).forEach(a=>S.acts.push({date:k,kind:a.kind,min:a.min,id:a.id,_raw:a}));
 }
@@ -1228,7 +1232,7 @@ function sheetHTML(){
   } else if(s.type==='achieve'){
     inner=achieveSheet(s);
   } else if(s.type==='quick'){
-    inner=K.logSheetHTML();
+    inner=K.logSheetHTML(P3.logState());
   } else if(s.type==='timer'){
     inner=timerSheet();
   } else if(s.type==='warmup'){
@@ -1665,6 +1669,7 @@ async function deleteAccount(pw,onStep){
     await clearShare(uid);
     const days=await fb.list(`users/${uid}/days`,{});
     for(let i=0;i<days.length;i+=400) await fb.batch(days.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/days/${d.id}`})));
+    try{const rts=await fb.list(`users/${uid}/routes`,{}); for(let i=0;i<rts.length;i+=400) await fb.batch(rts.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/routes/${d.id}`})));}catch(e){} // v4.0.0-alpha.4: private run routes go with the account
     step(1);
     const chats=await fb.list('chats',{where:[['members','array-contains',uid]]});
     for(const c of chats){
@@ -1742,6 +1747,7 @@ async function exportData(){
     try{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',U.uid]]});ps.forEach(p=>myPlans.push({chat:chatTitle(c),title:p.title,when:p.when}));}catch(e){}
   }
   let myHuddles=[];try{myHuddles=(await fb.list('huddles',{where:[['going','array-contains',U.uid]],limit:100})).map(h=>({title:h.title,role:h.by===U.uid?'host':'joined',when:h.when,place:h.place,status:h.status}));}catch(e){}
+  let myRoutes=[];try{myRoutes=await fb.list(`users/${U.uid}/routes`,{});}catch(e){}
   const myComments=[];for(const cp of (S.myCmts||[]).slice(-300)){try{const c=await fb.get(cp);if(c)myComments.push({text:c.text,at:c.at});}catch(e){}}
 
   // Build a human-readable text report.
@@ -1789,6 +1795,7 @@ async function exportData(){
 
   const posts=Object.values(social.myEv||{});
   if(posts.length){ H('Your posts'); posts.forEach(e=>L.push('• '+(e.text||'')+'   ('+dt(e.at)+')')); }
+  if(myRoutes.length){ H('Run routes, private to you ('+myRoutes.length+')'); myRoutes.forEach(r=>{const pts=unflatRoute(r.path);L.push(dt(r.at)+' '+(r.kind||'')+': '+pts.length+' points (latitude,longitude)');L.push(pts.map(q=>q.lat.toFixed(5)+','+q.lng.toFixed(5)).join(' '));}); }
   if(myComments.length){ H('Comments you wrote ('+myComments.length+')'); myComments.forEach(c=>L.push('• '+c.text+'   ('+dt(c.at)+')')); }
   if(myMsgs.length){ H('Messages you sent ('+myMsgs.length+')'); myMsgs.forEach(m=>L.push('['+m.chat+'] '+m.text+'   ('+dt(m.at)+')')); }
   if(myPlans.length){ H('Plans you made'); myPlans.forEach(x=>L.push('• '+x.title+'  ('+dt(x.when)+')  in '+x.chat)); }
@@ -3502,7 +3509,7 @@ function feedSection(){
 }
 // v4.0.0-alpha.3: Home is built in ui4/p2.js (header, stories, Today hero, crew, one feed with audiences). These two are its banners.
 function vHome(){ return P2.homeHTML(); }
-function homeBanners(){ return (importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
+function homeBanners(){ return P3.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
 function trackHead(){
   return header('You')+K.youSegHTML(view.trackSeg||'today');
 }
@@ -3786,6 +3793,7 @@ let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
+  if(P3.isOpen()){P3.back();armBack();return;}
   if(view.confirm||view.sheet||view.fmenu||view.hmenu){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
   if(storyState){try{closeStories();}catch(e){}armBack();return;}
   if(typeof wm!=='undefined'&&wm){try{closeWatermark();}catch(e){}armBack();return;}
@@ -3973,6 +3981,7 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.act;
   if(a==='k4'){ if(b.tagName==='A'||b.dataset.k4==='legal') e.preventDefault(); P1.click(b.dataset.k4,b,e); return; }
   if(a==='k2'){ P2.click(b.dataset.k2,b,e); return; }
+  if(a==='k3'){ P3.click(b.dataset.k3,b,e); return; } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
   if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
@@ -3991,14 +4000,7 @@ document.addEventListener('click',async e=>{
   if(a==='trackseg'){if(b.dataset.seg!=='food')view.foodDate=null;view.trackSeg=b.dataset.seg;render();window.scrollTo(0,0);return;}
   if(a==='dlreport'){downloadReport();return;}
   if(a==='quick'){view.sheet={type:'quick'};renderLayer();return;}
-  if(a==='quickgo'){const q=b.dataset.q;view.sheet=null;renderLayer();
-    if(q==='food'){view.tab='food';render();window.scrollTo(0,0);setTimeout(()=>{const s=$('#search');if(s)s.focus();},30);}
-    else if(q==='gym'){view.tab='gym';render();window.scrollTo(0,0);}
-    else if(q==='win'){openStoryCompose();}
-    else if(q==='activity'){view.sheet={type:'activity',kind:'Walk',min:30};renderLayer();}
-    else if(q==='water'||q==='sleep'){view.tab='today';normTab();render();window.scrollTo(0,0);setTimeout(()=>{const w=document.querySelector('[aria-label="Water and sleep"]');if(w){w.scrollIntoView({behavior:'smooth',block:'center'});w.classList.add('flash');setTimeout(()=>w.classList.remove('flash'),1200);}},60);}
-    else {view.tab='progress';normTab();render();setTimeout(()=>{const w=$('#wt');if(w){w.scrollIntoView({block:'center'});w.focus();}},30);}
-    return;}
+  if(a==='quickgo'){P3.click('log',b,e);return;}
   if(a==='exgroup'){view.sheet.group=b.dataset.v;renderLayer();return;}
   if(a==='pin'){const id=b.dataset.ex;S.gym=(S.gym||DEFAULT_GYM.slice()).filter(x=>x!==id).concat([id]);saveUser({gym:S.gym});view.exOpen=id;view.gW=null;view.gR=null;view.sheet=null;renderLayer();view.tab='gym';render();
     setTimeout(()=>{const el=document.querySelector('[data-act="exopen"][data-ex="'+CSS.escape(id)+'"]');if(el)el.scrollIntoView({block:'center'});},50);toast(exOf(id).name+' added to your list.');return;}
@@ -4009,9 +4011,9 @@ document.addEventListener('click',async e=>{
   if(a==='pick'){view.sheet={type:'pick',food:b.dataset.food,qty:1,slot:view.foodSlot};renderLayer();return;}
   if(a==='pslot'){view.sheet.slot=b.dataset.slot;renderLayer();return;}
   if(a==='qty'){view.sheet.qty=Math.max(0.5,r1(view.sheet.qty+parseFloat(b.dataset.d)));renderLayer();return;}
-  if(a==='addfood'){const s=view.sheet;if(!s||s.type!=='pick')return;const k=today(),e={id:k+'-'+Date.now(),slot:s.slot,food:s.food,qty:s.qty};const f=foodOf(s.food);
+  if(a==='addfood'){const s=view.sheet;if(!s||s.type!=='pick')return;const k=fdate(),e={id:k+'-'+Date.now(),slot:s.slot,food:s.food,qty:s.qty};const f=foodOf(s.food);
     view.sheet=null;view.search='';view.foodSlot=s.slot;addFoodEntry(k,e);renderLayer();render();toastAction('Added '+f.name.toLowerCase()+' to '+s.slot.toLowerCase()+': '+fmt(f.kcal*s.qty)+' kcal.','Undo',()=>{rmFoodEntry(k,e);render();toast('Removed.');});return;}
-  if(a==='rmfood'){const k=today(),e=(S.food[k]||[]).find(x=>x.id===b.dataset.id);if(!e)return;rmFoodEntry(k,e);render();const f=foodOf(e.food);toastAction('Removed '+(f?f.name.toLowerCase():'it')+'.','Undo',()=>{addFoodEntry(k,e);render();toast('Put back.');});return;}
+  if(a==='rmfood'){const k=fdate(),e=(S.food[k]||[]).find(x=>x.id===b.dataset.id);if(!e)return;rmFoodEntry(k,e);render();const f=foodOf(e.food);toastAction('Removed '+(f?f.name.toLowerCase():'it')+'.','Undo',()=>{addFoodEntry(k,e);render();toast('Put back.');});return;}
   if(a==='rmact'){const a2=S.acts.find(x=>x.date===today()&&(x.id||'')===b.dataset.id&&x.kind===b.dataset.kind&&String(x.min)===b.dataset.min);if(!a2)return;rmAct(a2);render();toastAction('Removed '+a2.kind.toLowerCase()+' · '+a2.min+' min.','Undo',()=>{addAct(a2.date,a2.kind,a2.min,a2.id);render();});return;}
   if(a==='rmset'){const s2=S.sessions.find(x=>x.date===today());if(!s2)return;const x=s2.sets[+b.dataset.i];if(!x)return;rmSet(today(),x);render();toastAction('Set removed.','Undo',()=>{addSet(today(),x);render();});return;}
   if(a==='editdish'){const f=S.custom.find(x=>x.id===b.dataset.id);if(!f)return;view.sheet={type:'custom',edit:f.id,pre:f};renderLayer();return;}
@@ -4047,11 +4049,11 @@ document.addEventListener('click',async e=>{
     const firstToday=!S.sessions.some(s=>s.date===today()&&s.sets.length);
     addSet(today(),{id:'s'+Date.now(),ex:ex.id,w:w,r:r});view.gW=w;view.gR=r;render();
     if(firstToday)countArea(20);
-    {const exN=new Set(todaySession().sets.map(x=>x.ex)).size;postEvent('gym-'+today(),'gym','did a gym session · '+exN+' exercise'+(exN>1?'s':''));}
+    // v4.0.0-alpha.4 (LC-07): logging a set never posts anything. Sharing is a choice on the workout summary.
     const score=isBw?r:e1rm(w,r);startRest();
     const pr=score>prevBest+0.01&&prevBest>0, repRec=!isBw&&!pr&&r>12&&prevRepsAt>0&&r>prevRepsAt;
-    if(pr){confetti();postEvent('pr-'+today()+'-'+ex.id,'pr','hit a new best on '+ex.name.toLowerCase()+' 💪');const exid=ex.id,kg=w,rp=r;toastAction('New best on '+ex.name.toLowerCase()+'! 🎉','Share it',()=>{view.sheet={type:'achieve',wtype:'gym',ex:exid,kg:kg,reps:rp,showAch:true};renderLayer();});}
-    else if(repRec){postEvent('rep-'+today()+'-'+ex.id,'pr','set a rep record on '+ex.name.toLowerCase()+': '+r+' reps at '+w+' kg 💪');toast('Rep record: '+r+' reps at '+w+' kg on '+ex.name.toLowerCase()+' 🎉');}
+    if(pr){confetti();/* v4.0.0-alpha.4 (LC-07): a new best is celebrated here, never posted on its own. */const exid=ex.id,kg=w,rp=r;toastAction('New best on '+ex.name.toLowerCase()+'! 🎉','Share it',()=>{view.sheet={type:'achieve',wtype:'gym',ex:exid,kg:kg,reps:rp,showAch:true};renderLayer();});}
+    else if(repRec){/* LC-07: rep records are not posted either. */toast('Rep record: '+r+' reps at '+w+' kg on '+ex.name.toLowerCase()+' 🎉');}
     else toast('Logged '+setText(ex,{w:w,r:r})+'.');return;}
   if(a==='theme'){S.theme=b.dataset.themeV;ls.set('kinn-theme',S.theme);saveUser({theme:S.theme});render();return;}
   if(a==='export'){once('export',exportData);return;}
@@ -4059,8 +4061,8 @@ document.addEventListener('click',async e=>{
   // kin
   if(a==='actall'){view.actAll=true;render();return;}
   if(a==='hinvite'){view.hmenu=false;view.sheet={type:'hudinvite',id:b.dataset.id};renderLayer();return;}
-  if(a==='startrun'){openRun();return;}
-  if(a==='runfromquick'){view.sheet=null;renderLayer();openRun();return;}
+  if(a==='startrun'){P3.openRun();return;}
+  if(a==='runfromquick'){P3.click('log',{dataset:{q:'run'}},e);return;}
   if(a==='cbkdismiss'){ls.set('kinn-cbk-'+today(),'1');render();return;}
   if(a==='opentimer'){openTimer();return;}
   if(a==='openwarmup'){view.sheet={type:'warmup'};renderLayer();return;}
@@ -4333,7 +4335,7 @@ document.addEventListener('click',async e=>{
 });
 
 // ---------------- start ----------------
-window.addEventListener('online',()=>{online=true;if(view.screen==='offline'){loadAll();return;}render();});
+window.addEventListener('online',()=>{online=true;try{P3.onNet();}catch(e){}if(view.screen==='offline'){loadAll();return;}render();});
 // v3.2.4: if the app stays open past midnight (or comes back from the background on a new day), move the screen to the new day.
 let shownDay=today();
 function checkNewDay(){if(today()===shownDay)return;shownDay=today();if(view.screen==='app'&&U){render();onTabEnter();}}
@@ -4348,7 +4350,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest&&e.target.closes
 // v4.0 (LC-01): pinch-zoom is allowed everywhere. The old gesturestart/touchmove blockers were removed; the map handles its own gestures.
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
  document.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)<50)return;const i=view.welcome||0;view.welcome=dx<0?Math.min(2,i+1):Math.max(0,i-1);render();},{passive:true});}
-window.addEventListener('offline',()=>{online=false;render();});
+window.addEventListener('offline',()=>{online=false;try{P3.onNet();}catch(e){}render();});
 window.addEventListener('keydown',e=>{if(storyState&&!view.sheet){if(e.key==='Escape'){closeStories();return;}if(e.key==='ArrowRight'){storyStep(1);return;}if(e.key==='ArrowLeft'){storyStep(-1);return;}}if(e.key==='Escape'&&hud.open&&!view.sheet){if(hud.page==='host'){hud.page='list';hud.edit=null;destroyMaps();renderHud(true);loadHuddles(false);}else closeHuddles();return;}if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){readWinForm();if(P2.composeDirty(view.sheet)){P2.confirmDiscard().then(ok=>{if(ok&&view.sheet&&view.sheet.type==='achieve'){view.sheet=null;renderLayer();}});return;}}if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}else if(view.hudchat)closeHudChat();else if(view.chat)closeChat();}});
 // ---------------- phone notifications (web push through the kinnfit-push worker) ----------------
 // The worker checks each item in the database with the sender's own login, then pings the other person's phone.
@@ -4493,9 +4495,9 @@ const keyMissing=!CFG.firebase||!CFG.firebase.apiKey||/PASTE/.test(CFG.firebase.
 if(keyMissing&&!fb.isMock){view.screen='setup';render();}
 else{
   fb.init(CFG.firebase, CFG.appCheckKey);
-  fb.onPending(n=>{const was=pendingWrites;pendingWrites=n;if((was>0)!==(n>0)&&view.screen==='app'){const el=document.querySelector('.syncpill');if(!el||!n)render();}});
+  fb.onPending(n=>{const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)!==(n>0)&&view.screen==='app'){const el=document.querySelector('.syncpill');if(!el||!n)render();}});
   fb.onUser(u=>{
-    if(!u){if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
@@ -4534,6 +4536,10 @@ P1.init({fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,
   online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,getInstallEvt:()=>installEvt,installNow,targets,bmiOf,minHealthyKg,myName,badName,isAdminUser,
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
+// ---- P3 (v4.0.0-alpha.4): logging. Food, water, sleep, weight, workouts, runs and activities live in ui4/p3*.js. ----
+P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
+  dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
+  countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});
 if('serviceWorker' in navigator && !fb.isMock){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;reloading=true;location.reload();});
   window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(reg=>{

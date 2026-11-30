@@ -230,4 +230,8 @@ Everything ships together as **v4.0.0**: one PR, one rules publish, one site zip
 | 4 | Expect everyone to see the re-consent screen once (TERMS_VERSION 2026-11-30) | Info | P1 |
 | 5 | For about a week, friends won't see pre-4.0 posts until each owner opens the new app, which tags their old posts `aud: crew` | Info | P2 |
 | 6 | Old cached apps can't send notifications until they update (new id format) | Info | P2 |
-| 7 | Upload the v4.0.0 site zip, check live, tag v4.0.0 | Owner + Claude | Plan |
+| 7 | The deploy also publishes the new daily-log rules (types and size caps on `users/{uid}/days` plus the private `users/{uid}/routes` collection). Publish before testing logs on the preview. Cached 3.x apps keep working (old shapes pass) | Owner (deploy workflow) | P3 |
+| 8 | Decide the weigh-in confirm limits (placeholder: 3 kg or 5 percent, `WEIGHT_JUMP` in `src/ui4/log.js`) | Owner | P3 |
+| 9 | Runs saved before 4.0 keep their untrimmed route in the day log. Decide whether to leave them, or add a one-off clean-up in P8 | Owner | P3 |
+| 10 | Real-phone checks before go-live: location prompt and blocked flow on iPhone Safari (Home Screen app) and Android Chrome, Wake Lock while tracking, vibration and sound at the end of rest, a workout resumed after the app is swiped away, logs queued in airplane mode and uploaded after | Owner + Claude | P3 |
+| 11 | Upload the v4.0.0 site zip, check live, tag v4.0.0 | Owner + Claude | Plan |

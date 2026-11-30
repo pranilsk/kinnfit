@@ -407,3 +407,80 @@ test('P2: a friend can check their own entry on the close list, but not read the
   await assertFails(getDoc(doc(verified('bob'), 'public/alice/close/carol')));
   await assertFails(getDocs(collection(verified('bob'), 'public/alice/close')));
 });
+// v4.0.0-alpha.4 (P3): daily logs are validated on the server (SEC-02, US-017). Old shapes keep working.
+const dayDoc = (uid, d) => doc(verified(uid), `users/${uid}/days/${d}`);
+const manyEntries = (n) => Array.from({ length: n }, (_, i) => ({ id: 'e' + i, kind: 'Walk', min: 10 }));
+test('P3 days: the v3.13.1 shapes (food, water, sleep, weight, sets, acts) are still accepted', async () => {
+  await assertSucceeds(setDoc(dayDoc('alice', '2026-11-30'), {
+    food: [{ id: '2026-11-30-1', slot: 'Lunch', food: 'f3', qty: 1.5 }], water: 5, sleep: 7.5, weight: 72.4,
+    sets: [{ id: 's1', ex: 'bench', w: 60, r: 8 }], acts: [{ id: 'a1', kind: 'Walk', min: 30 }, { id: 'r1', kind: 'run', min: 31, dist: 5200, dur: 1868, kcal: 380, path: [12.9, 77.6, 12.91, 77.61], at: 1, start: 0 }]
+  }));
+  await assertSucceeds(setDoc(dayDoc('alice', '2026-11-29'), { kcal: 1800 }));
+});
+test('P3 days: water must be a number from 0 to 60', async () => {
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { water: 'lots' }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { water: 61 }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { water: -1 }));
+  await assertSucceeds(setDoc(dayDoc('alice', '2026-11-30'), { water: 8 }));
+});
+test('P3 days: sleep must be a number from 0 to 24 and weight from 20 to 500', async () => {
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { sleep: '8' }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { sleep: 99 }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { weight: 5 }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { weight: 'heavy' }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { weight: 900 }));
+  await assertSucceeds(setDoc(dayDoc('alice', '2026-11-30'), { sleep: 0, weight: 20 }));
+});
+test('P3 days: food, sets, acts and workouts must be lists with a size cap', async () => {
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { food: 'rice' }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { food: manyEntries(151) }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { sets: { a: 1 } }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { sets: manyEntries(401) }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { acts: manyEntries(61) }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { wk: manyEntries(13) }));
+  await assertSucceeds(setDoc(dayDoc('alice', '2026-11-30'), { food: manyEntries(150), sets: manyEntries(400), acts: manyEntries(60), wk: manyEntries(12) }));
+});
+test('P3 days: a merge update is checked against the whole document', async () => {
+  await assertSucceeds(setDoc(dayDoc('alice', '2026-11-30'), { water: 3 }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { water: 'x' }, { merge: true }));
+  await assertSucceeds(setDoc(dayDoc('alice', '2026-11-30'), { water: 4 }, { merge: true }));
+  await assertSucceeds(updateDoc(dayDoc('alice', '2026-11-30'), { sleep: 7 }));
+  await assertFails(updateDoc(dayDoc('alice', '2026-11-30'), { sleep: 30 }));
+});
+test('P3 days: the new detail fields (sleep detail, weight note, workout list) are checked', async () => {
+  await assertSucceeds(setDoc(dayDoc('alice', '2026-11-30'), { sleepd: { bed: '23:15', wake: '06:40', q: 4 }, wnote: 'after travel', wk: [{ id: 'w1', name: 'Push day', s: 1, e: 2 }] }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { sleepd: { bed: '23:15', wake: '06:40', q: 9 } }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { sleepd: 'good' }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { wnote: 'x'.repeat(201) }));
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), { wnote: 42 }));
+});
+test('P3 days: a day cannot carry more than 30 fields', async () => {
+  const many = {}; for (let i = 0; i < 31; i++) many['f' + i] = i;
+  await assertFails(setDoc(dayDoc('alice', '2026-11-30'), many));
+});
+test('P3 days: another user cannot write or delete my day, and I can delete it', async () => {
+  await assertFails(setDoc(doc(verified('bob'), 'users/alice/days/2026-11-30'), { water: 1 }));
+  await seed('users/alice/days/2026-11-30', { water: 4 });
+  await assertFails(deleteDoc(doc(verified('bob'), 'users/alice/days/2026-11-30')));
+  await assertSucceeds(deleteDoc(dayDoc('alice', '2026-11-30')));
+});
+
+// P3 routes (TS-14): the raw and the trimmed route live in the owner's private routes collection. Nobody else can read or write them.
+const route = (o = {}) => ({ path: [1290000, 7760000, 1290100, 7760100], spath: [1290100, 7760100], at: 1, ...o });
+test('P3 routes: only the owner reads and writes, with a size cap and a fixed set of fields', async () => {
+  await assertSucceeds(setDoc(doc(verified('alice'), 'users/alice/routes/r1'), route()));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'users/alice/routes/r1')));
+  await assertFails(getDoc(doc(verified('bob'), 'users/alice/routes/r1')));
+  await assertFails(setDoc(doc(verified('bob'), 'users/alice/routes/r2'), route()));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice/routes/r3'), route({ path: new Array(12001).fill(1) })));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice/routes/r3'), route({ spath: 'x' })));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice/routes/r3'), route({ extra: 1 })));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice/routes/r3'), route({ at: 'now' })));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'users/alice/routes/r1')));
+});
+test('P3 routes: a partner cannot read the route either (it is not in the shared view)', async () => {
+  await partners('alice', 'bob');
+  await seed('users/bob/routes/r1', route());
+  await assertFails(getDoc(doc(verified('alice'), 'users/bob/routes/r1')));
+  await assertFails(setDoc(doc(verified('bob'), 'share/bob/days/2026-11-30'), { acts: [], route: [1, 2] }));
+});

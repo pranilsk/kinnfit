@@ -55,7 +55,14 @@ const P = {
   'wifi-off': '<path d="m3 3 18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.8a10 10 0 0 1 3.7-2.3M19 12.8a10 10 0 0 0-4.6-2.7M2 9a15 15 0 0 1 4-2.8M22 9a15 15 0 0 0-8-3.9M12 20v.1"/>',
   refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 4.5v4.5H15"/>',
   filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
-  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>'
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
+  // v4.0.0-alpha.4 (P3)
+  minus: '<path d="M5 12h14"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2A2.2 2.2 0 0 0 13.3 4H6.2A2.2 2.2 0 0 0 4 6.2v7.1a2.2 2.2 0 0 0 2.2 2.2h2.3"/>',
+  volume: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/>',
+  signal: '<path d="M5 19a9 9 0 0 1 0-12.7M8 16a4.8 4.8 0 0 1 0-6.8M11.5 12.6h.1M19 5a9 9 0 0 1 0 14M16 8a4.8 4.8 0 0 1 0 8"/>',
+  swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>'
 };
 export const ICON_NAMES = Object.keys(P);
 export function icon(name, size = 24, opts) {

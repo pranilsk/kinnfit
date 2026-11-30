@@ -1,5 +1,8 @@
 rules_version = '2';
-// KinnFit security rules (v4.0.0-alpha.3). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.0.0-alpha.4). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.0.0-alpha.4: daily logs are validated (SEC-02): water 0-60, sleep 0-24, weight 20-500 as numbers, food/sets/acts/wk as capped lists, sleep detail and a weight
+//          note with fixed shapes, at most 30 fields. New private routes collection users/{uid}/routes/{id} holds the raw run path and the trimmed copy (TS-14);
+//          owner only. Old app shapes still pass.
 // v4.0.0-alpha.3: feed posts have an audience, events.aud = 'crew' | 'close' | 'me' (missing = crew, so old apps keep working). 'me' is owner-only; 'close' is the owner plus\n//          friends who have a public/{owner}/close/{friend} doc (the owner's Close friends list, written only by the owner). Comments, reactions and the comment count\n//          follow the post's audience. Notifications: the id must end with the sender's uid (nobody can overwrite another friend's note); a nudge id is\n//          nudge_<utc y-m-d>_<uid>, so one per friend per day holds from any device, and a nudge can't be edited or deleted for 2 days.\n// v4.0.0-alpha.2: public card accepts `away` (bool, "Take a break"); the @username can change once every 30 days: users/{uid}.usernameChangedAt
 //          must equal the server time when the handle changes, can't be set any other way, and a new handle can't be claimed inside the window.
 //          Old apps never write usernameChangedAt (they never changed a handle), so they keep working.
@@ -68,8 +71,36 @@ service cloud.firestore {
         && (!('profile' in newData()) || newData().profile == null || adultDob(newData().profile.get('dob', null)))
         && usernameChangeOk();
       allow delete: if signedIn() && me() == uid;
+      // Daily logs (SEC-02, US-017): owner only, with types and size caps on the fields the app writes. Other keys are allowed (old apps),
+      // up to 30 in all. Lists can only be size-capped here, rules cannot look inside their entries.
       match /days/{day} {
-        allow read, write: if signedIn() && me() == uid;
+        function dayOk() {
+          let d = request.resource.data;
+          return d.keys().size() <= 30
+            && (!('food' in d) || (d.food is list && d.food.size() <= 150))
+            && (!('water' in d) || (d.water is number && d.water >= 0 && d.water <= 60))
+            && (!('sleep' in d) || (d.sleep is number && d.sleep >= 0 && d.sleep <= 24))
+            && (!('weight' in d) || (d.weight is number && d.weight >= 20 && d.weight <= 500))
+            && (!('sets' in d) || (d.sets is list && d.sets.size() <= 400))
+            && (!('acts' in d) || (d.acts is list && d.acts.size() <= 60))
+            && (!('wk' in d) || (d.wk is list && d.wk.size() <= 12))
+            && (!('wnote' in d) || str(d.wnote, 200))
+            && (!('sleepd' in d) || (d.sleepd is map && d.sleepd.keys().hasOnly(['bed', 'wake', 'q'])
+                && (!('bed' in d.sleepd) || str(d.sleepd.bed, 5)) && (!('wake' in d.sleepd) || str(d.sleepd.wake, 5))
+                && (!('q' in d.sleepd) || (d.sleepd.q is int && d.sleepd.q >= 1 && d.sleepd.q <= 5))));
+        }
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid && dayOk();
+      }
+      // Run routes (TS-14): the raw path and the trimmed copy for sharing. Owner only; flat lists of whole numbers (lat, lng times 1e5).
+      match /routes/{rid} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid
+          && newData().keys().hasOnly(['path', 'spath', 'at', 'kind'])
+          && newData().path is list && newData().path.size() <= 12000
+          && (!('spath' in newData()) || (newData().spath is list && newData().spath.size() <= 12000))
+          && newData().at is number
+          && (!('kind' in newData()) || str(newData().kind, 12));
       }
     }
 

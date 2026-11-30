@@ -38,21 +38,23 @@ export function headerIconsHTML(view,chatUnread,alertN){
   const btn=(go,label,ic,n,on)=>`<button type="button" class="k-iconbtn" data-act="tab" data-tab="${go}" aria-label="${label}${n?', '+cnt(n)+' new':''}"${on?' aria-current="page"':''}>${icon(ic,24)}${n?`<span class="k-badge" aria-hidden="true">${cnt(n)}</span>`:''}</button>`;
   return `<span class="k-topbtns">${btn('chats','Chats','chat',chatUnread,view.tab==='chats')}${btn('alerts','Notifications','bell',alertN,view.tab==='alerts')}</span>`;
 }
-// The centre Log sheet (inner HTML). Every tile routes to an existing logging screen through data-act.
-export function logSheetHTML(){
-  const tile=(act,q,bg,ic,title,sub)=>`<button type="button" class="k-logtile" data-act="${act}"${q?` data-q="${q}"`:''} style="background:var(--k-${bg})">${icon(ic,28)}<span>${esc(title)}<small>${esc(sub)}</small></span></button>`;
+// The centre Log sheet (inner HTML). Seven tiles route to the P3 logging screens (data-act="k3" data-k3="log").
+// state = {workout, run, online}: a workout or run in progress reads "Back to your ..."; the win tile needs internet (US-013).
+export function logSheetHTML(state){
+  const st=state||{}, off=st.online===false;
+  const tile=(q,bg,ic,title,sub,extra)=>`<button type="button" class="k-logtile${extra||''}" data-act="k3" data-k3="log" data-q="${q}" style="background:var(--k-${bg})"${q==='win'&&off?' aria-disabled="true"':''}>${icon(ic,28)}<span>${esc(title)}<small>${esc(sub)}</small></span></button>`;
   return `<h2 id="logtitle">What do you want to log?</h2>
     <div class="k-loggrid">
-      ${tile('quickgo','food','peach','food','Food','What did you eat?')}
-      ${tile('quickgo','gym','lav','dumbbell','Workout','Sets and reps')}
-      ${tile('runfromquick','','volt','run','Run','Track with GPS')}
-      ${tile('quickgo','activity','sky','timer','Activity','Walk, class or sport')}
-      ${tile('quickgo','weight','volt','scale','Weight','Today’s weigh-in')}
-      ${tile('quickgo','water','sky','drop','Water','Glasses today')}
-      ${tile('quickgo','sleep','lav','moon','Sleep','Hours last night')}
-      ${tile('quickgo','win','peach','trophy','Share a win','Your crew will see it')}
+      ${tile('food','peach','food','Food','What did you eat?')}
+      ${tile('gym','lav','dumbbell',st.workout?'Back to your workout':'Workout',st.workout?'It is still running':'Sets and reps')}
+      ${tile('run','volt','run',st.run?'Back to your run':'Run',st.run?'It is still running':'Track with GPS')}
+      ${tile('weight','volt','scale','Weight','Today\u2019s weigh-in')}
+      ${tile('water','sky','drop','Water','Glasses today')}
+      ${tile('sleep','lav','moon','Sleep','Hours last night')}
+      ${tile('win','peach','trophy','Share a win',off?'Needs internet':'Your crew will see it',' is-wide')}
     </div>
     <div class="k-list" style="margin-top:12px">
+      <button type="button" class="k-row is-link" data-act="k3" data-k3="log" data-q="activity">${icon('clock',22)}<span class="k-row-main">Log an activity<small>A walk, class or sport you already did</small></span><span class="k-row-end">${icon('chevron',20)}</span></button>
       <button type="button" class="k-row is-link" data-act="opentimer">${icon('timer',22)}<span class="k-row-main">Timer<small>For any exercise</small></span><span class="k-row-end">${icon('chevron',20)}</span></button>
       <button type="button" class="k-row is-link" data-act="openchallenges">${icon('target',22)}<span class="k-row-main">Challenges<small>Levels 1 to 100</small></span><span class="k-row-end">${icon('chevron',20)}</span></button>
     </div>`;
