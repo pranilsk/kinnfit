@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField, where } from 'firebase/firestore';
 
 let env;
 const verified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: true }).firestore();
@@ -245,4 +245,165 @@ test('P1: old apps still work: profile edits and the first username claim need n
   await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { profile: { name: 'Carol', weight: 60 }, termsVersion: '2026-10-23' }, { merge: true }));
   await assertSucceeds(setDoc(doc(verified('carol'), 'usernames/carol1'), { uid: 'carol' }));
   await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { username: 'carol1' }, { merge: true }));
+});
+
+// v4.0.0-alpha.3 (P2): post audience (aud), Close friends mirror, create-only notifications, one nudge per friend per day
+const evt = (over = {}) => ({ kind: 'win', text: 'Ran 5k', at: 1, ...over });
+const closeDoc = (ownerUid, friendUid) => seed(`public/${ownerUid}/close/${friendUid}`, { at: 1 });
+const eventsOf = (db, uid) => collection(db, `public/${uid}/events`);
+const must = (v, msg) => { if (!v) throw new Error(msg || 'assertion failed'); };
+
+test('P2: aud must be crew, close or me when set', async () => {
+  for (const aud of ['crew', 'close', 'me']) await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/events/e_' + aud), evt({ aud })));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/events/bad'), evt({ aud: 'everyone' })));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/events/bad2'), evt({ aud: 5 })));
+});
+test('P2: aud "me" is readable by the owner only, even by a friend', async () => {
+  await friends('alice', 'bob');
+  await seed('public/alice/events/e1', evt({ aud: 'me' }));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'public/alice/events/e1')));
+  await assertFails(getDoc(doc(verified('bob'), 'public/alice/events/e1')));
+});
+test('P2: aud "close" is readable by the owner and by friends on the close list only', async () => {
+  await friends('alice', 'bob'); await friends('alice', 'carol');
+  await seed('public/alice/events/e1', evt({ aud: 'close' }));
+  await closeDoc('alice', 'bob');
+  await assertSucceeds(getDoc(doc(verified('alice'), 'public/alice/events/e1')));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/alice/events/e1')));
+  await assertFails(getDoc(doc(verified('carol'), 'public/alice/events/e1')));
+});
+test('P2: a close-list doc does nothing once the friendship is gone', async () => {
+  await seed('public/alice/events/e1', evt({ aud: 'close' }));
+  await closeDoc('alice', 'bob');
+  await assertFails(getDoc(doc(verified('bob'), 'public/alice/events/e1')));
+});
+test('P2: aud "crew" and a missing aud behave as before (friends and public profiles; not strangers or private profiles)', async () => {
+  await friends('alice', 'bob');
+  await seed('public/alice/events/old', evt());
+  await seed('public/alice/events/new', evt({ aud: 'crew' }));
+  for (const id of ['old', 'new']) {
+    await assertSucceeds(getDoc(doc(verified('bob'), 'public/alice/events/' + id)));
+    await assertFails(getDoc(doc(verified('stranger'), 'public/alice/events/' + id)));
+  }
+  await seed('public/pub', { ...card('Pub'), private: false });
+  await seed('public/pub/events/e1', evt({ aud: 'crew' }));
+  await seed('public/pub/events/e2', evt({ aud: 'me' }));
+  await assertSucceeds(getDoc(doc(verified('stranger'), 'public/pub/events/e1')));
+  await assertFails(getDoc(doc(verified('stranger'), 'public/pub/events/e2')));
+});
+test('P2: feed queries work with an aud filter (crew for friends, close only for close friends, anything for the owner)', async () => {
+  await friends('alice', 'bob'); await friends('alice', 'carol');
+  await seed('public/alice/events/c1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/c2', evt({ aud: 'close' }));
+  await seed('public/alice/events/c3', evt({ aud: 'me' }));
+  await closeDoc('alice', 'bob');
+  const crewQ = (db) => query(eventsOf(db, 'alice'), where('aud', '==', 'crew'));
+  const closeQ = (db) => query(eventsOf(db, 'alice'), where('aud', '==', 'close'));
+  must((await assertSucceeds(getDocs(crewQ(verified('carol'))))).size === 1, 'crew query returns the crew post');
+  must((await assertSucceeds(getDocs(closeQ(verified('bob'))))).size === 1, 'close query returns the close post');
+  await assertFails(getDocs(closeQ(verified('carol'))));
+  must((await assertSucceeds(getDocs(query(eventsOf(verified('alice'), 'alice'), limit(20))))).size === 3, 'owner sees all three');
+});
+test('P2: friends react only to posts they are allowed to see', async () => {
+  await friends('alice', 'bob'); await friends('alice', 'carol');
+  await seed('public/alice/events/c1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/c2', evt({ aud: 'close' }));
+  await seed('public/alice/events/c3', evt({ aud: 'me' }));
+  await closeDoc('alice', 'bob');
+  const react = (u, id) => updateDoc(doc(verified(u), 'public/alice/events/' + id), { ['reactions.' + u]: '🔥' });
+  await assertSucceeds(react('carol', 'c1'));
+  await assertFails(react('carol', 'c2'));
+  await assertSucceeds(react('bob', 'c2'));
+  await assertFails(react('bob', 'c3'));
+});
+test('P2: comments follow the post audience (read and write)', async () => {
+  await friends('alice', 'bob'); await friends('alice', 'carol');
+  await seed('public/alice/events/c2', evt({ aud: 'close' }));
+  await seed('public/alice/events/c2/comments/k1', { from: 'alice', name: 'Alice', text: 'hi', at: 1 });
+  await seed('public/alice/events/c3', evt({ aud: 'me' }));
+  await closeDoc('alice', 'bob');
+  const cm = { from: 'bob', name: 'Bob', text: 'nice', at: serverTimestamp() };
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/alice/events/c2/comments/k1')));
+  await assertFails(getDoc(doc(verified('carol'), 'public/alice/events/c2/comments/k1')));
+  await assertSucceeds(setDoc(doc(verified('bob'), 'public/alice/events/c2/comments/k2'), cm));
+  await assertFails(setDoc(doc(verified('carol'), 'public/alice/events/c2/comments/k3'), { ...cm, from: 'carol', name: 'Carol' }));
+  await assertFails(setDoc(doc(verified('bob'), 'public/alice/events/c3/comments/k4'), cm));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/events/c3/comments/k5'), { ...cm, from: 'alice', name: 'Alice' }));
+});
+test('P2: the owner deletes any comment on their post; the comment count moves for allowed friends only', async () => {
+  await friends('alice', 'bob'); await friends('alice', 'carol');
+  await seed('public/alice/events/c2', evt({ aud: 'close', nc: 1 }));
+  await seed('public/alice/events/c2/comments/k1', { from: 'bob', name: 'Bob', text: 'hi', at: 1 });
+  await closeDoc('alice', 'bob');
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'public/alice/events/c2'), { nc: 2 }));
+  await assertFails(updateDoc(doc(verified('carol'), 'public/alice/events/c2'), { nc: 2 }));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/events/c2/comments/k1')));
+});
+test('P2: only the owner writes their close list, and only friends can be added', async () => {
+  await friends('alice', 'bob');
+  const at = serverTimestamp();
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/close/bob'), { at }));
+  await assertFails(setDoc(doc(verified('bob'), 'public/alice/close/bob'), { at }));
+  await assertFails(setDoc(doc(verified('bob'), 'public/alice/close/carol'), { at }));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/close/stranger'), { at }));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/close/bob'), { at, extra: 1 }));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'public/alice/close/bob')));
+  await assertFails(getDoc(doc(verified('bob'), 'public/alice/close/carol')));
+  await assertFails(deleteDoc(doc(verified('bob'), 'public/alice/close/bob')));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/close/bob')));
+});
+
+const note = (over = {}) => ({ from: 'alice', fromName: 'Alice', kind: 'shoutout', text: 'Proud of you', at: serverTimestamp(), ...over });
+test('P2 / SEC-06: a notification id must end with the sender\'s uid', async () => {
+  await friends('alice', 'bob');
+  await assertSucceeds(setDoc(doc(verified('alice'), 'notifs/bob/items/shout_123_alice'), note()));
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/shout_123'), note()));
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/shout_123_carol'), note()));
+});
+test('P2 / SEC-06: one friend cannot overwrite, edit or delete another friend\'s notification', async () => {
+  await friends('alice', 'bob'); await friends('carol', 'bob');
+  await seed('notifs/bob/items/shout_1_alice', { from: 'alice', fromName: 'Alice', kind: 'shoutout', text: 'hi', at: 1 });
+  await assertFails(setDoc(doc(verified('carol'), 'notifs/bob/items/shout_1_alice'), note({ from: 'carol', fromName: 'Carol' })));
+  await assertFails(updateDoc(doc(verified('carol'), 'notifs/bob/items/shout_1_alice'), { text: 'hacked' }));
+  await assertFails(deleteDoc(doc(verified('carol'), 'notifs/bob/items/shout_1_alice')));
+  await assertSucceeds(deleteDoc(doc(verified('bob'), 'notifs/bob/items/shout_1_alice')));
+});
+test('P2: the recipient reads their notifications; others cannot', async () => {
+  await seed('notifs/bob/items/shout_1_alice', { from: 'alice', fromName: 'Alice', kind: 'shoutout', text: 'hi', at: 1 });
+  await assertSucceeds(getDoc(doc(verified('bob'), 'notifs/bob/items/shout_1_alice')));
+  await assertFails(getDoc(doc(verified('carol'), 'notifs/bob/items/shout_1_alice')));
+});
+const day = () => { const d = new Date(); return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`; };
+test('P2: a nudge is limited to one per friend per day by its id, from any device', async () => {
+  await friends('alice', 'bob');
+  const nudge = (id) => setDoc(doc(verified('alice'), 'notifs/bob/items/' + id), note({ kind: 'nudge', text: 'Let\'s train today' }));
+  await assertSucceeds(nudge(`nudge_${day()}_alice`));
+  await assertFails(nudge(`nudge_${day()}_alice`));
+  await assertFails(nudge('nudge_2020-1-1_alice'));
+  await assertFails(nudge(`nudge_${day()}_x_alice`));
+  await assertFails(updateDoc(doc(verified('alice'), `notifs/bob/items/nudge_${day()}_alice`), { text: 'again' }));
+});
+test('P2: a sender cannot delete a fresh nudge to reset the daily limit', async () => {
+  await friends('alice', 'bob');
+  await assertSucceeds(setDoc(doc(verified('alice'), `notifs/bob/items/nudge_${day()}_alice`), note({ kind: 'nudge', text: 'Go' })));
+  await assertFails(deleteDoc(doc(verified('alice'), `notifs/bob/items/nudge_${day()}_alice`)));
+});
+test('P2: nobody can nudge a friend who turned nudges off', async () => {
+  await friends('alice', 'bob');
+  await seed('public/bob', { ...card('Bob'), noNudge: true });
+  await assertFails(setDoc(doc(verified('alice'), `notifs/bob/items/nudge_${day()}_alice`), note({ kind: 'nudge', text: 'Go' })));
+});
+test('P2: the sender may replace or take back their own reaction notification', async () => {
+  await friends('alice', 'bob');
+  await assertSucceeds(setDoc(doc(verified('alice'), 'notifs/bob/items/rx_e1_alice'), note({ kind: 'reaction', emoji: '🔥', ref: 'e1' })));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'notifs/bob/items/rx_e1_alice'), note({ kind: 'reaction', emoji: '💪', ref: 'e1' })));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'notifs/bob/items/rx_e1_alice')));
+});
+
+test('P2: a friend can check their own entry on the close list, but not read the list', async () => {
+  await friends('alice', 'bob');
+  await closeDoc('alice', 'bob'); await closeDoc('alice', 'carol');
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/alice/close/bob')));
+  await assertFails(getDoc(doc(verified('bob'), 'public/alice/close/carol')));
+  await assertFails(getDocs(collection(verified('bob'), 'public/alice/close')));
 });

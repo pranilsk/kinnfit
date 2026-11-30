@@ -2,6 +2,30 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.0.0-alpha.3 - 30 Nov 2026 (P2 Home, feed and stories, branch release/v4.0.0, NOT live)
+Rules publish needed: yes. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
+
+### Added
+- New Home (src/ui4/p2.js, feed.js, story.js): date and greeting, Chats and bell, stories bar (your story with +, friends with new or seen rings), a dark "Today" hero (Eat, Move, Protein, Water rings with the numbers in text, streak), a crew strip, All / Wins / Workouts filter, one feed, "You're all caught up", first-run checklist ("Your crew starts here") when there are no friends, "Quiet day", a skeleton while loading, a feed error card with Retry, and an offline banner with the time the feed was last updated. "Missing from the crew" is removed everywhere.
+- Feed cards by kind (run, workout, meal, win, photo) with reactions, comment count, an audience label and, on your own posts only, "Seen by N". Post detail with comments and a composer; comment actions (you delete your own, a post owner deletes any with 8 s Undo, others can Report, Hide or Block; blocked people collapse with Show).
+- Audience on every post, share-a-win and story: Crew, Close friends, Only me (`aud`). Close friends screen (from You and Crew), mirrored to `public/{uid}/close/{friendUid}`; removing or blocking a friend drops them from it.
+- Share a win: Show numbers switch (off by default, numbers left out of the post), caption word-filter error that keeps the text, posts first and keeps the form on failure, "Save without posting" (the only option offline), "Discard this post?" confirm, "Posted" toast with 5 s Undo. The camera never opens by itself.
+- Own post menu (edit caption, change audience, share picture, reactions and seen by, delete with confirm and 8 s Undo) and friend post menu (shout-out, hide posts, report, block).
+- Story viewer: progress bars, visible Pause/Play, press-and-hold pause, no auto-advance under reduced motion, reply (sent as a DM), reactions, More (mute, report, block), own story with Seen by, Comments, Share picture and a Delete confirm that says how many comments go too.
+- Shout-outs (preset plus optional note, 3 a day per friend) and nudges (one per friend per day, from any device, see Rules). Weekly recap card on Sat, Sun and Mon from local data; weight appears only if the person switches it on.
+
+### Rules (publish needed: yes)
+- `events.aud` is `crew` | `close` | `me`; missing = crew. `me` is owner only; `close` is the owner plus friends with a `public/{owner}/close/{friend}` doc. Reactions, "seen", the comment count and comments follow the audience. Only the owner writes the close list; only friends can be added; a member can read their own entry only.
+- Notifications: the id must end with the sender's uid (SEC-06, LC-13); only the original sender can replace or delete their note. A nudge has the id `nudge_<UTC y-m-d>_<uid>`, so one per friend per day holds on every device, it cannot be edited, deleted for 2 days, or sent to someone who turned nudges off. This replaces a `lastNudge` map on the sender's stats doc, which a client could simply reset.
+- 18 new rules tests (66 rules and unit tests total with the 17 new unit tests).
+
+### Fixed
+- LC-12 stories pause. LC-13 / SEC-06 notification overwrite. LC-19 failed reactions roll back. LC-07 partly (see bugs/BUGS.md).
+
+### Known gaps
+- Feed queries now filter on `aud` because rules are not filters. They need a composite index (`aud` + `at`); until it exists the app falls back to a larger query. Posts written by apps older than 4.0 have no `aud`; each owner's new app adds `aud: crew` to them the first time it opens, until then other new apps do not see them.
+- Old cached apps send notification ids without the uid and are refused until they update.
+- The old story viewer functions (`*Old` in app.js) are unused and are deleted in P8. Push for nudges needs a Worker change.
 ## v4.0.0-alpha.2 - 30 Nov 2026 (P1 sign-up and account, branch release/v4.0.0, NOT live)
 Rules publish needed: yes. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
 

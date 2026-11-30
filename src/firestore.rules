@@ -1,6 +1,6 @@
 rules_version = '2';
-// KinnFit security rules (v4.0.0-alpha.2). Paste into Firebase console > Firestore Database > Rules, then Publish.
-// v4.0.0-alpha.2: public card accepts `away` (bool, "Take a break"); the @username can change once every 30 days: users/{uid}.usernameChangedAt
+// KinnFit security rules (v4.0.0-alpha.3). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.0.0-alpha.3: feed posts have an audience, events.aud = 'crew' | 'close' | 'me' (missing = crew, so old apps keep working). 'me' is owner-only; 'close' is the owner plus\n//          friends who have a public/{owner}/close/{friend} doc (the owner's Close friends list, written only by the owner). Comments, reactions and the comment count\n//          follow the post's audience. Notifications: the id must end with the sender's uid (nobody can overwrite another friend's note); a nudge id is\n//          nudge_<utc y-m-d>_<uid>, so one per friend per day holds from any device, and a nudge can't be edited or deleted for 2 days.\n// v4.0.0-alpha.2: public card accepts `away` (bool, "Take a break"); the @username can change once every 30 days: users/{uid}.usernameChangedAt
 //          must equal the server time when the handle changes, can't be set any other way, and a new handle can't be claimed inside the window.
 //          Old apps never write usernameChangedAt (they never changed a handle), so they keep working.
 // v3.13.1: requests can no longer carry the auto-accept invite flag (LC-05); partners read only the shared view in share/{uid},
@@ -105,18 +105,30 @@ service cloud.firestore {
       allow delete: if signedIn() && me() in resource.data.members;
     }
 
-    // Notifications: friends can drop a note into your inbox.
+    // Notifications: friends can drop a note into your inbox. The id must end with the sender's uid (SEC-06), so one friend can
+    // never overwrite another friend's note. Only the original sender may replace their own note (e.g. a new reaction emoji).
+    // A nudge is create-only: its id carries the UTC date, so it is one per friend per day from any device.
     match /notifs/{uid}/items/{nid} {
-      allow read, delete: if signedIn() && me() == uid;
-      allow create, update: if verified() && me() != uid && isFriend(uid) && !blockedEither(uid)
-        && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
-        && newData().from == me() && str(newData().fromName, 40)
-        && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite']
-        && (!('text' in newData()) || str(newData().text, 140))
-        && (!('emoji' in newData()) || str(newData().emoji, 8))
-        && (!('ref' in newData()) || str(newData().ref, 80))
-        && newData().at == request.time;
-      allow delete: if verified() && resource.data.from == me();
+      function noteOk() {
+        return verified() && me() != uid && isFriend(uid) && !blockedEither(uid)
+          && nid.matches('.*_' + me())
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
+          && newData().from == me() && str(newData().fromName, 40)
+          && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'nudge']
+          && (!('text' in newData()) || str(newData().text, 140))
+          && (!('emoji' in newData()) || str(newData().emoji, 8))
+          && (!('ref' in newData()) || str(newData().ref, 80))
+          && newData().at == request.time
+          && (newData().kind != 'nudge' || (
+               nid == 'nudge_' + string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day()) + '_' + me()
+               && (!exists(/databases/$(database)/documents/public/$(uid)) || get(/databases/$(database)/documents/public/$(uid)).data.get('noNudge', false) != true)));
+      }
+      allow read: if signedIn() && me() == uid;
+      allow create: if noteOk();
+      allow update: if noteOk() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';
+      allow delete: if signedIn() && me() == uid;
+      allow delete: if verified() && resource.data.from == me()
+        && (resource.data.kind != 'nudge' || request.time > resource.data.at + duration.value(2, 'd'));
     }
 
     // Public activity card. Fetched one at a time by id (no listing).
@@ -137,33 +149,48 @@ service cloud.firestore {
         && newData().streak is int && newData().weekMin is int;
       allow delete: if signedIn() && me() == uid;
 
-      // Feed posts. Owner + friends always; plus anyone verified when the owner's profile is public.
-      // Friends may only change their own reaction and "seen" time.
+      // Close friends: the owner's list, mirrored here so rules can check it. Only the owner writes it, and only friends can be added.
+      match /close/{fid} {
+        allow read: if signedIn() && (me() == uid || me() == fid);
+        allow create, update: if verified() && me() == uid && fid != uid && isFriend(fid)
+          && newData().keys().hasOnly(['at']) && newData().at == request.time;
+        allow delete: if signedIn() && me() == uid;
+      }
+
+      // Feed posts. ud says who may see a post: 'crew' (or missing) = the owner, friends, or anyone when the profile is public;
+      // 'close' = the owner and friends on the owner's close list; 'me' = the owner only. Friends may only change their own
+      // reaction and "seen" time, and only on posts they are allowed to see. Feed queries must filter on aud (rules are not filters).
       match /events/{eid} {
-        allow read: if verified() && (me() == uid || isFriend(uid) || profilePublic(uid));
+        function closeMember() { return exists(/databases/$(database)/documents/public/$(uid)/close/$(me())) && isFriend(uid); }
+        function audSees(a) { return a == 'crew' || (a == 'close' && closeMember()); }
+        allow read: if verified() && (me() == uid
+          || (resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)))
+          || (resource.data.get('aud', 'crew') == 'close' && closeMember()));
         allow create, update: if verified() && me() == uid
-          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo'])
+          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud'])
           && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
           && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
+          && (!('aud' in newData()) || newData().aud in ['crew', 'close', 'me'])
           && str(newData().text, 120) && str(newData().kind, 20);
-        allow update: if verified() && isFriend(uid) && !blockedEither(uid)
+        allow update: if verified() && isFriend(uid) && !blockedEither(uid) && audSees(resource.data.get('aud', 'crew'))
           && changed().hasOnly(['reactions', 'seen'])
           && newData().get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([me()])
           && newData().get('seen', {}).diff(resource.data.get('seen', {})).affectedKeys().hasOnly([me()])
           && (!(me() in newData().get('reactions', {})) || str(newData().reactions[me()], 8))
           && (!(me() in newData().get('seen', {})) || newData().seen[me()] is timestamp);
-        // Comment count: the owner or a friend can only add or remove 1 at a time.
-        allow update: if verified() && (me() == uid || isFriend(uid))
+        // Comment count: the owner or a friend who can see the post can only add or remove 1 at a time.
+        allow update: if verified() && (me() == uid || (isFriend(uid) && audSees(resource.data.get('aud', 'crew'))))
           && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
           && (newData().nc == resource.data.get('nc', 0) + 1 || newData().nc == resource.data.get('nc', 0) - 1);
         allow delete: if (signedIn() && me() == uid) || isAdmin();
 
-        // Comments: only the post's owner and their friends can read or write them.
+        // Comments: only the post's owner and friends who can see the post can read or write them.
         // You can delete your own comments; the owner can delete any comment on their post.
         match /comments/{cid} {
-          allow read: if verified() && (me() == uid || isFriend(uid));
-          allow create: if verified() && (me() == uid || (isFriend(uid) && !blockedEither(uid)))
+          function parentAud() { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('aud', 'crew'); }
+          allow read: if verified() && (me() == uid || (isFriend(uid) && audSees(parentAud())));
+          allow create: if verified() && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud())))
             && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()
             && str(newData().name, 40) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
             && newData().at == request.time;
@@ -171,7 +198,6 @@ service cloud.firestore {
         }
       }
     }
-
     // Anonymous usage numbers for the owner dashboard.
     match /stats/{uid} {
       allow read: if (signedIn() && me() == uid) || isAdmin();

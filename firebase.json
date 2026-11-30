@@ -1,6 +1,7 @@
 {
   "firestore": {
     "rules": "src/firestore.rules",
+    "indexes": "firestore.indexes.json",
     "location": "asia-south1"
   },
   "emulators": {
