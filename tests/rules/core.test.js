@@ -4,7 +4,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField, where, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField, where, writeBatch, collectionGroup } from 'firebase/firestore';
 
 let env;
 const verified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: true }).firestore();
@@ -170,10 +170,11 @@ test('TS-08: reserved usernames cannot be claimed', async () => {
   for (const n of ['admin', 'support', 'kinnfit_help', 'theofficial']) await assertFails(setDoc(doc(verified('alice'), 'usernames/' + n), { uid: 'alice' }));
   await assertSucceeds(setDoc(doc(verified('alice'), 'usernames/alice_runs'), { uid: 'alice' }));
 });
+// P5 (4.0.0-alpha.6): the old-shape create is closed on purpose (SEC-04), so this test now checks the new shape (see the P5 tests at the end of the file).
 test('STORE-02: new Clubs cannot be women-only or charge a fee', async () => {
-  await assertFails(setDoc(doc(verified('alice'), 'huddles/h1'), club({ women: true })));
-  await assertFails(setDoc(doc(verified('alice'), 'huddles/h2'), club({ fee: 200, pay: 'cash' })));
-  await assertSucceeds(setDoc(doc(verified('alice'), 'huddles/h3'), club()));
+  await assertFails(createClub('alice', 'h1', { women: true }));
+  await assertFails(createClub('alice', 'h2', { fee: 200, pay: 'cash' }));
+  await assertSucceeds(createClub('alice', 'h3'));
 });
 test('TS-09: the host cannot move the meeting point after others joined', async () => {
   const base = club({ going: ['alice', 'bob'], names: { alice: 'Alice', bob: 'Bob' }, at: 1 });
@@ -793,4 +794,250 @@ test('P4 notifications: group invite and plan notices are accepted kinds', async
   for (const kind of ['group_invite', 'plan_new', 'plan_change', 'plan_cancel']) {
     await assertSucceeds(setDoc(doc(verified('alice'), `notifs/bob/items/${kind}_alice`), { from: 'alice', fromName: 'Alice', kind, text: 'x', ref: 'chat:g1', at: serverTimestamp() }));
   }
+});
+
+// ===== P5 (4.0.0-alpha.6): Clubs. Public summary on huddles/{id}; exact spot and names in huddles/{id}/private/detail (SEC-04). =====
+const inMs = (ms) => Timestamp.fromMillis(Date.now() + ms);
+const pubClub = (over = {}) => ({ v: 2, by: 'alice', byName: 'Alice', title: 'Sunday 5k', kind: 'run', when: inMs(864e5), dur: 60, area: 'Near Cubbon Park', lat: 12.97, lng: 77.59, cell: '51_310', mode: 'open', cap: 3, n: 1, wn: 0, status: 'on', at: serverTimestamp(), edited: false, ...over });
+const privClub = (over = {}) => ({ by: 'alice', place: 'Cubbon Park main gate', plat: 12.9716, plng: 77.5946, note: 'Bring water', going: ['alice'], names: { alice: 'Alice' }, nope: [], waitlist: [], wnames: {}, ...over });
+const SLOTS = (hid, key = 'a') => ({ [key]: hid });
+// The host's create batch: claim a free slot (host limit), then the public summary and the private detail together.
+const createClub = (uid, hid, pub = {}, priv = {}, slot = 'a') => {
+  const db = verified(uid), b = writeBatch(db);
+  b.set(doc(db, 'hostslots/' + uid), SLOTS(hid, slot), { merge: true });
+  b.set(doc(db, 'huddles/' + hid), pubClub({ by: uid, ...pub }));
+  b.set(doc(db, `huddles/${hid}/private/detail`), privClub({ by: uid, going: [uid], names: { [uid]: 'Host' }, ...priv }));
+  return b.commit();
+};
+const DET = (hid) => `huddles/${hid}/private/detail`;
+// A Club seeded straight into the database: alice hosts, cap 3, going = alice (+ extra names).
+const seedClub = async (hid, pub = {}, priv = {}) => {
+  const going = priv.going || ['alice'], names = priv.names || Object.fromEntries(going.map((u) => [u, u]));
+  await seed('huddles/' + hid, pubClub({ at: 1, n: going.length, wn: (priv.waitlist || []).length, ...pub }));
+  await seed(DET(hid), privClub({ going, names, ...priv }));
+};
+const joinBatch = (uid, hid, going, names, n) => { const db = verified(uid), b = writeBatch(db); b.update(doc(db, DET(hid)), { going, names }); b.update(doc(db, 'huddles/' + hid), { n }); return b.commit(); };
+
+test('P5: a Club is created as a public summary plus a private detail plus a host slot, all together', async () => {
+  await assertSucceeds(createClub('alice', 'h1'));
+  const db = verified('alice'), b = writeBatch(db); // the detail alone, or the summary alone, is refused
+  b.set(doc(db, 'huddles/h2'), pubClub()); b.set(doc(db, 'hostslots/alice'), { b: 'h2' }, { merge: true });
+  await assertFails(b.commit());
+  const c = writeBatch(db); c.set(doc(db, DET('h3')), privClub()); c.set(doc(db, 'hostslots/alice'), { c: 'h3' }, { merge: true });
+  await assertFails(c.commit());
+});
+test('P5 SEC-04: the public summary carries no exact spot, names or going list, and coordinates are rounded to 0.01', async () => {
+  await assertFails(createClub('alice', 'h1', { place: 'Cubbon Park main gate' }));
+  await assertFails(createClub('alice', 'h2', { going: ['alice'], names: { alice: 'Alice' } }));
+  await assertFails(createClub('alice', 'h3', { lat: 12.9716, cell: '51_310' }));
+  await assertFails(createClub('alice', 'h4', { fee: 0, pay: '' }));
+  await assertFails(createClub('alice', 'h5', { byName: 'Alice Kumar Sharma Verylongsurname' }));
+  await assertFails(createClub('alice', 'h6', { when: inMs(10 * 60000) })); // less than 30 minutes ahead
+  await assertFails(createClub('alice', 'h7', { n: 2 }));
+  await assertSucceeds(createClub('alice', 'h8'));
+});
+test('P5 SEC-04: the exact spot must sit inside the public area; the old Club shape can no longer be created', async () => {
+  await assertFails(createClub('alice', 'h1', {}, { plat: 12.99 })); // 2 km from the public circle centre
+  await assertFails(createClub('alice', 'h2', {}, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } }));
+  await assertFails(setDoc(doc(verified('alice'), 'huddles/old1'), club())); // old shape: closed
+});
+test('P5 SEC-04: only people going and the host read the private detail; anyone signed in reads the public summary', async () => {
+  await seedClub('h1', {}, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' }, waitlist: ['dave'], wnames: { dave: 'D' } });
+  await assertSucceeds(getDoc(doc(verified('alice'), DET('h1'))));
+  await assertSucceeds(getDoc(doc(verified('bob'), DET('h1'))));
+  await assertFails(getDoc(doc(verified('carol'), DET('h1'))));
+  await assertFails(getDoc(doc(verified('dave'), DET('h1')))); // waitlisted: not yet
+  await assertFails(getDoc(doc(anon(), DET('h1'))));
+  await assertFails(getDocs(collection(verified('alice'), 'huddles/h1/private')));
+  await assertSucceeds(getDoc(doc(verified('carol'), 'huddles/h1')));
+  await assertFails(getDoc(doc(anon(), 'huddles/h1')));
+});
+test('P5 SEC-04: a list query must filter by area cell (cells you registered, at most 9), v 2 and a limit', async () => {
+  await seedClub('h1'); await seedClub('h2', { cell: '9_9' });
+  await seed('users/carol', { hcells: ['51_310', '51_311'] });
+  const q = (db, ...w) => getDocs(query(collection(db, 'huddles'), ...w, limit(30)));
+  const carol = verified('carol');
+  await assertSucceeds(q(carol, where('cell', 'in', ['51_310', '51_311']), where('v', '==', 2)));
+  await assertSucceeds(q(carol, where('cell', '==', '51_310'), where('v', '==', 2)));
+  await assertFails(q(carol, where('v', '==', 2))); // no cell filter
+  await assertFails(q(carol, where('cell', '==', '9_9'), where('v', '==', 2))); // a cell you did not register
+  await assertFails(q(carol, where('cell', '==', '51_310'))); // no v filter: could include old exact-spot Clubs
+  await assertFails(getDocs(query(collection(carol, 'huddles'), where('cell', '==', '51_310'), where('v', '==', 2)))); // no limit
+  await assertFails(getDocs(query(collection(carol, 'huddles'), where('cell', '==', '51_310'), where('v', '==', 2), limit(500))));
+  await seed('users/erin', { hcells: ['1_1', '1_2', '1_3', '1_4', '1_5', '1_6', '1_7', '1_8', '1_9', '1_10'] });
+  await assertFails(q(verified('erin'), where('cell', '==', '1_1'), where('v', '==', 2))); // 10 cells registered
+  await assertFails(q(verified('frank'), where('cell', '==', '51_310'), where('v', '==', 2))); // no private doc yet
+});
+test('P5 transition: old-shape Clubs stay usable for their people until they expire, but cannot be discovered by list', async () => {
+  const when = inMs(864e5);
+  await seed('huddles/o1', { by: 'bob', byName: 'Bob', title: 'Run', kind: 'run', when, dur: 60, place: 'Park', lat: 12.97, lng: 77.59, cell: '51_310', fee: 0, pay: '', mode: 'open', cap: 10, women: false, going: ['bob'], names: { bob: 'Bob' }, nope: [], note: '', status: 'on', at: 1, edited: false });
+  await seed('users/alice', { hcells: ['51_310'] });
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'huddles/o1'), { going: ['bob', 'alice'], names: { bob: 'Bob', alice: 'Alice' } })); // join as before
+  await assertSucceeds(getDocs(query(collection(verified('alice'), 'huddles'), where('going', 'array-contains', 'alice'), limit(30)))); // my old Clubs
+  await assertFails(getDocs(query(collection(verified('carol'), 'huddles'), where('cell', 'in', ['51_310']), limit(100)))); // old-style discovery
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'huddles/o1'), { note: 'Bring water' }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'huddles/o1'), { going: ['bob'], names: { bob: 'Bob' } })); // leave
+});
+test('P5 SEC-09: a host can hold at most 3 upcoming Clubs; ended or cancelled Clubs free a slot', async () => {
+  await assertSucceeds(createClub('alice', 'h1', {}, {}, 'a'));
+  await assertSucceeds(createClub('alice', 'h2', {}, {}, 'b'));
+  await assertSucceeds(createClub('alice', 'h3', {}, {}, 'c'));
+  await assertFails(createClub('alice', 'h4', {}, {}, 'a')); // slot a still holds a live Club
+  await assertFails(createClub('alice', 'h4', {}, {}, 'b'));
+  await assertFails(setDoc(doc(verified('alice'), 'hostslots/alice'), { a: 'h4', b: 'h2', c: 'h3' })); // swapping live slots by hand
+  await assertFails(setDoc(doc(verified('bob'), 'hostslots/alice'), { a: 'x' }));
+  await assertFails(getDoc(doc(verified('bob'), 'hostslots/alice')));
+  await env.withSecurityRulesDisabled(async (ctx) => { await updateDoc(doc(ctx.firestore(), 'huddles/h1'), { status: 'off' }); await updateDoc(doc(ctx.firestore(), 'huddles/h2'), { when: Timestamp.fromMillis(Date.now() - 36e5) }); });
+  await assertSucceeds(createClub('alice', 'h4', {}, {}, 'a')); // h1 cancelled
+  await assertSucceeds(createClub('alice', 'h5', {}, {}, 'b')); // h2 ended
+  await assertFails(createClub('alice', 'h6', {}, {}, 'c')); // h3 live
+});
+test('P5: joining an open Club moves the name and the count together; full, blocked and removed people are refused', async () => {
+  await seedClub('h1', { cap: 2 });
+  await assertSucceeds(joinBatch('bob', 'h1', ['alice', 'bob'], { alice: 'alice', bob: 'Bob' }, 2));
+  await assertFails(joinBatch('carol', 'h1', ['alice', 'bob', 'carol'], { alice: 'alice', bob: 'Bob', carol: 'C' }, 3)); // over the cap
+  await seedClub('h2');
+  await assertFails(updateDoc(doc(verified('bob'), DET('h2')), { going: ['alice', 'bob'], names: { alice: 'alice', bob: 'Bob' } })); // count not moved
+  const db = verified('bob'), b = writeBatch(db); b.update(doc(db, DET('h2')), { going: ['alice', 'bob'], names: { alice: 'alice', bob: 'Bob' } }); b.update(doc(db, 'huddles/h2'), { n: 3 });
+  await assertFails(b.commit()); // wrong count
+  await seed('users/alice', { blocked: ['dan'] });
+  await assertFails(joinBatch('dan', 'h2', ['alice', 'dan'], { alice: 'alice', dan: 'D' }, 2)); // the host blocked dan
+  await seed('users/eve', { blocked: ['alice'] });
+  await assertFails(joinBatch('eve', 'h2', ['alice', 'eve'], { alice: 'alice', eve: 'E' }, 2)); // eve blocked the host
+  await seedClub('h3', {}, { nope: ['fred'] });
+  await assertFails(joinBatch('fred', 'h3', ['alice', 'fred'], { alice: 'alice', fred: 'F' }, 2)); // removed: cannot rejoin
+  await seedClub('h4', { mode: 'ask' });
+  await assertFails(joinBatch('gina', 'h4', ['alice', 'gina'], { alice: 'alice', gina: 'G' }, 2)); // approve mode: must ask
+  await seedClub('h5', { status: 'off' });
+  await assertFails(joinBatch('hank', 'h5', ['alice', 'hank'], { alice: 'alice', hank: 'H' }, 2)); // cancelled
+  await assertFails(updateDoc(doc(verified('hank'), 'huddles/h5'), { n: 2 })); // and the count alone cannot move
+});
+test('P5: a full Club has a waitlist; the first in line is promoted by the person who leaves, with a notice', async () => {
+  await seedClub('h1', { cap: 2 }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'Bob' } });
+  const wait = (uid, going, wl, wn) => { const db = verified(uid), b = writeBatch(db); b.update(doc(db, DET('h1')), { waitlist: wl, ['wnames.' + uid]: uid.toUpperCase() }); b.update(doc(db, 'huddles/h1'), { wn }); return b.commit(); };
+  await assertSucceeds(wait('carol', null, ['carol'], 1));
+  await seed(DET('h1'), privClub({ going: ['alice', 'bob'], names: { alice: 'A', bob: 'Bob' }, waitlist: ['carol'], wnames: { carol: 'Carol' } })); await seed('huddles/h1', pubClub({ cap: 2, n: 2, wn: 1, at: 1 }));
+  await assertSucceeds(wait('dave', null, ['carol', 'dave'], 2));
+  // bob leaves and promotes carol (first in line) in one batch, and tells her
+  const db = verified('bob'), b = writeBatch(db);
+  b.update(doc(db, DET('h1')), { going: ['alice', 'carol'], names: { alice: 'A', carol: 'Carol' }, waitlist: ['dave'], wnames: { dave: 'D' } });
+  b.update(doc(db, 'huddles/h1'), { n: 2, wn: 1 });
+  b.set(doc(db, 'notifs/carol/items/club_promo_h1_bob'), { from: 'bob', fromName: 'Bob', kind: 'club_promo', text: 'A spot opened up', ref: 'hud:h1', at: serverTimestamp() });
+  await assertSucceeds(b.commit());
+});
+test('P5: waitlist rules: only when full and open, promote only the head, leave the line freely', async () => {
+  await seedClub('h1', { cap: 3 }); // not full
+  const wl = (uid, hid, list, wn) => { const db = verified(uid), b = writeBatch(db); b.update(doc(db, DET(hid)), { waitlist: list, ['wnames.' + uid]: 'X' }); b.update(doc(db, 'huddles/' + hid), { wn }); return b.commit(); };
+  await assertFails(wl('carol', 'h1', ['carol'], 1)); // there is room: just join
+  await seedClub('h2', { cap: 2 }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' }, waitlist: ['carol', 'dave'], wnames: { carol: 'C', dave: 'D' } });
+  const prom = (leaver, going, names, wl, wnames, notif) => { const db = verified(leaver), b = writeBatch(db); b.update(doc(db, DET('h2')), { going, names, waitlist: wl, wnames }); b.update(doc(db, 'huddles/h2'), { n: going.length, wn: wl.length }); return b.commit(); };
+  await assertFails(prom('bob', ['alice', 'dave'], { alice: 'A', dave: 'D' }, ['carol'], { carol: 'C' })); // skipped the head
+  await assertFails(prom('bob', ['alice', 'zed'], { alice: 'A', zed: 'Z' }, ['carol', 'dave'], { carol: 'C', dave: 'D' })); // promoting someone who was not waiting
+  await assertSucceeds(prom('bob', ['alice', 'carol'], { alice: 'A', carol: 'C' }, ['dave'], { dave: 'D' }));
+  // a plain leave (an older app does not promote) leaves a free spot that only the head of the line can take
+  await seedClub('h5', { cap: 2 }, { going: ['alice'], names: { alice: 'A' }, waitlist: ['carol', 'dave'], wnames: { carol: 'C', dave: 'D' } });
+  const claim = (uid) => { const db = verified(uid), b = writeBatch(db); b.update(doc(db, DET('h5')), { going: ['alice', uid], ['names.' + uid]: uid === 'carol' ? 'C' : 'D', waitlist: uid === 'carol' ? ['dave'] : ['carol'], wnames: uid === 'carol' ? { dave: 'D' } : { carol: 'C' } }); b.update(doc(db, 'huddles/h5'), { n: 2, wn: 1 }); return b.commit(); };
+  await assertFails(claim('dave')); // not first in line
+  await assertFails(joinBatch('erin', 'h5', ['alice', 'erin'], { alice: 'A', erin: 'E' }, 2)); // nobody jumps the line
+  await assertSucceeds(claim('carol'));
+  // leaving the line
+  await seedClub('h3', { cap: 2 }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' }, waitlist: ['carol'], wnames: { carol: 'C' } });
+  const db = verified('carol'), b = writeBatch(db); b.update(doc(db, DET('h3')), { waitlist: [], wnames: {} }); b.update(doc(db, 'huddles/h3'), { wn: 0 });
+  await assertSucceeds(b.commit());
+  // a blocked person cannot join the line
+  await seedClub('h4', { cap: 2 }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } });
+  await seed('users/alice', { blocked: ['carol'] });
+  await assertFails(wl('carol', 'h4', ['carol'], 1));
+  await assertSucceeds(wl('erin', 'h4', ['erin'], 1));
+});
+test('P5: approve mode: a request, then the host lets the person in (only people who asked)', async () => {
+  await seedClub('h1', { mode: 'ask' });
+  await assertSucceeds(setDoc(doc(verified('bob'), 'huddles/h1/asks/bob'), { name: 'Bob', at: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'huddles/h1/asks/bob')));
+  await assertFails(getDoc(doc(verified('carol'), 'huddles/h1/asks/bob')));
+  const host = (uid) => { const db = verified('alice'), b = writeBatch(db); b.update(doc(db, DET('h1')), { going: ['alice', uid], ['names.' + uid]: uid }); b.update(doc(db, 'huddles/h1'), { n: 2 }); b.delete(doc(db, 'huddles/h1/asks/' + uid)); return b.commit(); };
+  await assertFails(host('carol')); // never asked
+  await assertSucceeds(host('bob'));
+  await seed('users/alice', { blocked: ['dan'] });
+  await assertFails(setDoc(doc(verified('dan'), 'huddles/h1/asks/dan'), { name: 'D', at: serverTimestamp() }));
+});
+test('P5: the host removes a person (who cannot rejoin) and edits; the spot is locked once others joined', async () => {
+  await seedClub('h1', {}, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } });
+  const rm = () => { const db = verified('alice'), b = writeBatch(db); b.update(doc(db, DET('h1')), { going: ['alice'], names: { alice: 'A' }, nope: ['bob'] }); b.update(doc(db, 'huddles/h1'), { n: 1 }); return b.commit(); };
+  const edit = (priv, pub) => { const db = verified('alice'), b = writeBatch(db); b.update(doc(db, DET('h1')), priv); b.update(doc(db, 'huddles/h1'), { edited: true, ...pub }); return b.commit(); };
+  await assertFails(edit({ place: 'Lalbagh', plat: 12.95, plng: 77.58 }, { lat: 12.95, lng: 77.58, cell: '51_310', area: 'Near Lalbagh' })); // moved: locked
+  await assertSucceeds(edit({ note: 'Meet at the gate' }, { title: 'Sunday 5k (easy)' }));
+  await assertSucceeds(edit({ note: 'x' }, { cap: 5 }));
+  await assertFails(edit({ note: 'x' }, { cap: 1 })); // below people going
+  await assertSucceeds(rm());
+  await assertFails(joinBatch('bob', 'h1', ['alice', 'bob'], { alice: 'A', bob: 'B' }, 2));
+  // alone again: the spot can move
+  await assertSucceeds(edit({ place: 'Lalbagh west gate', plat: 12.95, plng: 77.58 }, { lat: 12.95, lng: 77.58, cell: '51_310', area: 'Near Lalbagh' }));
+  await assertFails(edit({ place: 'Elsewhere', plat: 13.5, plng: 77.58 }, { lat: 12.95, lng: 77.58, cell: '51_310', area: 'Near Lalbagh' })); // spot outside the public circle
+  const other = verified('bob'); await assertFails(updateDoc(doc(other, 'huddles/h1'), { title: 'Mine now' }));
+});
+test('P5 TS-09: changing the time needs a time-change stamp, a cancel needs a reason, and a cancelled Club is frozen', async () => {
+  await seedClub('h1', {}, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } });
+  const h = doc(verified('alice'), 'huddles/h1');
+  await assertFails(updateDoc(h, { when: inMs(2 * 864e5) })); // time changed, nobody to tell: needs tchg
+  await assertFails(updateDoc(h, { when: inMs(60000), tchg: serverTimestamp() })); // too soon
+  await assertSucceeds(updateDoc(h, { when: inMs(2 * 864e5), tchg: serverTimestamp(), edited: true }));
+  await assertFails(updateDoc(h, { status: 'off' })); // no reason
+  await assertFails(updateDoc(h, { status: 'off', cx: 'because', cxat: serverTimestamp() }));
+  await assertFails(updateDoc(h, { cx: 'weather', cxat: serverTimestamp() })); // a reason without cancelling
+  await assertSucceeds(updateDoc(h, { status: 'off', cx: 'weather', cxm: 'Heavy rain forecast', cxat: serverTimestamp() }));
+  await assertFails(updateDoc(h, { title: 'Back on' }));
+  await assertFails(updateDoc(h, { status: 'on' }));
+  await assertSucceeds(deleteDoc(h));
+});
+test('P5: notices: the host can tell people going, waiting or asking about a cancel or time change; a stranger cannot be spammed', async () => {
+  await seedClub('h1', { status: 'off', cx: 'weather', cxat: Timestamp.now() }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' }, waitlist: ['carol'], wnames: { carol: 'C' } });
+  const note = (from, to, kind, id) => setDoc(doc(verified(from), `notifs/${to}/items/${id}_${from}`), { from, fromName: from, kind, text: 'Sunday 5k is cancelled', ref: 'hud:h1', at: serverTimestamp() });
+  await assertSucceeds(note('alice', 'bob', 'club_cancel', 'cc_h1')); // not friends: that is fine for Club notices
+  await assertSucceeds(note('alice', 'carol', 'club_cancel', 'cc_h1')); // waitlisted
+  await assertFails(note('alice', 'zed', 'club_cancel', 'cc_h1')); // not connected to this Club
+  await assertFails(note('bob', 'carol', 'club_cancel', 'cc_h1')); // only the host sends cancel notices
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/cc2_bob'), { from: 'bob', fromName: 'x', kind: 'club_cancel', ref: 'hud:h1', at: serverTimestamp() })); // forged sender
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(note('alice', 'bob', 'club_time', 'ct_h1')); // blocked either way
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/carol/items/x_alice'), { from: 'alice', fromName: 'A', kind: 'club_cancel', text: 'x', ref: 'chat:h1', at: serverTimestamp() })); // the ref must be a Club
+});
+test('P5: Club chat: only people going read and write; closed 24 h after the Club and when it is cancelled; the host can remove messages', async () => {
+  await seedClub('h1', {}, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } });
+  const msg = (uid, id, hid = 'h1') => setDoc(doc(verified(uid), `huddles/${hid}/messages/${id}`), { from: uid, text: 'see you there', at: serverTimestamp() });
+  await assertSucceeds(msg('bob', 'm1'));
+  await assertFails(msg('carol', 'm2'));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'huddles/h1/messages/m1')));
+  await assertFails(getDoc(doc(verified('carol'), 'huddles/h1/messages/m1')));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'huddles/h1/messages/m1'))); // host removes
+  await seedClub('h2', { when: Timestamp.fromMillis(Date.now() - 26 * 36e5) }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } });
+  await assertFails(msg('bob', 'm3', 'h2')); // 24 h after: read-only
+  await seed('huddles/h2/messages/m0', { from: 'bob', text: 'hi', at: 1 });
+  await assertSucceeds(getDoc(doc(verified('bob'), 'huddles/h2/messages/m0')));
+  await seedClub('h3', { status: 'off', cx: 'other', cxat: Timestamp.now() }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } });
+  await assertFails(msg('bob', 'm4', 'h3'));
+  // old-shape Clubs keep their old chat rule
+  await seed('huddles/o1', { by: 'alice', going: ['alice', 'bob'], status: 'on', when: Timestamp.now(), dur: 60 });
+  await assertSucceeds(msg('bob', 'm5', 'o1'));
+  await assertFails(msg('carol', 'm6', 'o1'));
+});
+test('P5 US-053: the after-Club check: one private answer per person, only by people who were going, after the start, readable only by its author and the owner', async () => {
+  await seedClub('h1', { when: Timestamp.fromMillis(Date.now() - 3 * 36e5) }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } });
+  const ans = (uid, o = {}) => setDoc(doc(verified(uid), 'huddles/h1/after/' + uid), { how: 'great', host: 'yes', rep: false, at: serverTimestamp(), ...o });
+  await assertSucceeds(ans('bob'));
+  await assertFails(ans('bob', { how: 'ok' })); // one answer only: no overwrite
+  await assertFails(setDoc(doc(verified('carol'), 'huddles/h1/after/bob'), { how: 'bad', host: 'no', rep: true, at: serverTimestamp() })); // someone else's slot
+  await assertFails(ans('carol')); // never went
+  await assertFails(ans('alice', { how: 'amazing' }));
+  await assertFails(ans('alice', { extra: 1 }));
+  await assertSucceeds(ans('alice', { how: 'skip', host: 'na' }));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'huddles/h1/after/bob')));
+  await assertFails(getDoc(doc(verified('alice'), 'huddles/h1/after/bob'))); // the host cannot read it
+  await assertFails(getDoc(doc(verified('carol'), 'huddles/h1/after/bob')));
+  await assertFails(getDocs(collection(verified('alice'), 'huddles/h1/after')));
+  await assertSucceeds(getDocs(query(collectionGroup(owner(), 'after'), limit(50)))); // owner dashboard counts
+  await assertFails(getDocs(query(collectionGroup(verified('alice'), 'after'), limit(50))));
+  await seedClub('h2', {}, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } }); // not started yet
+  await assertFails(setDoc(doc(verified('bob'), 'huddles/h2/after/bob'), { how: 'great', host: 'yes', rep: false, at: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(doc(verified('bob'), 'huddles/h1/after/bob'))); // your own answer goes with your account
 });

@@ -271,18 +271,17 @@ export async function doBlock(uid, o) {
 function openReportLater(o) { setTimeout(() => { push({ p: 'blocked' }); openReport(o); }, 300); }
 // LC-18: blocking a Club host takes you out of their Clubs; a Club you both attend asks first.
 async function clubsAfterBlock(uid, n) {
-  const me = U().uid, fb = A().fb;
-  let mine = []; try { mine = await fb.list('huddles', { where: [['going', 'array-contains', me]], limit: 50 }); } catch (e) { return 0; }
-  const leave = async h => { try { await fb.update('huddles/' + h.id, { going: fb.arrDel(me), ['names.' + me]: fb.delField() }); if (A().clubLeft) A().clubLeft(h.id); } catch (e) { toast('Couldn’t leave ' + h.title + '.'); } };
-  const hosted = mine.filter(h => h.by === uid && h.by !== me);
-  for (const h of hosted) await leave(h);
-  for (const h of mine.filter(h => h.by !== uid && h.by !== me && (h.going || []).includes(uid))) {
-    const ok = await confirmDialog({ title: 'Leave ' + h.title + '?', body: 'You’re both going to ' + h.title + '. Leave the Club?', confirmLabel: 'Leave the Club', cancelLabel: 'Stay', danger: true });
-    if (ok) await leave(h);
+  const me = U().uid;
+  let mine = []; try { mine = A().clubsForBlock ? await A().clubsForBlock() : []; } catch (e) { return 0; }   // [{h, going}] (new-shape Clubs read their people from the private detail)
+  const leave = async h => { try { if (!(await A().clubLeave(h))) toast('Couldn’t leave ' + h.title + '.'); } catch (e) { toast('Couldn’t leave ' + h.title + '.'); } };
+  const hosted = mine.filter(x => x.h.by === uid && x.h.by !== me);
+  for (const x of hosted) await leave(x.h);
+  for (const x of mine.filter(x => x.h.by !== uid && x.h.by !== me && x.going.includes(uid))) {
+    const ok = await confirmDialog({ title: 'Leave ' + x.h.title + '?', body: 'You’re both going to ' + x.h.title + '. Leave the Club?', confirmLabel: 'Leave the Club', cancelLabel: 'Stay', danger: true });
+    if (ok) await leave(x.h);
   }
   return hosted.length;
-}
-export async function unblock(uid, quiet) {
+}export async function unblock(uid, quiet) {
   S().blocked = S().blocked.filter(x => x !== uid);
   try { await A().fb.set('users/' + U().uid, { blocked: A().fb.arrDel(uid) }, true); } catch (e) { toast('Couldn’t unblock. Try again.'); }
   A().render(); if (isOpen()) draw(); if (!quiet) toast('Unblocked ' + first(nm(uid)) + '.'); else toast('Unblocked. You’re not friends again.');
@@ -411,6 +410,7 @@ export function click(name, b, e) {
 function input(e) {
   const t = e.target; if (!t || !t.dataset || t.dataset.kcin == null) return;
   const k = t.dataset.kcin, v = t.type === 'checkbox' ? t.checked : t.value;
+  if (REG.inputs[k]) { REG.inputs[k](v, e); return; }
   if (k === 'q') { st.q = v; A().render(); return; }
   if (k === 'cq') { st.cq = v; A().render(); return; }
   if (k === 'rreason') { if (st.sheet) st.sheet.reason = v; return; }

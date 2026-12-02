@@ -2,6 +2,22 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.0.0-alpha.6 - 2 Dec 2026 (P5 Clubs: F9, branch release/v4.0.0, NOT live)
+Rules publish needed: yes (also publishes firestore.indexes.json: new huddles index cell + v + when). Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
+
+### Added
+- Clubs tab: Discover (area pill with Near me or an India-wide area list, distance, when, all 9 kinds, list or map), My Clubs (Going, Hosting, Requested, Past for 90 days). Cards and map circles show only the approximate area, time, kind, counts and host first name. "No Clubs within 10 km yet" has Host and Widen search; location blocked falls back to the area picker; map failure falls back to the list.
+- Club page before joining (approximate area, "Exact spot shared after you join", safety strip), safety card once per account, join, "You're in" with the exact spot (Open in Maps, Copy, map preview), going list with Report and Block, Add to calendar (.ics), Leave with confirm and 8 s Undo, ask-to-join with pending state and Cancel, full Clubs get a waiting list (the person who leaves promotes the first in line and tells them).
+- Hosting: host rules, three steps and a review (public places only, pin moved by map or buttons, public-place check, "People see: ..." preview, 30 min to 60 days, payment words refused), join requests (Let in, Decline, More), remove people (told, cannot rejoin), edit with the spot locked once people joined, time changes notify everyone going, cancel with a reason that notifies everyone going, waiting or asking, "Cancelled by host" view with similar Clubs.
+- Club chat for people going only, closes 24 hours after the Club; More offers Report, Block, and Remove message for the host.
+- After the Club: private answer (great, OK, not good, I didn't go; did the host show up; report), one per person; owner dashboard can count them (collection group read).
+### Rules (SEC-04, SEC-09, TS-09 follow-up)
+- New-shape Club (v 2): public summary in huddles/{id}; exact spot, note, going, names, removed and waiting lists in huddles/{id}/private/detail, readable by people going and the host. Counts and lists change in one batch and each document checks the other (getAfter).
+- Discovery lists need v 2, a limit of 50 and a cell from users/{uid}.hcells (at most 9). Host limit of 3 upcoming Clubs through hostslots/{uid}. New Club notice kinds (club_cancel, club_time, club_removed, club_declined, club_in, club_promo). after/{uid} feedback. Club chat closed 24 h after.
+- Old-shape Clubs: old rules stay for them (join, leave, host edits, chat) so people in them keep working until they expire (60 days at most). They can no longer be created and cannot be found by list. Cached 3.x apps cannot create or discover Clubs until they update.
+- Tests that changed on purpose: "STORE-02 new Clubs cannot be women-only or charge a fee" now creates the new shape (the old-shape create is closed).
+### Fixed
+- LC-16: leftover fee text removed. TS-09 follow-up, SEC-04, SEC-09 (host limit enforced in rules).
 ## v4.0.0-alpha.5 - 30 Nov 2026 (P4 Crew and Chats: F7, F8, branch release/v4.0.0, NOT live)
 Rules publish needed: yes. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
 

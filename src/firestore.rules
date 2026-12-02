@@ -1,5 +1,12 @@
 rules_version = '2';
-// KinnFit security rules (v4.0.0-alpha.5). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.0.0-alpha.6). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.0.0-alpha.6 (P5 Clubs): a new-shape Club (v 2) is a public summary in huddles/{id} (rounded area, time, kind, counts, host first name) plus a private
+//          detail in huddles/{id}/private/detail (exact spot, note, who is going) that only people going and the host can read (SEC-04). Joins, leaves,
+//          waitlist moves (the first in line is promoted by the person who leaves) and removals change both documents in one batch. Discovery lists need
+//          v 2, a limit and a cell from the caller's own users/{uid}.hcells (at most 9). Hosts hold at most 3 upcoming Clubs through hostslots/{uid} (SEC-09).
+//          Time changes carry a stamp, a cancel carries a reason; Club notices (club_*) may go to people tied to the Club; after-Club answers live in
+//          huddles/{id}/after/{uid} (one each, private, counts for the owner). Club chat closes 24 h after the Club. Old-shape Clubs keep their old rules until they
+//          expire (60 days at most) but can no longer be created or listed.
 // v4.0.0-alpha.5 (P4 Crew and Chats): invites/{token} (owner-made expiring links; a request may carry one only if the rules confirm it is live, and using it
 //          raises the use count by exactly 1 in the same batch); friend requests expire after 30 days (can't be accepted later) and a receiver can decline silently
 //          (declined:true, the sender can't re-send for 30 days); group chats gain an invited list: an admin invites one friend at a time (with a ginvites card),
@@ -42,6 +49,7 @@ service cloud.firestore {
     function str(v, max) { return v is string && v.size() <= max; }
     function okPhoto(v, max) { return str(v, max) && v.matches('data:image/[A-Za-z0-9/;:,+=.-]+'); }
     function newData() { return request.resource.data; }
+    function detPath(hid) { return /databases/$(database)/documents/huddles/$(hid)/private/detail; }
     function changed() { return newData().diff(resource.data).affectedKeys(); }
     function partnerDoc(other) { return /databases/$(database)/documents/partners/$(pairId(me(), other)); }
     // A couple link only works while the two are still friends, so unfriending or blocking ends it straight away.
@@ -160,8 +168,30 @@ service cloud.firestore {
                nid == 'nudge_' + string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day()) + '_' + me()
                && (!exists(/databases/$(database)/documents/public/$(uid)) || get(/databases/$(database)/documents/public/$(uid)).data.get('noNudge', false) != true)));
       }
-      allow read: if signedIn() && me() == uid;
-      allow create: if noteOk();
+      // Club notices (P5): the host tells people going, waiting or asking about a cancel, a new time, a removal, a decline or a let-in; a member who
+      // leaves tells the person they promote from the waiting line. Not friends-only, but tied to a real Club and the right people.
+      function clubNoteRel(h, k) {
+        let m = get(/databases/$(database)/documents/huddles/$(h)).data;
+        let new2 = m.get('v', 1) == 2;
+        return k == 'club_promo'
+          ? (new2 && me() in get(detPath(h)).data.going && uid in get(detPath(h)).data.get('waitlist', []) && uid in getAfter(detPath(h)).data.going)
+          : (m.by == me()
+              && (k != 'club_cancel' || m.status == 'off')
+              && (k != 'club_time' || m.tchg > request.time - duration.value(10, 'm'))
+              && (new2
+                  ? (uid in get(detPath(h)).data.going || uid in get(detPath(h)).data.get('waitlist', []) || exists(/databases/$(database)/documents/huddles/$(h)/asks/$(uid)) || uid in getAfter(detPath(h)).data.going)
+                  : (uid in m.going || exists(/databases/$(database)/documents/huddles/$(h)/asks/$(uid)))));
+      }
+      function clubNoteOk() {
+        return verified() && me() != uid && nid.matches('.*_' + me())
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
+          && newData().from == me() && str(newData().fromName, 40)
+          && newData().kind in ['club_cancel', 'club_time', 'club_removed', 'club_declined', 'club_in', 'club_promo']
+          && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^hud:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time
+          && !blockedEither(uid)
+          && clubNoteRel(newData().ref.split(':')[1], newData().kind);
+      }      allow read: if signedIn() && me() == uid;
+      allow create: if noteOk() || clubNoteOk();
       allow update: if noteOk() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';
       allow delete: if signedIn() && me() == uid;
       allow delete: if verified() && resource.data.from == me()
@@ -489,8 +519,11 @@ service cloud.firestore {
         || me() in get(/databases/$(database)/documents/chats/$(resource.data.chat)).data.get('admins', []));
     }
 
-    // Huddles: public meet-ups at public places. Anyone signed in can find them by area (cell = ~27 km square).
-    // Entry fees are shown only; people pay the host directly. Hosts choose instant join or approve-each-person.
+    // Clubs (Huddles): free, public meet-ups. Two shapes live side by side until the old ones expire (60 days at most).
+    //  v 2 (new, P5): huddles/{id} is a PUBLIC SUMMARY only (title, kind, time, rounded area, counts, host first name). The exact spot, the note and
+    //    the list of people live in huddles/{id}/private/detail, readable only by people going and the host (SEC-04). Joins, leaves, waitlist moves and
+    //    removals change the detail and the public counts in ONE batch; each document's rule checks the other with getAfter, so they cannot drift.
+    //  no v (old, v3.x): the whole Club is one document. Old rules stay so people in an old Club keep working. It can no longer be created or discovered by list.
     function okKind(k) { return k in ['run', 'walk', 'gym', 'yoga', 'cycle', 'sport', 'hike', 'dance', 'other']; }
     function hudOk(d) {
       return d.keys().hasOnly(['by', 'byName', 'title', 'kind', 'when', 'dur', 'place', 'lat', 'lng', 'cell', 'fee', 'pay', 'mode', 'cap', 'women', 'going', 'names', 'nope', 'note', 'status', 'at', 'edited'])
@@ -509,17 +542,79 @@ service cloud.firestore {
     }
     function womanOrAny(h) { return h.women == false || get(/databases/$(database)/documents/users/$(me())).data.profile.sex == 'f'; }
     function hudOf(hid) { return get(/databases/$(database)/documents/huddles/$(hid)).data; }
+    function hudNew(hid) { return get(/databases/$(database)/documents/huddles/$(hid)).data.get('v', 1) == 2; }
+    function hudAfter(hid) { return getAfter(/databases/$(database)/documents/huddles/$(hid)).data; }
+    // 0.01 degrees is about 1 km: the public circle. A number counts as rounded when it is within 0.0001 of a whole hundredth.
+    function round2(x) { return x is number && math.abs(x * 100 - math.round(x * 100)) < 0.0001; }
+    function closeTo(exact, pub) { return exact is number && pub is number && math.abs(exact - pub) < 0.0051; }
+    function okCause(c) { return c in ['weather', 'people', 'personal', 'other']; }
+    // The public summary of a new-shape Club.
+    function hudOk2(d) {
+      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat'])
+        && d.v == 2 && okName(d.byName) && str(d.byName, 20) && str(d.title, 60) && d.title.size() > 0 && okKind(d.kind)
+        && d.when is timestamp && d.when < request.time + duration.value(61, 'd')
+        && d.dur is int && d.dur >= 15 && d.dur <= 600
+        && str(d.area, 60) && d.area.size() > 0
+        && d.lat is number && d.lng is number && d.lat > -90 && d.lat < 90 && d.lng > -180 && d.lng < 180 && round2(d.lat) && round2(d.lng)
+        && d.cell == string(int(math.floor(d.lat * 4))) + '_' + string(int(math.floor(d.lng * 4)))
+        && d.mode in ['open', 'ask'] && d.cap is int && d.cap >= 2 && d.cap <= 50
+        && d.n is int && d.n >= 1 && d.n <= d.cap && d.wn is int && d.wn >= 0 && d.wn <= 50
+        && d.status in ['on', 'off'] && d.edited is bool
+        && (!('tchg' in d) || d.tchg is timestamp)
+        && ((d.status == 'on') == (!('cx' in d)))
+        && (!('cx' in d) || (okCause(d.cx) && d.cxat is timestamp && (!('cxm' in d) || str(d.cxm, 140))))
+        && (('cx' in d) || (!('cxm' in d) && !('cxat' in d)));
+    }
+    // Host limit (SEC-09): hostslots/{uid} has three slots a, b, c. A Club can be created only if it holds a slot, and a slot can change hands only
+    // when its current Club is over, cancelled or gone. So nobody holds more than 3 upcoming Clubs.
+    function slotFree(h) { return h == '' || !exists(/databases/$(database)/documents/huddles/$(h))
+      || get(/databases/$(database)/documents/huddles/$(h)).data.status == 'off' || get(/databases/$(database)/documents/huddles/$(h)).data.when < request.time; }
+    function okSlot(v) { return v is string && v.matches('^[A-Za-z0-9_-]{1,40}$'); }
+    function slotHeld(h) { let s = getAfter(/databases/$(database)/documents/hostslots/$(me())).data; return s.get('a', '') == h || s.get('b', '') == h || s.get('c', '') == h; }
+    function slotLive(h) { return h != '' && !slotFree(h); }
+    match /hostslots/{uid} {
+      allow read: if verified() && uid == me();
+      allow create: if verified() && uid == me() && newData().keys().size() == 1 && newData().keys().hasOnly(['a', 'b', 'c'])
+        && okSlot(newData().get('a', newData().get('b', newData().get('c', ''))));
+      allow update: if verified() && uid == me() && changed().size() == 1 && changed().hasOnly(['a', 'b', 'c'])
+        && newData().keys().hasOnly(['a', 'b', 'c'])
+        && (!('a' in changed()) || (okSlot(newData().a) && slotFree(resource.data.get('a', ''))))
+        && (!('b' in changed()) || (okSlot(newData().b) && slotFree(resource.data.get('b', ''))))
+        && (!('c' in changed()) || (okSlot(newData().c) && slotFree(resource.data.get('c', ''))));
+      allow delete: if verified() && uid == me() && !slotLive(resource.data.get('a', '')) && !slotLive(resource.data.get('b', '')) && !slotLive(resource.data.get('c', ''));
+    }
     match /huddles/{hid} {
       allow get: if verified();
-      allow list: if verified() && request.query.limit <= 100;
-      allow create: if verified() && hudOk(newData())
-        && newData().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()])
-        && newData().nope.size() == 0 && newData().status == 'on' && newData().edited == false
-        && newData().when > request.time && newData().at == request.time && womanOrAny(newData())
-        // v3.13.0: no new women-only Clubs (not verifiable) and no entry fees.
-        && newData().women == false && newData().fee == 0 && newData().pay == '';
-      // The host edits details, cancels, lets people in (only people who asked), or removes people.
-      allow update: if verified() && resource.data.by == me() && newData().by == me() && hudOk(newData())
+      // Discovery: only new-shape summaries, only in cells the caller registered on their own private doc (users/{me}.hcells, at most 9 cells, about
+      // 80 km square), at most 50 per query. Rules cannot read a query's filters, so the filter is enforced through this registered list: a query that does
+      // not filter on cell, on v 2 and on a limit is refused. Old exact-spot Clubs are not listable, except your own.
+      allow list: if verified() && request.query.limit <= 50 && resource.data.v == 2
+        && get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []).size() <= 9
+        && resource.data.cell in get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []);
+      allow list: if verified() && request.query.limit <= 50 && me() in resource.data.going;
+      // New Clubs (v 2) are created together with their private detail and a free host slot. The old shape is closed (SEC-04).
+      allow create: if verified() && hudOk2(newData()) && newData().by == me()
+        && newData().n == 1 && newData().wn == 0 && newData().status == 'on' && newData().edited == false
+        && !('tchg' in newData()) && newData().when > request.time + duration.value(25, 'm') && newData().at == request.time
+        && slotHeld(hid)
+        && existsAfter(detPath(hid)) && getAfter(detPath(hid)).data.by == me() && getAfter(detPath(hid)).data.going == [me()]
+        && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng);
+      // The host: edit, change the time (with a time-change stamp), cancel (with a reason) or change the counts together with the detail.
+      allow update: if verified() && resource.data.get('v', 1) == 2 && resource.data.by == me() && newData().by == me() && hudOk2(newData())
+        && resource.data.status == 'on'
+        && changed().hasOnly(['title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'edited', 'tchg', 'cx', 'cxm', 'cxat'])
+        && newData().n == getAfter(detPath(hid)).data.going.size() && newData().wn == getAfter(detPath(hid)).data.get('waitlist', []).size()
+        && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng)
+        && (resource.data.n <= 1 || (newData().lat == resource.data.lat && newData().lng == resource.data.lng && newData().area == resource.data.area))
+        && (!('when' in changed()) || (resource.data.when > request.time && newData().when > request.time + duration.value(25, 'm') && newData().tchg == request.time))
+        && (!('tchg' in changed()) || 'when' in changed())
+        && (('status' in changed()) == ('cx' in changed()))
+        && (!('cx' in changed()) || newData().cxat == request.time);
+      // Anyone else: only the counts move, and only together with the detail document (which holds the real rules for who may join or leave).
+      allow update: if verified() && resource.data.get('v', 1) == 2 && resource.data.by != me() && changed().hasOnly(['n', 'wn'])
+        && newData().n == getAfter(detPath(hid)).data.going.size() && newData().wn == getAfter(detPath(hid)).data.get('waitlist', []).size();
+      // Old-shape Clubs: the rules they always had (only for documents without v).
+      allow update: if verified() && resource.data.get('v', 1) == 1 && resource.data.by == me() && newData().by == me() && hudOk(newData())
         && changed().hasOnly(['title', 'kind', 'when', 'dur', 'place', 'lat', 'lng', 'cell', 'fee', 'pay', 'mode', 'cap', 'women', 'going', 'names', 'nope', 'note', 'status', 'edited'])
         && newData().fee <= resource.data.fee && (newData().pay == '' || newData().pay == resource.data.pay)
         && (newData().women == false || resource.data.women == true)
@@ -532,8 +627,7 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/huddles/$(hid)/asks/$(newData().going[newData().going.size() - 1])))
           || (newData().going.size() < resource.data.going.size() && resource.data.going.hasAll(newData().going))
         );
-      // Anyone else: join an open Huddle (adding only yourself, while there's space), or leave one.
-      allow update: if verified() && resource.data.by != me()
+      allow update: if verified() && resource.data.get('v', 1) == 1 && resource.data.by != me()
         && changed().hasOnly(['going', 'names'])
         && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()])
         && (
@@ -550,29 +644,125 @@ service cloud.firestore {
         );
       allow delete: if (verified() && resource.data.by == me()) || isAdmin();
 
-      // Requests to join a Huddle where the host approves each person.
+      // The private detail (SEC-04): the exact spot, the note and who is going. Only people going and the host can read it.
+      match /private/detail {
+        function mainA() { return getAfter(/databases/$(database)/documents/huddles/$(hid)).data; }
+        function det() { return resource.data; }
+        function openNow() { return mainA().status == 'on' && mainA().mode == 'open' && mainA().when > request.time; }
+        function listsOk() {
+          return newData().names.keys().toSet().difference(newData().going.toSet()).size() == 0
+            && newData().get('wnames', {}).keys().toSet().difference(newData().get('waitlist', []).toSet()).size() == 0
+            && newData().get('waitlist', []).size() <= 50 && newData().nope.size() <= 100
+            && mainA().n == newData().going.size() && mainA().wn == newData().get('waitlist', []).size();
+        }
+        allow get: if verified() && (me() in resource.data.going || resource.data.by == me() || isAdmin());
+        allow create: if verified() && !exists(/databases/$(database)/documents/huddles/$(hid)) && existsAfter(/databases/$(database)/documents/huddles/$(hid))
+          && newData().keys().hasOnly(['by', 'place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
+          && newData().by == me() && mainA().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()]) && str(newData().names[me()], 20)
+          && newData().nope == [] && newData().waitlist == [] && newData().wnames == {}
+          && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
+          && newData().plat is number && newData().plng is number && newData().plat > -90 && newData().plat < 90 && newData().plng > -180 && newData().plng < 180
+          && closeTo(newData().plat, mainA().lat) && closeTo(newData().plng, mainA().lng);
+        // The host: edit the note, lock-aware place changes, let people in (only people who asked or who were waiting), remove people.
+        allow update: if verified() && resource.data.by == me() && newData().by == me()
+          && changed().hasOnly(['place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
+          && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
+          && newData().plat is number && newData().plng is number && closeTo(newData().plat, mainA().lat) && closeTo(newData().plng, mainA().lng)
+          && (resource.data.going.size() <= 1 || (newData().place == resource.data.place && newData().plat == resource.data.plat && newData().plng == resource.data.plng))
+          && me() in newData().going && listsOk() && newData().going.size() <= mainA().cap
+          && newData().nope.hasAll(resource.data.nope)
+          && newData().get('waitlist', []).toSet().difference(resource.data.get('waitlist', []).toSet()).size() == 0
+          && (
+            newData().going == resource.data.going
+            || (newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going)
+                && (exists(/databases/$(database)/documents/huddles/$(hid)/asks/$(newData().going[newData().going.size() - 1]))
+                    || newData().going[newData().going.size() - 1] in resource.data.get('waitlist', [])))
+            || (newData().going.size() < resource.data.going.size() && resource.data.going.hasAll(newData().going))
+          );
+        // Join an open Club with a free spot (nobody waiting ahead of you, not removed, not blocked either way).
+        allow update: if verified() && resource.data.by != me() && changed().hasOnly(['going', 'names']) && openNow()
+          && !(me() in resource.data.going) && !(me() in resource.data.nope) && !(me() in resource.data.get('waitlist', [])) && resource.data.get('waitlist', []).size() == 0
+          && newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going) && me() in newData().going
+          && newData().going.size() <= mainA().cap
+          && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()]) && str(newData().names[me()], 20) && newData().names[me()].size() > 0
+          && listsOk() && !blockedEither(mainA().by);
+        // Join the waiting line of a full open Club.
+        allow update: if verified() && resource.data.by != me() && changed().hasOnly(['waitlist', 'wnames']) && openNow()
+          && resource.data.going.size() >= mainA().cap
+          && !(me() in resource.data.going) && !(me() in resource.data.nope) && !(me() in resource.data.get('waitlist', []))
+          && newData().waitlist.size() == resource.data.get('waitlist', []).size() + 1 && newData().waitlist.hasAll(resource.data.get('waitlist', [])) && me() in newData().waitlist
+          && newData().wnames.diff(resource.data.get('wnames', {})).affectedKeys().hasOnly([me()]) && str(newData().wnames[me()], 20) && newData().wnames[me()].size() > 0
+          && listsOk() && !blockedEither(mainA().by);
+        // The first in line takes a free spot themself when nobody promoted them (for example the person who left used an older app).
+        allow update: if verified() && resource.data.by != me() && changed().hasOnly(['going', 'names', 'waitlist', 'wnames']) && openNow()
+          && resource.data.get('waitlist', []).size() > 0 && resource.data.waitlist[0] == me()
+          && newData().going.toSet() == resource.data.going.toSet().union([me()].toSet()) && newData().going.size() == resource.data.going.size() + 1
+          && newData().going.size() <= mainA().cap
+          && newData().waitlist.toSet() == resource.data.waitlist.toSet().difference([me()].toSet()) && newData().waitlist.size() == resource.data.waitlist.size() - 1
+          && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()]) && newData().names[me()] == resource.data.wnames[me()]
+          && !(me() in resource.data.nope) && listsOk() && !blockedEither(mainA().by);        // Leave the waiting line.
+        allow update: if verified() && me() in resource.data.get('waitlist', []) && changed().hasOnly(['waitlist', 'wnames'])
+          && newData().waitlist.toSet() == resource.data.waitlist.toSet().difference([me()].toSet()) && newData().waitlist.size() == resource.data.waitlist.size() - 1
+          && listsOk();
+        // Leave the Club.
+        allow update: if verified() && me() in resource.data.going && resource.data.by != me() && changed().hasOnly(['going', 'names'])
+          && newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet()) && newData().going.size() == resource.data.going.size() - 1
+          && !(me() in newData().names) && listsOk();
+        // Leave and promote the first person in the waiting line, in one step (the leaver also sends the promoted person a notice).
+        allow update: if verified() && me() in resource.data.going && resource.data.by != me() && changed().hasOnly(['going', 'names', 'waitlist', 'wnames'])
+          && resource.data.get('waitlist', []).size() > 0
+          && newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet()).union([resource.data.waitlist[0]].toSet())
+          && newData().going.size() == resource.data.going.size()
+          && newData().waitlist.toSet() == resource.data.waitlist.toSet().difference([resource.data.waitlist[0]].toSet()) && newData().waitlist.size() == resource.data.waitlist.size() - 1
+          && !(me() in newData().names) && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me(), resource.data.waitlist[0]])
+          && newData().names[resource.data.waitlist[0]] == resource.data.wnames[resource.data.waitlist[0]]
+          && !(resource.data.waitlist[0] in resource.data.nope) && !blockedEither(resource.data.waitlist[0])
+          && listsOk();
+        allow delete: if (verified() && resource.data.by == me()) || isAdmin();
+      }
+
+      // Requests to join a Club where the host approves each person.
       match /asks/{uid} {
         allow get: if verified() && (uid == me() || hudOf(hid).by == me());
         allow list: if verified() && hudOf(hid).by == me() && request.query.limit <= 50;
         allow create: if verified() && uid == me()
           && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && newData().name.size() > 0 && newData().at == request.time
           && hudOf(hid).mode == 'ask' && hudOf(hid).status == 'on' && hudOf(hid).when > request.time
-          && !(me() in hudOf(hid).going) && !(me() in hudOf(hid).nope) && hudOf(hid).going.size() < hudOf(hid).cap
-          && womanOrAny(hudOf(hid)) && !blockedEither(hudOf(hid).by);
+          && !blockedEither(hudOf(hid).by)
+          && (
+            (hudOf(hid).get('v', 1) == 1
+              && !(me() in hudOf(hid).going) && !(me() in hudOf(hid).nope) && hudOf(hid).going.size() < hudOf(hid).cap && womanOrAny(hudOf(hid)))
+            || (hudOf(hid).get('v', 1) == 2
+              && !(me() in get(detPath(hid)).data.going) && !(me() in get(detPath(hid)).data.nope) && hudOf(hid).n < hudOf(hid).cap)
+          );
         allow delete: if verified() && (uid == me() || hudOf(hid).by == me());
       }
 
-      // Chat inside a Huddle: text-only, readable and postable only by people going to it. Sender or host can delete.
+      // Chat inside a Club: text-only, for people going. New Clubs close it 24 hours after the Club ends (or when it is cancelled); sender or host can delete.
       match /messages/{msgId} {
-        allow read: if verified() && me() in hudOf(hid).going;
-        allow create: if verified() && me() in hudOf(hid).going && hudOf(hid).status == 'on'
+        function amGoing() { return hudOf(hid).get('v', 1) == 2 ? me() in get(detPath(hid)).data.going : me() in hudOf(hid).going; }
+        function chatOpen() { return hudOf(hid).status == 'on' && (hudOf(hid).get('v', 1) == 1 || request.time < hudOf(hid).when + duration.value(hudOf(hid).dur + 1440, 'm')); }
+        allow read: if verified() && amGoing();
+        allow create: if verified() && amGoing() && chatOpen()
           && newData().keys().hasOnly(['from', 'text', 'at'])
           && newData().from == me()
           && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 1000
           && newData().at == request.time;
         allow delete: if (verified() && (resource.data.from == me() || hudOf(hid).by == me())) || isAdmin();
       }
+
+      // After the Club (US-053): one private answer per person, written only by that person once the Club has started. The host never reads it.
+      match /after/{uid} {
+        allow get: if verified() && uid == me();
+        allow create: if verified() && uid == me() && hudOf(hid).when < request.time
+          && newData().keys().hasOnly(['how', 'host', 'rep', 'at'])
+          && newData().how in ['great', 'ok', 'bad', 'skip'] && newData().host in ['yes', 'no', 'na'] && newData().rep is bool && newData().at == request.time
+          && (hudOf(hid).by == me() || (hudOf(hid).get('v', 1) == 2 ? me() in get(detPath(hid)).data.going : me() in hudOf(hid).going));
+        allow delete: if verified() && uid == me();
+      }
     }
+    // The owner dashboard counts the after-Club answers (counts only; never shown to hosts).
+    match /{path=**}/after/{uid} { allow read: if isAdmin(); }
 
     // Safety reports and feedback: you can send them; the owner reads them. You can delete your own feedback (account deletion).
     match /reports/{id} {

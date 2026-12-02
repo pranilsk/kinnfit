@@ -10,11 +10,12 @@ import * as P2 from './ui4/p2.js';
 import * as P3 from './ui4/p3.js';
 import * as P4 from './ui4/p4.js';
 import * as CR4 from './ui4/crew.js';
+import * as P5 from './ui4/p5.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.0.0-alpha.5';
+const VERSION = '4.0.0-alpha.6';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 const TERMS_VERSION = '2026-11-30';
@@ -363,7 +364,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300;
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300;
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -453,7 +454,7 @@ function startListeners(){
   unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();render();},err));
   watchNotifs();
   unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
-  setTimeout(()=>loadHuddles(false),1500); // fills the Club card on Kin and People
+  unsubs.push(P5.start()); // v4.0.0-alpha.6: my Clubs (hosting, going, requests) load in ui4/p5x.js
   watchPartner();
   unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();render();},err));
   unsubs.push(fb.watch('chats',{where:[['members','array-contains',U.uid]]},rows=>{
@@ -1701,7 +1702,8 @@ async function deleteAccount(pw,onStep){
     await P2.deleteAllClose(uid);
     for(const cp of (S.myCmts||[])){try{await fb.del(cp);const ep=cp.split('/comments/')[0];if(!ep.startsWith('public/'+uid+'/'))await fb.update(ep,{nc:fb.inc(-1)}).catch(()=>{});}catch(e){}}
     step(4);
-    // Clubs: delete the ones you host, leave the ones you joined, and withdraw your requests.
+    // Clubs: delete the ones you host, leave the ones you joined, and withdraw your requests (new-shape Clubs first, then any old-shape ones).
+    try{await P5.purgeMine();}catch(e){}
     try{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:100});
       for(const h of hs){
         // Club chat: the host clears the whole chat; others delete their own messages (PR-02).
@@ -2127,7 +2129,8 @@ function hudVisible(h){
   return true;
 }
 async function loadHuddles(force){
-  if(!U) return; if(!hud.center) hud.center=hudDefaultCenter();
+  if(!U) return; try{P5.onTab();}catch(e){} return; // v4.0.0-alpha.6: Clubs are loaded by ui4/p5x.js (area cells, public summaries). The old loader below is kept only until P8.
+  if(!hud.center) hud.center=hudDefaultCenter();
   // Each search reads up to ~100 Clubs, so the home card refreshes at most every 10 minutes; the Club screen every minute.
   if(!force&&Date.now()-hud.loadedAt<(hud.open?60000:600000)&&hud.loadedAt) {if(hud.open)renderHud();return;}
   hud.loading=true; hud.err=''; renderHud();
@@ -2222,6 +2225,7 @@ function vClub(){
   if(!hud.center) hud.center=hudDefaultCenter();
   const seg=view.clubSeg==='crew'?'crew':'clubs';
   if(seg==='crew') return P4.crewPage('',true); // v4.0.0-alpha.5: Crew lives in ui4/p4.js
+  return P5.clubsPage(); // v4.0.0-alpha.6: the Clubs tab lives in ui4/p5.js (area-only discovery, My Clubs, hosting)
   const base=hudFiltered(), tf=view.clubType||'all';
   const list=tf==='all'?base:base.filter(h=>h.kind===tf);
   const loading=hud.loading&&!hud.rows.length, opts=[2,5,10,20];
@@ -2238,7 +2242,7 @@ function vClub(){
   ${loading?`<div class="hempty"><span class="spin" aria-hidden="true"></span><span class="small-note">Finding clubs near ${esc(hud.center.label||'you')}…</span></div>`
     :list.length?`<div class="sechead">${list.length} club${list.length>1?'s':''} within ${hud.max} km</div><div class="clublist">${list.map(clubCardHTML).join('')}</div>`
     :`<div class="hempty clubempty"><div class="clubemptypic"><img src="club-empty.jpg" alt="" loading="lazy"><span class="clubemptytag">Be the first</span></div><b>No clubs within ${hud.max} km yet</b><span class="small-note">Widen the distance above, or start one — a run, a gym meet, a walk. Your crew and neighbours can join.</span><button class="cta accent" data-act="hudhost" style="justify-content:center;max-width:240px">Create a club</button></div>`}
-  <p class="small-note" style="text-align:center;margin:4px 8px 8px">Meet in public places and tell a friend where you’re going. Fees are paid to the host directly; KinnFit doesn’t handle money.</p>`;
+  <p class="small-note" style="text-align:center;margin:4px 8px 8px">Meet in public places and tell a friend where you’re going. Clubs are always free.</p>`;
 }
 // Real MapLibre map on the Club → Clubs tab (reuses the Huddle map helpers). The map node is kept
 // across renders and re-attached into the fresh DOM, so distance/type changes don't reload tiles.
@@ -3829,6 +3833,7 @@ function render(){
     tabs.parentElement.hidden=gate!=null;
     tabs.innerHTML=K.tabBarHTML(view,{crew:social.reqIn.length+unreadCount()});
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
+    try{P5.onRender();}catch(e){console.warn('p5',e);}
     const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
     if(bn&&gate==null) app.insertAdjacentHTML('afterbegin',bn);
   } else {
@@ -4002,7 +4007,7 @@ document.addEventListener('click',async e=>{
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}
   if(a==='updatereload'){applyUpdate();return;}
-  if(a==='clubseg'){view.clubSeg=b.dataset.v;view.clubDistOpen=false;if(view.clubSeg!=='crew'){if(!hud.center)hud.center=hudDefaultCenter();hud.when='all';loadHuddles(Date.now()-(hud.loadedAt||0)>10000);}render();return;}
+  if(a==='clubseg'){view.clubSeg=b.dataset.v;view.clubDistOpen=false;if(view.clubSeg!=='crew')P5.onTab();render();return;}
   if(a==='clubdist'){view.clubDistOpen=!view.clubDistOpen;render();return;}
   if(a==='clubsetdist'){hud.max=Math.max(1,+b.dataset.v||10);hud.min=0;view.clubDistOpen=false;ls.set('kinn-hrange','0,'+hud.max);render();return;}
   if(a==='clubtype'){view.clubType=b.dataset.v;render();return;}
@@ -4230,7 +4235,7 @@ document.addEventListener('click',async e=>{
     if(go==='activity'){view.sheet={type:'activity',kind:'Walk',min:30};renderLayer();return;}
     if(go==='achieve'){view.sheet={type:'achieve',wtype:'run'};renderLayer();return;}
     if(go==='feedback'){view.sheet={type:'feedback',kind:'Idea'};renderLayer();return;}
-    if(go==='nearby'){openHuddles('list');return;}
+    if(go==='nearby'){view.tab='clubs';normTab();onTabEnter();render();window.scrollTo(0,0);return;}
     view.tab=go;normTab();onTabEnter();render();window.scrollTo(0,0);
     // "Log water or sleep" lands on Today: bring the water card into view so the tap visibly does something.
     if(go==='today'){const w=document.querySelector('[aria-label="Water and sleep"]');if(w){w.scrollIntoView({behavior:'smooth',block:'center'});w.classList.add('flash');setTimeout(()=>w.classList.remove('flash'),1200);}}
@@ -4263,8 +4268,8 @@ document.addEventListener('click',async e=>{
   if(a==='nint'){const s=view.sheet,v=b.dataset.v;s.area=$('#narea').value;s.interests=s.interests.includes(v)?s.interests.filter(x=>x!==v):s.interests.concat([v]).slice(0,6);renderLayer();return;}
   if(a==='npick'){view.sheet.area=$('#narea').value;view.sheet.pick=b.dataset.v;if(b.dataset.v&&!view.sheet.area)view.sheet.area=b.dataset.v;renderLayer();return;}
   if(a==='ndur'){view.sheet.area=$('#narea').value;view.sheet.dur=b.dataset.v;renderLayer();return;}
-  if(a==='hudopen'){openHuddles('list');return;}
-  if(a==='hudhost'){view.sheet=null;renderLayer();if(!hud.open){hud.open=true;document.body.classList.add('noscroll');}if(!hud.center)hud.center=hudDefaultCenter();hud.edit=null;hud.hostStep=1;hud.page='host';destroyMaps();renderHud(true);return;}
+  if(a==='hudopen'){view.tab='clubs';normTab();onTabEnter();render();window.scrollTo(0,0);return;}
+  if(a==='hudhost'){view.sheet=null;renderLayer();view.tab='clubs';normTab();render();P5.hostNow();return;}
   if(a==='hoststep'){showHostStep(+b.dataset.to||1);return;}
   if(a==='hkpick'){const hk=$('#hk');if(hk)hk.value=b.dataset.k;document.querySelectorAll('#hostform .acttile2').forEach(t=>t.classList.toggle('on',t.dataset.k===b.dataset.k));return;}
   if(a==='hudclose'){closeHuddles();return;}
@@ -4280,9 +4285,9 @@ document.addEventListener('click',async e=>{
     catch(e){if(er){er.classList.remove('ok');er.textContent=e&&e.code===1?'Location is blocked for KinnFit. Pick an area below instead, or allow location in your browser settings.':'Couldn’t get your location. Pick an area below instead.';}b.disabled=false;}return;}
   if(a==='hpinme'){b.disabled=true;try{const c=await getPos();if(hud.pinMap)hud.pinMap.jumpTo({center:[c.longitude,c.latitude],zoom:15});else hud.pin={lat:c.latitude,lng:c.longitude};}catch(e){toast('Couldn’t get your location. Drag the map or jump to an area instead.');}b.disabled=false;return;}
   if(a==='hcapstep'){const i=$('#hcap');if(i){const v=Math.max(2,Math.min(50,(Math.round(num(i.value))||8)+(+b.dataset.d)));i.value=v;}return;}
-  if(a==='hopen'){openHuddleSheet(b.dataset.id);return;}
+  if(a==='hopen'){P5.openClub(b.dataset.id);return;}
   if(a==='hmenu'){view.hmenu=!view.hmenu;renderLayer();if(view.hmenu){const m=document.querySelector('.fmenu .mitem');if(m)m.focus();}return;}
-  if(a==='hjoin'){hJoin(b.dataset.id);return;}
+  if(a==='hjoin'){P5.openClub(b.dataset.id);return;}
   if(a==='hsafeok'){ls.set('kinn-hsafe','1');const id=b.dataset.id;view.sheet=null;renderLayer();if(id)hJoin(id);return;}
   if(a==='hleave'){view.confirm='hleave';renderLayer();return;}
   if(a==='hleaveyes'){hLeave(b.dataset.id);return;}
@@ -4469,11 +4474,7 @@ function handleGo(g){
   else if(k==='people'){ if(hud.open) closeHuddles(); if(view.chat) closeChat(); view.tab='friends';normTab();render();window.scrollTo(0,0); }
   else if(k==='hud'&&ok(p[1])){ if(view.chat) closeChat(); openHudById(p[1]); }
 }
-async function openHudById(id){
-  let h=hud.rows.find(x=>x.id===id);
-  if(!h){ try{const d=await fb.get('huddles/'+id); if(!d){view.tab='notfound';view.nfWhat='This Club';render();window.scrollTo(0,0);return;} h=Object.assign({},d,{id}); hud.rows.push(h);}catch(e){toast('Couldn’t open the Club. Check your connection.');return;} }
-  openHuddleSheet(id); if(h.by===U.uid&&h.mode==='ask') loadHostAsks();
-}
+async function openHudById(id){ P5.openClub(id); } // v4.0.0-alpha.6: the Club page lives in ui4/p5.js
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.kinnGo) handleGo(e.data.kinnGo);});
 try{const go=new URLSearchParams(location.search).get('go');if(go){pendingGo=go;history.replaceState(null,'',location.pathname);}}catch(e){}
 try{const inv=new URLSearchParams(location.search).get('inv');if(inv&&/^[A-Za-z0-9_-]{16,40}$/.test(inv)){ls.set('kinn-inv',inv);history.replaceState(null,'',location.pathname);}}catch(e){}
@@ -4511,7 +4512,7 @@ else{
   fb.init(CFG.firebase, CFG.appCheckKey);
   fb.onPending(n=>{const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)!==(n>0)&&view.screen==='app'){const el=document.querySelector('.syncpill');if(!el||!n)render();}});
   fb.onUser(u=>{
-    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
@@ -4553,8 +4554,9 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
 // ---- P3 (v4.0.0-alpha.4): logging. Food, water, sleep, weight, workouts, runs and activities live in ui4/p3*.js. ----
 P4.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),
-  myClubs:()=>{const m=new Map();(hud.rows||[]).concat(hud.mine||[]).forEach(h=>m.set(h.id,h));return [...m.values()].filter(h=>(h.going||[]).includes(U.uid)&&h.status!=='off'&&hEnd(h)>Date.now()).sort((a,b)=>a.when-b.when);},
-  clubLeft:id=>{(hud.rows||[]).forEach(h=>{if(h.id===id)h.going=(h.going||[]).filter(x=>x!==U.uid);});hud.mine=(hud.mine||[]).filter(h=>h.id!==id);}});
+  myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubLeft:id=>{}});
+P5.init({fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
+  clubLeftHook:()=>{}});
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});

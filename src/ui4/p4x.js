@@ -24,7 +24,7 @@ export const st = {
   invs: null, invErr: '', lk: { state: 'idle' }, landing: null, ch: null,
   undo: {}, blockedNames: {}
 };
-export const REG = { views: {}, sheets: {}, clicks: {}, submits: {} };
+export const REG = { views: {}, sheets: {}, clicks: {}, submits: {}, inputs: {}, leaves: {} };   // inputs[k](value, event) and leaves[page](entry) are hooks for later areas (P5 Clubs)
 
 // ---- markup helpers ----
 export const attrs = d => Object.keys(d || {}).map(k => ` data-${k}="${esc(d[k])}"`).join('');
@@ -73,10 +73,11 @@ export function replace(p) { st.stack[st.stack.length - 1] = p; st.sheet = null;
 export function pop() {
   st.sheet = null; const t = st.stack.pop();
   if (t && t.p === 'chat' && REG.leaveChat) REG.leaveChat();
+  if (t && REG.leaves[t.p]) REG.leaves[t.p](t);
   draw(); if (!st.stack.length) A_render();
 }
 export const A_render = () => { try { X.A.render(); } catch (e) { /* not ready */ } };
-export function closeAll() { st.sheet = null; while (st.stack.length) { const t = st.stack.pop(); if (t.p === 'chat' && REG.leaveChat) REG.leaveChat(); } PG.close(); }
+export function closeAll() { st.sheet = null; while (st.stack.length) { const t = st.stack.pop(); if (t.p === 'chat' && REG.leaveChat) REG.leaveChat(); if (REG.leaves[t.p]) REG.leaves[t.p](t); } PG.close(); }
 export function openSheet(s) { st.sheet = s; draw(); }
 export function closeSheet() { st.sheet = null; draw(); }
 export function onEsc() { if (st.sheet) { closeSheet(); return true; } if (st.stack.length) { pop(); return true; } return false; }
