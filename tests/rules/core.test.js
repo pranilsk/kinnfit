@@ -4,7 +4,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField, where, writeBatch, collectionGroup } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField, where, writeBatch, collectionGroup, arrayUnion, arrayRemove } from 'firebase/firestore';
 
 let env;
 const verified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: true }).firestore();
@@ -1040,4 +1040,290 @@ test('P5 US-053: the after-Club check: one private answer per person, only by pe
   await seedClub('h2', {}, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } }); // not started yet
   await assertFails(setDoc(doc(verified('bob'), 'huddles/h2/after/bob'), { how: 'great', host: 'yes', rep: false, at: serverTimestamp() }));
   await assertSucceeds(deleteDoc(doc(verified('bob'), 'huddles/h1/after/bob'))); // your own answer goes with your account
+});
+// ===== P6 (4.0.0-alpha.7): challenges (invite and accept, own scores, 3 active at most), per-category couple sharing, alert notices =====
+const chalDoc = (o = {}) => ({ by: 'alice', byName: 'Alice', title: 'December moves', metric: 'workouts', target: 12, start: '2026-12-02', end: '2026-12-15',
+  startAt: Date.now() - DAY / 2, endAt: Date.now() + 13 * DAY, members: ['alice'], invited: [], invby: {}, at: serverTimestamp(), ...o });
+const CHP = (id) => 'challenges/' + id;
+// The creator's batch: claim a slot (3 active challenges at most), then the challenge.
+const createChal = (uid, cid, o = {}, slot = 'a') => {
+  const db = verified(uid), b = writeBatch(db);
+  b.set(doc(db, 'chalslots/' + uid), { [slot]: cid }, { merge: true });
+  b.set(doc(db, CHP(cid)), chalDoc({ by: uid, byName: uid, members: [uid], ...o }));
+  return b.commit();
+};
+const seedChal = (cid, o = {}) => seed(CHP(cid), chalDoc({ at: 1, ...o }));
+const invite = (uid, cid, to, o = {}) => updateDoc(doc(verified(uid), CHP(cid)), { invited: arrayUnion(to), ['invby.' + to]: uid, ...o });
+// Bob accepts: moves himself from invited to members and takes a slot, in one batch.
+const acceptChal = (uid, cid, slot = 'a', extra = {}) => {
+  const db = verified(uid), b = writeBatch(db);
+  b.set(doc(db, 'chalslots/' + uid), { [slot]: cid }, { merge: true });
+  b.update(doc(db, CHP(cid)), { members: arrayUnion(uid), invited: arrayRemove(uid), ['invby.' + uid]: deleteField(), ...extra });
+  return b.commit();
+};
+const score = (o = {}) => ({ total: 3, d: [1, 0, 2], name: 'Bob', at: serverTimestamp(), ...o });
+const putScore = (uid, cid, o = {}) => setDoc(doc(verified(uid), `${CHP(cid)}/scores/${uid}`), score({ name: uid, ...o }));
+
+test('P6 challenges: created with a free slot, you as the only member, nobody invited yet, valid fields', async () => {
+  await assertSucceeds(createChal('alice', 'c1'));
+  const db = verified('alice'), b = writeBatch(db); // no slot: refused
+  b.set(doc(db, CHP('c2')), chalDoc());
+  await assertFails(b.commit());
+  await assertFails(createChal('alice', 'c3', { members: ['alice', 'bob'] }));
+  await assertFails(createChal('alice', 'c4', { invited: ['bob'], invby: { bob: 'alice' } }));
+  await assertFails(createChal('alice', 'c5', { by: 'bob' }));
+  await assertFails(createChal('alice', 'c6', { ended: true }));
+  await assertFails(createChal('alice', 'c7', { extra: 1 }));
+  await assertFails(createChal('bob', 'c8', { metric: 'steps' }));
+  await assertFails(createChal('bob', 'c9', { target: 0 }));
+  await assertFails(createChal('bob', 'c10', { target: 200000 }));
+  await assertFails(createChal('bob', 'c11', { title: '' }));
+  await assertFails(createChal('bob', 'c12', { title: 'x'.repeat(41) }));
+  await assertFails(createChal('bob', 'c13', { endAt: Date.now() + 40 * DAY })); // longer than 31 days
+  await assertFails(createChal('bob', 'c14', { endAt: Date.now() - DAY })); // already over
+  await assertFails(createChal('bob', 'c15', { start: '2026-12-20', end: '2026-12-15' }));
+  await assertFails(createChal('bob', 'c16', { byName: 'KinnFit Official' }));
+});
+test('P6 challenges: three active at most (slots); a finished, ended or left challenge frees its slot', async () => {
+  await assertSucceeds(createChal('alice', 'c1', {}, 'a'));
+  await assertSucceeds(createChal('alice', 'c2', {}, 'b'));
+  await assertSucceeds(createChal('alice', 'c3', {}, 'c'));
+  await assertFails(createChal('alice', 'c4', {}, 'a')); // slot a still holds a live challenge
+  await assertFails(createChal('alice', 'c4', {}, 'c'));
+  await assertFails(deleteDoc(doc(verified('alice'), 'chalslots/alice'))); // cannot wipe the slots to get round the limit
+  await assertSucceeds(updateDoc(doc(verified('alice'), CHP('c1')), { ended: true, endedAt: serverTimestamp() }));
+  await assertSucceeds(createChal('alice', 'c4', {}, 'a')); // c1 was ended: its slot is free
+  await seedChal('old', { endAt: Date.now() - 2 * DAY, start: '2026-11-01', end: '2026-11-20', startAt: Date.now() - 30 * DAY });
+  await seed('chalslots/dave', { a: 'old' });
+  await assertSucceeds(createChal('dave', 'd1', {}, 'a')); // finished by date
+});
+test('P6 challenges: only members and invited people can read one; the lists work with array-contains', async () => {
+  await seedChal('c1', { members: ['alice'], invited: ['bob'], invby: { bob: 'alice' } });
+  await assertSucceeds(getDoc(doc(verified('alice'), CHP('c1'))));
+  await assertSucceeds(getDoc(doc(verified('bob'), CHP('c1'))));
+  await assertFails(getDoc(doc(verified('carol'), CHP('c1'))));
+  await assertFails(getDoc(doc(unverified('alice'), CHP('c1'))));
+  await assertSucceeds(getDocs(query(collection(verified('alice'), 'challenges'), where('members', 'array-contains', 'alice'), limit(20))));
+  await assertSucceeds(getDocs(query(collection(verified('bob'), 'challenges'), where('invited', 'array-contains', 'bob'), limit(20))));
+  await assertFails(getDocs(query(collection(verified('carol'), 'challenges'), where('members', 'array-contains', 'alice'), limit(20))));
+  await assertFails(getDocs(query(collection(verified('carol'), 'challenges'), limit(20))));
+});
+test('P6 challenges: a member invites one friend at a time; a stranger, a non-friend, a blocked person or a second name at once is refused', async () => {
+  await seedChal('c1', { members: ['alice', 'dave'] });
+  await friends('alice', 'bob'); await friends('dave', 'erin'); await friends('alice', 'frank');
+  await assertSucceeds(invite('alice', 'c1', 'bob'));
+  await assertSucceeds(invite('dave', 'c1', 'erin')); // any member can invite
+  await assertFails(invite('carol', 'c1', 'zed')); // not a member
+  await assertFails(invite('alice', 'c1', 'gina')); // not a friend of the inviter
+  await assertFails(invite('alice', 'c1', 'alice'));
+  await assertFails(invite('alice', 'c1', 'dave')); // already a member
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { invited: arrayUnion('frank', 'zed'), 'invby.frank': 'alice', 'invby.zed': 'alice' })); // two at once
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { invited: arrayUnion('frank'), 'invby.frank': 'dave' })); // wrong inviter on record
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { invited: arrayUnion('frank') })); // no inviter on record
+  await assertFails(invite('alice', 'c1', 'frank', { title: 'Renamed' })); // nothing else may change
+  await seed('users/frank', { blocked: ['alice'] });
+  await assertFails(invite('alice', 'c1', 'frank')); // frank blocked alice
+  await friends('alice', 'hank'); await seed('users/alice', { blocked: ['hank'] });
+  await assertFails(invite('alice', 'c1', 'hank')); // alice blocked hank
+});
+test('P6 challenges: the invite stops when the challenge has ended or is full', async () => {
+  await friends('alice', 'bob'); await friends('alice', 'carol');
+  await seedChal('c1', { ended: true, endedAt: Timestamp.now() });
+  await assertFails(invite('alice', 'c1', 'bob'));
+  await seedChal('c2', { members: ['alice'], invited: Array.from({ length: 19 }, (_, i) => 'u' + i), invby: {} });
+  await assertFails(invite('alice', 'c2', 'carol')); // 1 member + 19 invited + 1 = over 20
+});
+test('P6 challenges: people join only by accepting an invite, with a free slot', async () => {
+  await friends('alice', 'bob');
+  await seedChal('c1', { invited: ['bob'], invby: { bob: 'alice' } });
+  await assertFails(acceptChal('carol', 'c1')); // never invited
+  const db = verified('bob'), b = writeBatch(db); // no slot: refused
+  b.update(doc(db, CHP('c1')), { members: arrayUnion('bob'), invited: arrayRemove('bob'), 'invby.bob': deleteField() });
+  await assertFails(b.commit());
+  await assertFails(updateDoc(doc(verified('bob'), CHP('c1')), { members: arrayUnion('carol') })); // adding someone else
+  await assertFails(updateDoc(doc(verified('bob'), CHP('c1')), { members: arrayUnion('bob', 'carol'), invited: arrayRemove('bob') }));
+  await assertFails(acceptChal('bob', 'c1', 'a', { target: 1 })); // nothing else may change
+  await assertSucceeds(acceptChal('bob', 'c1'));
+  const after = await seedGet(CHP('c1'));
+  assert.deepEqual(after.data().members, ['alice', 'bob']); assert.deepEqual(after.data().invited, []);
+});
+test('P6 challenges: the fourth active challenge cannot be accepted; accepting after it ended or after the inviter left or blocked you fails', async () => {
+  await seed('chalslots/bob', { a: 'x1', b: 'x2', c: 'x3' });
+  for (const id of ['x1', 'x2', 'x3']) await seedChal(id, { members: ['alice', 'bob'] });
+  await seedChal('c1', { invited: ['bob'], invby: { bob: 'alice' } });
+  await assertFails(acceptChal('bob', 'c1', 'a'));
+  await assertFails(acceptChal('bob', 'c1', 'b'));
+  await seed('chalslots/bob', { a: 'x1', b: 'x2', c: 'x3' });
+  await seedChal('e1', { invited: ['bob'], invby: { bob: 'alice' }, ended: true, endedAt: Timestamp.now() });
+  await seedChal('g1', { members: ['alice'], invited: ['bob'], invby: { bob: 'carol' } }); // carol is not in the challenge any more
+  await seed('chalslots/dan', {});
+  await seedChal('b1', { invited: ['dan'], invby: { dan: 'alice' } });
+  await seed('users/dan', { blocked: ['alice'] });
+  await assertFails(acceptChal('dan', 'b1')); // dan blocked the person who invited him
+  await seed('chalslots/bob', { a: 'x1' }); await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), CHP('x1')), chalDoc({ ended: true, endedAt: Timestamp.now(), at: 1 })); });
+  await assertFails(acceptChal('bob', 'e1', 'a'));
+  await assertFails(acceptChal('bob', 'g1', 'a'));
+});
+test('P6 challenges: an invited person can decline; nobody can decline for someone else', async () => {
+  await seedChal('c1', { invited: ['bob', 'carol'], invby: { bob: 'alice', carol: 'alice' } });
+  await assertFails(updateDoc(doc(verified('bob'), CHP('c1')), { invited: arrayRemove('carol'), 'invby.carol': deleteField() }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), CHP('c1')), { invited: arrayRemove('bob'), 'invby.bob': deleteField() }));
+});
+test('P6 challenges: a member can leave; the creator cannot (ends it instead); nobody removes another member', async () => {
+  await seedChal('c1', { members: ['alice', 'bob', 'carol'] });
+  await assertFails(updateDoc(doc(verified('bob'), CHP('c1')), { members: arrayRemove('carol') }));
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { members: arrayRemove('alice') }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), CHP('c1')), { members: arrayRemove('bob') }));
+  await seed(`${CHP('c1')}/scores/carol`, score({ name: 'Carol' }));
+  await assertSucceeds(deleteDoc(doc(verified('carol'), `${CHP('c1')}/scores/carol`))); // your own score goes when you leave
+});
+test('P6 challenges: only the creator can end one, once; an ended challenge takes no scores and no invites', async () => {
+  await friends('alice', 'dave');
+  await seedChal('c1', { members: ['alice', 'bob'] });
+  await assertFails(updateDoc(doc(verified('bob'), CHP('c1')), { ended: true, endedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { ended: true })); // needs the stamp
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { ended: true, endedAt: Timestamp.fromMillis(1) }));
+  await assertSucceeds(putScore('bob', 'c1'));
+  await assertSucceeds(updateDoc(doc(verified('alice'), CHP('c1')), { ended: true, endedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { ended: false }));
+  await assertFails(putScore('bob', 'c1', { total: 4 }));
+  await assertFails(invite('alice', 'c1', 'dave'));
+  await assertSucceeds(getDoc(doc(verified('bob'), `${CHP('c1')}/scores/bob`))); // the final board stays readable
+});
+test('P6 challenges: the creator can delete it; others cannot', async () => {
+  await seedChal('c1', { members: ['alice', 'bob'] });
+  await assertFails(deleteDoc(doc(verified('bob'), CHP('c1'))));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), CHP('c1'))));
+});
+test('P6 scores: you write only your own score, as a member, while it runs, with values inside the limits', async () => {
+  await seedChal('c1', { members: ['alice', 'bob'], invited: ['carol'], invby: { carol: 'alice' } });
+  await assertSucceeds(putScore('bob', 'c1'));
+  await assertSucceeds(putScore('bob', 'c1', { total: 5, d: [1, 1, 3] })); // update
+  await assertFails(setDoc(doc(verified('bob'), `${CHP('c1')}/scores/alice`), score({ name: 'Alice' }))); // someone else's score
+  await assertFails(putScore('carol', 'c1')); // invited, not a member yet
+  await assertFails(putScore('zed', 'c1'));
+  await assertFails(putScore('bob', 'c1', { total: -1 }));
+  await assertFails(putScore('bob', 'c1', { total: 500, d: [500] })); // more than 10 workouts in a day
+  await assertFails(putScore('bob', 'c1', { total: 'many' }));
+  await assertFails(putScore('bob', 'c1', { d: Array.from({ length: 40 }, () => 0), total: 0 }));
+  await assertFails(putScore('bob', 'c1', { d: [], total: 0 }));
+  await assertFails(putScore('bob', 'c1', { extra: 1 }));
+  await assertFails(putScore('bob', 'c1', { name: 'KinnFit Admin' }));
+  await assertFails(putScore('bob', 'c1', { at: Timestamp.fromMillis(5) }));
+});
+test('P6 scores: the limit follows the metric (minutes 1440 a day, distance in metres, logging days 1 a day)', async () => {
+  await seedChal('m1', { members: ['bob'], metric: 'minutes', target: 600 });
+  await assertSucceeds(putScore('bob', 'm1', { total: 1440, d: [1440] }));
+  await assertFails(putScore('bob', 'm1', { total: 1441, d: [1441] }));
+  await seedChal('k1', { members: ['bob'], metric: 'distance', target: 50 });
+  await assertSucceeds(putScore('bob', 'k1', { total: 42195, d: [42195] }));
+  await assertFails(putScore('bob', 'k1', { total: 200001, d: [200001] }));
+  await seedChal('l1', { members: ['bob'], metric: 'days', target: 5 });
+  await assertSucceeds(putScore('bob', 'l1', { total: 3, d: [1, 1, 1] }));
+  await assertFails(putScore('bob', 'l1', { total: 4, d: [1, 1, 1] }));
+});
+test('P6 scores: only while it is running (a day of slack for time zones); not before it starts or long after it ends', async () => {
+  await seedChal('past', { members: ['bob'], startAt: Date.now() - 20 * DAY, endAt: Date.now() - 3 * DAY, start: '2026-11-10', end: '2026-11-29' });
+  await assertFails(putScore('bob', 'past'));
+  await seedChal('soon', { members: ['bob'], startAt: Date.now() + 3 * DAY, endAt: Date.now() + 10 * DAY });
+  await assertFails(putScore('bob', 'soon'));
+  await seedChal('edge', { members: ['bob'], startAt: Date.now() - 5 * DAY, endAt: Date.now() - 0.5 * DAY });
+  await assertSucceeds(putScore('bob', 'edge'));
+});
+test('P6 scores: members read the whole board; invited people and strangers do not', async () => {
+  await seedChal('c1', { members: ['alice', 'bob'], invited: ['carol'], invby: { carol: 'alice' } });
+  await seed(`${CHP('c1')}/scores/bob`, score({ name: 'Bob' })); await seed(`${CHP('c1')}/scores/alice`, score({ name: 'Alice' }));
+  const board = (uid) => getDocs(query(collection(verified(uid), `${CHP('c1')}/scores`), limit(20)));
+  await assertSucceeds(board('alice')); await assertSucceeds(board('bob'));
+  await assertFails(board('carol')); await assertFails(board('zed'));
+  await assertFails(getDoc(doc(verified('carol'), `${CHP('c1')}/scores/bob`)));
+  await assertFails(deleteDoc(doc(verified('alice'), `${CHP('c1')}/scores/bob`))); // not even the creator removes a score
+});
+test('P6 notices: invite, accepted and ended notices (chal_*) go to the right members, not only friends', async () => {
+  await friends('alice', 'bob');
+  await seedChal('c1', { members: ['alice', 'dave'], invited: ['bob'], invby: { bob: 'alice' } });
+  const cn = (from, to, kind, o = {}) => setDoc(doc(verified(from), `notifs/${to}/items/${kind}_c1_${from}`), { from, fromName: from, kind, text: 'invited you to December moves', ref: 'chal:c1', at: serverTimestamp(), ...o });
+  await assertSucceeds(cn('alice', 'bob', 'chal_invite')); // invited friend
+  await assertSucceeds(cn('dave', 'alice', 'chal_accept')); // another member (not a friend of alice) tells the creator
+  await assertFails(cn('alice', 'zed', 'chal_invite')); // never invited
+  await assertFails(cn('zed', 'bob', 'chal_invite')); // not a member
+  await assertFails(cn('alice', 'bob', 'chal_other'));
+  await assertFails(cn('alice', 'bob', 'chal_invite', { text: 'x'.repeat(141) }));
+  await assertFails(cn('alice', 'bob', 'chal_invite', { ref: 'chat:c1' }));
+  await assertFails(cn('alice', 'bob', 'chal_invite', { extra: 1 }));
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/forged_dave'), { from: 'alice', fromName: 'a', kind: 'chal_invite', text: 'x', ref: 'chal:c1', at: serverTimestamp() })); // id must end with the sender
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(cn('alice', 'bob', 'chal_invite')); // blocked
+  await assertFails(cn('alice', 'dave', 'chal_end')); // not ended yet
+  await seedChal('c2', { members: ['alice', 'dave'], ended: true, endedAt: Timestamp.now() });
+  const end = (from, to) => setDoc(doc(verified(from), `notifs/${to}/items/chal_end_c2_${from}`), { from, fromName: from, kind: 'chal_end', text: 'ended the challenge', ref: 'chal:c2', at: serverTimestamp() });
+  await assertSucceeds(end('alice', 'dave')); // creator tells a member
+  await assertFails(end('dave', 'alice')); // only the creator announces the end
+  await assertFails(end('alice', 'zed')); // not a member
+});
+test('P6 alerts: the owner marks a notice read or unread (rd); only that field, only their own notice', async () => {
+  await seed('notifs/bob/items/shout_1_alice', { from: 'alice', fromName: 'Alice', kind: 'shoutout', text: 'hi', at: 1 });
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'notifs/bob/items/shout_1_alice'), { rd: true }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'notifs/bob/items/shout_1_alice'), { rd: false }));
+  await assertFails(updateDoc(doc(verified('bob'), 'notifs/bob/items/shout_1_alice'), { rd: 'yes' }));
+  await assertFails(updateDoc(doc(verified('bob'), 'notifs/bob/items/shout_1_alice'), { rd: true, text: 'edited' }));
+  await assertFails(updateDoc(doc(verified('carol'), 'notifs/bob/items/shout_1_alice'), { rd: true }));
+});
+test('P6 alerts: alert settings (mutes, quiet hours, reminders) sit on your own private user document', async () => {
+  await assertSucceeds(setDoc(doc(verified('bob'), 'users/bob'), { alerts: { off: ['hud'], mutedP: { alice: 0 }, quiet: { on: true, from: '22:00', to: '07:00' }, pause: 0 } }, { merge: true }));
+  await assertFails(getDoc(doc(verified('alice'), 'users/bob')));
+});
+test('P6 couples: share/{uid} takes per-category choices (food, water, sleep, workouts, acts, weight) and a pause flag; unknown categories are refused', async () => {
+  await partners('alice', 'bob');
+  const meta = (o = {}) => ({ T: null, cats: { food: true, water: true, sleep: false, workouts: true, acts: true, weight: false }, custom: [], at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(verified('bob'), 'share/bob'), meta()));
+  await assertSucceeds(setDoc(doc(verified('bob'), 'share/bob'), meta({ paused: true })));
+  await assertSucceeds(setDoc(doc(verified('bob'), 'share/bob'), meta({ cats: { weight: false } }))); // the v3.13.1 shape still passes
+  await assertFails(setDoc(doc(verified('bob'), 'share/bob'), meta({ cats: { food: true, location: true } })));
+  await assertFails(setDoc(doc(verified('bob'), 'share/bob'), meta({ cats: { food: 'yes' } })));
+  await assertFails(setDoc(doc(verified('bob'), 'share/bob'), meta({ paused: 'no' })));
+  await assertFails(setDoc(doc(verified('bob'), 'share/bob'), meta({ routes: [] })));
+});
+test('P6 couples: a shared day may hold only the categories switched on, and nothing while paused', async () => {
+  await partners('alice', 'bob');
+  const shareDoc = (cats, o = {}) => ({ T: null, cats, custom: [], at: serverTimestamp(), ...o });
+  const dayRef = (d) => doc(verified('bob'), 'share/bob/days/' + d);
+  await seed('share/bob', shareDoc({ food: true, water: false, sleep: true, workouts: false, acts: false, weight: false }));
+  await assertSucceeds(setDoc(dayRef('2026-12-01'), { food: [], sleep: 7 }));
+  await assertFails(setDoc(dayRef('2026-12-02'), { food: [], water: 4 })); // water is off
+  await assertFails(setDoc(dayRef('2026-12-03'), { sets: [] })); // workouts are off
+  await assertFails(setDoc(dayRef('2026-12-04'), { acts: [] }));
+  await assertFails(setDoc(dayRef('2026-12-05'), { weight: 71.2 })); // weight is off
+  await assertSucceeds(deleteDoc(dayRef('2026-12-01'))); // clearing is always allowed
+  await seed('share/bob', shareDoc({ weight: true }));
+  await assertSucceeds(setDoc(dayRef('2026-12-06'), { weight: 71.2, food: [] })); // categories missing from cats follow the old defaults (food, water, sleep, workouts, acts on)
+  await seed('share/bob', shareDoc({ food: true, water: true, sleep: true, workouts: true, acts: true, weight: true }, { paused: true }));
+  await assertFails(setDoc(dayRef('2026-12-07'), { food: [] })); // paused
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'share/bob/days/2026-12-06'), { food: deleteField(), weight: deleteField() }));
+});
+test('P6 couples: the change in one batch works (switch off weight and clear it from the shared days together)', async () => {
+  await partners('alice', 'bob');
+  await seed('share/bob', { T: null, cats: { food: true, weight: true }, custom: [], at: 1 });
+  await seed('share/bob/days/2026-12-01', { food: [], weight: 71 });
+  const db = verified('bob'), b = writeBatch(db);
+  b.set(doc(db, 'share/bob'), { T: null, cats: { food: true, weight: false }, custom: [], at: serverTimestamp() });
+  b.update(doc(db, 'share/bob/days/2026-12-01'), { weight: deleteField() });
+  await assertSucceeds(b.commit());
+  assert.equal((await seedGet('share/bob/days/2026-12-01')).data().weight, undefined);
+  await assertFails(setDoc(doc(verified('bob'), 'share/bob/days/2026-12-02'), { weight: 70 }));
+});
+test('P6 couples: a link request may carry what the sender will share (fcats, informational); it must be a valid category map', async () => {
+  await friends('alice', 'bob');
+  const req = (o = {}) => ({ members: ['alice', 'bob'], status: 'pending', from: 'alice', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'partners/alice_bob'), req({ fcats: { food: true, water: false, sleep: false, workouts: false, acts: false, weight: true } })));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'partners/alice_bob')); });
+  await assertFails(setDoc(doc(verified('alice'), 'partners/alice_bob'), req({ fcats: { location: true } })));
+  await assertFails(setDoc(doc(verified('alice'), 'partners/alice_bob'), req({ fcats: 'all' })));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'partners/alice_bob'), req())); // the old shape still works
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'partners/alice_bob'), { status: 'active', at: serverTimestamp() })); // accepting is unchanged
+});
+test('P6 couples: the neutral "ended partner sharing" notice (partner_end) goes to a friend', async () => {
+  await friends('alice', 'bob');
+  await assertSucceeds(setDoc(doc(verified('alice'), 'notifs/bob/items/pend_alice'), note({ kind: 'partner_end', text: '' })));
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/zed/items/pend_alice'), note({ kind: 'partner_end', text: '' })));
 });

@@ -225,7 +225,7 @@ REG.sheets.fmenu = s => {
 };
 REG.clicks.closetoggle = async b => { if (!online()) { toast('Needs internet.'); return; } await P2.setClose(b.dataset.uid, !(S().closeFriends || []).includes(b.dataset.uid)); draw(); };
 REG.clicks.mutetoggle = b => { const u = b.dataset.uid; if (P2.isMuted(u)) P2.unmuteFriend(u); else P2.muteFriend(u); closeSheet(); };
-REG.clicks.partnerask = async b => { if (!online()) { toast('Needs internet.'); return; } const u = b.dataset.uid, ok = await confirmDialog({ title: 'Ask ' + first(nm(u)) + ' to be partners?', body: 'Once they accept, you both see each other’s food, workouts, water, sleep and weight. Either of you can unlink any time.', confirmLabel: 'Send request', cancelLabel: 'Not now' }); if (!ok) return; closeSheet(); await A().requestPartner(u); toast('Partner request sent.'); };
+REG.clicks.partnerask = b => { closeSheet(); A().partnerAsk(b.dataset.uid); }; // v4.0.0-alpha.7 (F10): choose what to share on the request page (ui4/p6c.js)
 REG.clicks.couple = () => { closeAll(); A().view.tab = 'couple'; A().render(); };
 REG.clicks.reportperson = b => { const u = b.dataset.uid, p = SO().pubs[u] || {}; st.sheet = null; openReport({ title: 'Report ' + (p.name || 'this person'), chat: 'profile', msg: u, about: u, text: 'Profile: ' + (p.name || 'Someone') + (p.username ? ' (@' + p.username + ')' : '') }); };
 

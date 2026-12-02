@@ -11,11 +11,12 @@ import * as P3 from './ui4/p3.js';
 import * as P4 from './ui4/p4.js';
 import * as CR4 from './ui4/crew.js';
 import * as P5 from './ui4/p5.js';
+import * as P6 from './ui4/p6.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.0.0-alpha.6';
+const VERSION = '4.0.0-alpha.7';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 const TERMS_VERSION = '2026-11-30';
@@ -268,7 +269,7 @@ let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(
 function dayWrite(k, data){
   if(!U||deleting) return Promise.resolve();
   const p=fb.set(`users/${U.uid}/days/${k}`, data, true).catch(e=>{if(U&&!deleting)toast('Couldn’t save. '+authError(e));});
-  p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); return p;
+  p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); try{P6.onLog();}catch(e){} return p;
 }
 const actRaw = a=>a._raw||(a.id?{id:a.id,kind:a.kind,min:a.min}:{kind:a.kind,min:a.min});
 function addFoodEntry(k,e){S.food[k]=(S.food[k]||[]).concat([e]);return dayWrite(k,{food:fb.arrAdd(e)});}
@@ -364,7 +365,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300;
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null;
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -384,6 +385,13 @@ async function loadOlderDays(){
     rows.forEach(r=>{if(r.id<cut){clearDay(r.id);addDayRow(r);n++;}});
     if(n){S.sessions.sort((a,b)=>a.date<b.date?-1:1);lastPub='';schedulePublish();render();}
   }catch(e){}
+  S.olderDone=true; try{render();}catch(e){} // v4.0.0-alpha.7: streak passes are worked out once the 180 days are in
+}
+// v4.0.0-alpha.7: the Progress one-year range loads older logs once, from this phone's saved copy when it can.
+async function loadDaysRange(from,to){
+  const rows=await fb.list(`users/${U.uid}/days`,{idFrom:from,idTo:to,cacheFirst:true});
+  rows.forEach(r=>{if(r.id<addDays(today(),-180)){clearDay(r.id);addDayRow(r);}});
+  S.sessions.sort((a,b)=>a.date<b.date?-1:1); return rows.length;
 }
 async function claimCode(old){
   // Fully random 8-character codes (no name in them), so nobody can guess someone's code.
@@ -455,6 +463,7 @@ function startListeners(){
   watchNotifs();
   unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
   unsubs.push(P5.start()); // v4.0.0-alpha.6: my Clubs (hosting, going, requests) load in ui4/p5x.js
+  unsubs.push(P6.start()); // v4.0.0-alpha.7: challenges (invites), alert reminders, and the Alerts settings live in ui4/p6*.js
   watchPartner();
   unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();render();},err));
   unsubs.push(fb.watch('chats',{where:[['members','array-contains',U.uid]]},rows=>{
@@ -982,6 +991,7 @@ function vMe(){
         <span class="pillrow">${S.private?`<span class="pill lock">${ICON.lock} Private</span>`:`<span class="pill pub">Public</span>`}${wins.length?`<span class="pill">${wins.length} win${wins.length>1?'s':''}</span>`:''}</span></div></div>
     <div class="row" style="gap:8px"><button class="cta small ghost" data-act="sheet" data-sheet="profile" style="flex:1;justify-content:center">Edit profile</button><button class="cta small ghost" data-act="shareuser" style="flex:1;justify-content:center">Share @${esc(S.username||'me')}</button></div>
   </section>
+  ${P6.coupleCard()}
   ${P2.closeRow()}
   <div class="row between" style="margin:6px 4px 0"><h2 class="sechead" style="margin:0">Achievements</h2><button class="chip" data-act="sheet" data-sheet="achieve">+ Add</button></div>
   ${wins.length?`<div class="achgrid">${wins.map(achReelCard).join('')}</div><p class="small-note" style="text-align:center">${S.private?'Only your crew can see these while your profile is private.':'Your crew — and anyone, while your profile is public — can see these.'} They stay here until you delete them.</p>`
@@ -1047,7 +1057,7 @@ function settingsSheet(s){
       <div class="row between"><span class="setlab">Share workouts with your crew</span><button class="switch" role="switch" aria-checked="${S.shareFeed!==false}" data-act="sharefeed" aria-label="Share workouts"><span></span></button></div>
       <div class="row between"><span class="setlab">Show my birthday<small>Day and month only, never the year</small></span><button class="switch" role="switch" aria-checked="${S.shareBday===true}" data-act="sharebday" aria-label="Show my birthday"><span></span></button></div>
       <div class="row between"><span class="setlab">Let my crew nudge me<small>A “let’s move” nudge when you’ve been quiet</small></span><button class="switch" role="switch" aria-checked="${S.noNudge!==true}" data-act="nonudge" aria-label="Let friends nudge me"><span></span></button></div></section>`;
-  if(sec==='notif') return H('Notifications')+`<section class="card setcard">${pushRow()}</section>`;
+  if(sec==='notif') return H('Notifications')+`<section class="card setcard">${pushRow()}</section><button class="k-btn k-btn--ghost" data-act="kc" data-kc="alsettings">Mute, quiet hours and reminders</button>`;
   if(sec==='appearance') return H('Appearance')+`<section class="card setcard"><div class="row between"><span class="setlab">Theme</span><div class="seg" style="grid-template-columns:repeat(3,auto)" role="tablist" aria-label="Appearance">${['auto','light','dark'].map(t=>`<button role="tab" aria-selected="${S.theme===t}" data-act="theme" data-theme-v="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div></div>${isStandalone()?'':`<div class="row between"><span class="setlab">Add to home screen</span><button class="chip" data-act="sheet" data-sheet="install">Show me</button></div>`}</section>`;
   if(sec==='people') return H('Blocked & area')+`<section class="card setcard">
       <div class="row between"><span class="setlab">Blocked people</span><button class="chip" data-act="sheet" data-sheet="blocked">${(S.blocked||[]).length?'See '+S.blocked.length:'None'}</button></div>
@@ -1123,14 +1133,10 @@ function progressCard(){
     <div class="row" style="gap:14px;flex-wrap:wrap"><span class="small-note"><span class="pkey mv"></span> Moved</span><span class="small-note"><span class="pkey lg"></span> Logged food or weight</span><span class="small-note"><span class="pkey"></span> Rest</span></div>
   </section>`;
 }
+// v4.0.0-alpha.7 (F6): trends, streak passes, records and challenges are built in ui4/p6.js. The old 14/30-day charts and the weight card are replaced
+// (weight is logged from the + Log sheet). The birthday goal, wins, calendar and recap cards stay until their own screens are built.
 function vProgress(){
-  const ws=weightSeries(28), p=S.profile;
-  return trackHead()+bgoalCard()+progressCard()+`
-  <section class="card" aria-label="Weight">
-    <div class="row between"><h2 style="font-size:17px">Weight</h2><span class="label">Last 28 days</span></div>
-    ${weightChart(ws)}
-    <form class="row" id="wform"><label for="wt" class="label" style="white-space:nowrap">Today (kg)</label><input id="wt" class="input" inputmode="decimal" placeholder="${S.weights[today()]||p.weight}" style="flex:1"><button class="cta small" type="submit">Save</button></form>
-  </section>`+winsCard()+calendarCard()+recapCard(true);
+  return trackHead()+P6.progressHTML()+bgoalCard()+winsCard()+calendarCard()+recapCard(true);
 }
 function weightChart(ws){
   const pts=ws.filter(x=>x.w); if(pts.length<2) return '<span class="small-note">Log your weight on a few days to see a trend.</span>';
@@ -1704,6 +1710,7 @@ async function deleteAccount(pw,onStep){
     step(4);
     // Clubs: delete the ones you host, leave the ones you joined, and withdraw your requests (new-shape Clubs first, then any old-shape ones).
     try{await P5.purgeMine();}catch(e){}
+    try{await P6.purgeMine();}catch(e){} // v4.0.0-alpha.7: leave or end challenges, remove my scores and slots
     try{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:100});
       for(const h of hs){
         // Club chat: the host clears the whole chat; others delete their own messages (PR-02).
@@ -3519,7 +3526,7 @@ function feedSection(){
 }
 // v4.0.0-alpha.3: Home is built in ui4/p2.js (header, stories, Today hero, crew, one feed with audiences). These two are its banners.
 function vHome(){ return P2.homeHTML(); }
-function homeBanners(){ return P3.banners()+P4.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
+function homeBanners(){ return P3.banners()+P4.banners()+P6.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
 function trackHead(){
   return header('You')+K.youSegHTML(view.trackSeg||'today');
 }
@@ -3536,7 +3543,7 @@ function onTabEnter(){
   else if(view.tab==='people'){if(!hud.center)hud.center=hudDefaultCenter();hud.when='all';loadHuddles(true);}
   else if(view.tab==='friends'){refreshPubs(false);loadAreas(false);}
   else if(view.tab==='admin') loadAdmin();
-  else if(view.tab==='alerts'){loadFeed().then(()=>{if(view.tab==='alerts')render();});view.prevSeen=S.notifSeenAt||0;S.notifSeenAt=Date.now();saveUser({notifSeenAt:S.notifSeenAt});bumpC('alerts',true);}
+  else if(view.tab==='alerts'){bumpC('alerts',true);} /* v4.0.0-alpha.7 (F11): opening Alerts marks nothing read; only the alerts you open, or Mark all read */
   else if(view.tab==='couple') loadPartner(true);
   else if(view.tab==='me'||(view.tab==='track'&&view.trackSeg==='progress')) loadMyEvents(true);
 }
@@ -3645,7 +3652,7 @@ function sendNotif(to,id,data,strict){
   const w=fb.set(path,Object.assign({from:U.uid,fromName:myName(),at:fb.now()},data));
   return strict?w:w.catch(()=>{});
 }
-function unreadNotifs(){const seen=S.notifSeenAt||0;return (social.notifs||[]).filter(n=>(n.at||0)>seen&&!S.blocked.includes(n.from)).length+social.reqIn.length+bdayUnread();}
+function unreadNotifs(){return P6.alertCount()+social.reqIn.length+bdayUnread();} // v4.0.0-alpha.7: per-alert read state, mutes and challenge invites (ui4/alerts.js)
 function notifText(n){
   if(n.kind==='reaction') return `reacted ${n.emoji||''} to your ${n.ref&&n.ref.startsWith('win-')?'achievement':'post'}`;
   if(n.kind==='comment') return `commented: “${String(n.text||'').slice(0,80)}”`;
@@ -3658,23 +3665,7 @@ function notifText(n){
   if(n.kind==='hudinvite') return 'invited you to a Club 🤝';
   return n.text||'';
 }
-function vAlerts(){
-  const seen=view.prevSeen!=null?view.prevSeen:(S.notifSeenAt||0), list=(social.notifs||[]).filter(n=>!S.blocked.includes(n.from));
-  if(bdaysToday().self&&!ls.get('kinn-bday-'+today())){ls.set('kinn-bday-'+today(),'1');setTimeout(()=>{try{confetti();}catch(e){}},400);}
-  ls.set('kinn-bdayseen-'+today(),'1');
-  const groups=[['Today',n=>dayKey(n.at||Date.now())===today()],['Earlier',n=>dayKey(n.at||Date.now())!==today()]];
-  const row=n=>{const name=(social.pubs[n.from]&&social.pubs[n.from].name)||n.fromName||personName(n.from);return `<button class="item notif ${(n.at||0)>seen?'unread':''}" data-act="notifopen" data-id="${esc(n.id)}" style="text-align:left;width:100%">${av(n.from,name,42)}<div class="grow" style="min-width:0"><div class="feedtext"><b>${esc(name)}</b> ${esc(notifText(n))}</div>${n.text&&n.kind!=='shoutout'&&n.kind!=='nudge'?`<div class="meta" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">“${esc(n.text)}”</div>`:''}${n.kind==='shoutout'||n.kind==='nudge'?`<div class="shoutbubble">${esc(n.text)}</div>`:''}<div class="meta">${timeLabel(n.at)}</div></div>${n.kind==='reaction'?`<span style="font-size:22px">${esc(n.emoji||'')}</span>`:''}</button>`;};
-  // Friends' workouts and other updates (not achievements, which stay on Kin home; never streaks).
-  const acts=(social.feed||[]).filter(e=>e.uid!==U.uid&&e.kind!=='win'&&e.kind!=='streak').slice(0,view.actAll?40:8);
-  const actRow=e=>{const name=personName(e.uid);return `<button class="item notif ${(e.at||0)>seen?'unread':''}" data-act="friend" data-uid="${esc(e.uid)}" style="text-align:left;width:100%">${av(e.uid,name,42)}<div class="grow" style="min-width:0"><div class="feedtext"><b>${esc(name)}</b> ${esc(e.text)}</div><div class="meta">${timeLabel(e.at)}</div></div></button>`;};
-  const actsHTML=acts.length?`<section class="card"><h2 style="font-size:15px;color:var(--muted)">Friends’ activity</h2><div class="list">${acts.map(actRow).join('')}</div>${!view.actAll&&(social.feed||[]).filter(e=>e.uid!==U.uid&&e.kind!=='win'&&e.kind!=='streak').length>8?'<button class="cta ghost small" data-act="actall" style="width:100%">Show more</button>':''}</section>`:'';
-  return header('Notifications')+
-    bdayAlertCard()+
-    (social.reqIn.length?`<section class="card"><h2 style="font-size:17px">Friend requests</h2><div class="list">${social.reqIn.map(r=>`<div class="item reqitem">${av(r.from,r.fromName,40)}<div class="grow"><div class="name">${esc(r.fromName)}</div><div class="meta">Wants to be friends${(social.pubs[r.from]&&social.pubs[r.from].username)?' · @'+esc(social.pubs[r.from].username):''}</div><div class="meta" style="font-size:11.5px">Not sure it’s them? Check their username first.</div></div><div class="reqbtns"><button class="chip" data-act="decline" data-uid="${esc(r.from)}">Decline</button><button class="chip" aria-pressed="true" data-act="accept" data-uid="${esc(r.from)}">Accept</button></div></div>`).join('')}</div></section>`:'')+
-    (social.partnerReq?`<section class="card couplecard"><div class="row">${av(social.partnerReq.from,personName(social.partnerReq.from),44)}<div class="grow"><b>${esc(personName(social.partnerReq.from))}</b> wants to link as your partner 💑<div class="meta">You’d both see each other’s food, workouts, water, sleep and weight. Either of you can end it any time.</div></div></div><div class="row"><button class="cta small" data-act="partneraccept" style="flex:1;justify-content:center">Accept</button><button class="cta small ghost" data-act="partnerend" style="flex:1">Decline</button></div></section>`:'')+
-    (list.length?groups.map(g=>{const l=list.filter(g[1]);return l.length?`<section class="card"><h2 style="font-size:15px;color:var(--muted)">${g[0]}</h2><div class="list">${l.map(row).join('')}</div></section>`:'';}).join('')+(list.length>=notifLimit?`<button class="cta ghost small" data-act="notifmore">Show older notifications</button>`:'')
-      :(acts.length||bdaysToday().self||bdaysToday().friends.length)?'':`<section class="emptybig"><span class="emptyic" aria-hidden="true">${ICON.alerts}</span><span style="font-weight:800;font-size:18px">No notifications yet</span><span class="sub">When friends comment on your posts, send a shout-out or join your plan, you’ll see it here.</span><button class="cta small" data-act="tab" data-tab="people" style="margin-top:6px">Find friends ${ICON.arrow}</button></section>`)+actsHTML;
-}
+// v4.0.0-alpha.7: the Alerts inbox moved to ui4/p6a.js (P6.alertsPage).
 function shoutSheet(s){
   const p=social.pubs[s.uid]||{name:'Friend'};
   return `<div class="row">${av(s.uid,p.name,48)}<div><h2>Shout-out to ${esc(String(p.name).split(' ')[0])}</h2></div></div>
@@ -3705,6 +3696,8 @@ function miniRow(){
 }
 
 // ---------------- couples ----------------
+// v4.0.0-alpha.7 (F10): six per-category switches (ui4/couples.js), a pause flag, the couple card on You and the screens in ui4/p6c.js.
+// LC-06 stays: partners read only share/<uid>, never the private profile or raw day logs. The rules refuse a shared day with a category that is off or paused.
 let partnerUnsubs=[];
 function watchPartner(){
   partnerUnsubs.forEach(f=>{try{f();}catch(e){}});partnerUnsubs=[];
@@ -3714,36 +3707,51 @@ function watchPartner(){
     if(social.partner){loadPartner();syncShareOnce();} render();
   },()=>{}));
 }
-// LC-06: partners read only this shared view (share/<uid>), never the private profile or raw day logs.
-// Shared: food, water, sleep, gym sets, activities, plus weight only if switched on. Never routes, birthday or body details.
+// What the partner may see: only the categories switched on. Never routes, birthday or body details.
 function shareDay(k){
-  const ss=(S.sessions||[]).find(s=>s.date===k), d={food:((S.food||{})[k]||[]).slice(0,80),water:Number((S.water||{})[k])||0,sets:ss&&ss.sets?ss.sets.slice(0,200):[],acts:(S.acts||[]).filter(a=>a.date===k).slice(0,30).map(a=>({kind:a.kind,min:a.min}))};
-  const sl=(S.sleep||{})[k]; if(sl!=null) d.sleep=Number(sl)||0;
-  if(S.shareWeight===true&&(S.weights||{})[k]!=null) d.weight=S.weights[k];
-  return d;
+  const ss=(S.sessions||[]).find(s=>s.date===k);
+  return P6.shareDayDoc({food:(S.food||{})[k]||[],water:(S.water||{})[k],sleep:(S.sleep||{})[k],sets:ss&&ss.sets?ss.sets:[],acts:(S.acts||[]).filter(a=>a.date===k),weight:(S.weights||{})[k]});
 }
 function shareMeta(days){
   let T=null; try{if(S.profile){const t=targets();T={kLo:Math.round(t.kLo),kHi:Math.round(t.kHi),p:Math.round(t.p)};}}catch(e){}
   const used=new Set(); days.forEach(k=>((S.food||{})[k]||[]).forEach(e=>used.add(e.food)));
-  return {T:T,cats:{weight:S.shareWeight===true},custom:(S.custom||[]).filter(c=>used.has(c.id)).slice(0,40),at:fb.now()};
+  return {T:T,cats:P6.myCats(),paused:S.sharePaused===true,custom:(S.custom||[]).filter(c=>used.has(c.id)).slice(0,40),at:fb.now()};
 }
 let shareT=null, shareQ=new Set(), shareFullDone=false;
-function shareSoon(k){if(!U||!social.partner||deleting)return;shareQ.add(k);clearTimeout(shareT);shareT=setTimeout(flushShare,4000);}
+function shareSoon(k){if(!U||!social.partner||deleting||S.sharePaused===true)return;shareQ.add(k);clearTimeout(shareT);shareT=setTimeout(flushShare,4000);}
 async function flushShare(full){
-  if(!U||!social.partner||deleting)return;
+  if(!U||!social.partner||deleting||S.sharePaused===true)return;
   const days=full?Array.from({length:8},(_,i)=>addDays(today(),-i)):[...shareQ]; shareQ.clear();
   try{await fb.batch([{op:'set',path:`share/${U.uid}`,data:shareMeta(days)}].concat(days.map(k=>({op:'set',path:`share/${U.uid}/days/${k}`,data:shareDay(k)}))));}catch(e){}
 }
-function syncShareOnce(){if(shareFullDone||!social.partner)return;shareFullDone=true;flushShare(true);}
+function syncShareOnce(){
+  if(!U||!social.partner) return;
+  try{const pk=JSON.parse(ls.get('kinn-share-purge-'+U.uid)||'null');if(pk&&pk.length)shareApply(pk,false);}catch(e){} // a clear that did not finish last time
+  if(shareFullDone) return; shareFullDone=true;flushShare(true);
+}
 async function clearShare(uid){try{const ds=await fb.list(`share/${uid}/days`,{});for(let i=0;i<ds.length;i+=400)await fb.batch(ds.slice(i,i+400).map(d=>({op:'delete',path:`share/${uid}/days/${d.id}`})));await fb.del('share/'+uid);}catch(e){}shareFullDone=false;}
+// Change what is shared: write the new switches and clear the categories that went off (or everything, when paused) from the days already written, so the
+// partner's copy is gone, not just hidden. If it fails it is remembered and retried at the next sync.
+async function shareApply(purgeKeys,resync){
+  if(!U||!social.partner||deleting) return;
+  try{
+    const rows=purgeKeys.length?(await fb.list(`share/${U.uid}/days`,{})).filter(d=>purgeKeys.some(k=>d[k]!==undefined)):[];
+    const data={};purgeKeys.forEach(k=>{data[k]=fb.delField();});
+    const ops=rows.map(d=>({op:'update',path:`share/${U.uid}/days/${d.id}`,data:data}));
+    await fb.batch([{op:'set',path:`share/${U.uid}`,data:shareMeta(Array.from({length:8},(_,i)=>addDays(today(),-i)))}].concat(ops.slice(0,399)));
+    for(let i=399;i<ops.length;i+=400) await fb.batch(ops.slice(i,i+400));
+    ls.del('kinn-share-purge-'+U.uid);
+  }catch(e){ if(purgeKeys.length) ls.set('kinn-share-purge-'+U.uid,JSON.stringify(purgeKeys)); toast('Couldn’t update what you share. It will try again.'); return; }
+  if(resync){shareFullDone=false;syncShareOnce();}
+}
 let partnerAt=0;
 async function loadPartner(force){
   const pid=social.partner; if(!pid||(!force&&Date.now()-partnerAt<30000)) return; partnerAt=Date.now();
   try{
-    const u=await fb.get('share/'+pid), rows=await fb.list(`share/${pid}/days`,{idFrom:addDays(today(),-28)});
+    const u=await fb.get('share/'+pid), rows=await fb.list(`share/${pid}/days`,{idFrom:addDays(today(),-30)});
     const P={profile:null, T:(u&&u.T)||null, food:{}, weights:{}, sessions:[], acts:[], water:{}, sleep:{}, custom:(u&&u.custom)||[]};
     rows.forEach(r=>{const k=r.id;if(r.food&&r.food.length)P.food[k]=r.food;if(r.weight!=null)P.weights[k]=r.weight;if(r.sets&&r.sets.length)P.sessions.push({date:k,sets:r.sets});(r.acts||[]).forEach(a=>P.acts.push({date:k,kind:a.kind,min:a.min}));if(r.water)P.water[k]=Number(r.water)||0;if(r.sleep!=null)P.sleep[k]=Number(r.sleep)||0;});
-    P.sessions.sort((a,b)=>a.date<b.date?-1:1); social.partnerData=P; social.partnerErr=null;
+    P.sessions.sort((a,b)=>a.date<b.date?-1:1); Object.assign(P,P6.partnerExtras(u,rows)); social.partnerData=P; social.partnerErr=null;
   }catch(e){social.partnerErr=(e&&e.code)||'error';}
   render();
 }
@@ -3752,48 +3760,22 @@ function daySummary(){
   const T=S.profile?targets():null, d=dayTotals(today()), sess=S.sessions.find(s=>s.date===today());
   return {T:T, kcal:d.kcal, p:d.p, sets:sess?sess.sets.length:0, mins:weekMinutes(), water:(S.water||{})[today()]||0, sleep:(S.sleep||{})[today()], w7:avg7(today()), streak:activity().streak, active:activeOn(today())};
 }
-function coupleCard(){
-  if(social.partner){const p=social.pubs[social.partner]||{name:'Partner'},st=statusOf(p);
-    return `<button class="card couplecard" data-act="tab" data-tab="couple"><span class="row" style="gap:-8px"><span>${av(U.uid,myName(),36)}</span><span style="margin-left:-10px">${av(social.partner,p.name,36)}</span></span><span class="grow" style="text-align:left"><b>You & ${esc(String(p.name).split(' ')[0])} 💑</b><span class="meta" style="display:block">${st.on?esc(String(p.name).split(' ')[0])+' moved today':esc(String(p.name).split(' ')[0])+' hasn’t moved yet today'}</span></span><span class="label golabel" style="color:var(--accent)">Open</span></button>`;}
-  return '';
-}
-function vCouple(){
-  const pid=social.partner; if(!pid) return header('Couple','')+`<div class="card"><span class="small-note">You’re not linked with a partner. Open a friend and tap “Link as partner”.</span><button class="cta" data-act="tab" data-tab="friends">Choose a friend</button></div>`;
-  const p=social.pubs[pid]||{name:'Partner'}, nm=String(p.name).split(' ')[0];
-  if(!social.partnerData){loadPartner(true);return header('You & '+esc(nm))+skelList(2);}
-  const me=daySummary(), them=withData(social.partnerData,daySummary); if(!them.T&&social.partnerData.T) them.T=social.partnerData.T;
-  const col=(x,name,uid)=>`<div class="ccol"><div class="row" style="gap:8px">${av(uid,name,34,x.active)}<b>${esc(name)}</b></div>
-      <div class="cstat"><span class="label">Eaten</span><b class="num">${fmt(x.kcal)}</b><span class="meta">${x.T?'of '+fmt(x.T.kLo)+'–'+fmt(x.T.kHi):''}</span>${x.T?`<span class="bar" style="height:5px"><span style="width:${Math.min(100,x.kcal/x.T.kHi*100)}%;background:var(--ink)"></span></span>`:''}</div>
-      <div class="cstat"><span class="label">Protein</span><b class="num">${fmt(x.p)} g</b><span class="meta">${x.T?'aim '+x.T.p+' g':''}</span></div>
-      <div class="cstat"><span class="label">Gym today</span><b class="num">${x.sets?x.sets+(x.sets===1?' set':' sets'):'–'}</b></div>
-      <div class="cstat"><span class="label">Active this week</span><b class="num">${fmt(x.mins)} min</b><span class="bar" style="height:5px"><span style="width:${Math.min(100,x.mins/150*100)}%;background:var(--indigo)"></span></span></div>
-      <div class="cstat"><span class="label">Water</span><b class="num">${esc(x.water)}/8</b></div>
-      <div class="cstat"><span class="label">Sleep</span><b class="num">${x.sleep!=null?esc(x.sleep)+' h':'–'}</b></div>
-      <div class="cstat"><span class="label">Weight, 7-day avg</span><b class="num">${x.w7?r1(x.w7)+' kg':'–'}</b></div>
-      <div class="cstat"><span class="label">Streak</span><b class="num">${x.streak?'🔥 '+x.streak:'–'}</b></div></div>`;
-  const wk=[];for(let i=6;i>=0;i--){const k=addDays(today(),-i);wk.push({k:k,a:movedOn(k),b:withData(social.partnerData,()=>movedOn(k))});}
-  return header('You & '+esc(nm),'Today side by side. Only the two of you can see this.')+
-    `<section class="card"><div class="cgrid">${col(me,'You',U.uid)}${col(them,nm,pid)}</div></section>
-    <section class="card"><h2 style="font-size:17px">This week together</h2><div class="cweek">${wk.map(d=>`<div><span class="meta">${'SMTWTFS'[new Date(d.k).getDay()]}</span><span class="cdot ${d.a?'on':''}" title="You"></span><span class="cdot b ${d.b?'on':''}" title="${esc(nm)}"></span></div>`).join('')}</div>
-      <span class="small-note"><span class="cdot on legend"></span> You moved · <span class="cdot b on legend"></span> ${esc(nm)} moved · ${wk.filter(d=>d.a&&d.b).length} days you both moved</span></section>
-    <section class="card row between"><span class="small-note" style="flex:1">${esc(nm)} sees your food, water, sleep and workouts. Weight is ${S.shareWeight===true?'shared':'private'}. Never your routes, birthday or body details.</span><button class="chip" data-act="shareweight">${S.shareWeight===true?'Hide weight':'Share weight'}</button></section>
-    <div class="row"><button class="cta" data-act="shout" data-uid="${esc(pid)}" style="flex:1;justify-content:center">👏 Cheer ${esc(nm)}</button><button class="cta ghost small" data-act="dm" data-uid="${esc(pid)}" style="flex:1">Message</button></div>
-    ${view.confirm==='endcouple'?`<div class="tip stack">Unlink from ${esc(nm)}? You’ll both stop seeing each other’s logs straight away. You stay friends.<div class="row"><button class="cta small" data-act="partnerend">Unlink</button><button class="cta small ghost" data-act="confirmno2">Keep</button></div></div>`:`<button class="linkbtn" data-act="askendcouple" style="font-size:13px">Unlink partner</button>`}`;
-}
-async function requestPartner(uid){
+function coupleSummaries(){const me=daySummary(), them=withData(social.partnerData,daySummary); if(!them.T&&social.partnerData.T) them.T=social.partnerData.T; return {me,them};}
+async function requestPartner(uid,cats){
   if(social.partner){toast('You’re already linked with a partner. Unlink first.');return;}
   const id=pairId(U.uid,uid);
   if(social.partnerReq&&social.partnerReq.from===uid){await acceptPartner(social.partnerReq);return;}
-  try{await fb.set('partners/'+id,{members:[U.uid,uid].sort(),status:'pending',from:U.uid,at:fb.now()});sendNotif(uid,'partner_'+U.uid,{kind:'partner',text:''});toast('Partner request sent. They need to accept.');}
+  const doc={members:[U.uid,uid].sort(),status:'pending',from:U.uid,at:fb.now()}; if(cats) doc.fcats=cats;
+  try{await fb.set('partners/'+id,doc);sendNotif(uid,'partner_'+U.uid,{kind:'partner',text:''});toast('Partner request sent. They need to accept.');}
   catch(e){
     // They may have asked you at the same moment: accept theirs.
     try{const d=await fb.get('partners/'+id);if(d&&d.status==='pending'&&d.from===uid){await acceptPartner(Object.assign({id:id},d));return;}if(d&&d.status==='active'){toast('You’re already linked.');return;}}catch(e2){}
     toast('Couldn’t send the request. They may already have one from you.');}
 }
 async function acceptPartner(r){
-  try{await fb.update('partners/'+r.id,{status:'active',at:fb.now()});sendNotif(r.from,'partnered_'+U.uid,{kind:'partnered',text:''});toast('You’re linked 💑 Open your couple view from Kin.');}catch(e){toast('Couldn’t accept. Try again.');}
+  try{await fb.update('partners/'+r.id,{status:'active',at:fb.now()});sendNotif(r.from,'partnered_'+U.uid,{kind:'partnered',text:''});toast('You’re linked. Your couple card is on You.');return true;}
+  catch(e){toast('Couldn’t accept. Try again.');return false;}
 }
-
 // ---------------- render ----------------
 function captureInputs(root){const st={};root.querySelectorAll('input[id],textarea[id],select[id]').forEach(el=>{if(el.type==='checkbox')st[el.id]={c:el.checked};else st[el.id]={v:el.value};});const a=document.activeElement;return {st, focus:a&&root.contains(a)?a.id:null, sel:a&&a.selectionStart!=null?[a.selectionStart,a.selectionEnd]:null};}
 function restoreInputs(root,snap){Object.keys(snap.st).forEach(id=>{const el=root.querySelector('#'+CSS.escape(id));if(!el)return;if('c' in snap.st[id])el.checked=snap.st[id].c;else if(id!=='search')el.value=snap.st[id].v;});if(snap.focus){const el=root.querySelector('#'+CSS.escape(snap.focus));if(el){el.focus();if(snap.sel&&el.setSelectionRange)try{el.setSelectionRange(snap.sel[0],snap.sel[1]);}catch(e){}}}}
@@ -3829,7 +3811,7 @@ function render(){
     if(S.profile) enableBackGuard();
     // Full-screen gates come first: updated terms, the break prompt, then first-time setup.
     const gate=view.reconsent?P1.reconsentHTML():view.breakPrompt?P1.breakPromptHTML():view.setup?P1.setupHTML():null;
-    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?((view.trackSeg||'today')==='food'?vFood():view.trackSeg==='gym'?vGym():view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?vAlerts():view.tab==='couple'?vCouple():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
+    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?((view.trackSeg||'today')==='food'?vFood():view.trackSeg==='gym'?vGym():view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
     tabs.parentElement.hidden=gate!=null;
     tabs.innerHTML=K.tabBarHTML(view,{crew:social.reqIn.length+unreadCount()});
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
@@ -4130,7 +4112,7 @@ document.addEventListener('click',async e=>{
   if(a==='hudmsgmore'){hudMsgLimit+=60;watchHudMsgs(view.hudchat);return;}
   if(a==='hdelmsg'){const hid=view.hudchat,mid=b.dataset.id;try{await fb.del(`huddles/${hid}/messages/${mid}`);view.msgAction=null;}catch(err){toast('Couldn’t delete the message.');}return;}
   if(a==='hudreport'){const m=hudMsgs.find(x=>x.id===b.dataset.id);if(!m)return;view.sheet={type:'report',chat:'hud:'+view.hudchat,msg:m.id,about:m.from,text:m.text};view.msgAction=null;renderHudMsgs();renderLayer();return;}
-  if(a==='notifopen'){const n=(social.notifs||[]).find(x=>x.id===b.dataset.id);if(!n)return;
+  if(a==='notifopen'){const n=(social.notifs||[]).find(x=>x.id===b.dataset.id);if(!n)return;if(P6.openNotice(n)){render();return;}
     if(n.kind==='reaction'&&n.ref){loadMyEvents(true);view.sheet={type:'reactors',uid:U.uid,id:n.ref};renderLayer();}
     else if(n.kind==='comment'&&n.ref){const own=(social.myEv||{})[n.ref]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===n.ref);const ouid=own?U.uid:((social.feed||[]).find(x=>x.id===n.ref)||{}).uid||U.uid;view.sheet={type:'cmts',uid:ouid,id:n.ref};renderLayer();loadComments(ouid,n.ref);}
     else if(n.kind==='plan'){const cid=n.ref&&n.ref.startsWith('chat:')?n.ref.slice(5):null;if(cid&&social.chats.find(c=>c.id===cid))openChat(cid);else{view.tab='chats';render();}}
@@ -4145,7 +4127,6 @@ document.addEventListener('click',async e=>{
   if(a==='partnerreq'){view.fmenu=false;view.confirm='partner';renderLayer();return;}
   if(a==='partnerreqyes'){const id=b.dataset.uid;view.confirm=null;await once('partner'+id,()=>requestPartner(id));renderLayer();return;}
   if(a==='partneraccept'){const r=social.partnerReq;if(!r||busy.has('pacc'))return;busy.add('pacc');setTimeout(()=>busy.delete('pacc'),2000);await acceptPartner(r);return;}
-  if(a==='shareweight'){S.shareWeight=S.shareWeight!==true;saveUser({shareWeight:S.shareWeight});shareFullDone=false;syncShareOnce();render();toast(S.shareWeight?'Your partner can now see your weight.':'Weight is private again.');return;}
   if(a==='partnerend'){const d=social.partnerDoc||social.partnerReq||social.partnerOut;if(!d)return;try{await fb.del('partners/'+d.id);clearShare(U.uid);social.partnerData=null;view.confirm=null;if(view.tab==='couple'){view.tab='home';}render();toast('Unlinked.');}catch(e){toast('Couldn’t unlink. Try again.');}return;}
   if(a==='askendcouple'){view.confirm='endcouple';render();return;}
   if(a==='confirmno2'){view.confirm=null;render();return;}
@@ -4393,7 +4374,7 @@ async function pushSubscribe(){
   // A subscription made with a different key can't be used; replace it.
   if(sub&&sub.options&&sub.options.applicationServerKey){const k=new Uint8Array(sub.options.applicationServerKey),m=pushKey();if(k.length!==m.length||k.some((x,i)=>x!==m[i])){await sub.unsubscribe().catch(()=>{});sub=null;}}
   if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey()});
-  await pushCall('/sub',{sub:sub.toJSON(),off:S.pushOff||[]});
+  await pushCall('/sub',{sub:sub.toJSON(),off:S.pushOff||[],alerts:P6.pushPayload()}); // v4.0.0-alpha.7: mutes, quiet hours and pause (docs/worker-alerts-patch.md); an older Worker ignores the extra field
   ls.set('kinn-push',U.uid); ls.set('kinn-push-sync',today());
   pushStatus(true);
 }
@@ -4435,7 +4416,7 @@ async function pushStatus(force){
   try{
     const k=today(), meals=[...new Set((S.food[k]||[]).map(f=>f.slot).filter(Boolean))], off=S.pushOff||[];
     const wd=lastWorkoutDay();
-    const body={day:k,meals,water:S.water[k]||0,moved:movedOn(k),streak:activity().streak,name:firstName(myName()),p:targets().p,tz:-new Date().getTimezoneOffset(),lim:(off.includes('rem')||S.away===true)?0:(S.remN||2),woAt:wd?Date.parse(wd+'T12:00:00'):0};
+    const body={day:k,meals,water:S.water[k]||0,moved:movedOn(k),streak:activity().streak,name:firstName(myName()),p:targets().p,tz:-new Date().getTimezoneOffset(),lim:(off.includes('rem')||S.away===true)?0:(S.remN||2),woAt:wd?Date.parse(wd+'T12:00:00'):0,alerts:P6.pushPayload()};
     const sig=JSON.stringify(body), at=+(ls.get('kinn-pst-at')||0);
     if(!force&&sig===ls.get('kinn-pst')&&Date.now()-at<30*60000) return;
     await pushCall('/status',body); ls.set('kinn-pst',sig); ls.set('kinn-pst-at',String(Date.now()));
@@ -4455,6 +4436,10 @@ function pushRow(){
   const on=pushOn(), blocked=Notification.permission==='denied';
   return `<div class="row between">${title}<span class="small-note" style="display:block;font-weight:600">${blocked?'Blocked in your phone or browser settings. Allow notifications for KinnFit there.':on?'On for this phone':'Messages, comments, requests, Clubs and gentle reminders'}</span></span><button class="switch" role="switch" aria-checked="${on}" data-act="push" aria-label="Phone notifications" ${pushBusy?'disabled':''}><span></span></button></div>${on?`<div class="pushkinds">${pushKinds()}</div>`:''}`;
 }
+// v4.0.0-alpha.7 (F11-03): where this phone stands, for the Alerts settings card.
+function pushInfo(){ if(!pushReady()) return {state:'none'}; if(pushNeedsInstall()) return {state:'install'}; if(!pushOK()) return {state:'unsupported'}; if(window.Notification&&Notification.permission==='denied') return {state:'blocked'}; return {state:pushOn()?'on':'off'}; }
+// A changed mute, quiet-hours or type setting is sent to the Worker with the subscription again.
+function pushRefresh(){ if(pushOn()) pushSubscribe().catch(()=>{}); }
 function pushCard(){
   if(!pushOK()||pushNeedsInstall()||pushOn()||ls.get('kinn-push-dismiss')||!social.friends.length) return '';
   if(window.Notification&&Notification.permission==='denied') return '';
@@ -4512,7 +4497,7 @@ else{
   fb.init(CFG.firebase, CFG.appCheckKey);
   fb.onPending(n=>{const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)!==(n>0)&&view.screen==='app'){const el=document.querySelector('.syncpill');if(!el||!n)render();}});
   fb.onUser(u=>{
-    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
@@ -4553,10 +4538,14 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
 // ---- P3 (v4.0.0-alpha.4): logging. Food, water, sleep, weight, workouts, runs and activities live in ui4/p3*.js. ----
 P4.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
-  P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),
+  P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
   myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubLeft:id=>{}});
 P5.init({fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
   clubLeftHook:()=>{}});
+// ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
+P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,BAD_MSG,personName,
+  dayTotals,activeOn,movedOn,targets,exOf,loadDaysRange,loadPartner,shareApply,clearShare,coupleSummaries,requestPartner,acceptPartner,bdayCard:bdayAlertCard,pushInfo,pushRefresh,
+  openClub:id=>openHudById(id),openQuick:q=>P3.click('log',{dataset:{q}},null),moreNotifs:()=>{notifLimit=Math.min(500,notifLimit+100);watchNotifs();}});
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});

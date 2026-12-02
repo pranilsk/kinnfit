@@ -110,7 +110,7 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 | LC-12 | medium | WCAG 2.2.2 | app.js:3647, 3708 | Stories auto-advance with no pause | Pause control; no auto-advance under reduced motion (F2) | fixed in v4.0.0-alpha.3 (Pause button, press-and-hold pause, no auto-advance under reduced motion) |
 | LC-13 | medium | SEC-06 confirmed | app.js:4030; rules:80 | Club invite notifications from different friends overwrite each other | Create-only, sender-specific ids (F11) | fixed in v4.0.0-alpha.3 (hinv_, cm_ and cr_ ids now end with the sender uid; rules enforce it) |
 | LC-14 | low | consent | app.js:1341 | Feedback contact permission pre-ticked | Off by default (F14) | open (found in lifecycle audit 30 Nov 2026) |
-| LC-15 | low | UX | app.js:3840, 3802 | Couple accept toast points to a card that is never rendered | Couple card on You (F10) | open (found in lifecycle audit 30 Nov 2026) |
+| LC-15 | low | UX | app.js:3840, 3802 | Couple accept toast points to a card that is never rendered | Couple card on You (F10) | fixed in 4.0.0-alpha.7 (couple card on You; toast points to it) |
 | LC-16 | low | UX | app.js:2285 | Club footer still talks about fees paid to the host | Remove (F9) | fixed in 4.0.0-alpha.6: footer now says Clubs are always free (P5) |
 | LC-17 | low | CODE-01 leftovers | app.js:339, 1981, 3577 | Retired nearby code still runs at login; starter task and Home empty state mention it | Remove (F1, F2, F6) | fixed in 4.0.0-alpha.1 on release/v4.0.0 (login routine, nearby sheets/handlers, starter and Home text removed; only the delete-account cleanup of an old entry remains). Live at v4.0.0 go-live. |
 | LC-18 | low | UX | app.js:4344 | Blocking a Club host leaves you on their going list | Leave their Clubs on block (F9) | fixed in v4.0.0-alpha.5: blocking a Club host leaves their Clubs; a Club you both attend asks first |
@@ -125,3 +125,11 @@ Standing checks passed: browser API key is referrer-restricted to kinnfit.com (o
 ## Fixed
 
 _None yet._
+
+## Found in P6 (4.0.0-alpha.7), not fixed
+| ID | Sev | Area | Where | What | Plan |
+|---|---|---|---|---|---|
+| P6-01 | low | F10 | ui4/p6c.js | Partner link has no 30-day cool-off after a decline and no 14-day request expiry (F10 spec). Cancel and decline work | Decide with the owner; needs a rules date check like friend requests |
+| P6-02 | low | F11 | ui4/p6x.js | Reminders are local only: they show on Home while KinnFit is open. iOS and the free plan give no scheduled local notifications, so background phone reminders still come from the Worker (needs the Worker patch for quiet hours and mutes) | docs/worker-alerts-patch.md |
+| P6-03 | low | F6 | firestore.rules | Challenge score values cannot be checked per day in rules (lists cannot be iterated); the total is bounded by the metric's daily cap times the days, so a cheater can reach the cap but not beyond | Accept for friends-only boards; revisit if challenges open to strangers |
+| P6-04 | low | F6 | ui4/p6.js | A creator cannot remove a member from a challenge (leave, block and report only) | P7 safety review |

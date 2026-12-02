@@ -2,6 +2,23 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.0.0-alpha.7 - 3 Dec 2026 (P6 progress, challenges, couples, alerts: F6, F10, F11, branch release/v4.0.0, NOT live)
+Rules publish needed: yes. No new index (challenge lists use single-field array-contains). Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
+
+### Added
+- Progress (You > Progress): streak card with streak passes, ranges 7 days, 30 days, 90 days, 1 year (older logs load once), charts for weight (dots plus 7-day average), calories against the target range, protein, workouts and runs, a one-sentence summary for each, "Show as table", stat cards under 4 points, personal records (best lift per exercise, longest run, fastest pace). Existing data only; nothing new is stored.
+- Streak passes: 1 earned per 7 logged days in a row (hold 2), used on their own for a missed day, worked out from the day logs. Home shows a note when one was used.
+- Challenges with friends (workouts, active minutes, distance, logging days; steps are not offered, the app has no step counter): create (7, 14 or 30 days), invite friends one at a time, accept or decline in Challenges or Alerts, leaderboard from each member's own score, leave, creator ends it (members get a notice), 3 active at most. Each member's app writes only its own daily totals, at most every 20 seconds and only when they change.
+- Couples: couple card on You (LC-15), ask page with six switches (food, water, sleep, workouts, activities, weight; all off by default) and a live "will see" line, incoming page where the other person picks what to share back, couple page showing only shared categories with "Not shared" tags, couple streak (days you both logged), sharing settings (switches, pause, unlink with a neutral notice), cancel a pending request. Turning a category off or pausing clears it from the shared days already written.
+- Alerts: inbox with Needs you (friend, partner, group, challenge and Club join requests), New and Earlier, per-alert read state and More (mark read or unread, delete with Undo, turn off the type, mute the person for 24 hours or always, report), collapsed reactions, Mark all read, phone notifications banner. Opening Alerts no longer marks everything read. Club notices from non-friends keep their name and phrase; report outcome notices are shown (P7 creates them).
+- Notification settings: device status, Pause all (1 hour or until tomorrow), per-type switches, reminders per day (none, one, two) with times, quiet hours (default 10 pm to 7 am), muted people. Stored on users/{uid}.alerts and sent to the push Worker with the subscription (docs/worker-alerts-patch.md, Worker change not deployed). Switches also keep the old pushOff list, so type switches work on today's Worker.
+- Reminders that skip when you have already logged: local to the device, shown on Home within 3 hours of their time, never in quiet hours.
+### Rules
+- challenges/{id} (invite, accept with a free slot and an inviter who is still in and not blocked, decline, leave, end), challenges/{id}/scores/{uid} (own score, members only, while it runs, bounded), chalslots/{uid}, chal_invite, chal_accept and chal_end notices, owner-only rd flag on notices, partner_end notice, share/{uid} cats (six switches) and paused, shared days limited to the switches that are on, fcats on partner requests.
+### Fixed
+- LC-15: the couple card is shown on You and the accept toast points to it.
+### Notes
+- Added tests/unit/p5.test.js to the test:rules script (it was left out in alpha.6).
 ## v4.0.0-alpha.6 - 2 Dec 2026 (P5 Clubs: F9, branch release/v4.0.0, NOT live)
 Rules publish needed: yes (also publishes firestore.indexes.json: new huddles index cell + v + when). Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
 

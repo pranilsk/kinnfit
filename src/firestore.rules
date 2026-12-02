@@ -1,5 +1,11 @@
 rules_version = '2';
-// KinnFit security rules (v4.0.0-alpha.6). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.0.0-alpha.7). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.0.0-alpha.7 (P6 challenges, couples, alerts): challenges/{id} (creator, metric, target, dates, members, invited, invby). People join only by accepting an
+//          invite from a member (friend of the inviter, nobody blocked either way), through chalslots/{uid} (3 active at most, same pattern as hostslots). Each member
+//          writes only challenges/{id}/scores/{uid}: while it runs, with a bounded total. Only the creator ends it. Challenge notices (chal_invite, chal_accept,
+//          chal_end) may go to people tied to the challenge, not only friends. The owner of a notice can mark it read or unread (rd). share/{uid} takes six
+//          per-category switches plus a pause flag, and a shared day may hold only the categories switched on (and nothing while paused). A neutral partner_end
+//          notice goes to a friend.
 // v4.0.0-alpha.6 (P5 Clubs): a new-shape Club (v 2) is a public summary in huddles/{id} (rounded area, time, kind, counts, host first name) plus a private
 //          detail in huddles/{id}/private/detail (exact spot, note, who is going) that only people going and the host can read (SEC-04). Joins, leaves,
 //          waitlist moves (the first in line is promoted by the person who leaves) and removals change both documents in one batch. Discovery lists need
@@ -118,16 +124,31 @@ service cloud.firestore {
       }
     }
 
+    // P6 (F10): cats holds one switch per category (food, water, sleep, workouts, acts, weight); a category missing from cats counts as on, except
+    // weight (the v3.13.1 default). paused stops sharing without losing the choices.
+    function catsOk(c) { return c is map && c.keys().hasOnly(['food', 'water', 'sleep', 'workouts', 'acts', 'weight'])
+      && (!('food' in c) || c.food is bool) && (!('water' in c) || c.water is bool) && (!('sleep' in c) || c.sleep is bool)
+      && (!('workouts' in c) || c.workouts is bool) && (!('acts' in c) || c.acts is bool) && (!('weight' in c) || c.weight is bool); }
+
     // What a partner may see (LC-06): written by the owner with only the categories they share. No profile, birthday or routes.
     match /share/{uid} {
       allow read: if verified() && (me() == uid || isPartner(uid));
       allow create, update: if signedIn() && me() == uid
-        && newData().keys().hasOnly(['T', 'cats', 'custom', 'at'])
+        && newData().keys().hasOnly(['T', 'cats', 'custom', 'at', 'paused'])
+        && (!('cats' in newData()) || catsOk(newData().cats))
+        && (!('paused' in newData()) || newData().paused is bool)
         && (!('custom' in newData()) || (newData().custom is list && newData().custom.size() <= 40));
       allow delete: if signedIn() && me() == uid;
       match /days/{day} {
+        // A shared day may hold only the categories switched on in the same batch (getAfter), and nothing at all while paused. Clearing is always fine.
+        function shareAfter() { return getAfter(/databases/$(database)/documents/share/$(uid)).data; }
+        function catOn(k) { return shareAfter().get('paused', false) != true && shareAfter().get('cats', {}).get(k, k != 'weight') != false; }
+        function daysCatsOk() {
+          return (!('food' in newData()) || catOn('food')) && (!('water' in newData()) || catOn('water')) && (!('sleep' in newData()) || catOn('sleep'))
+            && (!('sets' in newData()) || catOn('workouts')) && (!('acts' in newData()) || catOn('acts')) && (!('weight' in newData()) || catOn('weight'));
+        }
         allow read: if verified() && (me() == uid || isPartner(uid));
-        allow create, update: if signedIn() && me() == uid
+        allow create, update: if signedIn() && me() == uid && daysCatsOk()
           && newData().keys().hasOnly(['food', 'water', 'sleep', 'sets', 'acts', 'weight'])
           && (!('food' in newData()) || (newData().food is list && newData().food.size() <= 80))
           && (!('sets' in newData()) || (newData().sets is list && newData().sets.size() <= 200))
@@ -140,7 +161,8 @@ service cloud.firestore {
     match /partners/{id} {
       allow read: if verified() && me() in resource.data.members;
       allow create: if verified()
-        && newData().keys().hasOnly(['members', 'status', 'from', 'at'])
+        && newData().keys().hasOnly(['members', 'status', 'from', 'at', 'fcats'])
+        && (!('fcats' in newData()) || catsOk(newData().fcats))
         && newData().members.size() == 2 && me() in newData().members && newData().from == me()
         && newData().status == 'pending' && id == pairId(newData().members[0], newData().members[1])
         && isFriend(otherOf(newData().members)) && !blockedEither(otherOf(newData().members));
@@ -159,7 +181,7 @@ service cloud.firestore {
           && nid.matches('.*_' + me())
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
           && newData().from == me() && str(newData().fromName, 40)
-          && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel']
+          && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel', 'partner_end']
           && (!('text' in newData()) || str(newData().text, 140))
           && (!('emoji' in newData()) || str(newData().emoji, 8))
           && (!('ref' in newData()) || str(newData().ref, 80))
@@ -190,9 +212,28 @@ service cloud.firestore {
           && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^hud:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time
           && !blockedEither(uid)
           && clubNoteRel(newData().ref.split(':')[1], newData().kind);
-      }      allow read: if signedIn() && me() == uid;
-      allow create: if noteOk() || clubNoteOk();
+      }
+      // Challenge notices (P6): tied to a real challenge and the right people, not only friends. An invite goes to someone on its invited list, an accepted
+      // notice to another member, and the end notice only from the creator, after it ended, to a member.
+      function chalNoteOk() {
+        return verified() && me() != uid && nid.matches('.*_' + me())
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
+          && newData().from == me() && str(newData().fromName, 40)
+          && newData().kind in ['chal_invite', 'chal_accept', 'chal_end']
+          && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^chal:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time
+          && !blockedEither(uid)
+          && chalNoteRel(getAfter(chalPath(newData().ref.split(':')[1])).data, newData().kind);
+      }
+      function chalNoteRel(ch, k) {
+        return k == 'chal_invite' ? (me() in ch.members && uid in ch.invited)
+          : k == 'chal_accept' ? (me() in ch.members && uid in ch.members)
+          : (ch.by == me() && ch.get('ended', false) == true && uid in ch.members);
+      }
+      allow read: if signedIn() && me() == uid;
+      allow create: if noteOk() || clubNoteOk() || chalNoteOk();
       allow update: if noteOk() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';
+      // The owner marks a notice read or unread (F11): only the rd flag changes.
+      allow update: if signedIn() && me() == uid && changed().hasOnly(['rd']) && newData().rd is bool;
       allow delete: if signedIn() && me() == uid;
       allow delete: if verified() && resource.data.from == me()
         && (resource.data.kind != 'nudge' || request.time > resource.data.at + duration.value(2, 'd'));
@@ -763,6 +804,90 @@ service cloud.firestore {
     }
     // The owner dashboard counts the after-Club answers (counts only; never shown to hosts).
     match /{path=**}/after/{uid} { allow read: if isAdmin(); }
+
+    // Challenges (P6, F6). Kept apart from the Clubs rules above so each request stays well under the expression limit.
+    // challenges/{id}: by, byName, title, metric, target, start, end (day keys), startAt, endAt (ms, for the running check), members, invited, invby (who invited whom),
+    // at, and ended + endedAt once the creator ends it. People join only by accepting an invite, with a free slot in chalslots/{uid} (3 active at most).
+    function chalPath(cid) { return /databases/$(database)/documents/challenges/$(cid); }
+    function chalOf(cid) { return get(chalPath(cid)).data; }
+    function chalLive(c) { return c.get('ended', false) != true && c.endAt > request.time.toMillis(); }
+    function dateKey(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function chalDay(m) { return m == 'workouts' ? 10 : m == 'minutes' ? 1440 : m == 'distance' ? 200000 : 1; }
+    function lastOf(l) { return l[l.size() - 1]; }
+    function chalNew(d) {
+      return d.keys().hasOnly(['by', 'byName', 'title', 'metric', 'target', 'start', 'end', 'startAt', 'endAt', 'members', 'invited', 'invby', 'at'])
+        && okName(d.byName) && str(d.byName, 40) && str(d.title, 40) && d.title.size() > 0
+        && d.metric in ['workouts', 'minutes', 'distance', 'days']
+        && d.target is int && d.target >= 1 && d.target <= 100000
+        && dateKey(d.start) && dateKey(d.end) && d.start <= d.end
+        && d.startAt is number && d.endAt is number && d.endAt > d.startAt && d.endAt - d.startAt <= 2678400000
+        && d.endAt > request.time.toMillis() && d.startAt > request.time.toMillis() - 172800000 && d.startAt < request.time.toMillis() + 2678400000
+        && d.members == [me()] && d.invited == [] && d.invby is map && d.invby.size() == 0 && d.at == request.time;
+    }
+    // Three active challenges at most per person: a slot is free when its challenge is gone, ended, over, or the person has left it.
+    function chalFree(c) { return c == '' || !exists(chalPath(c)) || get(chalPath(c)).data.get('ended', false) == true
+      || get(chalPath(c)).data.endAt < request.time.toMillis() || !(me() in get(chalPath(c)).data.members); }
+    function chalSlotHeld(c) { let s = getAfter(/databases/$(database)/documents/chalslots/$(me())).data; return s.get('a', '') == c || s.get('b', '') == c || s.get('c', '') == c; }
+    function chalLiveSlot(c) { return c != '' && !chalFree(c); }
+    match /chalslots/{uid} {
+      allow read: if verified() && uid == me();
+      allow create: if verified() && uid == me() && newData().keys().size() == 1 && newData().keys().hasOnly(['a', 'b', 'c'])
+        && okSlot(newData().get('a', newData().get('b', newData().get('c', ''))));
+      allow update: if verified() && uid == me() && changed().size() == 1 && changed().hasOnly(['a', 'b', 'c'])
+        && newData().keys().hasOnly(['a', 'b', 'c'])
+        && (!('a' in changed()) || (okSlot(newData().a) && chalFree(resource.data.get('a', ''))))
+        && (!('b' in changed()) || (okSlot(newData().b) && chalFree(resource.data.get('b', ''))))
+        && (!('c' in changed()) || (okSlot(newData().c) && chalFree(resource.data.get('c', ''))));
+      allow delete: if verified() && uid == me() && !chalLiveSlot(resource.data.get('a', '')) && !chalLiveSlot(resource.data.get('b', '')) && !chalLiveSlot(resource.data.get('c', ''));
+    }
+    match /challenges/{cid} {
+      allow get, list: if verified() && (me() in resource.data.members || me() in resource.data.invited);
+      allow create: if verified() && chalNew(newData()) && newData().by == me() && chalSlotHeld(cid);
+      // A member invites one friend at a time. The inviter is recorded in invby, must be a friend of the invitee, and nobody is blocked either way.
+      allow update: if verified() && me() in resource.data.members && chalLive(resource.data)
+        && changed().hasOnly(['invited', 'invby'])
+        && newData().invited.size() == resource.data.invited.size() + 1 && newData().invited.hasAll(resource.data.invited)
+        && resource.data.members.size() + newData().invited.size() <= 20
+        && lastOf(newData().invited) != me() && !(lastOf(newData().invited) in resource.data.members)
+        && newData().invby.diff(resource.data.invby).affectedKeys().hasOnly([lastOf(newData().invited)])
+        && newData().invby[lastOf(newData().invited)] == me()
+        && isFriend(lastOf(newData().invited)) && !blockedEither(lastOf(newData().invited));
+      // The invited person alone moves themself into members, with a free slot, while the challenge runs, if the inviter is still in it and not blocked.
+      allow update: if verified() && me() in resource.data.invited && !(me() in resource.data.members) && chalLive(resource.data)
+        && changed().hasOnly(['members', 'invited', 'invby'])
+        && newData().members.size() == resource.data.members.size() + 1 && newData().members.hasAll(resource.data.members) && lastOf(newData().members) == me()
+        && newData().members.size() <= 20
+        && newData().invited.size() == resource.data.invited.size() - 1 && resource.data.invited.hasAll(newData().invited) && !(me() in newData().invited)
+        && newData().invby.diff(resource.data.invby).affectedKeys().hasOnly([me()]) && !(me() in newData().invby)
+        && resource.data.invby.get(me(), '') in resource.data.members && !blockedEither(resource.data.invby[me()])
+        && chalSlotHeld(cid);
+      // Decline: remove only yourself from invited.
+      allow update: if verified() && me() in resource.data.invited && changed().hasOnly(['invited', 'invby'])
+        && newData().invited.size() == resource.data.invited.size() - 1 && resource.data.invited.hasAll(newData().invited) && !(me() in newData().invited)
+        && newData().invby.diff(resource.data.invby).affectedKeys().hasOnly([me()]);
+      // Leave: remove only yourself from members. The creator ends the challenge instead.
+      allow update: if verified() && me() in resource.data.members && me() != resource.data.by && changed().hasOnly(['members'])
+        && newData().members.size() == resource.data.members.size() - 1 && resource.data.members.hasAll(newData().members) && !(me() in newData().members);
+      // End: only the creator, once, with the server time.
+      allow update: if verified() && resource.data.by == me() && resource.data.get('ended', false) != true
+        && changed().hasOnly(['ended', 'endedAt']) && newData().ended == true && newData().endedAt == request.time;
+      allow delete: if verified() && resource.data.by == me();
+      // Scores: each member's own app writes only their own score, while the challenge runs (a day of slack for time zones), with a total the metric allows.
+      match /scores/{suid} {
+        function runningNow() { let c = chalOf(cid); return c.get('ended', false) != true && request.time.toMillis() >= c.startAt - 86400000 && request.time.toMillis() <= c.endAt + 86400000; }
+        function scoreOk() {
+          let d = newData();
+          let c = chalOf(cid);
+          return d.keys().hasOnly(['total', 'd', 'name', 'at'])
+            && d.total is number && d.total >= 0 && d.d is list && d.d.size() >= 1 && d.d.size() <= 31
+            && d.total <= chalDay(c.metric) * d.d.size()
+            && okName(d.name) && d.at == request.time;
+        }
+        allow read: if verified() && me() in chalOf(cid).members;
+        allow create, update: if verified() && suid == me() && me() in chalOf(cid).members && runningNow() && scoreOk();
+        allow delete: if signedIn() && suid == me();
+      }
+    }
 
     // Safety reports and feedback: you can send them; the owner reads them. You can delete your own feedback (account deletion).
     match /reports/{id} {
