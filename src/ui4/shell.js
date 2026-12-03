@@ -24,9 +24,9 @@ export function tabBarHTML(view,badges){
     +`<button type="button" class="k-tab k-tab--log" data-act="quick" aria-label="Log: food, workout, run, weight, water, sleep or a win" aria-haspopup="dialog"><span class="k-tab-ic">${icon('plus',28)}</span><span>Log</span></button>`
     +tab('clubs','Clubs','map-pin','clubs',0)+tab('you','You','user','me',0);
 }
-// The "You" area keeps Profile and the old Track views as segments, so nothing is lost.
+// The "You" area has three segments. Food and Workouts open from the centre Log button and the Today screen (ui4/p3*.js).
 export function youSegHTML(current){
-  const seg=[['profile','Profile'],['today','Today'],['food','Food'],['gym','Gym'],['progress','Progress']];
+  const seg=[['profile','Profile'],['today','Today'],['progress','Progress']];
   return `<div class="k-seg is-scroll" role="tablist" aria-label="You">${seg.map(s=>`<button type="button" role="tab" aria-selected="${current===s[0]}" data-act="youseg" data-seg="${s[0]}">${s[1]}</button>`).join('')}</div>`;
 }
 // Crew has two segments: Friends (requests, crew, add) and Chats (DMs, groups, plans).

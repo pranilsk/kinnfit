@@ -79,7 +79,7 @@ export function pop() {
 export const A_render = () => { try { X.A.render(); } catch (e) { /* not ready */ } };
 export function closeAll() { st.sheet = null; while (st.stack.length) { const t = st.stack.pop(); if (t.p === 'chat' && REG.leaveChat) REG.leaveChat(); if (REG.leaves[t.p]) REG.leaves[t.p](t); } PG.close(); }
 export function openSheet(s) { st.sheet = s; draw(); }
-export function closeSheet() { st.sheet = null; draw(); }
+export function closeSheet() { st.sheet = null; const t = top(); if (t && t.p === 'repbase') { pop(); return; } draw(); }
 export function onEsc() { if (st.sheet) { closeSheet(); return true; } if (st.stack.length) { pop(); return true; } return false; }
 export const isOpen = () => st.stack.length > 0;
 
@@ -91,25 +91,7 @@ export function copyText(t) { return navigator.clipboard ? navigator.clipboard.w
 export function download(name, text, type) {
   try { const b = new Blob([text], { type: type || 'text/plain' }), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); return true; } catch (e) { return false; }
 }
-export async function report(o) {
-  const A = X.A;
-  await A.fb.add('reports', { by: U().uid, chat: o.chat, msg: o.msg, about: o.about, text: String(o.text || '').slice(0, 1000), reason: o.reason, note: String(o.note || '').slice(0, 1000), at: A.fb.now() });
-}
-export function reportSheet(s) {
-  const reasons = X.A.REPORT_REASONS;
-  return sheet(s.title || 'Report', `<div class="k-quote">${esc(C.clip(s.text, 200))}</div>
-    <p class="k-help">Reports are private. We review them and remove people who break the community guidelines.</p>
-    <fieldset class="k3-fs"><legend class="k-label">Why are you reporting this?</legend>${reasons.map(r => `<label class="k-opt"><input type="radio" name="kcrr" value="${esc(r)}" data-kcin="rreason"${s.reason === r ? ' checked' : ''}><span class="k-opt-main"><b>${esc(r)}</b></span></label>`).join('')}</fieldset>
-    <div class="k-field"><label class="k-label" for="kcrnote">Anything else? (optional)</label><textarea class="k-input" id="kcrnote" rows="3" maxlength="1000" data-kcin="rnote">${esc(st.f.rnote || '')}</textarea></div>
-    ${s.err ? err(s.err) : ''}<button type="button" class="k-btn k-btn--primary" ${act('sendreport')}${s.busy ? ' disabled' : ''}>Send report</button>`);
-}
-REG.sheets.report = reportSheet;
-REG.clicks.sendreport = async () => {
-  const s = st.sheet; if (!s || s.busy) return;
-  if (!s.reason) { s.err = 'Pick a reason first.'; draw(); return; }
-  if (!online()) { s.err = 'Needs internet.'; draw(); return; }
-  s.busy = true; s.err = ''; draw();
-  try { await report({ chat: s.chat, msg: s.msg, about: s.about, text: s.text, reason: s.reason, note: st.f.rnote }); st.f.rnote = ''; closeSheet(); X.A.toast('Report sent. Thanks for keeping KinnFit safe.'); }
-  catch (e) { s.busy = false; s.err = 'Couldn’t send the report. Try again.'; draw(); }
-};
-export function openReport(o) { st.f.rnote = ''; openSheet(Object.assign({ t: 'report' }, o)); }
+// The report sheet itself lives in ui4/p7.js (reasons, urgent panel, sending, reference). A report opened with no page on screen (a story, a feed post,
+// a comment) gets an empty see-through "repbase" page under the sheet, and closing the sheet takes the page away again.
+REG.views.repbase = () => '<div class="k-page k7-repbase" aria-hidden="true"></div>';
+export function openReport(o) { st.f.rnote = ''; if (!st.stack.length) { st.sheet = null; st.stack.push({ p: 'repbase' }); } openSheet(Object.assign({ t: 'report' }, o)); }

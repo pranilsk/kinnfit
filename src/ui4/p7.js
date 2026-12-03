@@ -63,12 +63,6 @@ REG.clicks.sendreport = async () => {
 REG.clicks.rsentview = () => { closeSheet(); openMyReports(); };
 REG.clicks.rsentblock = () => { const s = st.sheet, u = s && s.about; closeSheet(); if (u && REG.clicks.block) REG.clicks.block({dataset: {uid: u}}); };
 
-// The old sheet in app.js sends through here so every report has the same shape. Returns the reference.
-export async function sendOld(sh, note) {
-  const o = {chat: sh.chat, msg: sh.msg, about: sh.about, text: sh.text, reason: sh.reason, note};
-  const b = X.blockReason(o); if (b) throw Object.assign(new Error(b), {friendly: b});
-  const id = await X.sendReport(o); return SF.refOf(id);
-}
 export const openMyReports = () => { push({p: 'myreps'}); X.loadMine(true); };
 export function openMyReport(id) { push({p: 'myrep', id}); X.loadMine(false); }
 

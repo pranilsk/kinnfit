@@ -2,11 +2,11 @@
 // Bump VERSION whenever you upload new files.
 // v4.0: a new version WAITS until the page asks for it ({type:'SKIP_WAITING'} from the Reload banner) or every tab is closed,
 // so a page never runs old JS against a new cache in the middle of a run or workout. The first install activates at once.
-const VERSION = 'kinnfit-v4.0.0-alpha.8';
-const SHELL = ['./', 'index.html', 'style.css?v=4.0.0-alpha.8', 'app.js?v=4.0.0-alpha.8', 'fb.js', 'config.js?v=4.0.0-alpha.8',
+const VERSION = 'kinnfit-v4.0.0';
+const SHELL = ['./', 'index.html', 'style.css?v=4.0.0', 'app.js?v=4.0.0', 'fb.js', 'config.js?v=4.0.0',
   'ui4/icons.js', 'ui4/shell.js', 'ui4/states.js', 'ui4/core/format.js', 'ui4/core/dom.js', 'ui4/core/toast.js', 'ui4/core/dialog.js', 'ui4/core/forms.js',
   'ui4/p1.js', 'ui4/p2.js', 'ui4/p4.js', 'ui4/p4x.js', 'ui4/p4m.js', 'ui4/p5.js', 'ui4/p5x.js', 'ui4/p5h.js', 'ui4/clubs.js', 'ui4/areas.js', 'ui4/p6.js', 'ui4/p6x.js', 'ui4/p6a.js', 'ui4/p6c.js', 'ui4/safety.js', 'ui4/p7.js', 'ui4/p7x.js', 'ui4/p7o.js', 'ui4/progress.js', 'ui4/challenges.js', 'ui4/couples.js', 'ui4/alerts.js', 'ui4/crew.js', 'ui4/qr.js', 'ui4/p3.js', 'ui4/p3f.js', 'ui4/p3w.js', 'ui4/p3r.js', 'ui4/log.js', 'ui4/kit.js', 'ui4/core/pages.js', 'ui4/core/ctx.js', 'ui4/feed.js', 'ui4/story.js', 'ui4/auth.js', 'ui4/setup.js', 'ui4/settings.js', 'ui4/account.js', 'ui4/identity.js', 'ui4/legal.js',
-  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'club-empty.jpg', 'terms.html', 'privacy.html', 'guidelines.html'];
+  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'terms.html', 'privacy.html', 'guidelines.html'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL))); });
 self.addEventListener('message', (e) => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))); self.clients.claim(); });

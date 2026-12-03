@@ -18,7 +18,7 @@ import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.0.0-alpha.8';
+const VERSION = '4.0.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 const TERMS_VERSION = '2026-11-30';
@@ -173,13 +173,10 @@ const EXERCISES = [
  ['surya','Surya Namaskar (rounds)','Full body','bw',4,12,1],['skipex','Skipping (seconds)','Full body','bw',60,180,10,'sec']
 ].map(e=>({id:e[0],name:e[1],group:e[2],kind:e[3],lo:e[4],hi:e[5],inc:e[6],unit:e[7]||'reps'}));
 const DEFAULT_GYM = ['bench','squat','dead','ohp','pull','row'];
-const QUICK = [['food','Log food','What did you eat?','var(--peach)'],['gym','Log a gym set','Pick an exercise','var(--lav)'],['weight','Log weight','Today’s weigh-in','#FFD66B'],['win','Share an achievement','Friends will see it','#B8E1FF']];
-const SLOTS = ['Breakfast','Lunch','Snack','Dinner'];
 const ACTIVITY = [['Mostly sitting',1.2],['Light (1–3 days a week)',1.375],['Moderate (3–5 days)',1.55],['Very active (6–7 days)',1.725]];
 const GOALS = [['lose','Lose fat',-400],['keep','Stay where I am',0],['gain','Build muscle',250]];
 const FEEDBACK_TYPES = ['Idea','Bug','Slow loading','Lost data','Stats','Something else'];
 const REPORT_REASONS = SF.REASON_LABELS; // v4.0.0-alpha.8 (LC-11): one list for every surface, in ui4/safety.js (child safety first; adds hate, self-harm and intimate images)
-const NUDGES = ['👋 Let’s move today?','🔥 Keep the streak going!','🏃 Walk later? I’m in.'];
 
 // ---------------- helpers ----------------
 // Pick an image file from the device.
@@ -275,9 +272,7 @@ function dayWrite(k, data){
 }
 const actRaw = a=>a._raw||(a.id?{id:a.id,kind:a.kind,min:a.min}:{kind:a.kind,min:a.min});
 function addFoodEntry(k,e){S.food[k]=(S.food[k]||[]).concat([e]);return dayWrite(k,{food:fb.arrAdd(e)});}
-function rmFoodEntry(k,e){S.food[k]=(S.food[k]||[]).filter(x=>x!==e&&x.id!==e.id);return dayWrite(k,{food:fb.arrDel(e)});}
 function addSet(k,x){let s=S.sessions.find(z=>z.date===k);if(!s){s={date:k,sets:[]};S.sessions.push(s);S.sessions.sort((a,b)=>a.date<b.date?-1:1);}s.sets.push(x);return dayWrite(k,{sets:fb.arrAdd(x)});}
-function rmSet(k,x){const s=S.sessions.find(z=>z.date===k);if(s)s.sets=s.sets.filter(y=>y!==x);return dayWrite(k,{sets:fb.arrDel(x)});}
 function addAct(k,kind,min,id){const raw={id:id||('a'+Date.now()),kind:kind,min:min};S.acts.push({date:k,kind:kind,min:min,id:raw.id,_raw:raw});return dayWrite(k,{acts:fb.arrAdd(raw)});}
 function rmAct(a){S.acts=S.acts.filter(x=>x!==a);return dayWrite(a.date,{acts:fb.arrDel(actRaw(a))});}
 // Profile and settings: write only the fields that changed (nested maps merge field by field).
@@ -472,13 +467,8 @@ function startListeners(){
   watchPartner();
   unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();render();},err));
   unsubs.push(fb.watch('chats',{where:[['members','array-contains',U.uid]]},rows=>{
-    const before=social.chats||[];
     social.chats=rows.sort((a,b)=>(b.lastAt||0)-(a.lastAt||0));
-    if(view.chat&&!rows.find(c=>c.id===view.chat)&&!view.chatPendingCreate){
-      const was=before.find(c=>c.id===view.chat); closeChat();
-      if(was&&was.type==='group'&&view.leaving!==was.id) toast('You were removed from '+(was.name||'the group')+'.');
-    }
-    render(); if(view.chat){renderChatHead();renderPlans();} refreshAllPlans(false);
+    render(); refreshAllPlans(false);
   },err));
   // Changes made on your other phone or tab show up here too.
   unsubs.push(fb.watch(`users/${U.uid}/days`,{idFrom:addDays(today(),-2)},rows=>{
@@ -514,7 +504,6 @@ async function refreshPubs(force){
 function foodOf(id){return FOODS.find(f=>f.id===id)||S.custom.find(f=>f.id===id);}
 function dayTotals(k){const t={kcal:0,p:0,c:0,f:0};(S.food[k]||[]).forEach(e=>{const f=foodOf(e.food);if(!f)return;t.kcal+=f.kcal*e.qty;t.p+=f.p*e.qty;t.c+=f.c*e.qty;t.f+=f.f*e.qty;});return t;}
 function bmr(p){return 10*p.weight+6.25*p.height-5*p.age+(p.sex==='f'?-161:p.sex==='x'?-78:5);}
-function weightSeries(n){const out=[];const t=today();for(let i=n-1;i>=0;i--){const k=addDays(t,-i);out.push({k:k,w:S.weights[k]});}return out;}
 function avg7(k){let s=0,c=0;for(let i=0;i<7;i++){const w=S.weights[addDays(k,-i)];if(w){s+=w;c++;}}return c?s/c:null;}
 function realBurn(){
   const t=today(); const pts=[]; let intake=0, days=0;
@@ -578,12 +567,6 @@ function nextFor(ex){
   if(!w&&ex.kind!=='bw') return {w:startW(ex),r:ex.lo,text:'Next time: add the weight you use, like '+startW(ex)+' kg × '+ex.lo};
   return {w:w,r:r,text:'Next time: '+(w?w+' kg × ':'bodyweight × ')+r+u+' on every set'};
 }
-function plateau(ex){
-  const h=exHistory(ex.id); if(h.length<4) return false;
-  const cut=addDays(today(),-21);
-  const before=h.filter(x=>x.date<cut).map(x=>x.best), recent=h.filter(x=>x.date>=cut).map(x=>x.best);
-  return before.length && recent.length>=3 && Math.max(...recent) <= Math.max(...before)+0.01;
-}
 function weekMinutes(){
   const from=addDays(today(),-6); let m=0;
   S.sessions.forEach(s=>{if(s.date>=from) m+=s.sets.length*3;});
@@ -602,7 +585,6 @@ function startW(ex){return {bb:20,db:5,mc:10,cb:10,kb:8,bw:0}[ex.kind]??10;}
 function myGym(){return (S.gym||DEFAULT_GYM).map(exOf).filter(Boolean);}
 function bwMode(ex,sets){return (ex.kind==='bw'||ex.unit==='sec')&&sets.every(x=>!x.w);}
 function setText(ex,x){if(ex.unit==='sec')return (x.w?x.w+' kg · ':'')+x.r+' sec';return (x.w?x.w+' kg × ':(ex.kind==='bw'?'BW × ':''))+x.r;}
-function todaySession(){const t=today();let s=S.sessions.find(x=>x.date===t);if(!s){s={date:t,sets:[]};S.sessions.push(s);}return s;}
 // What friends see. "Moved" means a workout or activity; logging food or water only counts as "checked in".
 // Times are shown in the viewer's own time zone, and old streaks and minutes aren't shown as if they were current.
 function lastDayOf(p){if(!p)return '';if(p.lastAt&&p.lastActive)return dayKey(p.lastAt);return p.lastActive||'';}
@@ -625,7 +607,6 @@ function unreadCount(){
 }
 function isHiddenChat(c){return c.type==='dm'&&c.members.some(m=>S.blocked.includes(m));}
 function chatTitle(c){if(c.type==='group')return c.name||'Group';const o=Object.keys(c.names||{}).find(k=>k!==U.uid)||c.members.find(m=>m!==U.uid);return (social.pubs[o]&&social.pubs[o].name)||(c.names&&c.names[o])||'Friend';}
-function otherOf(c){return c.members.find(m=>m!==U.uid)||Object.keys(c.names||{}).find(k=>k!==U.uid);}
 
 // ---------------- icons ----------------
 const ICON = {
@@ -713,7 +694,7 @@ function vToday(){
   ${starterCard()}
   ${dailyCard()}
   <section class="card" aria-label="Today’s food">
-    <div class="row between"><span class="label">Eaten today</span><button class="label" data-act="tab" data-tab="food" style="color:var(--accent)">Log food</button></div>
+    <div class="row between"><span class="label">Eaten today</span><button class="label" data-act="k3" data-k3="log" data-q="food" style="color:var(--accent)">Log food</button></div>
     <div class="row" style="align-items:baseline;gap:6px"><span class="num" style="font-size:40px;font-weight:800;letter-spacing:-.05em;line-height:1">${fmt(d.kcal)}</span><span class="label">/ ${fmt(T.kLo)}–${fmt(T.kHi)} kcal</span></div>
     ${kcalBar(T,d)}
     <span class="small-note">${kcalLeft(T,d)}</span>
@@ -721,7 +702,7 @@ function vToday(){
   </section>
   ${needP>40&&d.kcal>0?`<div class="tip">Protein is at ${fmt(d.p)} g of ${T.p} g. Paneer bhurji, 3 eggs or a bowl of soya chunks later today closes most of the gap.</div>`:''}
   <div class="grid2">
-    <button class="card" data-act="tab" data-tab="gym" style="text-align:left;gap:6px"><span class="label">Next lift</span><span style="font-weight:800;font-size:15px">${nextEx?esc(nextEx.e.name):'Log your first set'}</span><span class="small-note" style="color:var(--accent)">${nextEx?esc(nextEx.n.text.replace('Next time: ','')):'Log workout'}</span></button>
+    <button class="card" data-act="k3" data-k3="log" data-q="gym" style="text-align:left;gap:6px"><span class="label">Next lift</span><span style="font-weight:800;font-size:15px">${nextEx?esc(nextEx.e.name):'Log your first set'}</span><span class="small-note" style="color:var(--accent)">${nextEx?esc(nextEx.n.text.replace('Next time: ','')):'Log workout'}</span></button>
     <button class="card" data-act="tab" data-tab="progress" style="text-align:left;gap:6px"><span class="label">Weight, 7-day avg</span><span class="num" style="font-weight:800;font-size:15px">${w7?r1(w7)+' kg':'Not logged'}</span><span class="small-note" style="color:${w7&&w7prev&&w7<w7prev?'var(--good)':'var(--muted)'}">${w7&&w7prev?kgDiff(w7,w7prev,'last week'):'Log a few days to see a trend'}</span></button>
   </div>`;
 }
@@ -736,242 +717,12 @@ function macroRow(d,T){
   const m=[['Protein','p','var(--indigo)'],['Carbs','c','var(--coral)'],['Fat','f','#9BCB2E']];
   return `<div class="grid3">${m.map(x=>`<div style="display:flex;flex-direction:column;gap:5px"><span class="label">${x[0]}</span><span class="num" style="font-weight:800;font-size:14px">${fmt(d[x[1]])} / ${T[x[1]]} g</span><div class="bar" style="height:5px"><span style="width:${Math.min(100,T[x[1]]?d[x[1]]/T[x[1]]*100:0)}%;background:${x[2]}"></span></div></div>`).join('')}</div>`;
 }
-function allYesterdayBtn(k){
-  const prev=(S.food[addDays(k,-1)]||[]).filter(e=>foodOf(e.food));
-  if(!prev.length) return '';
-  const kc=prev.reduce((s,e)=>s+foodOf(e.food).kcal*e.qty,0);
-  return `<button class="cta ghost" data-act="sameallyday" style="justify-content:space-between"><span>⟳ Same as yesterday — all meals</span><span class="small-note">${prev.length} items · ${fmt(kc)} kcal</span></button>`;
-}
-function foodDateBar(k){
-  const future=k>today(), past=k<today();
-  return `<div class="card datebar">
-    <button class="datenav" data-act="fooddate" data-d="-1" aria-label="Previous day">‹</button>
-    <label class="datectr"><b>${foodDateLabel(k)}</b>${future?'<span class="dtag plan">Pre-plan</span>':past?'<span class="dtag past">Past day</span>':''}<input type="date" id="fdinput" value="${k}" min="${addDays(today(),-365)}" max="${addDays(today(),60)}" aria-label="Pick a date"></label>
-    <button class="datenav" data-act="fooddate" data-d="1" aria-label="Next day" ${k>=addDays(today(),60)?'disabled':''}>›</button>
-  </div>`;
-}
-function vFood(){
-  const k=fdate(), T=targets(), d=dayTotals(k), entries=S.food[k]||[];
-  return trackHead()+
-  foodDateBar(k)+`
-  <section class="card">
-    <div class="row" style="align-items:baseline;gap:6px"><span class="num" style="font-size:34px;font-weight:800;letter-spacing:-.045em;line-height:1">${fmt(d.kcal)}</span><span class="label">of ${fmt(T.kLo)}–${fmt(T.kHi)} kcal ${k===today()?'today':''}</span></div>
-    ${kcalBar(T,d)}
-    <span class="small-note">${kcalLeft(T,d)}</span>
-    ${macroRow(d,T)}
-  </section>`+
-  allYesterdayBtn(k)+
-  (k===today()?monthDietCard():'')+
-  SLOTS.map(slot=>mealCard(slot,entries,k)).join('');
-}
-function monthDietCard(){
-  const T=targets(), now=new Date(today()+'T00:00:00'), y=now.getFullYear(), mo=now.getMonth();
-  const daysIn=new Date(y,mo+1,0).getDate(); const MN=['January','February','March','April','May','June','July','August','September','October','November','December'][mo];
-  let logged=0,onTrack=0,kcalSum=0,protSum=0,cells='';
-  for(let dd=1;dd<=daysIn;dd++){
-    const k=y+'-'+String(mo+1).padStart(2,'0')+'-'+String(dd).padStart(2,'0'), fut=k>today();
-    const entries=S.food[k];
-    if(entries&&entries.length){ const t=dayTotals(k); logged++; kcalSum+=t.kcal; protSum+=t.p;
-      const cls=t.kcal>T.kHi?'over':(t.kcal>=T.kLo?'good':'under'); if(t.kcal<=T.kHi) onTrack++;
-      cells+=`<span class="mdcell ${cls}" title="${dd}: ${fmt(t.kcal)} kcal"></span>`;
-    } else cells+=`<span class="mdcell ${fut?'fut':'none'}"></span>`;
-  }
-  const avgK=logged?Math.round(kcalSum/logged):0, avgP=logged?Math.round(protSum/logged):0;
-  const verdict=!logged?'Log your meals to see how your month is going.':(onTrack>=logged*0.8?'Great consistency this month 💪':onTrack>=logged*0.5?'A solid month — keep it steady.':'A few heavy days — aim for your range.');
-  return `<details class="card mdcard"><summary><div class="row between" style="width:100%"><h2 style="font-size:16px;margin:0">📅 ${MN} diet</h2><span class="pill">${logged?onTrack+'/'+logged+' on track':'no days yet'}</span></div></summary>
-    <div class="mdgrid">${cells}</div>
-    <div class="planrows" style="margin-top:4px"><div><span>Days logged</span><b class="num">${logged} of ${daysIn}</b></div><div><span>Avg calories</span><b class="num">${fmt(avgK)} <small style="color:var(--muted);font-weight:600">/ ${fmt(T.kLo)}–${fmt(T.kHi)}</small></b></div><div><span>Avg protein</span><b class="num">${avgP} / ${T.p} g</b></div></div>
-    <span class="small-note">${esc(verdict)}</span>
-    <span class="small-note"><span class="mdkey good"></span> in range · <span class="mdkey over"></span> over · <span class="mdkey under"></span> under</span>
-  </details>`;
-}
-function mealCard(slot,entries,k){
-  const es=entries.filter(e=>e.slot===slot);
-  const kc=es.reduce((a,e)=>a+(foodOf(e.food)?foodOf(e.food).kcal*e.qty:0),0);
-  const adding=view.foodAdding===slot, q=view.search.trim().toLowerCase();
-  const mine=S.custom.filter(f=>!f.hidden);
-  const results=adding&&q?FOODS.concat(mine).filter(f=>f.name.toLowerCase().includes(q)).slice(0,8):[];
-  const shortQ=view.search.trim().length>22?view.search.trim().slice(0,20)+'…':view.search.trim();
-  const entryList=es.length?`<div class="list">${es.map(e=>{const f=foodOf(e.food);if(!f)return'';return `<div class="item"><div class="grow"><div class="name">${esc(f.name)}</div><div class="meta">${e.qty} × ${esc(f.serving)} · ${fmt(f.kcal*e.qty)} kcal · ${r1(f.p*e.qty)} g protein</div></div><button class="x" data-act="rmfood" data-id="${esc(e.id)}" aria-label="Remove ${esc(f.name)}">×</button></div>`;}).join('')}</div>`:'';
-  let add;
-  if(adding){
-    const favs=(S.favFoods||[]).map(id=>foodOf(id)).filter(Boolean), rec=recentFoods();
-    const qchip=(f,qy,star)=>`<button class="chip qchip" data-act="qfood" data-food="${esc(f.id)}" data-qty="${qy}">${star?gi('star',1)+' ':''}${esc(f.name)}${qy!==1?' ×'+qy:''}</button>`;
-    add=`<div class="addfoodbox">
-      <input id="search" class="input" placeholder="Search dishes — roti, dal, idli…" value="${esc(view.search)}" autocomplete="off">
-      ${!q&&(favs.length||rec.length)?`${favs.length?`<div class="chips">${favs.map(f=>qchip(f,lastQtyOf(f.id),true)).join('')}</div>`:''}${rec.length?`<span class="label">Recent</span><div class="chips">${rec.map(x=>qchip(x.f,x.qty,false)).join('')}</div>`:''}`:''}
-      ${q?`<div class="list">${results.map(f=>`<div class="item"><div class="grow"><div class="name">${esc(f.name)}</div><div class="meta">${esc(f.serving)} · ${fmt(f.kcal)} kcal · ${r1(f.p)} g protein</div></div><button class="chip" data-act="pick" data-food="${f.id}">Add</button></div>`).join('')}<div class="small-note">${results.length?'Not listed? ':'No match. '}<button data-act="sheet" data-sheet="custom" style="color:var(--accent);font-weight:800">Add “${esc(shortQ)}” yourself</button></div></div>`:''}
-      <button class="linkbtn" data-act="foodadddone" style="align-self:flex-start">Done</button>
-    </div>`;
-  } else {
-    add=`<button class="cta ghost small" data-act="foodadd" data-slot="${slot}" style="justify-content:center">+ Add food</button>${!es.length?sameAsYesterday(slot,k):''}`;
-  }
-  return `<section class="card mealcard" aria-label="${slot}"><div class="row between"><h2 style="font-size:17px">${slot}</h2><span class="label num">${fmt(kc)} kcal</span></div>${entryList}${add}</section>`;
-}
-function calRange(days){let kc=0,d=0;for(let i=0;i<days;i++){const k=addDays(today(),-i),e=S.food[k];if(e&&e.length){kc+=dayTotals(k).kcal;d++;}}return {kc:Math.round(kc),d,avg:d?Math.round(kc/d):0};}
-function reportChart(pts,col,band){
-  if(!pts||pts.length<2) return '<p class="sub">Not enough data yet to show a trend — keep logging.</p>';
-  const W=700,H=190,padL=46,padR=16,padT=14,padB=30, vals=pts.map(p=>p.v);
-  let lo=Math.min(...vals),hi=Math.max(...vals); if(band){lo=Math.min(lo,band[0]);hi=Math.max(hi,band[1]);}
-  const g=(hi-lo)*0.12||10; lo=Math.floor(lo-g); hi=Math.ceil(hi+g); if(hi<=lo)hi=lo+1;
-  const x=i=>padL+(W-padL-padR)*(i/(pts.length-1)), y=v=>H-padB-(v-lo)/(hi-lo)*(H-padT-padB);
-  const line=pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(p.v).toFixed(1)).join(' ');
-  const area=line+` L${x(pts.length-1).toFixed(1)},${H-padB} L${x(0).toFixed(1)},${H-padB} Z`;
-  const bandR=band?`<rect x="${padL}" y="${y(band[1]).toFixed(1)}" width="${W-padL-padR}" height="${Math.max(1,y(band[0])-y(band[1])).toFixed(1)}" fill="#2F7D22" opacity="0.08"/><text x="${W-padR-2}" y="${(y(band[1])-3).toFixed(1)}" font-size="9" fill="#2F7D22" text-anchor="end">target</text>`:'';
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="font-family:inherit;max-width:100%">
-    ${bandR}
-    <line x1="${padL}" x2="${W-padR}" y1="${y(hi).toFixed(1)}" y2="${y(hi).toFixed(1)}" stroke="#eee"/><line x1="${padL}" x2="${W-padR}" y1="${y(lo).toFixed(1)}" y2="${y(lo).toFixed(1)}" stroke="#eee"/>
-    <text x="6" y="${(y(hi)+4).toFixed(1)}" font-size="10" fill="#999">${fmt(hi)}</text><text x="6" y="${(y(lo)+4).toFixed(1)}" font-size="10" fill="#999">${fmt(lo)}</text>
-    <path d="${area}" fill="${col}" opacity="0.12"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${x(pts.length-1).toFixed(1)}" cy="${y(pts[pts.length-1].v).toFixed(1)}" r="3.6" fill="${col}"/>
-    <text x="${padL}" y="${H-9}" font-size="10" fill="#999">${esc(pts[0].label)}</text><text x="${W-padR}" y="${H-9}" font-size="10" fill="#999" text-anchor="end">${esc(pts[pts.length-1].label)}</text>
-  </svg>`;
-}
-function downloadReport(){
-  const p=S.profile||{}, name=esc(myName()), T=targets();
-  const wk=calRange(7), mo=calRange(30), yr=calRange(365);
-  const sess=S.sessions.filter(s=>s.sets&&s.sets.length);
-  const totalSets=sess.reduce((a,s)=>a+s.sets.length,0);
-  const totalVol=Math.round(sess.reduce((a,s)=>a+s.sets.reduce((x,y)=>x+((y.w||0)*(y.r||0)),0),0));
-  const byEx={}; sess.forEach(s=>s.sets.forEach(x=>{(byEx[x.ex]=byEx[x.ex]||[]).push(x);}));
-  const exRows=Object.keys(byEx).map(id=>{const ex=exOf(id);if(!ex)return '';const sets=byEx[id];const bestW=Math.max(0,...sets.map(x=>x.w||0));return `<tr><td>${esc(ex.name)}</td><td>${esc(ex.group)}</td><td>${sets.length}</td><td>${bestW?bestW+' kg':'BW'}</td></tr>`;}).filter(Boolean).join('');
-  // progress data
-  const calPts=[]; for(let i=29;i>=0;i--){const k=addDays(today(),-i);if(S.food[k]&&S.food[k].length)calPts.push({label:short(k),v:Math.round(dayTotals(k).kcal)});}
-  const wkeys=Object.keys(S.weights||{}).filter(k=>k>=addDays(today(),-120)).sort(); const wPts=wkeys.map(k=>({label:short(k),v:r1(S.weights[k])}));
-  const volByDay={}; sess.slice().sort((a,b)=>a.date<b.date?-1:1).forEach(s=>{volByDay[s.date]=Math.round(s.sets.reduce((x,y)=>x+((y.w||0)*(y.r||0)),0));});
-  const volPts=Object.keys(volByDay).slice(-20).map(k=>({label:short(k),v:volByDay[k]}));
-  const css='body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#16161d;margin:0;padding:28px;max-width:760px}h1{font-size:24px;margin:0 0 2px}h2{font-size:16px;margin:26px 0 8px;border-bottom:2px solid #5759F5;padding-bottom:4px}h3{font-size:13px;margin:16px 0 4px;color:#4648E0}.sub{color:#666;font-size:13px;margin:0 0 4px}.cards{display:flex;gap:10px;margin-top:8px}.c{flex:1;border:1px solid #e3e0d8;border-radius:10px;padding:12px}.c b{font-size:24px}.c u{font-size:12px;text-decoration:none;color:#666}.c span{display:block;color:#666;font-size:11px;font-weight:700;text-transform:uppercase}table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{text-align:left;padding:5px 6px;border-bottom:1px solid #eee}th{color:#666;font-size:11px;text-transform:uppercase}svg{break-inside:avoid}@media print{a{display:none}}';
-  const rangeCard=(t,r)=>`<div class="c"><span>${t}</span><b>${fmt(r.avg)}</b> <u>kcal/day</u><br><span style="text-transform:none;font-weight:600;margin-top:5px">avg over ${r.d} logged day${r.d===1?'':'s'}</span></div>`;
-  const html=`<!doctype html><html><head><meta charset="utf-8"><title>KinnFit report — ${name}</title><style>${css}</style></head><body>
-    <h1>KinnFit — ${name}</h1><p class="sub">Generated ${new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'})} · ${p.height||'–'} cm · ${r1(S.weights[today()]||p.weight||0)} kg</p>
-    <h2>Calories — daily average</h2><div class="cards">${rangeCard('This week',wk)}${rangeCard('This month',mo)}${rangeCard('This year',yr)}</div>
-    <h3>Calories per day — last 30 days</h3>${reportChart(calPts,'#5759F5',[T.kLo,T.kHi])}
-    ${wPts.length>=2?`<h3>Body weight</h3>${reportChart(wPts,'#12916B')}`:''}
-    <h2>Gym summary</h2><div class="cards"><div class="c"><span>Sessions</span><b>${fmt(sess.length)}</b></div><div class="c"><span>Total sets</span><b>${fmt(totalSets)}</b></div><div class="c"><span>Volume lifted</span><b>${fmt(totalVol)}</b> <u>kg</u></div></div>
-    ${volPts.length>=2?`<h3>Volume per session — last ${volPts.length}</h3>${reportChart(volPts,'#FF6A3D')}`:''}
-    <h2>Exercises</h2><table><tr><th>Exercise</th><th>Group</th><th>Sets</th><th>Top weight</th></tr>${exRows||'<tr><td colspan=4>No gym sets logged yet.</td></tr>'}</table>
-    <p class="sub" style="margin-top:24px">Daily averages shown (not totals). Use your browser’s “Save as PDF” in the print dialog.</p>
-    </body></html>`;
-  const w=window.open('','_blank');
-  if(!w){toast('Allow pop-ups for KinnFit to open the report.');return;}
-  w.document.write(html); w.document.close(); w.focus(); setTimeout(()=>{try{w.print();}catch(e){}},500);
-}
-function vGym(){
-  const sess=S.sessions.find(s=>s.date===today());
-  const list=view.workout?view.workout.ex.map(exOf).filter(Boolean):myGym();
-  const todayList=sess&&sess.sets.length?[...new Set(sess.sets.map(x=>x.ex))].map(id=>{const ex=exOf(id);return ex?esc(ex.name)+' '+sess.sets.filter(x=>x.ex===id).length+'\u00d7':'';}).filter(Boolean):[];
-  return trackHead()+
-  (todayList.length?`<div class="banner" style="background:var(--lime);color:#16161D">Today: ${todayList.join(' \u00b7 ')}</div>`:'')+
-  workoutCard()+
-  (list.length?'':`<div class="card"><span class="small-note">Your list is empty. Add the exercises you do from ${EXERCISES.length}+ in the library.</span></div>`)+
-  list.map(ex=>gymCard(ex,sess)).join('')+
-  `<button class="cta ghost" data-act="sheet" data-sheet="addex" style="justify-content:center">+ Add an exercise</button>`+
-  `<div class="row" style="gap:8px"><button class="cta ghost small" data-act="openwarmup" style="flex:1;justify-content:center">${gi('yoga')} Warm-up & cool-down</button><button class="cta ghost small" data-act="opentimer" style="flex:1;justify-content:center">${gi('timer')} Timer</button></div>`+
-  `<button class="cta ghost" data-act="dlreport" style="justify-content:center">${gi('chart')} Download report (PDF)</button><span class="small-note" style="text-align:center">Your full gym log plus weekly, monthly and yearly calories — opens a printable page you can save as PDF.</span>`;
-}
 // Anatomical body map: a human silhouette with the target muscle group highlighted.
-function muscleMap(group){
-  const back=group==='Back', ON=c=>group==='Full body'||c===group, cls=c=>'m'+(ON(c)?' on':'');
-  const sil='M22 3 a5.2 5.2 0 0 1 0 10.4 a5.2 5.2 0 0 1 0 -10.4 M16.5 13.5 q5.5 2 11 0 l3 3 l3.5 15 l-3 1 l-3-11 q.4 6 .3 11 l1 13 l-1.5 15 l-3.8 0 l-1.2-14 l-.8-9 h-1.6 l-.8 9 l-1.2 14 l-3.8 0 l-1.5-15 l1-13 q-.1-5 .3-11 l-3 11 l-3-1 l3.5-15 z';
-  const front='<path class="'+cls('Shoulders')+'" d="M15.5 16.5 q-3 .3 -4.3 3 q-.6 1.4 2 1.8 q2.2 .3 3.4-1.4 z"/><path class="'+cls('Shoulders')+'" d="M28.5 16.5 q3 .3 4.3 3 q.6 1.4-2 1.8 q-2.2 .3-3.4-1.4 z"/>'+
-    '<path class="'+cls('Chest')+'" d="M21.4 17.5 q-4.8-.6-6.2 2.1 q-.7 3.2 .6 5.4 q3.3 1.6 5.6-.4 z"/><path class="'+cls('Chest')+'" d="M22.6 17.5 q4.8-.6 6.2 2.1 q.7 3.2-.6 5.4 q-3.3 1.6-5.6-.4 z"/>'+
-    '<path class="'+cls('Arms')+'" d="M12.4 19.5 q-2.3 .6-3 3 l-2 8.5 l2.3 .7 l2.3-9 q.4-2 1.2-3 z"/><path class="'+cls('Arms')+'" d="M31.6 19.5 q2.3 .6 3 3 l2 8.5 l-2.3 .7 l-2.3-9 q-.4-2-1.2-3 z"/>'+
-    '<path class="'+cls('Core')+'" d="M18.6 26.5 h6.8 l-.5 12.5 q-2.9 1.4-5.8 0 z"/>'+
-    '<path class="'+cls('Legs')+'" d="M16.2 41 q2.9 1.2 5.3 .2 l-.3 16 l-4 .2 z"/><path class="'+cls('Legs')+'" d="M27.8 41 q-2.9 1.2-5.3 .2 l.3 16 l4 .2 z"/>';
-  const bk='<path class="m on" d="M15.5 16.5 q6.5 2.5 13 0 l-1 3.5 q-5.5 2-11 0 z"/><path class="m on" d="M16.5 20.5 q5.5 2 11 0 l-2.5 13 q-3 1.4-6 0 z"/>';
-  const grid=(group==='Core'||group==='Full body')?'<g class="mgrid"><path d="M21.6 27 v11.5 M19 30.5 h5.6 M19 34 h5.6"/></g>':'';
-  return '<svg class="musclemap" viewBox="0 0 44 78" aria-label="'+esc(group)+' muscle group" role="img"><path class="mbase" d="'+sil+'"/>'+(back?bk:front)+grid+'</svg>';
-}
-const CHEV_D='<svg class="gymchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
-function gymCard(ex,sess){
-  const open=view.exOpen===ex.id, unit=ex.unit==='sec'?'sec':'reps';
-  const todaySets=sess?sess.sets.filter(x=>x.ex===ex.id):[];
-  const h=exHistory(ex.id), lastH=h.length?h[h.length-1]:null, bw=lastH?lastH.bw:(ex.kind==='bw'||ex.unit==='sec');
-  const lastLine=lastH?('Last: '+lastH.sets.map(x=>setText(ex,x)).join(', ')):'No sets yet';
-  const head=`<button data-act="exopen" data-ex="${esc(ex.id)}" class="gymhead${open?' o':''}" aria-expanded="${open}">`+
-      muscleMap(ex.group)+
-      `<span class="gyminfo"><span class="gymname">${esc(ex.name)}</span><span class="gymsub">${esc(ex.group)} \u00b7 ${EQUIP[ex.kind]||''}</span>`+
-      (todaySets.length?`<span class="gymtoday">Today: ${todaySets.length} set${todaySets.length>1?'s':''}</span>`:`<span class="gymlast">${esc(lastLine)}</span>`)+
-      `</span>${CHEV_D}</button>`;
-  if(!open) return `<section class="card gymcard">${head}</section>`;
-  const n=nextFor(ex);
-  const gw=view.gW!=null?view.gW:(n?n.w:(ex.unit==='sec'?0:startW(ex)));
-  const gr=view.gR!=null?view.gR:(n?n.r:ex.lo);
-  const wtxt=gw?gw+' kg':(ex.kind==='bw'||ex.unit==='sec'?'Bodyweight':'0 kg');
-  const best=h.length?Math.max(0,...h.filter(x=>x.bw===bw).map(x=>x.best)):0;
-  const rr=repRecords(h);
-  const body=`
-    <div class="logrow">
-      <div class="field"><span class="flab">Weight (kg)</span><div class="stepper lg"><button data-act="w" data-d="-1" aria-label="Less weight">\u2212</button><input id="gw" class="stepnum" size="2" inputmode="decimal" value="${gw||0}" aria-label="Weight in kg"><button data-act="w" data-d="1" aria-label="More weight">+</button></div></div>
-      <div class="field"><span class="flab">${unit==='sec'?'Seconds':'Reps'}</span><div class="stepper lg"><button data-act="r" data-d="-1" aria-label="Fewer ${unit}">\u2212</button><input id="gr" class="stepnum" size="2" inputmode="numeric" value="${gr}" aria-label="${unit}"><button data-act="r" data-d="1" aria-label="More ${unit}">+</button></div></div>
-    </div>
-    <span class="suggest">${n?'Suggested: '+esc(n.text):'Aim for '+ex.lo+'\u2013'+ex.hi+' '+unit}</span>
-    <button class="cta" data-act="logset" data-ex="${esc(ex.id)}">Log set</button>
-    ${todaySets.length?`<div class="chips todaychips"><span class="small-note" style="align-self:center;font-weight:700">Today</span>${todaySets.map(x=>`<span class="chip setchip">${esc(setText(ex,x))}<button class="setx" data-act="rmset" data-i="${sess.sets.indexOf(x)}" aria-label="Remove set">\u00d7</button></span>`).join('')}</div>`:''}
-    <details class="statsdrawer">
-      <summary>Progress & history${CHEV_D}</summary>
-      <div class="statsbody">
-        ${best?`<div class="row between"><span class="small-note">${bw?(unit==='sec'?'Longest hold':'Most reps'):'Best (estimated 1-rep max)'}</span><b class="num" style="font-size:16px">${bw?best+(unit==='sec'?' s':''):Math.round(best)+' kg'}</b></div>`:''}
-        ${chart(h.filter(x=>x.bw===bw).slice(-10),bw,unit)}
-        ${!bw&&rr?`<span class="small-note">Rep record: ${rr.r} reps \u00d7 ${rr.w} kg</span>`:''}
-        ${plateau(ex)?`<div class="tip" style="margin:0">Hasn\u2019t improved in 3 weeks \u2014 try 4 sets of 5\u20136 with a little more weight, and check your sleep and protein.</div>`:''}
-        <button class="linkbtn" style="align-self:flex-start" data-act="unpin" data-ex="${esc(ex.id)}">Remove from my list</button>
-      </div>
-    </details>`;
-  return `<section class="card gymcard o" style="gap:12px">${head}${body}</section>`;
-}
 
 // Rep records: the most reps you've done at any weight (sets above 12 reps).
-function repRecords(h){let best=null;h.forEach(x=>x.sets.forEach(y=>{if(y.r>12&&y.w&&(!best||y.r>best.r||(y.r===best.r&&y.w>best.w)))best={r:y.r,w:y.w};}));return best;}
-function chart(h,isBw,unit){
-  if(h.length<2) return '<span class="small-note">Log two sessions to see a trend.</span>';
-  const W=320,H=120,pad=26,vals=h.map(x=>x.best),lo=Math.floor(Math.min(...vals)-2),hi=Math.ceil(Math.max(...vals)+2);
-  const x=i=>pad+6+(h.length<2?0:(i/(h.length-1))*(W-pad-14));
-  const y=v=>H-18-(v-lo)/(hi-lo)*(H-30);
-  const pts=h.map((d,i)=>[x(i),y(d.best)]);
-  const line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
-  const area=line+' L'+pts[pts.length-1][0].toFixed(1)+','+(H-18)+' L'+pts[0][0].toFixed(1)+','+(H-18)+' Z';
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${isBw?(unit==='sec'?'Longest hold':'Most reps'):'Estimated 1-rep max'} per session, from ${Math.round(vals[0])} to ${Math.round(vals[vals.length-1])}">
-    <defs><linearGradient id="gymg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--indigo)" stop-opacity=".26"/><stop offset="1" stop-color="var(--indigo)" stop-opacity="0"/></linearGradient></defs>
-    <line x1="${pad}" x2="${W}" y1="${y(hi-1)}" y2="${y(hi-1)}" stroke="var(--line)"/><line x1="${pad}" x2="${W}" y1="${y(lo+1)}" y2="${y(lo+1)}" stroke="var(--line)"/>
-    <text x="0" y="${y(hi-1)+3}">${hi-1}</text><text x="0" y="${y(lo+1)+3}">${lo+1}</text>
-    <path d="${area}" fill="url(#gymg)"/>
-    <path d="${line}" fill="none" stroke="var(--indigo)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    ${pts.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i===pts.length-1?3.8:2.6}" fill="${i===pts.length-1?'var(--indigo)':'var(--card)'}" stroke="var(--indigo)" stroke-width="1.8"/>`).join('')}
-    <text x="${pad+3}" y="${H-4}">${short(h[0].date)}</text><text x="${W}" y="${H-4}" text-anchor="end">${short(h[h.length-1].date)}</text></svg>`;
-}
-function friendRowHTML(x){const st=statusOf(x.p),fav=(S.favFriends||[]).includes(x.id);return `<button class="item fritem" data-act="friend" data-uid="${esc(x.id)}" style="text-align:left;width:100%">${av(x.id,x.p.name,38,st.on)}<div class="grow" style="min-width:0"><div class="name">${esc(x.p.name)}${fav?' <span aria-label="Favourite" style="color:#E0A82E">'+gi('star',1)+'</span>':''}</div><div class="meta" style="color:${st.on?'var(--good)':'var(--muted)'}">${st.text}${liveStreak(x.p)>1?' · 🔥 '+liveStreak(x.p):''}</div></div><span class="frmin"><b class="num">${fmt(liveWeekMin(x.p))}</b><span>min this week</span><span class="bar" style="height:4px;width:64px"><span style="width:${Math.min(100,liveWeekMin(x.p)/150*100)}%;background:var(--indigo)"></span></span></span></button>`;}
 // Crew = the social half of Club: your friends, their activity, who's missing, and add-by-username.
-function crewInner(){
-  const q=(view.frSearch||'').trim().toLowerCase();
-  const allfr=friendRows(), act=allfr.filter(x=>statusOf(x.p).on).length;
-  const fr=q?allfr.filter(x=>String((x.p&&x.p.name)||'').toLowerCase().includes(q)):allfr;
-  const shown=(view.frAll||q)?fr:fr.slice(0,8);
-  return `<section class="card addbyuser" aria-label="Add a friend"><div class="row between"><b style="font-size:15px">Add a friend</b>${S.username?`<span class="small-note">You’re <b class="num">@${esc(S.username)}</b></span>`:''}</div>
-    <form id="f-adduser" class="adduserrow"><span class="atpre" aria-hidden="true">@</span><label class="sr" for="addname">Friend’s username</label><input class="binput" id="addname" placeholder="their username" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="20" value="${esc(view.addName||'')}"><button class="cta small accent" type="submit">Add</button></form>
-    <span class="small-note">Ask a friend for their username and add them here. Share yours so they can add you back.</span></section>
-  ${social.reqIn.length?`<section class="card"><h2 style="font-size:17px">Friend requests</h2><div class="list">${social.reqIn.map(r=>`<div class="item reqitem">${av(r.from,r.fromName,38)}<div class="grow"><div class="name">${esc(r.fromName)}</div><div class="meta">Wants to be friends${(social.pubs[r.from]&&social.pubs[r.from].username)?' · @'+esc(social.pubs[r.from].username):''}</div><div class="meta" style="font-size:11.5px">Not sure it’s them? Check their username first.</div></div><div class="reqbtns"><button class="chip" data-act="decline" data-uid="${esc(r.from)}">Decline</button><button class="chip" aria-pressed="true" data-act="accept" data-uid="${esc(r.from)}">Accept</button></div></div>`).join('')}</div></section>`:''}
-  <div class="searchbar2"><span class="si" aria-hidden="true">${SRCH_SVG}</span><input class="binput" id="frsearch" placeholder="Search your crew by name" value="${esc(view.frSearch||'')}" autocomplete="off" autocapitalize="off"></div>
-  <section class="card" aria-label="Your crew"><div class="row between"><h2 style="font-size:17px">Your crew <span class="small-note num">${allfr.length||''}</span></h2>${act?`<span class="pill lime">${act} moved today</span>`:''}</div>
-    ${fr.length?`<div class="list">${shown.map(friendRowHTML).join('')}</div>${!q&&fr.length>8?`<button class="linkbtn" data-act="frall" style="align-self:flex-start">${view.frAll?'Show fewer':'Show all '+fr.length}</button>`:''}`
-      :`<span class="small-note">${q?'No one in your crew matches that search.':'No crew yet. Add someone by their @username above, and share yours so they can add you.'}</span>`}
-  </section>
-  ${social.reqOut.filter(r=>!social.friends.includes(r.to)).length?`<section class="card" aria-label="Pending invites"><h2 style="font-size:15px">Waiting for them to accept</h2><div class="list">${social.reqOut.filter(r=>!social.friends.includes(r.to)).map(r=>`<div class="item">${av(r.to,r.toName||'?',34)}<div class="grow"><div class="name">${esc(r.toName||'A friend')}</div><div class="meta">Request sent</div></div><button class="chip" data-act="cancelreq" data-uid="${esc(r.to)}">Cancel</button></div>`).join('')}</div></section>`:''}
-  ${areaCard()}`;
-}
 // Kept for any deep link that still lands on the old "friends" tab — normTab routes it into Club → Crew.
 function vFriends(){ view.tab='people'; view.clubSeg='crew'; return vClub(); }
-function vChats(){
-  const list=social.chats.filter(c=>!isHiddenChat(c));
-  return `<div class="row between" style="align-items:center;margin-bottom:2px"><span class="small-note" style="margin:0">Message a friend or start a group</span><button class="newchatbtn" data-act="sheet" data-sheet="newchat" aria-label="New message — pick a friend">+</button></div>
-  <section class="card">${list.length?`<div class="list">${list.map(c=>{
-    const seen=readAt(c.id), unread=c.lastAt&&c.lastBy&&c.lastBy!==U.uid&&c.lastAt>seen;
-    const who=c.lastBy===U.uid?'You: ':(c.type==='group'&&c.lastBy?(c.members.includes(c.lastBy)?memberName(c,c.lastBy):'Former member')+': ':'');
-    const t=chatTitle(c), avId=c.type==='group'?c.id:otherOf(c);
-    return `<button class="item" data-act="openchat" data-id="${esc(c.id)}" style="text-align:left;width:100%">${c.type==='group'?`<span class="av grp" style="width:42px;height:42px;background:${colorFor(c.id)}">${esc(t[0].toUpperCase())}</span>`:av(avId,t,42)}<div class="grow"><div class="name" style="${unread?'font-weight:800':''}">${esc(t)}${c.type==='group'?` <span class="meta">· ${c.members.length}</span>`:''}</div><div class="meta" style="${unread?'color:var(--ink);font-weight:800':''};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.lastText?esc(who+c.lastText):'No messages yet'}</div></div><span class="small-note" style="text-align:right;${unread?'color:var(--accent)':''}">${timeLabel(c.lastAt)}${unread?'<br><span class="dot new" aria-label="Unread"></span>':''}</span></button>`;}).join('')}</div>`
-    :`<span class="small-note">No chats yet. Open a friend to message them, or start a group.</span>`}</section>
-  <p class="small-note">Chats are only between friends and the groups you’re in. Tap any message to report it.</p>`;
-}
 function bmiCard(){
   const p=S.profile||{}, w=S.weights[today()]||p.weight, h=(p.height||0)/100;
   if(!w||!h) return '';
@@ -1073,148 +824,19 @@ function settingsSheet(s){
   return H('Settings');
 }
 // ---------------- progress charts ----------------
-function setVol(x){return (x.w||0)*(x.r||0);}
-function seriesFor(kind,n){
-  const out=[];
-  for(let i=n-1;i>=0;i--){const k=addDays(today(),-i),s=S.sessions.find(x=>x.date===k&&x.sets.length);let v;
-    if(kind==='activity') v=(s?s.sets.length*3:0)+S.acts.filter(a=>a.date===k).reduce((a,x)=>a+(x.min||0),0);
-    else if(kind==='gym') v=s?Math.round(s.sets.reduce((a,x)=>a+setVol(x),0)):0;
-    else if(kind==='sets') v=s?s.sets.length:0;
-    else v=(S.food[k]&&S.food[k].length)?Math.round(dayTotals(k).kcal):null;
-    out.push({k:k,v:v});}
-  return out;
-}
-function niceMax(v){if(v<=10)return 10;const m=Math.pow(10,Math.floor(Math.log10(v)));return Math.ceil(v/m*2)/2*m;}
-function shortN(v){return v>=10000?r1(v/1000)+'k':fmt(Math.round(v));}
-function lineChart(pts,o){
-  const W=320,H=156,L=34,R=10,T=22,B=22,vals=pts.map(p=>p.v).filter(v=>v!=null);
-  if(!vals.some(v=>v>0)) return `<div class="pempty">${o.empty}</div>`;
-  const hi=niceMax(Math.max.apply(null,vals.concat(o.band?[o.band[1]]:[]))), base=H-B;
-  const x=i=>L+(W-L-R)*(pts.length<2?.5:i/(pts.length-1)), y=v=>T+(base-T)*(1-v/hi), cy=v=>Math.max(T,Math.min(base,v)).toFixed(1);
-  const segs=[];let cur=[];pts.forEach((p,i)=>{if(p.v==null){if(cur.length)segs.push(cur);cur=[];}else cur.push([x(i),y(p.v),p]);});if(cur.length)segs.push(cur);
-  const curve=s=>{let d=`M${s[0][0].toFixed(1)},${s[0][1].toFixed(1)}`;for(let i=0;i<s.length-1;i++){const p0=s[i-1]||s[i],p1=s[i],p2=s[i+1],p3=s[i+2]||p2,t=.17;d+=` C${(p1[0]+(p2[0]-p0[0])*t).toFixed(1)},${cy(p1[1]+(p2[1]-p0[1])*t)} ${(p2[0]-(p3[0]-p1[0])*t).toFixed(1)},${cy(p2[1]-(p3[1]-p1[1])*t)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;}return d;};
-  const gid='pg'+o.id, col=o.color, flat=segs.flat(), last=flat.filter(p=>p[2].v>0).pop()||flat[flat.length-1];
-  const lbl=shortN(last[2].v)+(o.unit?' '+o.unit:'')+(last[2].k===today()?' today':' · '+short(last[2].k)), lw=lbl.length*5.9+16, lx=Math.min(W-R-lw,Math.max(L,last[0]-lw/2)), ly=Math.max(2,last[1]-26);
-  const grid=[0,hi/2,hi].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)" ${v?'stroke-dasharray="3 4"':''}/><text x="${L-6}" y="${y(v)+3}" text-anchor="end">${shortN(v)}</text>`).join('');
-  const band=o.band?`<rect x="${L}" width="${W-L-R}" y="${y(o.band[1])}" height="${Math.max(2,y(o.band[0])-y(o.band[1]))}" rx="4" style="fill:var(--lime);opacity:.45"/><text x="${W-R-4}" y="${y(o.band[1])-4}" text-anchor="end">target</text>`:'';
-  const mid=Math.floor((pts.length-1)/2);
-  return `<svg class="pchart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(o.aria)}">
-    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.38"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs>
-    ${grid}${band}
-    ${segs.map(s=>s.length>1?`<path d="${curve(s)} L${s[s.length-1][0].toFixed(1)},${base} L${s[0][0].toFixed(1)},${base} Z" fill="url(#${gid})"/><path d="${curve(s)}" fill="none" style="stroke:${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`:'').join('')}
-    ${flat.filter(p=>p[2].v>0&&p!==last).map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" style="fill:var(--card);stroke:${col}" stroke-width="1.8"/>`).join('')}
-    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="6" style="fill:${col};opacity:.25"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.6" style="fill:${col}"/>
-    <rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lw.toFixed(1)}" height="18" rx="9" style="fill:${col}"/><text class="plbl" x="${(lx+lw/2).toFixed(1)}" y="${(ly+12.5).toFixed(1)}" text-anchor="middle">${esc(lbl)}</text>
-    <text x="${x(0)}" y="${H-5}">${short(pts[0].k)}</text><text x="${x(mid)}" y="${H-5}" text-anchor="middle">${short(pts[mid].k)}</text><text x="${x(pts.length-1)}" y="${H-5}" text-anchor="end">Today</text>
-  </svg>`;
-}
-function progressCard(){
-  const kind=view.progSeg||'activity', n=view.progRange||14, T=targets();
-  let pts=seriesFor(kind,n), stats, opt;
-  if(kind==='activity'){
-    const act=pts.filter(p=>p.v>0), tot=act.reduce((a,p)=>a+p.v,0), best=act.reduce((a,p)=>Math.max(a,p.v),0);
-    stats=[[act.length+'/'+n,'days moved'],[shortN(tot),'minutes'],[best?shortN(best):'–','best day (min)']];
-    opt={id:'a',color:'var(--accent)',unit:'min',empty:'Log a workout or a walk to start your activity line.',aria:'Minutes active per day, last '+n+' days, total '+tot+' minutes'};
-  } else if(kind==='gym'){
-    const sessions=S.sessions.filter(s=>s.sets.length&&s.date>addDays(today(),-n)), sets=sessions.reduce((a,s)=>a+s.sets.length,0);
-    let vol=pts.reduce((a,p)=>a+p.v,0), unit='kg';
-    if(!vol&&sets){pts=seriesFor('sets',n);unit='sets';}
-    stats=[[String(sessions.length),'sessions'],[String(sets),'sets'],[vol?shortN(vol):'–','kg lifted']];
-    opt={id:'g',color:'var(--orange)',unit:unit,empty:'Log a gym session to see how much you lift.',aria:(unit==='kg'?'Kilograms lifted':'Sets')+' per day, last '+n+' days'};
-  } else {
-    const lg=pts.filter(p=>p.v!=null), avgK=lg.length?lg.reduce((a,p)=>a+p.v,0)/lg.length:0, inB=lg.filter(p=>p.v>=T.kLo&&p.v<=T.kHi).length;
-    let pr=0;lg.forEach(p=>pr+=dayTotals(p.k).p);
-    stats=[[avgK?fmt(r10(avgK)):'–','avg kcal'],[inB+'/'+lg.length,'days on target'],[lg.length?Math.round(pr/lg.length)+' g':'–','avg protein']];
-    opt={id:'f',color:'var(--good)',unit:'kcal',band:[T.kLo,T.kHi],empty:'Log your meals to see your calories against your target range.',aria:'Calories per logged day against a target of '+T.kLo+' to '+T.kHi};
-  }
-  let days='',dn=0;for(let i=n-1;i>=0;i--){const k=addDays(today(),-i),mv=movedOn(k),lg=activeOn(k);if(lg)dn++;days+=`<span class="${mv?'mv':lg?'lg':''} ${i===0?'today':''}" title="${short(k)}${mv?': moved':lg?': logged':''}"></span>`;}
-  return `<section class="card progcard" aria-label="Your progress charts">
-    <div class="row between"><h2 style="font-size:17px">Your progress</h2><div class="seg" style="grid-template-columns:repeat(2,auto)" role="tablist" aria-label="Range">${[14,30].map(d=>`<button role="tab" aria-selected="${n===d}" data-act="progrange" data-v="${d}">${d} days</button>`).join('')}</div></div>
-    <div class="seg" role="tablist" aria-label="Chart" style="grid-template-columns:repeat(3,1fr)">${[['activity','Activity'],['gym','Gym'],['food','Food']].map(s=>`<button role="tab" aria-selected="${kind===s[0]}" data-act="progseg" data-v="${s[0]}">${s[1]}</button>`).join('')}</div>
-    <div class="pstats">${stats.map(s=>`<div><b class="num">${s[0]}</b><span>${s[1]}</span></div>`).join('')}</div>
-    ${lineChart(pts,opt)}
-    <div class="row between"><span style="font-weight:800;font-size:14px">Days you showed up</span><span class="small-note num">${dn} of ${n}</span></div>
-    <div class="pdays" style="grid-template-columns:repeat(${n},minmax(0,1fr))" aria-label="${dn} active days in the last ${n}">${days}</div>
-    <div class="row" style="gap:14px;flex-wrap:wrap"><span class="small-note"><span class="pkey mv"></span> Moved</span><span class="small-note"><span class="pkey lg"></span> Logged food or weight</span><span class="small-note"><span class="pkey"></span> Rest</span></div>
-  </section>`;
-}
 // v4.0.0-alpha.7 (F6): trends, streak passes, records and challenges are built in ui4/p6.js. The old 14/30-day charts and the weight card are replaced
 // (weight is logged from the + Log sheet). The birthday goal, wins, calendar and recap cards stay until their own screens are built.
 function vProgress(){
   return trackHead()+P6.progressHTML()+bgoalCard()+winsCard()+calendarCard()+recapCard(true);
 }
-function weightChart(ws){
-  const pts=ws.filter(x=>x.w); if(pts.length<2) return '<span class="small-note">Log your weight on a few days to see a trend.</span>';
-  const W=320,H=140,L=30,vals=pts.map(x=>x.w),lo=Math.floor(Math.min(...vals)-0.3),hi=Math.ceil(Math.max(...vals)+0.3);
-  const x=i=>L+i*(W-L-6)/(ws.length-1), y=v=>H-20-(v-lo)/(hi-lo)*(H-34);
-  const avgPts=ws.map((d,i)=>{const a=avg7(d.k);return a?[x(i),y(a)]:null;}).filter(Boolean);
-  const last=pts[pts.length-1], lastAvg=avg7(today());
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weight over 28 days">
-    <line x1="${L}" x2="${W}" y1="${y(hi)}" y2="${y(hi)}" stroke="var(--line)"/><line x1="${L}" x2="${W}" y1="${y(lo)}" y2="${y(lo)}" stroke="var(--line)"/>
-    <text x="0" y="${y(hi)+3}">${hi}</text><text x="0" y="${y(lo)+3}">${lo}</text>
-    ${ws.map((d,i)=>d.w?`<circle cx="${x(i)}" cy="${y(d.w)}" r="2.6" fill="var(--faint)"/>`:'').join('')}
-    <polyline points="${avgPts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--indigo)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-    ${lastAvg?`<circle cx="${x(ws.length-1)}" cy="${y(lastAvg)}" r="4.5" fill="var(--indigo)"/>`:''}
-    <text x="${L}" y="${H-4}">${short(ws[0].k)}</text><text x="${W}" y="${H-4}" text-anchor="end">Today</text></svg>
-    <span class="small-note"><span style="color:var(--accent);font-weight:800">Line</span> is the 7-day average, which smooths out water and salt swings. Dots are daily weigh-ins. Latest: ${last.w} kg.</span>`;
-}
 
 // ---------------- sheets ----------------
-function friendChecklist(exclude){
-  const fr=social.friends.filter(id=>!exclude.includes(id)&&!S.blocked.includes(id));
-  if(!fr.length) return '<span class="small-note">No friends to add yet. Add friends from the Friends tab first.</span>';
-  return `<div class="list">${fr.map(id=>{const n=(social.pubs[id]||{}).name||'Friend';return `<label class="item check" style="gap:12px">${av(id,n,34)}<span class="grow name">${esc(n)}</span><input type="checkbox" name="gm" value="${esc(id)}"></label>`;}).join('')}</div>`;
-}
 function sheetHTML(){
   const s=view.sheet; if(!s) return '';
   if(s.type==='settings4') return P1.settingsHTML();
   if(P2.isK2Sheet(s.type)) return P2.sheetHTML(s);
   let inner='', closable=s.type!=='onboard';
-  if(s.type==='pick'){
-    const f=foodOf(s.food), q=s.qty;
-    const fav=(S.favFoods||[]).includes(f.id);
-    inner=`<div class="row between"><h2>${esc(f.name)}</h2><button class="chip" data-act="favtoggle" data-food="${esc(f.id)}" aria-pressed="${fav}">${fav?gi('star',1)+' Favourite':gi('star')+' Favourite'}</button></div><span class="sub">${esc(f.serving)} · ${fmt(f.kcal)} kcal each</span>
-      <div class="chips" role="group" aria-label="Meal">${SLOTS.map(x=>`<button class="chip" data-act="pslot" data-slot="${x}" aria-pressed="${s.slot===x}">${x}</button>`).join('')}</div>
-      <div class="row"><span class="label" style="width:80px">Portions</span><div class="stepper"><button data-act="qty" data-d="-0.5" aria-label="Less">−</button><span class="num">${q}</span><button data-act="qty" data-d="0.5" aria-label="More">+</button></div></div>
-      <div class="card" style="padding:14px"><div class="row between"><span class="label">Adds</span><span class="num" style="font-weight:800">${fmt(f.kcal*q)} kcal · ${r1(f.p*q)} g protein</span></div></div>
-      <button class="cta" data-act="addfood">Add to ${s.slot.toLowerCase()} ${ICON.arrow}</button>`;
-  } else if(s.type==='savetpl'){
-    const tpls=S.templates||[];
-    if(!s.step){
-      if(view.workout){ s.name=view.workout.name||''; s.sel=(view.workout.ex||[]).slice(); s.editId=null; s.step=(s.sel.length?'ex':'name'); }
-      else s.step=tpls.length?'list':'name';
-    }
-    if(!s.sel) s.sel=[];
-    if(!s.groups) s.groups=[];
-    const row=(e,on)=>`<button type="button" class="item tplitem" data-act="tpltoggle" data-ex="${esc(e.id)}"><span class="grow name" style="text-align:left">${esc(e.name)}</span><span class="meta">${esc(e.group)}</span><span class="tpltick${on?' on':''}">${on?'✓':'+'}</span></button>`;
-    if(s.step==='list'){
-      inner=`<h2>Workouts</h2>
-      <div class="list">${tpls.length?tpls.map(t=>`<div class="item"><div class="grow" style="min-width:0"><div class="name">${esc(t.name)}</div><div class="meta">${t.ex.map(id=>(exOf(id)||{}).name).filter(Boolean).join(', ')||'No exercises yet'}</div></div><button class="chip" data-act="tpledit" data-id="${esc(t.id)}">Edit</button><button class="x" data-act="deltpl" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.name)}">×</button></div>`).join(''):'<span class="small-note">No workouts yet.</span>'}</div>
-      <button class="cta" data-act="tpladd">➕ Add a workout</button>`;
-    } else if(s.step==='name'){
-      inner=`<h2>Name your workout</h2><span class="sub">Step 1 of 3</span>
-      <input class="input" id="tplname" maxlength="30" placeholder="Push day" value="${esc(s.name||'')}" autocomplete="off">
-      <div class="row" style="gap:8px">${tpls.length?'<button class="cta ghost" data-act="tplstep" data-to="list" style="flex:0 0 auto;justify-content:center">Back</button>':''}<button class="cta" data-act="tplstep" data-to="groups" style="flex:1;justify-content:center">Next ${ICON.arrow}</button></div>`;
-    } else if(s.step==='groups'){
-      inner=`<h2>Muscle groups</h2><span class="sub">Step 2 of 3 · what does ${s.name?esc(s.name):'this workout'} train?</span>
-      <div class="chips" role="group" aria-label="Muscle groups">${EX_GROUPS.map(g=>`<button class="chip" data-act="tplgroup" data-g="${esc(g)}" aria-pressed="${s.groups.includes(g)}">${g}</button>`).join('')}</div>
-      <div class="row" style="gap:8px"><button class="cta ghost" data-act="tplstep" data-to="name" style="flex:1;justify-content:center">Back</button><button class="cta" data-act="tplstep" data-to="ex" style="flex:1;justify-content:center">Next ${ICON.arrow}</button></div>`;
-    } else {
-      const q=(s.q||'').trim().toLowerCase(), lib=EXERCISES.concat(S.customEx||[]);
-      const inGroups=e=>!s.groups.length||s.groups.includes(e.group);
-      const selEx=s.sel.map(exOf).filter(Boolean);
-      const pool=lib.filter(e=>!s.sel.includes(e.id)&&inGroups(e)&&(!q||e.name.toLowerCase().includes(q))).slice(0,40);
-      inner=`<h2>Exercises</h2><span class="sub">Step 3 of 3 · tap to add or remove${s.groups.length?' · '+s.groups.join(', '):''}</span>
-      <input id="tplsearch" class="input" placeholder="Search exercises…" value="${esc(s.q||'')}" autocomplete="off">
-      ${selEx.length?`<span class="label">In this workout (${selEx.length})</span><div class="list">${selEx.map(e=>row(e,true)).join('')}</div>`:''}
-      <span class="label">${s.groups.length?'Add from '+s.groups.join(', '):'All exercises'}</span>
-      <div class="list">${pool.length?pool.map(e=>row(e,false)).join(''):`<div class="small-note">No match.</div>`}</div>
-      <button class="cta ghost small" data-act="tplnew" style="justify-content:center">➕ Create a new exercise</button>
-      ${s.creating?`<div class="card" style="gap:10px"><span class="label">New exercise</span><input class="input" id="cxname" placeholder="Exercise name" maxlength="40" value="${esc((s.q||'').trim())}"><label class="label" for="cxgroup">Muscle group</label><select class="input" id="cxgroup">${EX_GROUPS.map(g=>`<option ${s.groups[0]===g?'selected':''}>${g}</option>`).join('')}</select><div class="row" style="gap:8px"><button class="cta small" data-act="tplcreate" style="flex:1;justify-content:center">Add it</button><button class="cta small ghost" data-act="tplnewcancel" style="flex:1;justify-content:center">Cancel</button></div></div>`:''}
-      <p class="formmsg" id="tplerr" role="alert"></p>
-      <div class="row" style="gap:8px"><button class="cta ghost" data-act="tplstep" data-to="groups" style="flex:1;justify-content:center">Back</button><button class="cta" data-act="tplsave" style="flex:1;justify-content:center">Save ${ICON.arrow}</button></div>`;
-    }
-  } else if(s.type==='avatar'){
+  if(s.type==='avatar'){
     const cur=s.cur||S.avatar||{e:AV_EMOJI[0],c:AV_COLORS[0]};s.cur=cur;
     const prev=S.photo?`<span class="av" style="width:64px;height:64px;overflow:hidden;background:var(--s2)"><img class="avimg" src="${esc(S.photo)}" alt=""></span>`:`<span class="av" style="width:64px;height:64px;background:${cur.c};font-size:34px">${cur.e}</span>`;
     inner=`<div class="row">${prev}<div><h2>Your photo</h2></div></div>
@@ -1240,66 +862,19 @@ function sheetHTML(){
     inner=`<div class="wincard" style="background:${WIN_BG[w.type]}"><span style="font-size:15px;font-weight:800">kinnfit</span><span style="font-size:54px;line-height:1">${winIcon(w.type)}</span><span style="font-size:24px;font-weight:800;letter-spacing:-.02em">${esc(sm.title)}</span>${sm.stat?`<span class="num" style="font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1">${esc(sm.stat)}</span>`:''}${sm.sub?`<span style="font-weight:700">${esc(sm.sub)}</span>`:''}${w.note?`<span style="opacity:.75;font-weight:600">“${esc(w.note)}”</span>`:''}</div>
       <h2>Saved 🎉</h2><span class="sub">${s.posted===false?'':'Your friends will see it in their feed. '}Share the picture on Instagram, WhatsApp or anywhere.</span>
       <button class="cta" data-act="winshare" data-id="${esc(w.id)}">Share picture ${ICON.arrow}</button>`;
-  } else if(s.type==='shout'){
-    inner=shoutSheet(s);
-  } else if(s.type==='reactors'){
-    inner=reactorsSheet(s);
   } else if(s.type==='achieve'){
     inner=achieveSheet(s);
   } else if(s.type==='quick'){
     inner=K.logSheetHTML(P3.logState());
   } else if(s.type==='timer'){
     inner=timerSheet();
-  } else if(s.type==='warmup'){
-    inner=warmupSheet();
   } else if(s.type==='challenges'){
     inner=challengesSheet();
-  } else if(s.type==='birthdays'){
-    const fr=friendRows().filter(x=>x.p.bday);
-    const todayFr=fr.filter(x=>isBday(x.p.bday));
-    const soon=fr.map(x=>Object.assign({d:daysUntil(nextMd(x.p.bday))},x)).filter(x=>x.d>0&&x.d<=14).sort((a,b)=>a.d-b.d);
-    const row=(x,right)=>{const nm=esc(String(x.p.name).split(' ')[0]);return `<div class="item">${av(x.id,x.p.name,40)}<div class="grow" style="min-width:0"><div class="name">${nm}</div><div class="meta">${esc(fmtMd(x.p.bday))}</div></div>${right}</div>`;};
-    inner=`<h2>${gi('cake')} Birthdays</h2>`+
-      (todayFr.length?`<span class="label">Today</span><div class="list">${todayFr.map(x=>{const nm=esc(String(x.p.name).split(' ')[0]);const sent=ls.get('kinn-wish-'+x.id+'-'+today());return row(x,sent?`<span class="small-note">Wished 💌</span>`:`<button class="cta small" data-act="bdaywish" data-uid="${esc(x.id)}">Wish ${nm}</button>`);}).join('')}</div>`:'')+
-      (soon.length?`<span class="label" style="margin-top:4px">Coming up</span><div class="list">${soon.map(x=>row(x,`<span class="bdaypill">${x.d===1?'Tomorrow':'In '+x.d+' days'}</span>`)).join('')}</div>`:'')+
-      (!todayFr.length&&!soon.length?`<span class="sub">No birthdays in the next two weeks.</span>`:'')+
-      `<span class="small-note" style="margin-top:6px">Only friends who share their birthday appear here — day and month, never the year.</span>`;
-  } else if(s.type==='addex'){
-    const q=(s.q||'').trim().toLowerCase(), mine=S.gym||DEFAULT_GYM;
-    const all=EXERCISES.concat(S.customEx||[]).filter(e=>(!s.group||e.group===s.group)&&(!q||e.name.toLowerCase().includes(q)));
-    inner=`<h2>Add an exercise</h2>
-      <label class="sr" for="exsearch">Search exercises</label><input class="input" id="exsearch" placeholder="Search, like curl or squat" value="${esc(s.q||'')}" autocomplete="off">
-      <div class="chips" role="group" aria-label="Muscle group"><button class="chip" data-act="exgroup" data-v="" aria-pressed="${!s.group}">All</button>${EX_GROUPS.map(g=>`<button class="chip" data-act="exgroup" data-v="${g}" aria-pressed="${s.group===g}">${g}</button>`).join('')}</div>
-      <div class="list" id="exresults">${all.length?all.map(e=>`<div class="item" style="gap:11px">${muscleMap(e.group)}<div class="grow"><div class="name">${esc(e.name)}</div><div class="meta">${esc(e.group)} · ${EQUIP[e.kind]||''}</div></div>${mine.includes(e.id)?'<span class="small-note">Added ✓</span>':`<button class="chip" data-act="pin" data-ex="${esc(e.id)}">Add</button>`}</div>`).join(''):`<span class="small-note">No exercise called “${esc(s.q)}”.</span>`}</div>
-      <button class="cta ghost" data-act="sheet" data-sheet="customex">Can’t find it? Create your own</button>`;
-  } else if(s.type==='customex'){
-    inner=`<h2>Create an exercise</h2>
-      <form id="exform" class="stack">
-      <label class="label" for="exn">Name</label><input class="input" id="exn" maxlength="40" required value="${esc(view.exDraftName||'')}">
-      <div class="grid2"><div><label class="label" for="exg">Muscle group</label><select class="input" id="exg">${EX_GROUPS.map(g=>`<option>${g}</option>`).join('')}</select></div>
-      <div><label class="label" for="exk">Equipment</label><select class="input" id="exk">${Object.keys(EQUIP).map(k=>`<option value="${k}">${EQUIP[k]}</option>`).join('')}</select></div></div>
-      <button class="cta" type="submit">Create and add ${ICON.arrow}</button></form>`;
-  } else if(s.type==='newplan'){
-    const d=new Date(Date.now()+864e5); d.setHours(6,30,0,0);
-    inner=`<h2>Make a plan</h2>
-      <div class="chips" role="group" aria-label="Type">${PLAN_KINDS.map(k=>`<button class="chip" data-act="plankind" data-v="${k}" aria-pressed="${s.kind===k}">${k}</button>`).join('')}</div>
-      <form id="planform" class="stack"><label class="label" for="pltitle">What</label><input class="input" id="pltitle" maxlength="40" required value="${esc(s.title||'')}" placeholder="5k easy run">
-      <label class="label" for="plwhen">When</label><input class="input" id="plwhen" type="datetime-local" required value="${esc(s.when||toLocalInput(d))}">
-      <label class="label" for="plplace">Where</label><input class="input" id="plplace" maxlength="60" placeholder="Agara Lake main gate" value="${esc(s.place||'')}">
-      <p class="formmsg" id="plerr" role="alert"></p><button class="cta" type="submit">Post plan ${ICON.arrow}</button></form>`;
   } else if(s.type==='activity'){
     inner=`<h2>Add an activity</h2>
       <div class="chips" role="group" aria-label="Activity">${['Walk','Run','Cycle','Swim','Hike','Yoga','Sport','Dance'].map(x=>`<button class="chip" data-act="akind" data-kind="${x}" aria-pressed="${s.kind===x}">${x}</button>`).join('')}</div>
       <div class="row"><span class="label" style="width:80px">Minutes</span><div class="stepper"><button data-act="amin" data-d="-5" aria-label="Fewer minutes">−</button><span class="num">${s.min}</span><button data-act="amin" data-d="5" aria-label="More minutes">+</button></div></div>
       <button class="cta" data-act="addact">Add ${s.min} minutes ${ICON.arrow}</button>`;
-  } else if(s.type==='custom'){
-    inner=`<h2>${s.edit?'Edit your dish':'Add your own dish'}</h2><span class="sub">${s.edit?'Meals you already logged keep the old values.':'For something not in the list. Use the values from the packet or a recipe.'}</span>
-      <form id="cform" class="stack">
-      <label class="label" for="cn">Dish name</label><input class="input" id="cn" required maxlength="60" value="${esc(s.pre?s.pre.name:view.search)}">
-      <label class="label" for="cs">One portion is</label><input class="input" id="cs" placeholder="1 bowl" maxlength="30" required value="${esc(s.pre?s.pre.serving:'')}">
-      <div class="grid2"><div><label class="label" for="ck">Calories (kcal)</label><input class="input" id="ck" inputmode="decimal" required value="${s.pre?s.pre.kcal:''}"></div><div><label class="label" for="cp">Protein (g)</label><input class="input" id="cp" inputmode="decimal" value="${s.pre?s.pre.p:0}"></div></div>
-      <div class="grid2"><div><label class="label" for="cc">Carbs (g, optional)</label><input class="input" id="cc" inputmode="decimal" value="${s.pre?s.pre.c||0:0}"></div><div><label class="label" for="cf">Fat (g, optional)</label><input class="input" id="cf" inputmode="decimal" value="${s.pre?s.pre.f||0:0}"></div></div>
-      <button class="cta" type="submit">${s.edit?'Save changes':'Save and add'} ${ICON.arrow}</button></form>`;
   } else if(s.type==='profile'||s.type==='onboard'){
     const p=s.draft;
     inner=`<h2>${s.type==='onboard'?'Let’s set your targets':'Edit profile'}</h2><span class="sub">Only your first name is shared with friends.</span>
@@ -1323,67 +898,6 @@ function sheetHTML(){
       <textarea class="input" id="fbtext" rows="5" maxlength="2000" required></textarea>
       <label class="check"><input type="checkbox" id="fbcontact"> You can email me about this (optional)</label>
       <button class="cta" type="submit">Send feedback ${ICON.arrow}</button></form>`;
-  } else if(s.type==='hsafe'){
-    inner=`<h2>Before you meet</h2><span class="sub">Clubs are meetups with people you may not know yet.</span>
-      <ul class="stack" style="gap:8px;padding-left:18px;margin:0">
-        <li>Meet only in busy public places, and get there on your own.</li>
-        <li>Tell a friend where you’re going and when you’ll be back.</li>
-        <li>Never pay anyone before you meet, and never share codes or passwords.</li>
-        <li>Leave any time you feel unsafe. You can report or block anyone from the Club page.</li>
-        <li>In an emergency in India, call 112.</li></ul>
-      <button class="cta" data-act="hsafeok" data-id="${esc(s.id)}">I understand, continue</button>`;
-  } else if(s.type==='friend'){
-    const p=social.pubs[s.uid]||{name:'Friend'}, st=statusOf(p), first=esc(String(p.name).split(' ')[0]), fav=(S.favFriends||[]).includes(s.uid), ls_=liveStreak(p);
-    const partnerItem=social.partner===s.uid?`<button role="menuitem" class="mitem" data-act="tab" data-tab="couple">💑 Open couple page</button>`:social.partnerOut&&social.partnerOut.members.includes(s.uid)?`<span class="mitem muted" role="menuitem" aria-disabled="true">💑 Partner request sent</span>`:!social.partner?`<button role="menuitem" class="mitem" data-act="partnerreq" data-uid="${esc(s.uid)}">💑 Link as partner</button>`:'';
-    inner=`<div class="fhead">${av(s.uid,p.name,56,st.on)}<div class="grow"><h2>${esc(p.name)}${social.partner===s.uid?' <span aria-label="partner">💑</span>':''}${fav?' <span aria-label="favourite" style="color:#E0A82E">'+gi('star',1)+'</span>':''}</h2><span class="sub">${st.text}</span></div>
-        <button class="morebtn" data-act="fmenu" aria-label="More options for ${esc(p.name)}" aria-haspopup="menu" aria-expanded="${!!view.fmenu}">⋯</button>
-      ${view.fmenu?`<div class="fmenu" role="menu" aria-label="More options">
-        <button role="menuitem" class="mitem" data-act="favfriend" data-uid="${esc(s.uid)}">${fav?gi('star')+' Remove from favourites':gi('star',1)+' Add to favourites'}</button>
-        ${partnerItem}
-        <button role="menuitem" class="mitem" data-act="unfriend" data-uid="${esc(s.uid)}">Remove friend</button>
-        <button role="menuitem" class="mitem" data-act="freport" data-uid="${esc(s.uid)}">⚑ Report ${first}</button>
-        <button role="menuitem" class="mitem danger" data-act="block" data-uid="${esc(s.uid)}">Block ${first}</button></div>`:''}</div>
-      <div class="fstats"><div><b class="num">${ls_>1?ls_:0}</b><span>day streak</span></div><div><b class="num">${fmt(liveWeekMin(p))}</b><span>active min this week</span></div></div>
-      <div class="frow2"><button class="cta" data-act="dm" data-uid="${esc(s.uid)}" style="justify-content:center">Message</button><button class="cta ghost" data-act="shout" data-uid="${esc(s.uid)}" style="justify-content:center">👏 Shout-out</button></div>
-      ${st.on||p.noNudge?'':`<button class="cta ghost" data-act="nudge" data-uid="${esc(s.uid)}" style="justify-content:center">👋 Nudge ${first}</button>`}
-      ${view.confirm==='partner'?`<div class="tip stack">Link with ${esc(p.name)} as partners? Once they accept, you’ll both see each other’s food, workouts, water, sleep and weight. Either of you can unlink any time.<div class="row"><button class="cta small" data-act="partnerreqyes" data-uid="${esc(s.uid)}">Send request</button><button class="cta small ghost" data-act="confirmno">Cancel</button></div></div>`:''}
-      ${view.confirm==='unfriend'?`<div class="tip stack">Remove ${esc(p.name)} from your friends? You can add them again by their @username.<div class="row"><button class="cta small" data-act="unfriendyes" data-uid="${esc(s.uid)}">Remove</button><button class="cta small ghost" data-act="confirmno">Keep</button></div></div>`:''}
-      ${view.confirm==='block'?`<div class="tip stack">Block ${esc(p.name)}? They’ll be removed from your friends, and you won’t see their messages. They aren’t told.<div class="row"><button class="cta small" data-act="blockyes" data-uid="${esc(s.uid)}">Block</button><button class="cta small ghost" data-act="confirmno">Cancel</button></div></div>`:''}`;
-  } else if(s.type==='cmts'){
-    inner=cmtsSheetHTML(s);
-  } else if(s.type==='huddle'){
-    inner=huddleSheetHTML(s);
-  } else if(s.type==='hudinvite'){
-    const h=hud.rows.find(x=>x.id===s.id); if(!h){view.sheet=null;return '';}
-    inner=`<h2>Invite friends</h2>
-      <form id="hinvform" class="stack">${friendChecklist(h.going||[])}<p class="formmsg" id="hinverr" role="alert"></p>
-      <button class="cta" type="submit">Send invites ${ICON.arrow}</button></form>`;
-  } else if(s.type==='hudloc'){
-    inner=`<h2>Search near</h2><span class="sub">Your location is only used on this phone to work out distances. It’s never saved or shown.</span>
-      <button class="cta" data-act="hudlocme" style="justify-content:center">📍 Use my location</button><p class="formmsg" id="hlerr" role="alert"></p>
-      <div class="chips" role="group" aria-label="Areas">${AREAS.map(a=>`<button class="chip" data-act="hudlocarea" data-v="${esc(a[0])}" aria-pressed="${!hud.center.gps&&hud.center.label===a[0]}">${esc(a[0])}</button>`).join('')}</div>`;
-  } else if(s.type==='newchat'){
-    const fr=friendRows();
-    inner=`<h2>New message</h2>
-      <button class="cta ghost small" data-act="sheet" data-sheet="newgroup" style="justify-content:center"><span class="gi" style="margin-right:6px">${gi('users')}</span>New group chat</button>
-      <span class="label">Your friends</span>
-      ${fr.length?`<div class="list newchatlist">${fr.map(x=>{const n=(x.p&&x.p.name)||'Friend', on=x.p&&statusOf(x.p).on;return `<button class="item" data-act="dm" data-uid="${esc(x.id)}" style="text-align:left;width:100%"><span class="avwrap">${av(x.id,n,42)}${on?'<span class="ondot"></span>':''}</span><div class="grow"><div class="name">${esc(n)}</div><div class="meta">${on?'Active now':'Tap to message'}</div></div></button>`;}).join('')}</div>`:`<span class="small-note">No friends yet. Add friends from the Club tab, then you can message them here.</span>`}`;
-  } else if(s.type==='newgroup'){
-    inner=`<h2>Start a group chat</h2><span class="sub">Up to 30 people. You can add more friends later.</span>
-      <form id="gform" class="stack"><label class="label" for="gname">Group name</label><input class="input" id="gname" maxlength="40" placeholder="Koramangala 6am run" required>
-      <span class="label">Add friends</span>${friendChecklist([])}<p class="formmsg" id="gerr" role="alert"></p>
-      <button class="cta" type="submit">Create group ${ICON.arrow}</button></form>`;
-  } else if(s.type==='groupinfo'){
-    const c=social.chats.find(x=>x.id===s.id); if(!c){view.sheet=null;return '';}
-    const admin=(c.admins||[]).includes(U.uid);
-    inner=`<h2>${esc(c.name)}</h2><span class="sub">${c.members.length} members</span>
-      ${admin?`<form id="renameform" class="row"><label class="sr" for="rname">Group name</label><input class="input" id="rname" maxlength="40" value="${esc(c.name)}" style="flex:1"><button class="cta small" type="submit">Rename</button></form>`:''}
-      <form id="nickform" class="row"><label class="sr" for="nick">Your nickname in this group</label><input class="input" id="nick" maxlength="20" placeholder="Your nickname (optional)" value="${esc((c.nicks||{})[U.uid]||'')}" style="flex:1"><button class="cta small ghost" type="submit">Save</button></form>
-      <span class="small-note" style="margin-top:-6px">Nicknames always show next to the real name.</span>
-      <div class="list">${c.members.map(m=>{const n=memberName(c,m);return `<div class="item">${av(m,n,34)}<span class="grow name">${esc(n)}${(c.admins||[]).includes(m)?' <span class="meta">· admin</span>':''}</span>${admin&&m!==U.uid?`<button class="chip" data-act="gremove" data-uid="${esc(m)}">Remove</button>`:''}</div>`;}).join('')}</div>
-      ${admin?`<form id="goalform" class="stack"><label class="label" for="ggoal">Group goal: active minutes together in 7 days</label><div class="row"><input class="input" id="ggoal" inputmode="numeric" value="${c.goal||c.members.length*150}" style="flex:1"><button class="cta small" type="submit">${c.goal?'Update':'Set goal'}</button></div></form>`:(c.goal?`<span class="small-note">Group goal: ${fmt(c.goal)} active minutes in 7 days.</span>`:'')}
-      ${admin&&c.members.length<30?`<form id="gaddform" class="stack"><span class="label">Add friends (${30-c.members.length} places left)</span>${friendChecklist(c.members)}<p class="formmsg" id="gaerr" role="alert"></p><button class="cta ghost" type="submit">Add to group</button></form>`:admin?'<span class="small-note">This group is full (30 people).</span>':''}
-      <button class="chip danger" data-act="leave" style="align-self:flex-start">Leave group</button>`;
   } else if(s.type==='homearea'){
     inner=`<h2>Your area</h2><span class="sub">Your workouts are added to your area’s weekly total. Only the totals are shown, never names.</span>
       <div class="chips" role="group" aria-label="Area">${AREAS.map(a=>`<button class="chip" data-act="homearea" data-v="${esc(a[0])}" aria-pressed="${S.homeArea===a[0]}">${esc(a[0])}</button>`).join('')}</div>
@@ -1392,11 +906,6 @@ function sheetHTML(){
     const list=S.blocked||[];
     inner=`<h2>Blocked people</h2><span class="sub">They can’t message you, and you won’t see their posts or Clubs. Unblocking doesn’t make you friends again.</span>
       ${list.length?`<div class="list">${list.map(id=>{const n=(social.pubs[id]||{}).name||(view.blockNames||{})[id]||'Someone';return `<div class="item">${av(id,n,34)}<span class="grow name">${esc(n)}</span><button class="chip" data-act="unblock" data-uid="${esc(id)}">Unblock</button></div>`;}).join('')}</div>`:'<span class="small-note">You haven’t blocked anyone.</span>'}`;
-  } else if(s.type==='report'){
-    inner=`<h2>${esc(s.title||'Report message')}</h2><div class="quote">${esc(s.text)}</div><span class="sub">Reports are private. We review them and remove people who break the <a href="guidelines.html" target="_blank" rel="noopener">community guidelines</a>. Tip: take a screenshot first if you also plan to block.</span>
-      <div class="chips" role="group" aria-label="Reason">${REPORT_REASONS.map(x=>`<button class="chip" data-act="rreason" data-v="${x}" aria-pressed="${s.reason===x}">${x}</button>`).join('')}</div>${P7.urgentHTML(s.reason)}
-      <form id="repform" class="stack"><label class="label" for="repnote">Anything else? (optional)</label><textarea class="input" id="repnote" rows="3" maxlength="1000"></textarea>
-      <button class="cta" type="submit">Send report ${ICON.arrow}</button></form>`;
   } else if(s.type==='settings'){
     inner=settingsSheet(s);
   }
@@ -1415,164 +924,16 @@ function renderLayer(){
 }
 
 // ---------------- chat screen ----------------
-function openChat(id){ P4.openChat(id); } // v4.0.0-alpha.5: conversations live in ui4/p4m.js (the old screen below is kept until P8)
-function openChatOld(id){
-  view.chat=id; view.msgAction=null; social.msgs=[];
-  $('#chatlayer').innerHTML=`<div class="chatwrap" role="dialog" aria-modal="true" aria-label="Chat">
-    <header class="chathead" id="chathead"></header>
-    <div class="plans" id="plans" hidden></div>
-    <div class="msgs" id="msgs" aria-live="polite"></div>
-    <form class="composer" id="sendform"><label class="sr" for="msgin">Message</label>${(social.chats.find(x=>x.id===id)||{}).type==='dm'?'<button class="photobtn" type="button" data-act="chatphoto" aria-label="Send a photo">📷</button>':''}<textarea id="msgin" rows="1" maxlength="1000" placeholder="Message"></textarea><button class="sendbtn" type="submit" aria-label="Send">${ICON.send}</button></form></div>`;
-  document.body.classList.add('noscroll');
-  renderChatHead(); renderMsgs(); watchPlans(id);
-  {const c0=social.chats.find(x=>x.id===id); if(c0) ensurePubs(c0.members).then(()=>{renderPlans();renderChatHead();renderMsgs();});}
-  msgLimit=80; watchMsgs(id);
-  const ta=$('#msgin');
-  ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(120,ta.scrollHeight)+'px';});
-  ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&window.matchMedia('(pointer:fine)').matches){e.preventDefault();$('#sendform').requestSubmit();}});
-  $('#sendform').addEventListener('submit',e=>{e.preventDefault();sendMsg(ta.value);ta.value='';ta.style.height='auto';ta.focus();});
-  markRead();
-  fitChatToKeyboard();
-}
+function openChat(id){ P4.openChat(id); } // conversations live in ui4/p4m.js
 // v3.1: keep the chat box above the phone keyboard (iPhone doesn't shrink the page when the keyboard opens).
 let vvFit=null;
-function fitChatToKeyboard(){
-  const vv=window.visualViewport; if(!vv) return;
-  const wrap=document.querySelector('.chatwrap'); if(!wrap) return;
-  const fit=()=>{const w=document.querySelector('.chatwrap'); if(!w) return;
-    w.style.height=vv.height+'px'; w.style.top=vv.offsetTop+'px'; w.style.bottom='auto';
-    const m=$('#msgs'); if(m&&document.activeElement&&document.activeElement.id==='msgin') m.scrollTop=m.scrollHeight;};
-  if(vvFit){vv.removeEventListener('resize',vvFit);vv.removeEventListener('scroll',vvFit);}
-  vvFit=fit; vv.addEventListener('resize',fit); vv.addEventListener('scroll',fit); fit();
-  const ta=$('#msgin'); if(ta) ta.addEventListener('focus',()=>setTimeout(fit,60));
-}
 function unfitChat(){const vv=window.visualViewport; if(vv&&vvFit){vv.removeEventListener('resize',vvFit);vv.removeEventListener('scroll',vvFit);} vvFit=null;}
-let msgLimit=80;
-function watchMsgs(id){
-  if(msgUnsub) msgUnsub();
-  msgUnsub=fb.watch(`chats/${id}/messages`,{orderBy:['at','desc'],limit:msgLimit},rows=>{social.msgsMore=rows.length>=msgLimit;social.msgs=rows.reverse();renderMsgs();markRead();},e=>{toast('Couldn’t load messages. Check your connection.');});
-}
 function closeChat(){unfitChat();view.chat=null;if(msgUnsub){msgUnsub();msgUnsub=null;}if(planUnsub){planUnsub();planUnsub=null;}$('#chatlayer').innerHTML='';document.body.classList.remove('noscroll');render();}
 let readsT=null;
 function markReadId(id){if(!id||!U)return;const t=Date.now();ls.set('kinn-read-'+id,String(t));S.reads=S.reads||{};S.reads[id]=t;clearTimeout(readsT);readsT=setTimeout(()=>saveUser({reads:{[id]:t}}),3000);}
-function markRead(){if(!view.chat||!U)return;const t=Date.now();ls.set('kinn-read-'+view.chat,String(t));S.reads=S.reads||{};S.reads[view.chat]=t;clearTimeout(readsT);const cid=view.chat;readsT=setTimeout(()=>saveUser({reads:{[cid]:t}}),3000);}
 function readAt(id){return Math.max(+(ls.get('kinn-read-'+id)||0),(S.reads||{})[id]||0);}
-function renderChatHead(){
-  const c=social.chats.find(x=>x.id===view.chat), el=$('#chathead'); if(!el) return;
-  const t=c?chatTitle(c):'Chat';
-  const sub=!c?'':c.type==='group'?c.members.length+' members':statusOf(social.pubs[otherOf(c)]).text;
-  const on=c&&c.type!=='group'&&statusOf(social.pubs[otherOf(c)]).on;
-  el.innerHTML=`<button class="iconbtn" data-act="closechat" aria-label="Back">${ICON.back}</button>
-    ${c?(c.type==='group'?`<span class="av sm chav" style="background:${colorFor(c.id)}">${esc((t[0]||'G').toUpperCase())}</span>`:`<span class="chav">${av(otherOf(c),t,38,on)}</span>`):''}
-    <button class="grow chattitlebtn" style="min-width:0" ${c?(c.type==='group'?'data-act="groupinfo" aria-label="Group details"':`data-act="friend" data-uid="${esc(otherOf(c))}" aria-label="Chat details"`):'disabled'}><div class="name" style="font-size:16px">${esc(t)}${c?' <span class="titlechev" aria-hidden="true">›</span>':''}</div><div class="meta${on?' onmeta':''}">${esc(sub)}</div></button>
-    ${c?`<button class="iconbtn" data-act="newplan" aria-label="Make a plan" title="Make a plan">${ICON.cal}</button>`:''}
-    ${c&&c.type==='group'?`<button class="iconbtn" data-act="groupinfo" aria-label="Group info">${ICON.dots}</button>`:c?`<button class="iconbtn" data-act="friend" data-uid="${esc(otherOf(c))}" aria-label="Friend options">${ICON.dots}</button>`:''}`;
-}
-function renderMsgs(){
-  const el=$('#msgs'); if(!el) return;
-  const c=social.chats.find(x=>x.id===view.chat)||{names:{},type:'dm'};
-  const near=el.scrollHeight-el.scrollTop-el.clientHeight<120;
-  let lastDay='', html='';
-  if(!social.msgs.length) html=`<div class="small-note center" style="margin:auto 0">Say hi 👋 Be kind: everyone here is working on something.</div>`;
-  else if(social.msgsMore) html=`<button class="cta ghost small" data-act="msgmore" style="align-self:center">Load earlier messages</button>`;
-  social.msgs.forEach((m,i)=>{
-    const d=m.at?dayKey(m.at):today();
-    if(d!==lastDay){html+=`<div class="daysep">${d===today()?'Today':d===addDays(today(),-1)?'Yesterday':short(d)}</div>`;lastDay=d;}
-    const mine=m.from===U.uid, prev=social.msgs[i-1];
-    if(!mine&&S.blocked.includes(m.from)){html+=`<div class="bub hidden">Hidden: you blocked this person</div>`;return;}
-    const showName=c.type==='group'&&!mine&&(!prev||prev.from!==m.from);
-    const nm=c.members.includes(m.from)?memberName(c,m.from):'Former member';
-    html+=`<div class="msgrow ${mine?'mine':''}">${showName?`<span class="from">${esc(nm)}</span>`:''}
-      <button class="bub ${mine?'mine':''}${m.photo?' hasphoto':''}" data-act="msg" data-id="${esc(m.id)}">${m.photo?`<img class="msgimg" src="${esc(m.photo)}" alt="Photo" draggable="false">`:''}${m.text?esc(mine?m.text:maskBad(m.text)):''}<span class="t">${m.at?new Date(m.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'Sending…'}</span></button>
-      ${view.msgAction===m.id?`<div class="msgacts">${mine?`<button class="chip" data-act="delmsg" data-id="${esc(m.id)}">Delete</button>`:`<button class="chip" data-act="report" data-id="${esc(m.id)}">Report</button><button class="chip danger" data-act="block" data-uid="${esc(m.from)}">Block ${esc(nm)}</button>`}<button class="chip" data-act="msg" data-id="${esc(m.id)}">Close</button></div>`:''}</div>`;
-  });
-  el.innerHTML=html;
-  if(near||!el.dataset.init){el.scrollTop=el.scrollHeight;el.dataset.init='1';}
-}
-let lastSent={t:'',at:0,chat:''};
-async function sendMsg(text){
-  text=text.trim().slice(0,1000); if(!text||!view.chat||deleting) return;
-  if(hasBadWords(text)){toast(BAD_MSG);return;}
-  if(lastSent.t===text&&lastSent.chat===view.chat&&Date.now()-lastSent.at<1500) return;
-  lastSent={t:text,at:Date.now(),chat:view.chat};
-  const id=view.chat, mid=rid();
-  try{
-    await fb.batch([{op:'set',path:`chats/${id}/messages/${mid}`,data:{from:U.uid,text:text,at:fb.now()}},{op:'update',path:`chats/${id}`,data:{lastText:text.slice(0,90),lastAt:fb.now(),lastBy:U.uid}}]);
-    pushSend({t:'msg',chat:id,msg:mid});
-    bumpStat('msgs'); bumpC('msg'); if(!S.flags.social){S.flags.social=true;saveUser({flags:{social:true}});}
-  }catch(e){console.warn(e);toast('Message didn’t send. You may no longer be in this chat.');}
-}
-async function sendPhotoMsg(id,data){
-  if(!id||deleting||!data||typeof data!=='string'||data.slice(0,11)!=='data:image/') return;
-  const mid=rid();
-  try{
-    await fb.batch([{op:'set',path:`chats/${id}/messages/${mid}`,data:{from:U.uid,at:fb.now(),photo:data}},{op:'update',path:`chats/${id}`,data:{lastText:'📷 Photo',lastAt:fb.now(),lastBy:U.uid}}]);
-    pushSend({t:'msg',chat:id,msg:mid});
-    bumpStat('msgs'); bumpC('msg'); if(!S.flags.social){S.flags.social=true;saveUser({flags:{social:true}});}
-  }catch(e){console.warn(e);toast('Photo didn’t send. You may no longer be in this chat.');}
-}
 // ---- Club chat: isolated from the DM/group chat engine. Text-only. huddles/{hid}/messages ----
 let hudMsgUnsub=null, hudMsgs=[], hudMsgsMore=false, hudMsgLimit=60, lastHudSent={t:'',at:0,hid:''};
-function hudName(h,uid){ return (h&&h.names&&h.names[uid])||((social.pubs[uid]||{}).name)||'Member'; }
-function openHudChat(hid){
-  const h=hud.rows.find(x=>x.id===hid); if(!h){toast('This Club isn’t available.');return;}
-  view.hudchat=hid; view.msgAction=null; hudMsgs=[]; hudMsgsMore=false; hudMsgLimit=60;
-  $('#chatlayer').innerHTML=`<div class="chatwrap" role="dialog" aria-modal="true" aria-label="Club chat">
-    <header class="chathead" id="hudchathead"></header>
-    <div class="msgs" id="hudmsgs" aria-live="polite"></div>
-    <form class="composer" id="hudsendform"><label class="sr" for="hudmsgin">Message</label><textarea id="hudmsgin" rows="1" maxlength="1000" placeholder="Message everyone going"></textarea><button class="sendbtn" type="submit" aria-label="Send">${ICON.send}</button></form></div>`;
-  document.body.classList.add('noscroll');
-  renderHudChatHead(); renderHudMsgs(); watchHudMsgs(hid);
-  const ta=$('#hudmsgin');
-  ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(120,ta.scrollHeight)+'px';});
-  ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&window.matchMedia('(pointer:fine)').matches){e.preventDefault();$('#hudsendform').requestSubmit();}});
-  $('#hudsendform').addEventListener('submit',e=>{e.preventDefault();sendHudMsg(ta.value);ta.value='';ta.style.height='auto';ta.focus();});
-  fitChatToKeyboard();
-}
-function watchHudMsgs(hid){
-  if(hudMsgUnsub) hudMsgUnsub();
-  hudMsgUnsub=fb.watch(`huddles/${hid}/messages`,{orderBy:['at','desc'],limit:hudMsgLimit},rows=>{hudMsgsMore=rows.length>=hudMsgLimit;hudMsgs=rows.reverse();renderHudMsgs();},e=>{toast('Couldn’t load the Club chat. Check your connection.');});
-}
-function closeHudChat(){unfitChat();const hid=view.hudchat;view.hudchat=null;view.msgAction=null;if(hudMsgUnsub){hudMsgUnsub();hudMsgUnsub=null;}$('#chatlayer').innerHTML='';document.body.classList.remove('noscroll');render();if(hid)openHuddleSheet(hid);}
-function renderHudChatHead(){
-  const h=hud.rows.find(x=>x.id===view.hudchat), el=$('#hudchathead'); if(!el)return;
-  const n=h?(h.going||[]).length:0;
-  el.innerHTML=`<button class="iconbtn" data-act="closehudchat" aria-label="Back">${ICON.back}</button>
-    <button class="grow chattitlebtn" style="min-width:0" data-act="closehudchat" aria-label="Club details"><div class="name" style="font-size:16px">${esc(h?h.title:'Club')} <span class="titlechev" aria-hidden="true">›</span></div><div class="meta">${n} going · chat</div></button>`;
-}
-function renderHudMsgs(){
-  const el=$('#hudmsgs'); if(!el)return;
-  const h=hud.rows.find(x=>x.id===view.hudchat)||{names:{},going:[]};
-  const near=el.scrollHeight-el.scrollTop-el.clientHeight<120;
-  let lastDay='', html='';
-  if(!hudMsgs.length) html=`<div class="small-note center" style="margin:auto 0">Say hi 👋 This chat is just for people going to this Club.</div>`;
-  else if(hudMsgsMore) html=`<button class="cta ghost small" data-act="hudmsgmore" style="align-self:center">Load earlier messages</button>`;
-  hudMsgs.forEach((m,i)=>{
-    const d=m.at?dayKey(m.at):today();
-    if(d!==lastDay){html+=`<div class="daysep">${d===today()?'Today':d===addDays(today(),-1)?'Yesterday':short(d)}</div>`;lastDay=d;}
-    const mine=m.from===U.uid, prev=hudMsgs[i-1];
-    if(!mine&&S.blocked.includes(m.from)){html+=`<div class="bub hidden">Hidden: you blocked this person</div>`;return;}
-    const showName=!mine&&(!prev||prev.from!==m.from);
-    const nm=hudName(h,m.from);
-    html+=`<div class="msgrow ${mine?'mine':''}">${showName?`<span class="from">${esc(nm)}</span>`:''}
-      <button class="bub ${mine?'mine':''}" data-act="hudmsg" data-id="${esc(m.id)}">${m.text?esc(mine?m.text:maskBad(m.text)):''}<span class="t">${m.at?new Date(m.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'Sending…'}</span></button>
-      ${view.msgAction===m.id?`<div class="msgacts">${mine?`<button class="chip" data-act="hdelmsg" data-id="${esc(m.id)}">Delete</button>`:`<button class="chip" data-act="hudreport" data-id="${esc(m.id)}">Report</button><button class="chip danger" data-act="block" data-uid="${esc(m.from)}">Block ${esc(nm)}</button>`}<button class="chip" data-act="hudmsg" data-id="${esc(m.id)}">Close</button></div>`:''}</div>`;
-  });
-  el.innerHTML=html;
-  if(near||!el.dataset.init){el.scrollTop=el.scrollHeight;el.dataset.init='1';}
-}
-async function sendHudMsg(text){
-  text=text.trim().slice(0,1000); if(!text||!view.hudchat||deleting) return;
-  if(hasBadWords(text)){toast(BAD_MSG);return;}
-  const hid=view.hudchat;
-  if(lastHudSent.t===text&&lastHudSent.hid===hid&&Date.now()-lastHudSent.at<1500) return;
-  lastHudSent={t:text,at:Date.now(),hid:hid};
-  const mid=rid();
-  try{
-    await fb.set(`huddles/${hid}/messages/${mid}`,{from:U.uid,text:text,at:fb.now()});
-    bumpStat('msgs'); bumpC('msg'); if(!S.flags.social){S.flags.social=true;saveUser({flags:{social:true}});}
-  }catch(e){console.warn(e);toast('Message didn’t send. You may no longer be going to this Club.');}
-}
 async function openDM(uid){
   if(!U||!uid) return null;
   const id=pairId(U.uid,uid);
@@ -1601,46 +962,8 @@ async function sendDMQuiet(uid,text){
 
 // ---------------- social actions ----------------
 // Add a friend by exact @username (the way friends are added now — codes stay only for old invite links).
-async function addByUsername(raw){
-  const name=slugName(raw);
-  if(name.length<3){toast('Enter a username, like @pranil.');return;}
-  if(name===S.username){toast('That’s your own username.');return;}
-  try{
-    const rec=await fb.get('usernames/'+name);
-    if(!rec||!rec.uid){toast('No one has @'+name+'. Check the spelling.');return;}
-    const pc=await fb.get('public/'+rec.uid).catch(()=>null); if(pc&&pc.away===true){toast('No one has @'+name+'. Check the spelling.');return;}
-    await requestFriend(rec.uid,false,'@'+name);
-    const inp=$('#addname'); if(inp) inp.value=''; view.frSearch='';
-  }catch(e){console.warn(e);toast('Couldn’t reach that account. Try again.');}
-}
 // Shared core: send (or auto-accept) a friend request to a known uid.
-async function requestFriend(other,fromInvite,label){
-  if(!other||other===U.uid) return;
-  if(social.friends.includes(other)){toast('You’re already friends.');return;}
-  if(social.reqIn.find(r=>r.from===other)){await acceptReq(other);return;}
-  if(social.reqOut&&social.reqOut.find(r=>r.to===other)){toast('Request already sent to '+(label||'them')+'.');return;}
-  try{
-    const p=await fb.get('public/'+other); const nm=(p&&p.name)||(label||'your friend');
-    if(p&&p.away===true){toast('That person can’t be added right now.');return;}
-    const req={from:U.uid,to:other,fromName:myName(),toName:String(nm).slice(0,40),fromCode:social.myCode,at:fb.now()};
-    await fb.set(`requests/${U.uid}_${other}`,req);
-    if(p) social.pubs[other]=p;
-    pushSend({t:'req',to:other});
-    try{const back=await fb.get(`requests/${other}_${U.uid}`);if(back){await acceptReq(other,true);return;}}catch(e){}
-    toast('Request sent to '+nm+'. You’ll be friends when they accept.');
-  }catch(e){console.warn(e);toast('Request already sent, or you’re offline. Try again later.');}
-}
 // Kept for old invite links (?add=CODE) and the auto-connect on verify. The in-app UI uses @usernames now.
-async function addFriend(raw,fromInvite){
-  const code=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if(code.length<6){if(!fromInvite)toast('That invite link looks incomplete.');return;}
-  if(code===social.myCode){if(!fromInvite)toast('That’s your own code.');return;}
-  try{
-    const c=await fb.get('codes/'+code);
-    if(!c){if(!fromInvite)toast('That invite link is no longer valid.');return;}
-    await requestFriend(c.uid,fromInvite,'your friend');
-  }catch(e){console.warn(e);toast('Couldn’t connect. Try again later.');}
-}
 async function acceptReq(from,quiet){
   const r=social.reqIn.find(x=>x.from===from);
   try{
@@ -1855,7 +1178,6 @@ function importOld(){
 }
 
 // ---------------- feed ----------------
-const REACTS=['🔥','💪','👏','🙌'];
 function postDayActs(){const l=S.acts.filter(a=>a.date===today());if(!l.length)return;const m=l.reduce((x,a)=>x+a.min,0);
   postEvent('act-'+today(),'activity',l.length===1?(ACT_VERB[l[0].kind]||'moved')+' · '+l[0].min+' min':'moved '+m+' min today · '+[...new Set(l.map(a=>a.kind.toLowerCase()))].join(', '));}
 const ACT_VERB={Walk:'went for a walk',Run:'went for a run',Cycle:'went cycling',Swim:'went swimming',Hike:'went hiking',Yoga:'did yoga',Sport:'played sport',Dance:'went dancing'};
@@ -1882,16 +1204,6 @@ function reactSummary(ev){
   const rx=ev.reactions||{}, who=Object.keys(rx).filter(k=>rx[k]&&k!==U.uid), seen=Object.keys(ev.seen||{}).filter(k=>k!==U.uid);
   return {who:who, seen:seen};
 }
-function feedItem(ev){
-  const mine=ev.uid===U.uid, name=personName(ev.uid);
-  const rx=ev.reactions||{}, counts={}; Object.values(rx).forEach(e=>{if(e)counts[e]=(counts[e]||0)+1;}); const myR=rx[U.uid]||'';
-  const raw=String(ev.text||'').replace(/^joined kinn(?!fit)\b/i,'joined KinnFit'), text=mine?raw.replace(/^is /,'are '):raw, rs=reactSummary(ev);
-  const nc=Math.max(0,ev.nc||0), fid='cmt-'+ev.uid+'-'+ev.id;
-  const seenLine=mine?`<button class="seenline" data-act="reactors" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}">👀 Seen by ${rs.seen.length}</button>`:`<button class="seenline" data-act="postreport" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" data-text="${esc(raw.slice(0,200))}" aria-label="Report ${esc(name)}’s post">⚑ Report</button>`;
-  return `<div class="feeditem ${ev.kind==='win'?'winitem':''}" ${mine?'':`data-evu="${esc(ev.uid)}" data-evid="${esc(ev.id)}"`}>${mine?av(ev.uid,myName(),40):`<button data-act="friend" data-uid="${esc(ev.uid)}" aria-label="${esc(name)}" style="border-radius:50%;align-self:flex-start">${av(ev.uid,name,40)}</button>`}<div class="grow" style="min-width:0"><div class="feedtext">${ev.kind==='win'?'<span class="wintag">🏆 Achievement</span>':''}<b>${esc(name)}</b> ${esc(text)}</div><div class="meta">${timeLabel(ev.at)}</div>
-    ${nc?`<button class="cmtlink" data-act="cmts" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}">💬 ${nc===1?'View 1 comment':'View all '+nc+' comments'}</button>`:''}
-    <form class="cmtform" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"><label class="sr" for="${esc(fid)}">Comment on ${mine?'your':esc(name)+'’s'} post</label><input class="cmtin" id="${esc(fid)}" maxlength="280" autocomplete="off" placeholder="${mine?'Reply…':'Comment…'}"><button class="cmtsend" type="submit" aria-label="Send comment">${ICON.send}</button></form>${seenLine}</div></div>`;
-}
 // ---- comments on feed posts (public/<owner>/events/<post>/comments). Only the owner and their friends can read or write. ----
 let cmtCache={};
 async function loadComments(uid,id){try{cmtCache[uid+'/'+id]=await fb.list(`public/${uid}/events/${id}/comments`,{orderBy:['at','asc'],limit:100});}catch(e){cmtCache[uid+'/'+id]=null;}if(view.sheet&&(view.sheet.type==='cmts'||view.sheet.type==='k2post'))renderLayer();}
@@ -1912,7 +1224,7 @@ async function postComment(uid,id,text,input){
       others.forEach(f=>sendNotif(f,'cr_'+cid+'_'+U.uid,{kind:'comment',text:text.slice(0,140),ref:id}));
       if(others.length) pushSend({t:'cmt',owner:uid,ev:id,c:cid,to:others});
     }
-    render(); if(view.sheet&&view.sheet.type==='cmts') renderLayer(); if(storyState){toast('Comment sent.');renderStory();}
+    render(); if(view.sheet&&view.sheet.type==='cmts') renderLayer();
   }catch(e){ toast('Couldn’t post your comment. Check your connection and try again.'); }
   busyEnd(k);
 }
@@ -1930,23 +1242,6 @@ async function delEventWithComments(path){
   try{const cs=await fb.list(path+'/comments',{limit:100});for(const c of cs)await fb.del(path+'/comments/'+c.id).catch(()=>{});}catch(e){}
   return fb.del(path);
 }
-function cmtsSheetHTML(s){
-  const key=s.uid+'/'+s.id, list=cmtCache[key], ev=(social.feed||[]).find(x=>x.uid===s.uid&&x.id===s.id)||(social.myEv||{})[s.id], owner=s.uid===U.uid;
-  const head=ev?`<div class="quote"><b>${esc(personName(s.uid))}</b> ${esc(ev.text||'')}</div>`:'';
-  const body=list===undefined?`<div class="hempty" style="margin:0"><span class="spin" aria-hidden="true"></span></div>`
-    :list===null?`<span class="small-note">Couldn’t load comments. Check your connection.</span>`
-    :!list.length?`<span class="small-note">No comments yet. Say something nice!</span>`
-    :`<div class="cmtlist">${list.filter(c=>!S.blocked.includes(c.from)).map(c=>`<div class="cmt">${av(c.from,c.name,32)}<div class="grow" style="min-width:0"><div class="cmtbubble"><b>${c.from===U.uid?'You':esc(c.name||personName(c.from))}</b> ${esc(c.from===U.uid?c.text:maskBad(c.text))}</div><span class="meta">${timeLabel(c.at)}</span></div>${c.from===U.uid||owner?`<button class="hx" data-act="cmtdel" data-uid="${esc(s.uid)}" data-id="${esc(s.id)}" data-cid="${esc(c.id)}" aria-label="Delete comment">×</button>`:''}${c.from!==U.uid?`<button class="hx" data-act="cmtreport" data-uid="${esc(s.uid)}" data-id="${esc(s.id)}" data-cid="${esc(c.id)}" aria-label="Report comment" title="Report">⚑</button>`:''}</div>`).join('')}</div>`;
-  return `<h2>Comments</h2>${head}${body}
-    <form class="cmtform big" data-uid="${esc(s.uid)}" data-id="${esc(s.id)}"><label class="sr" for="cmtsheetin">Write a comment</label><input class="cmtin" id="cmtsheetin" maxlength="280" autocomplete="off" placeholder="${owner?'Reply…':'Add a comment…'}"><button class="cmtsend" type="submit" aria-label="Send comment">${ICON.send}</button></form>`;
-}
-function vFeed(){
-  if(!social.feedLoaded){loadFeed(true);return skelList(3);}
-  const items=social.feed||[];
-  return `<button class="cta" data-act="sheet" data-sheet="achieve">${gi('trophy')} Share an achievement ${ICON.arrow}</button>${S.shareFeed===false?`<div class="banner">Sharing is off, so friends don’t see your workouts here.<button data-act="sharefeed">Turn on</button></div>`:''}
-  <section class="card">${items.length?`<div class="list">${items.map(feedItem).join('')}</div>`:`<span class="small-note">${social.friends.length?'Nothing yet this week. Log a workout or a walk and it shows up here for your friends.':'When you and your friends move, it shows up here. Add friends from the Friends tab.'}</span>`}</section>
-  <p class="small-note">Shows workouts, walks, new bests and streaks from the last 7 days. Never food or weight. <button class="linkbtn" style="font-size:12.5px" data-act="feedrefresh">Refresh</button></p>`;
-}
 
 // ---------------- usage stats (anonymous: days active and counts, for the owner dashboard) ----------------
 let statT;
@@ -1959,36 +1254,15 @@ function saveStats(){
 }
 
 // ---------------- plans and group goals ----------------
-const PLAN_KINDS=['Run','Walk','Gym','Yoga','Cycle','Sport','Hike'];
 function planTime(ms){const d=new Date(ms),k=dayKey(d);const day=k===today()?'Today':k===addDays(today(),1)?'Tomorrow':d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});return day+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}
-function toLocalInput(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());}
 let planUnsub=null, plansAt=0;
-function watchPlans(id){ if(planUnsub)planUnsub(); social.chatPlans=[]; planUnsub=fb.watch(`chats/${id}/plans`,{where:[['when','>=',new Date(Date.now()-3*3600e3)]],orderBy:['when','asc']},rows=>{social.chatPlans=rows;renderPlans();},()=>{}); }
 async function ensurePubs(ids){const need=ids.filter(id=>id!==U.uid&&!social.pubs[id]);await Promise.all(need.map(async id=>{try{const p=await fb.get('public/'+id);if(p)social.pubs[id]=p;}catch(e){}}));}
 function memberName(c,m){if(m===U.uid)return 'You';const real=(social.pubs[m]&&social.pubs[m].name)||(c&&c.type==='dm'&&(c.names||{})[m])||'Member';const nick=c&&c.nicks&&c.nicks[m];return nick?nick+' ('+real+')':real;}
-function renderPlans(){
-  const el=$('#plans'); if(!el) return; const c=social.chats.find(x=>x.id===view.chat); if(!c){el.innerHTML='';el.hidden=true;return;}
-  let html='';
-  if(c.type==='group'&&c.goal){const tot=c.members.reduce((s,m)=>s+(m===U.uid?weekMinutes():liveWeekMin(social.pubs[m])),0);
-    html+=`<div class="goalbar"><div class="row between"><span class="label">Group goal · last 7 days</span><span class="label num">${fmt(tot)} / ${fmt(c.goal)} min</span></div><div class="bar"><span style="width:${Math.min(100,tot/c.goal*100)}%;background:var(--indigo)"></span></div>${tot>=c.goal?'<span class="small-note" style="color:var(--good)">Goal reached. Nice work, everyone 🎉</span>':''}</div>`;}
-  const admin=(c.admins||[]).includes(U.uid);
-  (social.chatPlans||[]).forEach(p=>{const going=(p.going||[]).includes(U.uid);const names=(p.going||[]).map(m=>memberName(c,m));
-    html+=`<div class="plan"><div class="grow" style="min-width:0"><div class="name">📅 ${esc(p.title)}</div><div class="meta">${planTime(p.when)}${p.place?' · '+esc(p.place):''}</div><div class="meta">${names.length} going${names.length?': '+esc(names.slice(0,4).join(', '))+(names.length>4?'…':''):''}</div></div>
-    <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="chip" aria-pressed="${going}" data-act="planin" data-id="${esc(p.id)}">${going?'Going ✓':'I’m in'}</button>${p.by===U.uid||admin?`<button class="linkbtn" style="font-size:12px" data-act="plancancel" data-id="${esc(p.id)}">Cancel plan</button>`:''}</div></div>`;});
-  el.innerHTML=html; el.hidden=!html;
-}
 async function refreshAllPlans(force){
   if(!U||(!force&&Date.now()-plansAt<120000)) return; plansAt=Date.now();
   const out=[], since=new Date(Date.now()-3600e3);
   await Promise.all(social.chats.filter(c=>!isHiddenChat(c)).map(async c=>{try{const rows=await fb.list(`chats/${c.id}/plans`,{where:[['when','>=',since]],orderBy:['when','asc'],limit:5});rows.forEach(r=>out.push(Object.assign({chatId:c.id,chatName:chatTitle(c)},r)));}catch(e){}}));
   social.allPlans=out.sort((a,b)=>a.when-b.when); render();
-}
-function nextPlanCard(){
-  const all=(social.allPlans||[]).filter(p=>p.when>Date.now()-3600e3); if(!all.length) return '';
-  const p=all.find(x=>(x.going||[]).includes(U.uid))||all[0], going=(p.going||[]).includes(U.uid);
-  return `<section class="block peach" aria-label="Next plan"><span style="font-size:13px;font-weight:700;opacity:.75">${going?'Your next plan':'Plan in '+esc(p.chatName)}</span>
-    <span style="font-size:20px;font-weight:800;letter-spacing:-.02em">📅 ${esc(p.title)}</span><span style="font-size:14px;font-weight:600">${planTime(p.when)}${p.place?' · '+esc(p.place):''} · ${(p.going||[]).length} going</span>
-    <div class="row" style="margin-top:6px">${going?'':`<button class="cta small" data-act="planin" data-id="${esc(p.id)}" style="flex:1;justify-content:center">I’m in</button>`}<button class="cta small" data-act="openchat" data-id="${esc(p.chatId)}" style="flex:1;justify-content:center;background:#fff;color:#16161D">Open chat</button></div></section>`;
 }
 
 // ---------------- starter week ----------------
@@ -2081,10 +1355,7 @@ async function shareRecap(){
 // ---------------- location helpers. People nearby was retired in v3.2; only the delete-account cleanup of an old entry remains.
 // Neighbourhood centres for people who'd rather not share GPS (or whose browser blocks it).
 const AREAS=[['Koramangala',12.9352,77.6245],['HSR Layout',12.9116,77.6389],['Indiranagar',12.9784,77.6408],['BTM Layout',12.9166,77.6101],['Bellandur',12.9304,77.6784],['Marathahalli',12.9569,77.7011],['Whitefield',12.9698,77.7500],['Electronic City',12.8452,77.6602],['Jayanagar',12.9250,77.5938],['JP Nagar',12.9063,77.5857],['Banashankari',12.9255,77.5468],['MG Road',12.9756,77.6050],['Malleshwaram',13.0035,77.5640],['Hebbal',13.0358,77.5970]];
-const cellOf=(lat,lng)=>Math.floor(lat*100)+'_'+Math.floor(lng*100);
-function neighbourCells(c){const [a,b]=c.split('_').map(Number),out=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)out.push((a+i)+'_'+(b+j));return out;}
 function getPos(){if(fb.isDemo)return Promise.resolve({latitude:12.9352,longitude:77.6245});return new Promise((res,rej)=>{if(!navigator.geolocation)return rej({code:9});navigator.geolocation.getCurrentPosition(p=>res(p.coords),e=>rej(e),{enableHighAccuracy:false,timeout:12000,maximumAge:600000});});}
-function untilLabel(ms){if(ms-Date.now()>7*864e5)return 'you turn it off';const d=new Date(ms);return (dayKey(d)===today()?'':(d.getDate()+' '+MON[d.getMonth()]+', '))+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}
 // Nearby profiles live in ~1 km squares (near/<square>/people/<you>), so nobody can list the whole city in one go.
 const nearPath=(cell,uid)=>`near/${cell}/people/${uid||U.uid}`;
 async function stopNearbyDoc(){const m=social.myNearby;const cell=(m&&m.cell)||ls.get('kinn-cell');if(cell){try{await fb.del(nearPath(cell));}catch(e){}}}
@@ -2103,243 +1374,33 @@ async function loadAreas(force){
   await Promise.all(AREAS.map(async a=>{try{const d=await fb.get('areas/'+a[0].replace(/[^A-Za-z]/g,'')+'_'+wk);if(d)out.push({name:a[0],w:d.w||0,m:d.m||0});}catch(e){}}));
   social.areas=out.sort((a,b)=>b.w-a.w); render();
 }
-function areaCard(){
-  const list=(social.areas||[]).filter(a=>a.w>=5), mine=S.homeArea;
-  const me=list.find(a=>a.name===mine);
-  return `<section class="card" aria-label="Your area this week"><div class="row between"><h2 style="font-size:17px">🏙️ This week near you</h2><button class="linkbtn" style="font-size:12.5px" data-act="sheet" data-sheet="homearea">${mine?'Change area':'Pick your area'}</button></div>
-    ${mine?`<span style="font-weight:700">${me?`${fmt(me.w)} workouts and ${fmt(me.m)} active minutes in ${esc(mine)} this week`:`Not enough activity in ${esc(mine)} yet this week. Yours counts!`}</span>`:'<span class="small-note">Pick your area to add your workouts to its weekly total. Only totals are shown, never names.</span>'}
-    ${list.length>1?`<div class="list">${list.slice(0,5).map((a,i)=>`<div class="item"><span class="num" style="width:22px;font-weight:800">${i+1}</span><span class="grow name">${esc(a.name)}${a.name===mine?' <span class="meta">· you</span>':''}</span><span class="small-note num">${fmt(a.w)} workouts</span></div>`).join('')}</div>`:''}
-    <span class="small-note">Areas with fewer than 5 workouts this week are hidden.</span></section>`;
-}
 // ---------------- Club: host or join a meet-up near you ----------------
 // A Club is a public meet-up (run, walk, gym, yoga…) at a public place. Anyone signed in can find Clubs
 // in their part of the city; the host picks free or an entry fee (paid to the host directly, never through KinnFit),
 // and whether people join instantly or ask first. Your own location is used on your phone only, to work out
 // distances; it is never saved. Clubs are grouped in ~27 km squares (huddles.cell) so a search reads only nearby ones.
-const HKINDS=[['run','🏃','Run'],['walk','🚶','Walk'],['gym','🏋️','Gym'],['yoga','🧘','Yoga'],['cycle','🚴','Cycle'],['sport','⚽','Sport'],['hike','🥾','Hike'],['dance','💃','Dance'],['other','✨','Other']];
-const hKind=k=>HKINDS.find(x=>x[0]===k)||HKINDS[HKINDS.length-1];
 const HMAXKM=25, HMAXHOST=3;
-const hCell=(lat,lng)=>String(Math.floor(lat*4))+'_'+String(Math.floor(lng*4));
-function hCells(lat,lng){const a=Math.floor(lat*4),b=Math.floor(lng*4),out=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)out.push((a+i)+'_'+(b+j));return out;}
-function kmBetween(a,b,c,d){const R=6371,t=x=>x*Math.PI/180,dl=t(c-a),dn=t(d-b),h=Math.sin(dl/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
-const kmLabel=k=>k<1?'Under 1 km':(k<10?(Math.round(k*10)/10):Math.round(k))+' km';
 const firstName=n=>String(n||'').trim().split(/\s+/)[0].slice(0,20)||'Member';
-const mySex=()=>(S.profile&&S.profile.sex)||'';
 let hud={open:false,page:'list',center:null,min:+((ls.get('kinn-hrange')||'0,10').split(',')[0])||0,max:+((ls.get('kinn-hrange')||'0,10').split(',')[1])||10,when:'week',rows:[],mine:[],loading:false,err:'',asks:{},map:null,pinMap:null,pin:null,loadedAt:0,edit:null,};
 function hudDefaultCenter(){
   const saved=ls.get('kinn-hcenter'); if(saved){try{const c=JSON.parse(saved);if(c&&c.lat)return c;}catch(e){}}
   const ar=AREAS.find(a=>a[0]===S.homeArea)||AREAS[0]; return {lat:ar[1],lng:ar[2],label:ar[0],gps:false};
 }
-function hudSetCenter(c){hud.center=c;ls.set('kinn-hcenter',JSON.stringify({lat:c.lat,lng:c.lng,label:c.label,gps:!!c.gps}));}
-function hEnd(h){return (h.when||0)+(h.dur||60)*60000;}
-function hState(h){
-  const me=U.uid, going=(h.going||[]).includes(me), host=h.by===me, full=(h.going||[]).length>=(h.cap||2);
-  if(h.status==='off') return 'off'; if(hEnd(h)<Date.now()) return 'ended';
-  if(host) return 'host'; if(going) return 'in'; if((h.nope||[]).includes(me)) return 'nope';
-  if((h.when||0)<=Date.now()) return 'live'; // already started: joining is closed
-  if((S.hAsks||[]).includes(h.id)) return 'asked'; if(full) return 'full'; return h.mode==='ask'?'ask':'open';
-}
-function hudVisible(h){
-  if(!h||!U) return false; if(S.blocked.includes(h.by)) return false;
-  if(h.by!==U.uid&&social.pubs[h.by]&&social.pubs[h.by].away===true) return false; // the host is on a break
-  if(h.women&&mySex()!=='f'&&h.by!==U.uid) return false;
-  return true;
-}
 async function loadHuddles(force){
-  if(!U) return; try{P5.onTab();}catch(e){} return; // v4.0.0-alpha.6: Clubs are loaded by ui4/p5x.js (area cells, public summaries). The old loader below is kept only until P8.
-  if(!hud.center) hud.center=hudDefaultCenter();
-  // Each search reads up to ~100 Clubs, so the home card refreshes at most every 10 minutes; the Club screen every minute.
-  if(!force&&Date.now()-hud.loadedAt<(hud.open?60000:600000)&&hud.loadedAt) {if(hud.open)renderHud();return;}
-  hud.loading=true; hud.err=''; renderHud();
-  try{
-    const c=hud.center;
-    const [rows,mine]=await Promise.all([
-      fb.list('huddles',{where:[['cell','in',hCells(c.lat,c.lng)]],limit:100}),
-      fb.list('huddles',{where:[['going','array-contains',U.uid]],limit:30}).catch(()=>[])]);
-    const seen=new Set(), now=Date.now();
-    hud.rows=rows.concat(mine).filter(h=>{if(seen.has(h.id))return false;seen.add(h.id);return true;})
-      .filter(h=>hudVisible(h)&&hEnd(h)>now-3600e3)
-      .map(h=>Object.assign(h,{km:kmBetween(c.lat,c.lng,h.lat,h.lng)}));
-    hud.mine=hud.rows.filter(h=>(h.going||[]).includes(U.uid)&&h.status!=='off'&&hEnd(h)>now).sort((a,b)=>a.when-b.when);
-    hud.loadedAt=Date.now();
-    (S.hAsks||[]).forEach(id=>{const h=hud.rows.find(x=>x.id===id);if(h&&((h.going||[]).includes(U.uid)||(h.nope||[]).includes(U.uid)||h.status==='off')){S.hAsks=S.hAsks.filter(x=>x!==id);saveUser({hAsks:fb.arrDel(id)});}});
-    loadHostAsks();
-    cleanOldHuddles(mine);
-  }catch(e){hud.err='Couldn’t load Clubs. Check your connection and try again.';}
-  hud.loading=false; render(); renderHud(); checkHuddleReminders();
+  if(!U) return; try{P5.onTab();}catch(e){} return; // Clubs are loaded by ui4/p5x.js (area cells, public summaries)
 }
 // Hosts see who asked to join their upcoming Clubs.
-async function loadHostAsks(){
-  const mineHosted=hud.rows.filter(h=>h.by===U.uid&&h.status!=='off'&&hEnd(h)>Date.now()&&h.mode==='ask');
-  await Promise.all(mineHosted.map(async h=>{try{hud.asks[h.id]=await fb.list(`huddles/${h.id}/asks`,{limit:50});}catch(e){hud.asks[h.id]=[];}}));
-  render(); renderHud(); if(view.sheet&&view.sheet.type==='huddle') renderLayer();
-}
 // Your own Clubs that ended more than a day ago are deleted, so old meet-ups don't pile up.
-function cleanOldHuddles(list){
-  (list||[]).filter(h=>h.by===U.uid&&hEnd(h)<Date.now()-864e5).forEach(async h=>{
-    try{const asks=await fb.list(`huddles/${h.id}/asks`,{limit:50});for(const a of asks)await fb.del(`huddles/${h.id}/asks/${a.id}`).catch(()=>{});await fb.del('huddles/'+h.id);}catch(e){}});
-}
-function hudFiltered(){
-  const now=Date.now(), endOfDay=new Date(today()+'T23:59:59').getTime(), week=now+7*864e5;
-  return hud.rows.filter(h=>h.status!=='off'&&hEnd(h)>now&&h.km>=hud.min&&h.km<=hud.max+0.0001)
-    .filter(h=>hud.when==='today'?h.when<=endOfDay:hud.when==='week'?h.when<=week:true)
-    .sort((a,b)=>a.when-b.when||a.km-b.km);
-}
-function hDay(ms){const k=dayKey(new Date(ms));return k===today()?'Today':k===addDays(today(),1)?'Tomorrow':new Date(ms).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});}
-function hTime(ms){return new Date(ms).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}
-function feeLabel(h){return h.fee>0?'₹'+fmt(h.fee):'Free';}
-function hudCardHTML(h){
-  const k=hKind(h.kind), st=hState(h), n=(h.going||[]).length, left=Math.max(0,(h.cap||0)-n);
-  const tag=st==='host'?'<span class="htag host">You’re hosting</span>':st==='in'?'<span class="htag in">You’re in ✓</span>':st==='asked'?'<span class="htag">Requested</span>':st==='full'?'<span class="htag">Full</span>':st==='live'?'<span class="htag">Happening now</span>':'';
-  return `<button class="hcard" data-act="hopen" data-id="${esc(h.id)}"><span class="hk" aria-hidden="true">${k[1]}</span>
-    <span class="grow" style="min-width:0;text-align:left"><b class="htitle">${esc(h.title)}</b>
-    <span class="meta" style="display:block">${esc(planTime(h.when))} · ${esc(kmLabel(h.km))}</span>
-    <span class="meta" style="display:block">${esc(h.place)}</span>
-    <span class="hchips"><span class="hfee ${h.fee>0?'paid':''}">${feeLabel(h)}</span><span class="hspots">${n}/${h.cap} going${left&&left<=3&&st!=='host'&&st!=='in'?' · '+left+' left':''}</span>${h.mode==='ask'?'<span class="hspots">Host approves</span>':''}${h.women?'<span class="hspots">Women only</span>':''}${tag}</span></span></button>`;
-}
 // The card on Kin home and People.
-function huddleEntryCard(){
-  const now=Date.now(), mine=(hud.mine||[]).filter(h=>hEnd(h)>now), pend=Object.values(hud.asks||{}).reduce((s,a)=>s+(a||[]).length,0);
-  const near=hud.loadedAt?hudFiltered().filter(h=>!(h.going||[]).includes(U.uid)).length:null, next=mine[0];
-  return `<section class="card huddlecard" aria-label="Club"><div class="row between"><h2 style="font-size:17px">${gi('users')} Club</h2>${pend?`<span class="htag in">${pend} waiting for you</span>`:''}</div>
-    ${next?`<button class="hnext" data-act="hopen" data-id="${esc(next.id)}"><span class="hk" aria-hidden="true">${hKind(next.kind)[1]}</span><span class="grow" style="text-align:left;min-width:0"><b style="display:block">${esc(next.title)}</b><span class="meta">${next.by===U.uid?'You’re hosting':'You’re in'} · ${esc(planTime(next.when))}</span></span></button>`
-      :`<span class="small-note">Meet people who move near you. Join a run, walk or gym session, or host your own.</span>`}
-    <div class="hrow2"><button class="cta" data-act="hudopen" style="justify-content:center">${near?near+' near you':'Find a club'}</button><button class="cta ghost" data-act="hudhost">Create a club</button></div></section>`;
-}
 // ---- Club tab (clubs discovery; distance chosen on a styled map, real GPS distances in the list) ----
-function clubIco(k){const m={run:'run',walk:'walk',gym:'dumbbell',cycle:'bike',yoga:'yoga',hike:'hike',sport:'sport'};return gi(m[k]||'sparkle');}
-function clubTint(k){return k==='run'?'linear-gradient(145deg,#CDF56A,#9fe04a)':k==='walk'?'linear-gradient(145deg,#FFC6B4,#ff9f86)':'linear-gradient(145deg,#DCD6FF,#b9b0ff)';}
-function clubPin(k){return k==='run'?'#CDF56A':k==='walk'?'#FFC6B4':'#DCD6FF';}
-function clubMapSVG(list){
-  const dist=hud.max, rr=Math.max(26,Math.min(88,20+dist/20*68));
-  const pins=(list||[]).slice(0,6).map((h,i)=>{const ang=(i*67+25)*Math.PI/180,rad=Math.min(86,(h.km/Math.max(dist,1))*70),cx=180+Math.cos(ang)*rad,cy=118+Math.sin(ang)*rad;
-    return `<g transform="translate(${(cx-12).toFixed(0)},${(cy-30).toFixed(0)})"><path d="M12 0C5.4 0 0 5.2 0 11.7 0 20 12 33 12 33s12-13 12-21.3C24 5.2 18.6 0 12 0z" fill="${clubPin(h.kind)}" stroke="#16161D" stroke-width="1.5"/><circle cx="12" cy="12" r="4.5" fill="#16161D"/></g>`;}).join('');
-  return `<svg class="clubmap" viewBox="0 0 360 230" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <rect width="360" height="230" fill="#EDEBE4"/><path d="M-10 60 Q120 40 200 90 T380 70 V-10 H-10Z" fill="#E2ECC6" opacity=".8"/><path d="M250 150 q60 -20 130 10 V250 H250Z" fill="#D6DBF6" opacity=".7"/>
-    <g stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"><path d="M-10 150 L120 120 L250 165 L380 140"/><path d="M60 -10 L90 110 L70 240"/><path d="M200 -10 L180 100 L230 240"/></g>
-    <circle cx="180" cy="118" r="${rr}" fill="#5759F5" opacity=".10"/><circle cx="180" cy="118" r="${rr}" fill="none" stroke="#5759F5" stroke-width="1.6" stroke-dasharray="5 6" opacity=".55"/>
-    <circle cx="180" cy="118" r="8" fill="#5759F5" opacity=".2"/><circle cx="180" cy="118" r="5" fill="#5759F5" stroke="#fff" stroke-width="2"/>${pins}</svg>`;
-}
-function clubCardHTML(h){
-  const st=hState(h), going=h.going||[], n=going.length, joined=st==='in'||st==='host', names=h.names||{};
-  const avs=going.slice(0,3).map(u=>`<span class="cav" style="background:${colorFor(u)}">${esc(((names[u]||'?')[0]||'?').toUpperCase())}</span>`).join('');
-  return `<button class="club2" data-act="hopen" data-id="${esc(h.id)}">
-    <span class="cic2" style="background:${clubTint(h.kind)}">${clubIco(h.kind)}</span>
-    <span class="grow" style="min-width:0;text-align:left">
-      <span class="row between" style="gap:8px"><b class="c2t">${esc(h.title)}</b><span class="distchip">📍 ${esc(kmLabel(h.km))}</span></span>
-      <span class="cmeta">${esc(planTime(h.when))} · ${esc(hKind(h.kind)[2]||'')}${h.fee>0?' · '+feeLabel(h):''}</span>
-      <span class="row between" style="align-items:flex-end;margin-top:8px"><span class="avstack2">${avs}<small>${n} going${st==='host'?' · hosting':st==='in'?" · you're in":''}</small></span><span class="joinpill${joined?' ghost':''}">${joined?'Open':'Join'}</span></span>
-    </span></button>`;
-}
-function crewHead(seg){
-  return `<div class="top"><h1 class="ptitle">Crew</h1></div>`+K.crewSegHTML(seg,unreadCount())+(seg==='friends'?P2.closeRow():'');
-}
-function clubSegBar(seg){
-  if(seg==='crew') return crewHead('friends');
-  return `<div class="top"><h1 class="ptitle">Clubs</h1><span class="topr"><button class="newchatbtn" data-act="hudhost" aria-label="Create a club">+</button></span></div>`;
-}
 function vClub(){
   if(!hud.center) hud.center=hudDefaultCenter();
   const seg=view.clubSeg==='crew'?'crew':'clubs';
   if(seg==='crew') return P4.crewPage('',true); // v4.0.0-alpha.5: Crew lives in ui4/p4.js
   return P5.clubsPage(); // v4.0.0-alpha.6: the Clubs tab lives in ui4/p5.js (area-only discovery, My Clubs, hosting)
-  const base=hudFiltered(), tf=view.clubType||'all';
-  const list=tf==='all'?base:base.filter(h=>h.kind===tf);
-  const loading=hud.loading&&!hud.rows.length, opts=[2,5,10,20];
-  return clubSegBar('clubs')+`
-  <div class="mapwrap">
-    <div class="clubmap" id="clubmap"><div class="hmapmsg" id="clubmapmsg"><span class="spin" aria-hidden="true"></span></div></div>
-    <div class="mapbar">
-      <button class="mpill on" data-act="hudloc"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.2-7-11a7 7 0 0114 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>${esc(hud.center.gps?'Near me':hud.center.label||'Pick area')}</button>
-      <button class="mpill dist" data-act="clubdist" aria-expanded="${!!view.clubDistOpen}">Within ${hud.max} km <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
-    </div>
-    ${view.clubDistOpen?`<div class="distmenu">${opts.map(o=>`<button class="dm${o===hud.max?' on':''}" data-act="clubsetdist" data-v="${o}">${o} km${o===hud.max?' <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>':''}</button>`).join('')}</div>`:''}
-  </div>
-  <div class="chips clubtypes">${[['all','All'],['run','Running'],['walk','Walk'],['gym','Gym']].map(t=>`<button class="chip${tf===t[0]?' on':''}" data-act="clubtype" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
-  ${loading?`<div class="hempty"><span class="spin" aria-hidden="true"></span><span class="small-note">Finding clubs near ${esc(hud.center.label||'you')}…</span></div>`
-    :list.length?`<div class="sechead">${list.length} club${list.length>1?'s':''} within ${hud.max} km</div><div class="clublist">${list.map(clubCardHTML).join('')}</div>`
-    :`<div class="hempty clubempty"><div class="clubemptypic"><img src="club-empty.jpg" alt="" loading="lazy"><span class="clubemptytag">Be the first</span></div><b>No clubs within ${hud.max} km yet</b><span class="small-note">Widen the distance above, or start one — a run, a gym meet, a walk. Your crew and neighbours can join.</span><button class="cta accent" data-act="hudhost" style="justify-content:center;max-width:240px">Create a club</button></div>`}
-  <p class="small-note" style="text-align:center;margin:4px 8px 8px">Meet in public places and tell a friend where you’re going. Clubs are always free.</p>`;
 }
 // Real MapLibre map on the Club → Clubs tab (reuses the Huddle map helpers). The map node is kept
 // across renders and re-attached into the fresh DOM, so distance/type changes don't reload tiles.
-function initClubMap(box){
-  destroyMaps();
-  const inner=document.createElement('div'); inner.className='clubmapinner'; box.appendChild(inner); hud.clubEl=inner;
-  makeMap(inner,hud.center,hud.max>12?10.3:11.3).then(m=>{
-    if(view.tab!=='people'||view.clubSeg==='crew'||hud.clubEl!==inner){m.remove();return;}
-    hud.map=m; m.touchZoomRotate.disableRotation();
-    m.on('load',()=>{const mm=$('#clubmapmsg');if(mm)mm.remove();drawRadius();drawPins();});
-    m.on('error',e=>{if(e&&e.error&&/style|Failed to fetch/i.test(String(e.error.message||'')))mapFailed('#clubmapmsg');});
-  }).catch(()=>mapFailed('#clubmapmsg'));
-}
-function syncClubMap(){
-  const onClubs=view.screen==='app'&&view.tab==='people'&&view.clubSeg!=='crew'&&!hud.open;
-  const box=$('#clubmap');
-  if(!onClubs){ if(hud.map&&!hud.open){try{hud.map.remove();}catch(e){}hud.map=null;hud.clubEl=null;} return; }
-  if(!box) return;
-  if(hud.map&&hud.clubEl&&hud.map.getContainer&&hud.map.getContainer()===hud.clubEl){
-    if(hud.clubEl.parentElement!==box) box.appendChild(hud.clubEl);
-    const mm=$('#clubmapmsg'); if(mm)mm.remove();
-    try{hud.map.resize();}catch(e){} try{hud.map.setCenter([hud.center.lng,hud.center.lat]);}catch(e){} drawRadius(); drawPins(); return;
-  }
-  initClubMap(box);
-}
-function openHuddles(page){
-  hud.open=true; hud.page=page||'list'; if(!hud.center) hud.center=hudDefaultCenter();
-  document.body.classList.add('noscroll'); renderHud(true); bumpC('nearby',true);
-  // Opening the Club screen always shows fresh results (unless you just loaded them).
-  if(hud.page==='list') loadHuddles(Date.now()-hud.loadedAt>10000);
-}
-function closeHuddles(){
-  hud.open=false; destroyMaps(); $('#hudlayer').innerHTML=''; document.body.classList.remove('noscroll'); render();
-}
-function destroyMaps(){try{if(hud.map)hud.map.remove();}catch(e){}try{if(hud.pinMap)hud.pinMap.remove();}catch(e){}hud.map=null;hud.pinMap=null;hud.markers=[];}
-function rangeHTML(){
-  const a=hud.min/HMAXKM*100,b=hud.max/HMAXKM*100;
-  return `<div class="kmrange" style="--a:${a}%;--b:${b}%"><div class="ktrack" aria-hidden="true"><span></span></div>
-    <input type="range" id="kmin" min="0" max="${HMAXKM}" step="1" value="${hud.min}" aria-label="Closest distance in km" aria-valuetext="${hud.min} km">
-    <input type="range" id="kmax" min="0" max="${HMAXKM}" step="1" value="${hud.max}" aria-label="Farthest distance in km" aria-valuetext="${hud.max} km"></div>`;
-}
-function hudListHTML(){
-  const list=hudFiltered();
-  if(hud.loading&&!hud.rows.length) return `<div class="hempty"><span class="spin" aria-hidden="true"></span><span class="small-note">Looking for Clubs near ${esc(hud.center.label||'you')}…</span></div>`;
-  if(hud.err) return `<div class="hempty"><span class="small-note">${esc(hud.err)}</span><button class="chip" data-act="hudreload">Try again</button></div>`;
-  if(!list.length) return `<div class="hempty"><span style="font-size:34px" aria-hidden="true">🌱</span><b>No Clubs ${hud.min?`between ${hud.min} and ${hud.max} km`:`within ${hud.max} km`}${hud.when==='today'?' today':hud.when==='week'?' this week':''}</b><span class="small-note">Widen the distance, or be the first. Clubs near you show up here.</span><button class="cta" data-act="hudhost" style="justify-content:center">Create a club</button></div>`;
-  return `<div class="hlist">${list.map(hudCardHTML).join('')}</div>`;
-}
-function renderHud(first){
-  const el=$('#hudlayer'); if(!el) return; if(!hud.open){el.innerHTML='';return;}
-  if(hud.page==='host'){ if(first||!$('#hostform')) renderHostPage(); return; }
-  if(first||!$('#hudlist')){
-    el.innerHTML=`<div class="hudwrap" role="dialog" aria-modal="true" aria-label="Club">
-      <header class="chathead"><button class="iconbtn" data-act="hudclose" aria-label="Back">${ICON.back}</button><div class="grow"><b style="font-size:17px">Club</b><span class="meta" style="display:block" id="hudwhere">Near ${esc(hud.center.label||'you')}</span></div><button class="iconbtn" data-act="hudreload" aria-label="Refresh Clubs" style="font-size:20px;font-weight:800">↻</button><button class="cta small" data-act="hudhost">+ Create</button></header>
-      <div class="hudscroll">
-        <div class="hmap" id="hmap"><div class="hmapmsg" id="hmapmsg"><span class="spin" aria-hidden="true"></span></div><button class="hsearch" id="hsearch" data-act="hudhere" hidden>Search this area</button></div>
-        <div class="hctrl">
-          <div class="row between"><button class="chip" data-act="hudloc" aria-haspopup="dialog">📍 ${esc(hud.center.gps?'Near me':hud.center.label||'Pick area')}</button><span class="label num" id="kval">${hud.min?hud.min+'–':'Within '}${hud.max} km</span></div>
-          ${rangeHTML()}
-          <div class="seg" role="tablist" aria-label="When">${[['today','Today'],['week','This week'],['all','All']].map(x=>`<button role="tab" data-act="hudwhen" data-v="${x[0]}" aria-selected="${hud.when===x[0]}">${x[1]}</button>`).join('')}</div>
-        </div>
-        <div id="hudlist">${hudListHTML()}</div>
-        <p class="small-note" style="text-align:center;margin:6px 16px 20px">Meet in public places and tell a friend where you’re going. Entry fees are paid to the host directly; KinnFit doesn’t handle money.</p>
-      </div></div>`;
-    bindRange(); initListMap();
-  } else {
-    $('#hudlist').innerHTML=hudListHTML(); const w=$('#hudwhere'); if(w) w.textContent='Near '+(hud.center.label||'you');
-    el.querySelectorAll('[data-act="hudwhen"]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===hud.when)));
-    const lb=el.querySelector('[data-act="hudloc"]'); if(lb) lb.textContent='📍 '+(hud.center.gps?'Near me':hud.center.label||'Pick area');
-    drawPins();
-  }
-}
-function bindRange(){
-  const a=$('#kmin'), b=$('#kmax'); if(!a||!b) return;
-  const upd=(which)=>{let lo=+a.value,hi=+b.value; if(lo>hi-1){ if(which==='a'){lo=Math.max(0,hi-1);a.value=lo;} else {hi=Math.min(HMAXKM,lo+1);b.value=hi;} }
-    hud.min=lo;hud.max=hi; const r=a.parentElement; r.style.setProperty('--a',lo/HMAXKM*100+'%'); r.style.setProperty('--b',hi/HMAXKM*100+'%');
-    a.setAttribute('aria-valuetext',lo+' km'); b.setAttribute('aria-valuetext',hi+' km'); const kv=$('#kval'); if(kv) kv.textContent=(lo?lo+'–':'Within ')+hi+' km';
-    $('#hudlist').innerHTML=hudListHTML(); drawPins(); drawRadius(); ls.set('kinn-hrange',lo+','+hi);};
-  a.addEventListener('input',()=>upd('a')); b.addEventListener('input',()=>upd('b'));
-}
 // ----- maps (MapLibre, loaded only when a Club screen opens; free OpenFreeMap tiles restyled in KinnFit colours) -----
 let mlP=null;
 function loadMapLib(){
@@ -2370,272 +1431,17 @@ async function makeMap(container,center,zoom){
   const ml=await loadMapLib(); const style=await mapStyle();
   return new ml.Map({container,style,center:[center.lng,center.lat],zoom:zoom||11.5,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:false,cooperativeGestures:false});
 }
-function mapFailed(id){const m=$(id);if(m)m.innerHTML='<span class="small-note" style="padding:0 16px;text-align:center">The map couldn’t load. The list below still works.</span>';}
-async function initListMap(){
-  const box=$('#hmap'); if(!box) return;
-  try{
-    destroyMaps();
-    const m=await makeMap(box,hud.center,hud.max>12?10.3:11.3); if(!hud.open||!$('#hmap')){m.remove();return;}
-    hud.map=m; m.touchZoomRotate.disableRotation();
-    m.on('load',()=>{const mm=$('#hmapmsg');if(mm)mm.remove();drawRadius();drawPins();});
-    m.on('error',e=>{if(e&&e.error&&/style|Failed to fetch/i.test(String(e.error.message||'')))mapFailed('#hmapmsg');});
-    m.on('moveend',()=>{const c=m.getCenter(),s=$('#hsearch');if(s)s.hidden=kmBetween(c.lat,c.lng,hud.center.lat,hud.center.lng)<2;});
-  }catch(e){mapFailed('#hmapmsg');}
-}
-function circleGeo(lat,lng,km){const pts=[];for(let i=0;i<=64;i++){const t=i/64*2*Math.PI;pts.push([lng+km/(111.32*Math.cos(lat*Math.PI/180))*Math.cos(t),lat+km/110.57*Math.sin(t)]);}return pts;}
-function drawRadius(){
-  const m=hud.map; if(!m||!m.isStyleLoaded||!m.isStyleLoaded()) return; const c=hud.center, dark=isDark();
-  const data={type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Polygon',coordinates:[circleGeo(c.lat,c.lng,hud.max)].concat(hud.min?[circleGeo(c.lat,c.lng,hud.min).reverse()]:[])}}]};
-  if(m.getSource('hring')) m.getSource('hring').setData(data);
-  else { m.addSource('hring',{type:'geojson',data}); m.addLayer({id:'hring-fill',type:'fill',source:'hring',paint:{'fill-color':dark?'#9A9CFF':'#5759F5','fill-opacity':0.07}}); m.addLayer({id:'hring-line',type:'line',source:'hring',paint:{'line-color':dark?'#9A9CFF':'#5759F5','line-width':1.5,'line-opacity':0.5,'line-dasharray':[2,2]}}); }
-}
-function drawPins(){
-  const m=hud.map; if(!m||!window.maplibregl) return;
-  (hud.markers||[]).forEach(x=>x.remove()); hud.markers=[];
-  const me=document.createElement('div'); me.className='hmedot'; me.setAttribute('aria-hidden','true');
-  hud.markers.push(new maplibregl.Marker({element:me}).setLngLat([hud.center.lng,hud.center.lat]).addTo(m));
-  const endOfDay=new Date(today()+'T23:59:59').getTime();
-  hudFiltered().forEach(h=>{const el=document.createElement('button');const st=hState(h);
-    el.className='hpin'+(h.when<=endOfDay?' today':'')+(st==='in'||st==='host'?' mine':''); el.type='button';
-    el.innerHTML='<span>'+hKind(h.kind)[1]+'</span>'; el.setAttribute('aria-label',h.title+', '+planTime(h.when)+', '+kmLabel(h.km));
-    el.addEventListener('click',ev=>{ev.stopPropagation();openHuddleSheet(h.id);});
-    hud.markers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([h.lng,h.lat]).addTo(m));});
-}
-function openHuddleSheet(id){view.sheet={type:'huddle',id};view.hmenu=false;view.confirm=null;renderLayer();
-  const h=hud.rows.find(x=>x.id===id); if(h&&h.by===U.uid&&h.mode==='ask'&&!hud.asks[id]) loadHostAsks();}
 // Open a huddle from an invite notification — fetch it if it isn't in the loaded set.
-async function openHuddleInvite(hid){
-  let h=hud.rows.find(x=>x.id===hid);
-  if(!h){try{const d=await fb.get('huddles/'+hid); if(d){d.id=hid; if(typeof hud.center==='object'&&hud.center&&d.lat!=null){d.km=kmBetween(hud.center.lat,hud.center.lng,d.lat,d.lng);} hud.rows=(hud.rows||[]).concat([d]); h=d;}}catch(e){}}
-  if(!h){toast('That club isn’t available anymore.');return;}
-  if(h.status==='off'){toast('That club was cancelled.');return;}
-  openHuddleSheet(hid);
-}
 // Client-side nudge ~2 hours before a huddle you've joined (once per huddle, per device).
-function checkHuddleReminders(){
-  if(!U||!hud.mine||!hud.mine.length) return;
-  const now=Date.now();
-  hud.mine.forEach(h=>{
-    if(h.status==='off') return;
-    const dt=h.when-now;
-    if(dt>0 && dt<=150*60000){
-      const key='kinn-hrem-'+h.id;
-      if(!ls.get(key)){
-        ls.set(key,'1');
-        const mins=Math.round(dt/60000);
-        const hrs=Math.round(mins/60);
-        const when=mins>=60?('about '+hrs+' hour'+(hrs>1?'s':'')):(mins+' min');
-        toastAction('⏰ “'+(h.title||'Your Club')+'” starts in '+when,'View',()=>openHuddleSheet(h.id));
-      }
-    }
-  });
-}
 // ----- host form -----
-function hudAreaOptions(sel){return AREAS.map(a=>`<option value="${esc(a[0])}" ${a[0]===sel?'selected':''}>${esc(a[0])}</option>`).join('');}
-function renderHostPage(){
-  const el=$('#hudlayer'), h=hud.edit?hud.rows.find(x=>x.id===hud.edit):null, d=h?new Date(h.when):new Date(Date.now()+864e5);
-  if(!h){d.setHours(7,0,0,0);}
-  const p=n=>String(n).padStart(2,'0'), dateV=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()), timeV=p(d.getHours())+':'+p(d.getMinutes());
-  const pin=h?{lat:h.lat,lng:h.lng}:{lat:hud.center.lat,lng:hud.center.lng}; hud.pin=pin;
-  const step=hud.hostStep||1;
-  el.innerHTML=`<div class="hudwrap${h?'':' createwrap'}" role="dialog" aria-modal="true" aria-label="${h?'Edit club':'Create a club'}">
-    <header class="chathead"><button class="iconbtn" data-act="${h?'hudback':'hudclosehost'}" aria-label="Back">${ICON.back}</button><div class="grow"><b style="font-size:17px">${h?'Edit club':'Create a club'}</b><span class="meta" id="hoststeplbl" style="display:block">Step ${step} of 3 · ${step===1?'Activity':step===2?'Where & when':'Details'}</span></div></header>
-    <div class="hsteps">${[1,2,3].map(n=>`<i class="${n<=step?'on':''}" data-s="${n}"></i>`).join('')}</div>
-    <div class="hudscroll"><form id="hostform" class="stack hform" novalidate>
-      <section class="hstep-sec${step===1?' on':''}" data-s="1">
-        <label class="label" for="ht">Name your club</label><input class="input" id="ht" maxlength="60" required placeholder="Sunday 5k at Cubbon" value="${h?esc(h.title):''}">
-        <span class="label">What are you doing?</span>
-        <input type="hidden" id="hk" value="${h?h.kind:'run'}">
-        <div class="acttiles">${HKINDS.map(k=>`<button type="button" class="acttile2${(h?h.kind:'run')===k[0]?' on':''}" data-act="hkpick" data-k="${k[0]}"><span class="at-ic">${clubIco(k[0])}</span><b>${k[2]}</b></button>`).join('')}</div>
-        <label class="label" for="hdur">How long</label><select class="input" id="hdur">${[30,45,60,90,120,180,240].map(m=>`<option value="${m}" ${(h?h.dur:60)===m?'selected':''}>${m<60?m+' min':(m/60)+(m===60?' hour':' hours')}</option>`).join('')}</select>
-        <button type="button" class="cta accent" data-act="hoststep" data-to="2" style="justify-content:center;margin-top:4px">Continue</button>
-      </section>
-      <section class="hstep-sec${step===2?' on':''}" data-s="2">
-        <span class="label">Drop a pin where you’ll meet</span>
-        <div class="hpinmap" id="hpinmap"><div class="hmapmsg" id="hpinmsg"><span class="spin" aria-hidden="true"></span></div></div>
-        <div class="hrow2"><button type="button" class="hbtn" data-act="hpinme">📍 Use my location</button><select class="hbtn" id="hpinarea" aria-label="Or jump to an area"><option value="">Jump to area…</option>${hudAreaOptions('')}</select></div>
-        <label class="label" for="hplace">Where exactly</label><input class="input" id="hplace" maxlength="80" required placeholder="Cubbon Park, main gate" value="${h?esc(h.place):''}">
-        <div class="g2"><div class="stack" style="gap:6px"><label class="label" for="hdate">Date</label><input class="input" type="date" id="hdate" min="${today()}" max="${addDays(today(),60)}" value="${dateV}" required></div>
-          <div class="stack" style="gap:6px"><label class="label" for="htime">Time</label><input class="input" type="time" id="htime" value="${timeV}" required></div></div>
-        <span class="small-note">Pick a public place — a park gate, gym or café. Never your home.</span>
-        <div class="hstepnav"><button type="button" class="cta ghost" data-act="hoststep" data-to="1" style="justify-content:center">Back</button><button type="button" class="cta accent" data-act="hoststep" data-to="3" style="justify-content:center">Continue</button></div>
-      </section>
-      <section class="hstep-sec${step===3?' on':''}" data-s="3">
-        <fieldset class="hfs"><legend class="label">Who can join</legend>
-          <div class="seg2"><label><input type="radio" name="hmode" value="open" ${!h||h.mode==='open'?'checked':''}> Anyone, instantly</label><label><input type="radio" name="hmode" value="ask" ${h&&h.mode==='ask'?'checked':''}> I approve each person</label></div></fieldset>
-        <div class="stack" style="gap:6px"><label class="label" for="hcap">Max people, including you</label>
-          <div class="hstep"><button type="button" class="hbtn" data-act="hcapstep" data-d="-1" aria-label="One fewer">−</button><input class="input" id="hcap" inputmode="numeric" maxlength="2" value="${h?h.cap:8}"><button type="button" class="hbtn" data-act="hcapstep" data-d="1" aria-label="One more">+</button></div></div>
-        
-        <label class="label" for="hnote">Note for people joining <span class="meta">(optional)</span></label><textarea class="input" id="hnote" rows="3" maxlength="200" placeholder="Easy pace, all levels. Look for the red cap.">${h&&h.note?esc(h.note):''}</textarea>
-        <p class="formmsg" id="herr" role="alert"></p>
-        <div class="hstepnav"><button type="button" class="cta ghost" data-act="hoststep" data-to="2" style="justify-content:center">Back</button><button class="cta" type="submit" style="justify-content:center">${h?'Save changes':'Create club 🎉'}</button></div>
-      </section>
-    </form></div></div>`;
-  const form=$('#hostform');
-  form.querySelectorAll('input[name="hfee"]').forEach(r=>r.addEventListener('change',()=>{$('#hpaid').hidden=form.querySelector('input[name="hfee"]:checked').value!=='paid';}));
-  $('#hpinarea').addEventListener('change',e=>{const a=AREAS.find(x=>x[0]===e.target.value);if(a&&hud.pinMap)hud.pinMap.jumpTo({center:[a[2],a[1]],zoom:14});else if(a){hud.pin={lat:a[1],lng:a[2]};}});
-  form.addEventListener('submit',e=>{e.preventDefault();submitHuddle(form);});
-  initPinMap(pin);
-  if(step===2&&hud.pinMap){setTimeout(()=>{try{hud.pinMap.resize();}catch(e){}},80);}
-}
-function showHostStep(n){
-  if(n>=2){const t=$('#ht');if(t&&!t.value.trim()){toast('Give your club a name first.');if(t)t.focus();return;}}
-  hud.hostStep=n;
-  document.querySelectorAll('.hstep-sec').forEach(s=>s.classList.toggle('on',+s.dataset.s===n));
-  document.querySelectorAll('.hsteps i').forEach(i=>i.classList.toggle('on',+i.dataset.s<=n));
-  const lbl=$('#hoststeplbl'); if(lbl) lbl.textContent='Step '+n+' of 3 · '+(n===1?'Activity':n===2?'Where & when':'Details');
-  const sc=document.querySelector('.hudscroll'); if(sc) sc.scrollTop=0;
-  if(n===2&&hud.pinMap){setTimeout(()=>{try{hud.pinMap.resize();}catch(e){}},60);}
-}
-async function initPinMap(pin){
-  const box=$('#hpinmap'); if(!box) return;
-  try{ try{if(hud.pinMap)hud.pinMap.remove();}catch(e){}
-    const m=await makeMap(box,pin,14.2); if(!$('#hpinmap')){m.remove();return;}
-    hud.pinMap=m; m.touchZoomRotate.disableRotation();
-    const ctr=document.createElement('div'); ctr.className='hcenterpin'; ctr.innerHTML='<span>📍</span>'; ctr.setAttribute('aria-hidden','true'); box.appendChild(ctr);
-    m.on('load',()=>{const mm=$('#hpinmsg');if(mm)mm.remove();});
-    m.on('move',()=>{const c=m.getCenter();hud.pin={lat:c.lat,lng:c.lng};});
-  }catch(e){mapFailed('#hpinmsg');}
-}
-async function submitHuddle(form){
-  const err=$('#herr'), say=t=>{err.textContent=t;err.classList.remove('ok');}, btn=form.querySelector('button[type="submit"]');
-  const h=hud.edit?hud.rows.find(x=>x.id===hud.edit):null;
-  const title=$('#ht').value.trim(), place=$('#hplace').value.trim(), kind=$('#hk').value, dur=+$('#hdur').value;
-  const when=new Date($('#hdate').value+'T'+$('#htime').value);
-  const paid=false, fee=h?(h.fee||0):0, pay=h?String(h.pay||''):'';
-  const mode=form.querySelector('input[name="hmode"]:checked').value, cap=Math.round(num($('#hcap').value)||0), women=!!(h&&h.women), note=$('#hnote').value.trim();
-  if(!title) return say('Give your Club a name.');
-  if(isNaN(when.getTime())) return say('Pick a date and time.');
-  if(when.getTime()<Date.now()+10*60000) return say('Pick a time at least 10 minutes from now.');
-  if(when.getTime()>Date.now()+60*864e5) return say('Clubs can be up to 60 days ahead.');
-  if(!place) return say('Say where exactly to meet, like “Cubbon Park, main gate”.');
-  if(paid&&!(fee>=1&&fee<=5000)) return say('Enter an entry fee between ₹1 and ₹5,000, or choose Free.');
-  if(paid&&!pay) return say('Tell people how to pay you, like your UPI ID or “cash at the spot”.');
-  if(h&&paid&&fee>(h.fee||0)&&(h.going||[]).length>1) return say('You can’t raise the fee after people have joined. Lower it or keep it the same.');
-  if(!(cap>=2&&cap<=50)) return say('Max people must be between 2 and 50.');
-  if(h&&cap<(h.going||[]).length) return say((h.going||[]).length+' people are already in, so max people can’t be lower than that.');
-  if(!hud.pin||!isFinite(hud.pin.lat)) return say('Move the map so the pin is on the meeting point.');
-  if(!h&&hud.rows.filter(x=>x.by===U.uid&&x.status!=='off'&&hEnd(x)>Date.now()).length>=HMAXHOST) return say('You can host up to '+HMAXHOST+' upcoming Clubs at a time.');
-  if(badName(title)) return say('That name isn’t allowed. Please pick another.');
-  const lat=Math.round(hud.pin.lat*1e5)/1e5, lng=Math.round(hud.pin.lng*1e5)/1e5;
-  if(h&&(h.going||[]).length>1&&(place!==h.place||lat!==h.lat||lng!==h.lng)) return say('People have already joined, so the meeting point can’t move. Cancel this Club and create a new one instead.');
-  const data={title:title.slice(0,60),kind,when,dur,place:place.slice(0,80),lat,lng,cell:hCell(lat,lng),fee,mode,cap,women,note:note.slice(0,200)};
-  data.pay=pay.slice(0,80);
-  if(!busyStart('hhost')) return; btn.disabled=true; err.textContent='Saving…'; err.classList.add('ok');
-  try{
-    if(h){ data.edited=true; await fb.update('huddles/'+h.id,data); Object.assign(h,data,{when:when.getTime()}); toast('Club updated.'); }
-    else {
-      const id='h'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-      const full=Object.assign({by:U.uid,byName:myName(),going:[U.uid],names:{[U.uid]:firstName(myName())},nope:[],status:'on',at:fb.now(),edited:false},data);
-      await fb.set('huddles/'+id,full);
-      hud.rows.push(Object.assign({},full,{id,when:when.getTime(),at:Date.now(),km:kmBetween(hud.center.lat,hud.center.lng,lat,lng)}));
-      hud.mine=hud.rows.filter(x=>(x.going||[]).includes(U.uid)&&x.status!=='off'&&hEnd(x)>Date.now()).sort((a,b)=>a.when-b.when);
-      toast('🤝 Your Club is live. People nearby can find it now.'); bumpC('plan');
-    }
-    hud.edit=null; hud.page='list'; hud.hostStep=1; closeHuddles(); loadHuddles(true);
-  }catch(e){ say(e&&e.code==='permission-denied'?'That couldn’t be saved. Check the details and try again.':'Couldn’t save. Check your connection and try again.'); }
-  finally{ busyEnd('hhost'); if(btn) btn.disabled=false; }
-}
 // ----- joining, leaving, approving -----
 function busyStart(k){if(busy.has(k))return false;busy.add(k);return true;}
 function busyEnd(k){busy.delete(k);}
-async function hJoin(id){
-  if(!ls.get('kinn-hsafe')){view.sheet={type:'hsafe',id:id};renderLayer();return;}
-  const h=hud.rows.find(x=>x.id===id); if(!h||!busyStart('hj'+id)) return;
-  try{
-    if(h.mode==='ask'){ await fb.set(`huddles/${id}/asks/${U.uid}`,{name:firstName(myName()),at:fb.now()}); S.hAsks=(S.hAsks||[]).concat([id]).slice(-50); saveUser({hAsks:fb.arrAdd(id)}); pushSend({t:'hask',h:id}); toast('Request sent. You’ll see it here when '+firstName(h.byName)+' says yes.'); }
-    else { await fb.update('huddles/'+id,{going:fb.arrAdd(U.uid),['names.'+U.uid]:firstName(myName())}); h.going=(h.going||[]).concat([U.uid]); h.names=Object.assign({},h.names,{[U.uid]:firstName(myName())}); hud.mine=hud.rows.filter(x=>(x.going||[]).includes(U.uid)&&x.status!=='off'&&hEnd(x)>Date.now()).sort((a,b)=>a.when-b.when); toast('🤝 You’re in! See you at '+h.place+'.'); bumpC('plan'); pushSend({t:'hjoin',h:id}); }
-  }catch(e){
-    const fresh=await fb.get('huddles/'+id).catch(()=>null);
-    if(fresh){Object.assign(h,fresh);}
-    toast(!fresh||fresh.status==='off'?'This Club was cancelled.':(fresh.when||0)<=Date.now()?'This Club has already started, so joining is closed.':(fresh.going||[]).length>=fresh.cap?'Sorry, it just filled up.':'Couldn’t join. Check your connection and try again.');
-  }
-  busyEnd('hj'+id); renderLayer(); render(); renderHud();
-}
-async function hLeave(id){
-  const h=hud.rows.find(x=>x.id===id); if(!h||!busyStart('hl'+id)) return;
-  try{ await fb.update('huddles/'+id,{going:fb.arrDel(U.uid),['names.'+U.uid]:fb.delField()}); h.going=(h.going||[]).filter(x=>x!==U.uid); hud.mine=hud.mine.filter(x=>x.id!==id); toast('You left '+h.title+'.'); }
-  catch(e){ toast('Couldn’t leave. Check your connection and try again.'); }
-  busyEnd('hl'+id); view.confirm=null; renderLayer(); render(); renderHud();
-}
-async function hUnask(id){
-  try{ await fb.del(`huddles/${id}/asks/${U.uid}`); S.hAsks=(S.hAsks||[]).filter(x=>x!==id); saveUser({hAsks:fb.arrDel(id)}); toast('Request cancelled.'); }catch(e){ toast('Couldn’t cancel. Try again.'); }
-  renderLayer(); renderHud();
-}
-async function hApprove(id,uid,yes){
-  const h=hud.rows.find(x=>x.id===id), a=(hud.asks[id]||[]).find(x=>x.id===uid); if(!h||!a||!busyStart('ha'+uid)) return;
-  try{
-    if(yes){ if((h.going||[]).length>=h.cap){toast('It’s full. Raise max people to let more in.');busyEnd('ha'+uid);return;}
-      await fb.update('huddles/'+id,{going:fb.arrAdd(uid),['names.'+uid]:firstName(a.name)}); h.going=(h.going||[]).concat([uid]); h.names=Object.assign({},h.names,{[uid]:firstName(a.name)}); pushSend({t:'hok',h:id,to:uid}); }
-    else { await fb.update('huddles/'+id,{nope:fb.arrAdd(uid)}); h.nope=(h.nope||[]).concat([uid]); }
-    await fb.del(`huddles/${id}/asks/${uid}`).catch(()=>{});
-    hud.asks[id]=(hud.asks[id]||[]).filter(x=>x.id!==uid); toast(yes?firstName(a.name)+' is in.':'Request declined.');
-  }catch(e){ toast('Couldn’t update. Check your connection and try again.'); }
-  busyEnd('ha'+uid); renderLayer(); render(); renderHud();
-}
-async function hRemove(id,uid){
-  const h=hud.rows.find(x=>x.id===id); if(!h) return;
-  try{ await fb.update('huddles/'+id,{going:fb.arrDel(uid),['names.'+uid]:fb.delField(),nope:fb.arrAdd(uid)}); h.going=(h.going||[]).filter(x=>x!==uid); h.nope=(h.nope||[]).concat([uid]); toast('Removed.'); }
-  catch(e){ toast('Couldn’t remove. Try again.'); }
-  view.confirm=null; renderLayer(); renderHud();
-}
-async function hCancel(id){
-  const h=hud.rows.find(x=>x.id===id); if(!h) return;
-  try{ await fb.update('huddles/'+id,{status:'off'}); h.status='off'; hud.mine=hud.mine.filter(x=>x.id!==id); toast('Club cancelled. People who joined will see it’s off.'); }
-  catch(e){ toast('Couldn’t cancel. Try again.'); }
-  view.confirm=null; view.sheet=null; renderLayer(); render(); renderHud();
-}
-function huddleSheetHTML(s){
-  const h=hud.rows.find(x=>x.id===s.id); if(!h){view.sheet=null;return '';}
-  const k=hKind(h.kind), st=hState(h), n=(h.going||[]).length, left=Math.max(0,h.cap-n), host=st==='host';
-  const names=(h.going||[]).map(u=>({u,n:(h.names||{})[u]||'Member'}));
-  const mapsUrl='https://www.google.com/maps/search/?api=1&query='+h.lat+','+h.lng;
-  const asks=hud.asks[h.id]||[];
-  const action=st==='open'?`<button class="cta" data-act="hjoin" data-id="${esc(h.id)}" style="justify-content:center">I’m in 🤝</button>`
-    :st==='ask'?`<button class="cta" data-act="hjoin" data-id="${esc(h.id)}" style="justify-content:center">Ask to join</button><span class="small-note" style="text-align:center">${esc(firstName(h.byName))} approves each person.</span>`
-    :st==='asked'?`<div class="tip">Request sent. ${esc(firstName(h.byName))} will let you in.</div><button class="cta ghost" data-act="hunask" data-id="${esc(h.id)}">Cancel request</button>`
-    :st==='in'?`<div class="tip" style="background:var(--lime);color:#16161D">You’re in ✓ See you there!</div><button class="cta ghost" data-act="hleave" data-id="${esc(h.id)}">Leave this Club</button>`
-    :st==='full'?`<div class="tip">It’s full right now. Check back in case someone leaves.</div>`
-    :st==='nope'?`<div class="tip">You can’t join this Club.</div>`
-    :st==='live'?`<div class="tip">This Club started at ${esc(hTime(h.when))}, so joining is closed. Look out for the next one!</div>`
-    :st==='off'?`<div class="tip">This Club was cancelled by the host.</div>`
-    :st==='ended'?`<div class="tip">This Club has ended.</div>`:'';
-  return `<div class="fhead"><span class="hk big" aria-hidden="true">${k[1]}</span><div class="grow"><h2>${esc(h.title)}</h2><span class="sub">Hosted by ${host?'you':esc(firstName(h.byName))}${social.friends.includes(h.by)?' · your friend':''}${h.edited?' · edited':''}</span></div>
-      <button class="morebtn" data-act="hmenu" aria-label="More options" aria-haspopup="menu" aria-expanded="${!!view.hmenu}">⋯</button>
-      ${view.hmenu?`<div class="fmenu" role="menu" aria-label="More options">${host?`<button role="menuitem" class="mitem" data-act="hedit" data-id="${esc(h.id)}">Edit details</button>${st!=='off'&&st!=='ended'?`<button role="menuitem" class="mitem danger" data-act="hcancelask" data-id="${esc(h.id)}">Cancel Club</button>`:''}`
-        :`<a role="menuitem" class="mitem" href="${mapsUrl}" target="_blank" rel="noopener">Open in Maps</a><button role="menuitem" class="mitem danger" data-act="hreport" data-id="${esc(h.id)}">Report this Club</button><button role="menuitem" class="mitem danger" data-act="hblockhost" data-id="${esc(h.id)}">Block ${esc(firstName(h.byName))}</button>`}</div>`:''}</div>
-    <div class="hfacts">
-      <div><span class="label">When</span><b>${esc(hDay(h.when))}</b><span class="meta">${esc(hTime(h.when))} · ${h.dur<60?h.dur+' min':(h.dur/60)+' h'}</span></div>
-      <div><span class="label">Entry</span><b>${feeLabel(h)}</b><span class="meta">${h.fee>0?'Pay the host':'No cost'}</span></div>
-      <div><span class="label">Going</span><b>${n} of ${h.cap}</b><span class="meta">${st==='full'?'Full':left+' left'}</span></div>
-    </div>
-    <a class="hplace" href="${mapsUrl}" target="_blank" rel="noopener"><span aria-hidden="true">📍</span><span class="grow"><b>${esc(h.place)}</b><span class="meta" style="display:block">${typeof h.km==='number'?esc(kmLabel(h.km))+' away · ':''}Open in Maps ↗</span></span></a>
-    ${h.fee>0?`<div class="tip stack" style="gap:4px"><b>Entry ₹${fmt(h.fee)}</b><span>Pay ${esc(firstName(h.byName))} directly: ${esc(h.pay||'ask the host')}. Never pay before you meet. KinnFit doesn’t collect or refund money.</span></div>`:''}
-    ${h.note?`<div class="quote">${esc(h.note)}</div>`:''}
-    ${h.women?'<span class="htag">Women only (self-declared, not verified)</span>':''}
-    <div class="stack" style="gap:8px"><span class="label">Who’s going</span><div class="hpeople">${names.map(x=>`<span class="hperson">${av(x.u,x.n,30)}<span>${esc(x.n)}${x.u===h.by?' <span class="meta">host</span>':''}</span>${host&&x.u!==h.by&&st!=='ended'?`<button class="hx" data-act="hremoveask" data-id="${esc(h.id)}" data-uid="${esc(x.u)}" aria-label="Remove ${esc(x.n)}">×</button>`:''}</span>`).join('')}</div></div>
-    ${host&&h.mode==='ask'&&st!=='off'&&st!=='ended'?`<div class="stack" style="gap:8px"><span class="label">Asking to join ${asks.length?'('+asks.length+')':''}</span>${asks.length?asks.map(a=>`<div class="item">${av(a.id,a.name,34)}<div class="grow name">${esc(a.name)}</div><div class="hask2"><button class="hbtn" data-act="hno" data-id="${esc(h.id)}" data-uid="${esc(a.id)}">Decline</button><button class="hbtn on" data-act="hyes" data-id="${esc(h.id)}" data-uid="${esc(a.id)}">Let in</button></div></div>`).join(''):'<span class="small-note">No requests yet.</span>'}</div>`:''}
-    ${view.confirm&&view.confirm.k==='hremove'?`<div class="tip stack">Remove ${esc((h.names||{})[view.confirm.uid]||'them')}? They won’t be able to join again.<div class="row"><button class="cta small" data-act="hremoveyes" data-id="${esc(h.id)}" data-uid="${esc(view.confirm.uid)}">Remove</button><button class="cta small ghost" data-act="confirmno">Keep</button></div></div>`:''}
-    ${view.confirm==='hcancel'?`<div class="tip stack">Cancel this Club? Everyone who joined will see it’s off.<div class="row"><button class="cta small" data-act="hcancelyes" data-id="${esc(h.id)}">Cancel Club</button><button class="cta small ghost" data-act="confirmno">Keep it</button></div></div>`:''}
-    ${view.confirm==='hleave'?`<div class="tip stack">Leave this Club?${h.mode==='ask'?' You’d need to ask again to rejoin.':''}<div class="row"><button class="cta small" data-act="hleaveyes" data-id="${esc(h.id)}">Leave</button><button class="cta small ghost" data-act="confirmno">Stay</button></div></div>`:''}
-    ${action}
-    ${(host||st==='in')&&st!=='off'?`<button class="cta ghost" data-act="hudchat" data-id="${esc(h.id)}" style="justify-content:center">💬 Club chat</button>`:''}
-    ${(host||st==='in')&&st!=='off'&&st!=='ended'&&st!=='live'?`<button class="cta ghost" data-act="hinvite" data-id="${esc(h.id)}" style="justify-content:center">Invite friends</button>`:''}
-    <span class="small-note" style="text-align:center">Meet in public and tell a friend where you’re going.</span>`;
-}
 
 // ---------------- owner dashboard ----------------
 function isAdminUser(){return !!U&&(CFG.admins||[]).map(x=>String(x).toLowerCase()).includes(String(U.email||'').toLowerCase());}
 // Where the reported thing lives (TS-17). Report fields come from the reporter, so only known shapes are accepted,
 // and the owner sees the real stored text (not the reporter's copy) before removing anything.
-const reportPath=SF.reportPath; // v4.0.0-alpha.8: known shapes only, now also Club, group, challenge and profile reports (ui4/safety.js)
-function adminReportTools(r){const A=social.admin||{},k=(A.chk||{})[r.id],path=reportPath(r);
-  const done=`<button class="chip" data-act="admdone" data-id="${esc(r.id)}">Close report</button>`;
-  if(!path)return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${done}<span class="meta">To suspend this person: Firebase console › Authentication › find user ${esc(r.about)} › Disable account.</span></div>`;
-  if(!k)return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="chip" data-act="admcheck" data-id="${esc(r.id)}">Check content</button>${done}</div>`;
-  if(k.removed)return `<div class="row" style="gap:8px;margin-top:8px"><span class="meta">Removed.</span>${done}</div>`;
-  if(k.text==null)return `<div class="row" style="gap:8px;margin-top:8px"><span class="meta">Already gone.</span>${done}</div>`;
-  return `<div class="stack" style="margin-top:8px"><div class="meta">Stored now:</div><div class="quote">${esc(k.text)}</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="chip" data-act="admremove" data-id="${esc(r.id)}">Remove it</button>${done}</div></div>`;}
 async function loadAdmin(){
   const safe=p=>p.catch(e=>({err:(e&&e.code)||'error'}));
   const [st,fbk,rep]=await Promise.all([safe(fb.list('stats',{})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(fb.list('reports',{orderBy:['at','desc'],limit:30}))]);
@@ -2665,74 +1471,13 @@ function vAdmin(){
 
 // ---------------- faster food ----------------
 function slotForNow(){const h=new Date().getHours();return h<11?'Breakfast':h<16?'Lunch':h<19?'Snack':'Dinner';}
-function recentFoods(){
-  const cnt={},lastQ={};
-  for(let i=0;i<14;i++){const k=addDays(today(),-i);(S.food[k]||[]).forEach(e=>{cnt[e.food]=(cnt[e.food]||0)+1;if(!(e.food in lastQ))lastQ[e.food]=e.qty;});}
-  return Object.keys(cnt).filter(id=>foodOf(id)&&!(S.favFoods||[]).includes(id)).sort((a,b)=>cnt[b]-cnt[a]).slice(0,8).map(id=>({f:foodOf(id),qty:lastQ[id]}));
-}
-function lastQtyOf(id){for(let i=0;i<30;i++){const e=(S.food[addDays(today(),-i)]||[]).filter(x=>x.food===id).pop();if(e)return e.qty;}return 1;}
-function fdate(){return view.foodDate||today();}
-function foodDateLabel(k){return k===today()?'Today':k===addDays(today(),-1)?'Yesterday':k===addDays(today(),1)?'Tomorrow':new Date(k+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});}
-function addFoods(items,slot,msg){
-  const k=fdate(), es=items.map((it,i)=>({id:k+'-'+Date.now()+'-'+i,slot:slot,food:it.food,qty:it.qty}));
-  es.forEach(e=>{S.food[k]=(S.food[k]||[]).concat([e]);}); dayWrite(k,{food:fb.arrAdd(...es)}); render();
-  toastAction(msg,'Undo',()=>{S.food[k]=(S.food[k]||[]).filter(e=>!es.includes(e));dayWrite(k,{food:fb.arrDel(...es)});render();toast('Removed.');});
-}
-function quickFoodCard(){
-  const favs=(S.favFoods||[]).map(id=>foodOf(id)).filter(Boolean), rec=recentFoods();
-  if(!favs.length&&!rec.length) return '';
-  const chip=(f,q,star)=>`<button class="chip qchip" data-act="qfood" data-food="${esc(f.id)}" data-qty="${q}">${star?gi('star',1)+' ':''}${esc(f.name)}${q!==1?' ×'+q:''}</button>`;
-  return `<section class="card" aria-label="Quick add"><div class="row between"><h2 style="font-size:17px">Quick add to ${view.foodSlot.toLowerCase()}</h2><span class="label">One tap</span></div>
-    ${favs.length?`<div class="chips">${favs.map(f=>chip(f,lastQtyOf(f.id),true)).join('')}</div>`:''}
-    ${rec.length?`<span class="label">Recent</span><div class="chips">${rec.map(x=>chip(x.f,x.qty,false)).join('')}</div>`:''}
-    ${favs.length?'':'<span class="small-note">Tip: tap ☆ when adding a dish to keep it here as a favourite.</span>'}</section>`;
-}
-function sameAsYesterday(slot,k){
-  const prev=(S.food[addDays(k||today(),-1)]||[]).filter(e=>e.slot===slot&&foodOf(e.food)); if(!prev.length) return '';
-  const kc=prev.reduce((s,e)=>s+foodOf(e.food).kcal*e.qty,0);
-  return `<button class="cta ghost" data-act="sameyday" data-slot="${slot}" style="justify-content:space-between"><span>Same as yesterday</span><span class="small-note">${prev.length} item${prev.length>1?'s':''} · ${fmt(kc)} kcal</span></button>`;
-}
 let undoFn=null;
 function toastAction(msg,label,fn,dur){undoFn=fn;const el=$('#toast');el.innerHTML=toastActionHTML(msg,label,'undo');clearTimeout(toastT);const arm=ms=>{clearTimeout(toastT);toastT=setTimeout(()=>{undoFn=null;toast('');},ms);};arm(dur||TOAST_ACTION_MS);
   // The timer pauses while the toast is touched or has focus (WCAG 2.2.1), and restarts shortly after.
   const bar=el.firstElementChild;if(bar){bar.addEventListener('pointerdown',()=>clearTimeout(toastT));bar.addEventListener('focusin',()=>clearTimeout(toastT));bar.addEventListener('focusout',()=>arm(4000));}}
 
 // ---------------- workouts and rest timer ----------------
-function lastSessionBefore(k){return S.sessions.filter(s=>s.date<k&&s.sets.length).pop();}
-function workoutCard(){
-  const w=view.workout, tpls=S.templates||[], last=lastSessionBefore(today());
-  const rs=S.restSec==null?90:S.restSec;
-  if(w){
-    const sess=S.sessions.find(s=>s.date===today()), done=w.ex.filter(id=>sess&&sess.sets.some(x=>x.ex===id)).length;
-    return `<section class="block lav" aria-label="Workout in progress"><span style="font-size:13px;font-weight:700;opacity:.75">Workout in progress</span><span style="font-size:22px;font-weight:800;letter-spacing:-.02em">▶ ${esc(w.name)}</span>
-      <span style="font-size:13.5px;font-weight:600">${done} of ${w.ex.length} exercises done · weights pre-filled from last time</span>
-      <div class="row" style="margin-top:6px"><button class="cta small" data-act="endworkout" style="flex:1;justify-content:center">Finish workout</button>${tpls.some(t=>t.name===w.name)?'':`<button class="cta small" data-act="sheet" data-sheet="savetpl" style="flex:1;justify-content:center;background:#fff;color:#16161D">Save as workout</button>`}</div></section>`;
-  }
-  return `<section class="card" aria-label="Workouts"><div class="row between"><h2 style="font-size:17px">Workouts</h2><button class="linkbtn" style="font-size:12.5px" data-act="sheet" data-sheet="savetpl">${tpls.length?'Edit':'Create one'}</button></div>
-    <div class="chips">${last?`<button class="chip" aria-pressed="true" data-act="repeatlast">↻ Repeat last (${short(last.date)} · ${new Set(last.sets.map(x=>x.ex)).size})</button>`:''}${tpls.map(t=>`<button class="chip" data-act="starttpl" data-id="${esc(t.id)}">▶ ${esc(t.name)}</button>`).join('')}</div>
-    ${!last&&!tpls.length?'<span class="small-note">Save your routine, like “Push day”, and start it in one tap next time.</span>':''}
-    <div class="row between"><span class="label">Rest timer after each set</span><button class="switch" role="switch" aria-checked="${rs>0}" data-act="resttoggle" aria-label="Rest timer"><span></span></button></div>
-    ${rs>0?`<div class="row" style="gap:8px;align-items:center"><span class="small-note" style="flex:none">Length</span><input class="input" id="restin" inputmode="text" maxlength="5" value="${restStr(rs)}" placeholder="1:30" style="width:82px;text-align:center;flex:none"><span class="small-note" style="flex:none">min:sec</span><button class="cta small" data-act="restsave" style="margin-left:auto">Done</button></div>`:''}</section>`;
-}
-function startWorkout(name,ex){
-  ex=ex.filter(id=>exOf(id)); if(!ex.length){toast('That workout has no exercises yet.');return;}
-  view.workout={name:name,ex:ex}; ls.set(workoutKey(),JSON.stringify(view.workout));
-  view.exOpen=ex[0]; view.gW=null; view.gR=null; render(); window.scrollTo(0,0); toast('Started '+name+'. Let’s go!');
-}
-function restStr(sec){const m=Math.floor(sec/60),s=sec%60;return m+':'+String(s).padStart(2,'0');}
-function parseRest(raw){raw=(raw||'').trim();let sec;if(raw.includes(':')){const pr=raw.split(':');sec=(parseInt(pr[0],10)||0)*60+(parseInt(pr[1],10)||0);}else{const n=parseInt(raw,10)||0;sec=n>=10?n:n*60;}return Math.max(5,Math.min(900,sec||90));}
 let restT=null, restEnd=0;
-function startRest(){
-  const sec=S.restSec==null?90:S.restSec; if(!sec) return;
-  restEnd=Date.now()+sec*1000; clearInterval(restT); tickRest(); restT=setInterval(tickRest,500);
-}
-function tickRest(){
-  const el=$('#rest'); if(!el) return; const left=Math.max(0,Math.round((restEnd-Date.now())/1000));
-  if(left<=0){clearInterval(restT);restT=null;try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){}
-    el.innerHTML=`<div class="restpill done" role="status">Rest done. Next set 💪 <button data-act="restskip">OK</button></div>`;setTimeout(()=>{if(!restT)el.innerHTML='';},4000);return;}
-  const m=Math.floor(left/60), s=String(left%60).padStart(2,'0');
-  el.innerHTML=`<div class="restpill" role="timer" aria-label="Rest timer"><span>Rest</span><b class="num">${m}:${s}</b><button data-act="restadd" data-v="-15" aria-label="15 seconds less">−15</button><button data-act="restadd" data-v="15" aria-label="15 seconds more">+15</button><button data-act="restskip">Skip</button></div>`;
-}
 
 // ---------------- activity calendar ----------------
 function movedOn(k){return S.sessions.some(s=>s.date===k&&s.sets.length)||S.acts.some(a=>a.date===k);}
@@ -2896,10 +1641,7 @@ function winsCard(){
 // ================= GPS tracker ("Track me") + photo watermark (v3.6.1) =================
 const RUN_KINDS=[['run','🏃','Run'],['walk','🚶','Walk'],['cycle','🚴','Cycle'],['skip','🪢','Skip']];
 const RUN_ICO={run:gi('run'),walk:gi('walk'),cycle:gi('bike'),skip:gi('skip')};
-const runIco=k=>RUN_ICO[k]||RUN_ICO.run;
-const RUN_SPEEDCAP={run:9,walk:6,cycle:22}; // m/s plausibility cap (GPS-jump filter)
 const RUN_MET={walk:3.8,run:9.8,cycle:7.5,skip:12.3}; // approx METs for calorie estimate
-function isGps(k){return k!=='skip';}
 function bodyKg(){ try{const w=S.weights[today()]||(S.profile&&S.profile.weight); return (w>0&&w<400)?w:70;}catch(e){return 70;} }
 function kcalFor(kind,sec,distM){ if(!sec||sec<3) return 0; let met=RUN_MET[kind]||6; if(distM&&sec){const kmh=(distM/1000)/(sec/3600); if(kind==='run')met=kmh<8?8.3:kmh<11?10:kmh<13?11.8:14; else if(kind==='walk')met=kmh<4?3:kmh<5.5?3.8:5; else if(kind==='cycle')met=kmh<16?6:kmh<20?8:10;} return Math.round(met*bodyKg()*(sec/3600)); }
 function kcalStr(k){return (k||0)+' kcal';}
@@ -2907,12 +1649,9 @@ let run=null; // {kind,status,pts,dist,startedAt,endedAt,pausedAt,pausedAcc,watc
 function kmStr(m){m=m||0; if(m<950) return Math.round(m)+' m'; return (m/1000).toFixed(2)+' km';}
 function durStr(sec){sec=Math.max(0,Math.round(sec||0));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;const p=n=>String(n).padStart(2,'0');return h?h+':'+p(m)+':'+p(s):m+':'+p(s);}
 function speedStr(sec,m){ if(!m||!sec||sec<2) return '0.0'; const kmh=(m/1000)/(sec/3600); return (kmh<10?kmh.toFixed(1):Math.round(kmh)+''); }
-function clockStr(ms){ if(!ms) return '—'; try{return new Date(ms).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});}catch(e){return '—';} }
 function runKind(k){return RUN_KINDS.find(x=>x[0]===k)||RUN_KINDS[0];}
 function runList(){return (S.acts||[]).filter(a=>a&&a._raw&&a._raw.dist!=null).map(a=>a._raw).sort((x,y)=>(y.at||0)-(x.at||0));}
 function lastRun(){return runList()[0]||null;}
-function haversine(a,b){const R=6371000,toR=Math.PI/180;const dLat=(b.lat-a.lat)*toR,dLng=(b.lng-a.lng)*toR;const la1=a.lat*toR,la2=b.lat*toR;const x=Math.sin(dLat/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(x)));}
-function runElapsed(){ if(!run) return 0; const now=run.status==='paused'?run.pausedAt:Date.now(); return (now-run.startedAt-run.pausedAcc)/1000; }
 
 function runLauncher(){
   const r=lastRun();
@@ -2922,331 +1661,10 @@ function runLauncher(){
     <span class="runstart-go" aria-hidden="true">${ICON.arrow}</span></button>`;
 }
 
-function openRun(){
-  if(run&&(run.status==='live'||run.status==='paused')){ mountRun(); return; }
-  run={kind:(lastRun()||{}).kind||'run',chosen:false,status:'pre',pts:[],dist:0,startedAt:0,endedAt:0,pausedAt:0,pausedAcc:0,watchId:null,timer:null,map:null,gpsReady:false,bestAcc:999,detail:null};
-  mountRun(); armBack();
-}
-function mountRun(){
-  const L=$('#runlayer'); if(!L) return;
-  document.body.classList.add('noscroll');
-  if(run.status==='pre') L.innerHTML=runPreHTML();
-  else if(run.status==='history') L.innerHTML=runHistoryHTML();
-  else if(run.status==='detail') L.innerHTML=runDetailHTML(run.detail);
-  else if(run.status==='done') L.innerHTML=runDoneHTML();
-  else L.innerHTML=runLiveHTML();
-  if(((run.status==='pre'&&run.chosen)||run.status==='live'||run.status==='paused')&&isGps(run.kind)) setTimeout(initRunMap,30);
-  if(run.status==='detail') setTimeout(initDetailMap,30);
-  if(run.status==='live'||run.status==='paused') tickRun();
-}
-function runPreHTML(){
-  const hist=runList();
-  if(!run.chosen){
-    return `<div class="runwrap" role="dialog" aria-modal="true" aria-label="Track me">
-      <header class="runhead"><button class="iconbtn" data-act="runclose" aria-label="Close">${ICON.back}</button><b style="font-size:17px">Track me</b><span style="width:40px"></span></header>
-      <div class="runchoose">
-        <h2 style="font-size:23px;text-align:center;margin:10px 0 0">What are you tracking?</h2>
-        <div class="choosegrid">${RUN_KINDS.map(k=>`<button class="choosecard" data-act="runkind" data-k="${k[0]}"><span class="cc-emoji" aria-hidden="true">${runIco(k[0])}</span><span class="cc-name">${k[2]}</span></button>`).join('')}</div>
-        <div class="row" style="gap:10px"><button class="cta ghost small" data-act="openchallenges" style="flex:1;justify-content:center">${gi('trophy')} Challenges</button>${hist.length?`<button class="cta ghost small" data-act="runhistory" style="flex:1;justify-content:center">${gi('clock')} History</button>`:''}</div>
-      </div></div>`;
-  }
-  const skip=run.kind==='skip';
-  return `<div class="runwrap" role="dialog" aria-modal="true" aria-label="Track me">
-    <header class="runhead"><button class="iconbtn" data-act="runrechoose" aria-label="Back">${ICON.back}</button><b style="font-size:17px">${runIco(run.kind)} ${esc(runKind(run.kind)[2])}</b><span class="row" style="gap:2px"><button class="iconbtn" data-act="openchallenges" aria-label="Challenges" style="font-size:19px">${gi('trophy')}</button>${hist.length?`<button class="iconbtn" data-act="runhistory" aria-label="Past activities" style="font-size:19px">${gi('clock')}</button>`:''}</span></header>
-    ${skip?`<div class="runmap skipph"><div class="skipph-in"><span style="font-size:54px">${gi('skip')}</span><b style="font-size:18px">Skipping</b><span class="small-note" style="text-align:center;max-width:24ch">We’ll time your session and estimate the calories you burn.</span></div></div>`:`<div class="runmap" id="runmap"><div class="runmapmsg" id="runmapmsg"><span class="small-note">Finding you…</span></div></div>`}
-    <div class="runbottom">
-      <button class="runbig go" data-act="runstart2" aria-label="Start">${skip?'Start skipping':'Start '+esc(runKind(run.kind)[2])}</button>
-      <button class="linkbtn" data-act="runrechoose" style="align-self:center">Choose a different activity</button>
-    </div></div>`;
-}
-function runLiveHTML(){
-  const paused=run.status==='paused';
-  if(run.kind==='skip'){
-    return `<div class="runwrap" role="dialog" aria-modal="true" aria-label="Skipping in progress">
-      <div class="skiplive"><span style="font-size:72px">${gi('skip')}</span><span class="runnum" id="rtime" style="font-size:64px">${durStr(runElapsed())}</span><span class="runlab">time skipping</span>
-        <div class="skipcal"><span class="runnum" id="rcal" style="font-size:30px">${kcalFor('skip',runElapsed())}</span><span class="runlab">kcal (approx)</span></div></div>
-      <div class="runstats">
-        <div class="runctrls">
-          <button class="runbig ${paused?'go':'pause'}" data-act="${paused?'runresume':'runpause'}">${paused?'Resume':'Pause'}</button>
-          <button class="runbig stop" data-act="runfinish">Finish</button>
-        </div>
-      </div></div>`;
-  }
-  return `<div class="runwrap" role="dialog" aria-modal="true" aria-label="Tracking in progress">
-    <div class="runmap" id="runmap"><div class="runmapmsg" id="runmapmsg"></div><div class="runacc" id="runacc"></div></div>
-    <div class="runstats">
-      <div class="runstat big"><span class="runnum" id="rdist">${kmStr(run.dist)}</span><span class="runlab">distance</span></div>
-      <div class="runstatrow">
-        <div class="runstat"><span class="runnum" id="rtime">${durStr(runElapsed())}</span><span class="runlab">time</span></div>
-        <div class="runstat"><span class="runnum" id="rspeed">${speedStr(runElapsed(),run.dist)}</span><span class="runlab">km/h</span></div>
-      </div>
-      <div class="runctrls">
-        <button class="runbig ${paused?'go':'pause'}" data-act="${paused?'runresume':'runpause'}">${paused?'Resume':'Pause'}</button>
-        <button class="runbig stop" data-act="runfinish">Finish</button>
-      </div>
-    </div></div>`;
-}
-async function initRunMap(){
-  const box=$('#runmap'); if(!box||!run) return;
-  try{
-    let center=run.lastFix||{lat:12.9352,lng:77.6245};
-    if(run.status==='pre'&&!run.lastFix){ try{const c=await getPos();center={lat:c.latitude,lng:c.longitude};run.lastFix=center;}catch(e){} }
-    if(!$('#runmap')||!run) return;
-    const m=await makeMap(box,center,16); if(!$('#runmap')||!run){try{m.remove();}catch(e){}return;}
-    run.map=m; try{m.touchZoomRotate.disableRotation();}catch(e){}
-    m.on('load',()=>{const mm=$('#runmapmsg');if(mm)mm.innerHTML='';
-      m.addSource('runpath',{type:'geojson',data:runGeo()});
-      m.addLayer({id:'runpath-l',type:'line',source:'runpath',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':isDark()?'#9A9CFF':'#5759F5','line-width':5,'line-opacity':.95}});
-      const me=document.createElement('div');me.className='runmedot';run._me=new maplibregl.Marker({element:me}).setLngLat([center.lng,center.lat]).addTo(m);
-      drawRunPath();
-    });
-    m.on('error',()=>{const mm=$('#runmapmsg');if(mm)mm.innerHTML='<span class="small-note" style="padding:0 16px;text-align:center">Map couldn’t load — tracking still works.</span>';});
-  }catch(e){const mm=$('#runmapmsg');if(mm)mm.innerHTML='<span class="small-note" style="padding:0 16px;text-align:center">Map couldn’t load — tracking still works.</span>';}
-}
-function runGeo(){return {type:'Feature',geometry:{type:'LineString',coordinates:(run&&run.pts||[]).map(p=>[p.lng,p.lat])}};}
-function drawRunPath(){
-  const m=run&&run.map; if(!m||!m.getSource) return; const src=m.getSource('runpath'); if(src) src.setData(runGeo());
-  const last=run.pts[run.pts.length-1]; if(last){ if(run._me) run._me.setLngLat([last.lng,last.lat]); try{m.easeTo({center:[last.lng,last.lat],duration:600});}catch(e){} }
-}
-function startRun(){
-  run.status='live'; run.startedAt=Date.now(); run.pausedAcc=0; run.pts=[]; run.dist=0; run.gpsReady=false; run.bestAcc=999;
-  mountRun();
-  if(isGps(run.kind)){
-    if(!navigator.geolocation){toast('This phone can’t share location, so GPS tracking isn’t available.');run.status='pre';mountRun();return;}
-    run.watchId=navigator.geolocation.watchPosition(onRunPos,onRunErr,{enableHighAccuracy:true,maximumAge:0,timeout:25000});
-  }
-  run.timer=setInterval(tickRun,1000);
-}
-function onRunErr(e){
-  if(e&&e.code===1){ toast('Location permission is off. Turn it on for KinnFit to track your route.'); }
-  else { const a=$('#runacc'); if(a) a.textContent='Searching for GPS…'; }
-}
-function onRunPos(pos){
-  if(!run||run.status!=='live') return;
-  const c=pos.coords, acc=c.accuracy||99; const p={lat:c.latitude,lng:c.longitude,t:pos.timestamp||Date.now(),acc:acc};
-  if(acc<run.bestAcc) run.bestAcc=acc;
-  const a=$('#runacc');
-  if(!run.gpsReady){
-    if(a) a.textContent='Getting a strong GPS fix… ±'+Math.round(acc)+' m';
-    if(run._me) run._me.setLngLat([p.lng,p.lat]);
-    if(acc<=25){ run.gpsReady=true; run.pts=[p]; drawRunPath(); if(a) a.textContent='GPS locked · ±'+Math.round(acc)+' m'; }
-    return;
-  }
-  if(a) a.textContent='GPS ±'+Math.round(acc)+' m';
-  if(acc>40){ if(run._me) run._me.setLngLat([p.lng,p.lat]); return; } // too noisy to trust
-  const last=run.pts[run.pts.length-1];
-  if(last){
-    const d=haversine(last,p), dt=Math.max(0.5,(p.t-last.t)/1000), spd=d/dt;
-    if(d<Math.max(5,acc*0.5)){ if(run._me) run._me.setLngLat([p.lng,p.lat]); return; } // jitter
-    if(spd>(RUN_SPEEDCAP[run.kind]||9)){ return; } // implausible jump — drop
-    run.dist+=d;
-  }
-  run.pts.push(p); drawRunPath(); renderRunStats();
-}
-function renderRunStats(){ const d=$('#rdist'); if(d) d.textContent=kmStr(run.dist); const sp=$('#rspeed'); if(sp) sp.textContent=speedStr(runElapsed(),run.dist); }
-function tickRun(){ const t=$('#rtime'); if(t) t.textContent=durStr(runElapsed()); const sp=$('#rspeed'); if(sp&&run&&run.status==='live') sp.textContent=speedStr(runElapsed(),run.dist); const cal=$('#rcal'); if(cal&&run&&run.kind==='skip') cal.textContent=kcalFor('skip',runElapsed()); }
-function pauseRun(){ if(!run||run.status!=='live') return; run.status='paused'; run.pausedAt=Date.now(); if(run.timer){clearInterval(run.timer);run.timer=null;} mountRun(); }
-function resumeRun(){ if(!run||run.status!=='paused') return; run.pausedAcc+=Date.now()-run.pausedAt; run.status='live'; run.timer=setInterval(tickRun,1000); mountRun(); }
-function stopRunHW(){ if(run&&run.watchId!=null){try{navigator.geolocation.clearWatch(run.watchId);}catch(e){}run.watchId=null;} if(run&&run.timer){clearInterval(run.timer);run.timer=null;} }
-function finishRun(){
-  if(!run) return; const dur=runElapsed(); stopRunHW();
-  if(run.kind==='skip'){ if(dur<15){ toast('Too short to save.'); run.status='pre'; mountRun(); return; } }
-  else if(run.dist<60){ toast('Too short to save — you covered '+kmStr(run.dist)+'.'); run.status='pre'; run.pts=[]; run.dist=0; run.gpsReady=false; mountRun(); return; }
-  run.dur=dur; run.endedAt=Date.now(); run.saved=saveRun(run); run.status='done'; mountRun();
-}
-function saveRun(r){
-  const k=today();
-  const oldLvl=(function(){try{return chLevel(r.kind);}catch(e){return 0;}})(); // challenge level before this activity
-  const path=isGps(r.kind)?(r.pts||[]).map(p=>[Math.round(p.lat*1e5)/1e5,Math.round(p.lng*1e5)/1e5]):[];
-  const dist=isGps(r.kind)?Math.round(r.dist):0;
-  const raw={id:'r'+Date.now(),kind:r.kind,min:Math.max(1,Math.round(r.dur/60)),dist:dist,dur:Math.round(r.dur),kcal:kcalFor(r.kind,r.dur,dist),path:path,at:r.endedAt||Date.now(),start:r.startedAt||0};
-  S.acts.push({date:k,kind:raw.kind,min:raw.min,id:raw.id,_raw:raw});
-  try{ dayWrite(k,{acts:fb.arrAdd(raw)}); }catch(e){}
-  try{ countArea(raw.min); }catch(e){}
-  try{ lastPub=''; schedulePublish(); }catch(e){}
-  try{ const newLvl=chLevel(r.kind); if(newLvl>oldLvl) postChallengeWin(r.kind,newLvl,oldLvl); }catch(e){}
-  return raw;
-}
 // When a tracked activity clears one or more challenge levels, celebrate and post it to the wall.
-function postChallengeWin(kind,level,fromLevel){
-  const tr=CH_TRACKS.find(x=>x[0]===kind); if(!tr) return;
-  const title='Level '+level+' · '+tr[2];
-  const jumped=level-(fromLevel||0);
-  try{ toast('🏆 '+tr[2]+' Level '+level+' cleared!'+(jumped>1?' (+'+jumped+' levels)':'')); }catch(e){}
-  try{ confetti(); }catch(e){}
-  if(U && S.shareFeed!==false && !deleting){
-    const id='chl-'+kind+'-'+level; // deterministic → re-reaching the same level never double-posts
-    const evd={kind:'win',text:(tr[1]+' Challenge — reached '+title+' 🏆').slice(0,116),at:fb.now(),win:{type:'other',title:title+' challenge'},aud:P2.defaultAud()};
-    fb.set(`public/${U.uid}/events/${id}`,evd,true).then(()=>{feedAt=0;try{loadFeed(true);loadMyEvents(true);}catch(e){}}).catch(()=>{});
-  }
-}
-function runStatCard(r){
-  const K=runKind(r.kind), kc=r.kcal!=null?r.kcal:kcalFor(r.kind,r.dur,r.dist), skip=r.kind==='skip';
-  const row=skip
-    ? `<div><span class="runcard-n">${kc}</span><span class="runcard-l">kcal</span></div><div><span class="runcard-n">${Math.max(1,Math.round(r.dur/60))}</span><span class="runcard-l">min</span></div>`
-    : `<div><span class="runcard-n">${durStr(r.dur)}</span><span class="runcard-l">time</span></div><div><span class="runcard-n">${speedStr(r.dur,r.dist)}</span><span class="runcard-l">km/h</span></div><div><span class="runcard-n">${kc}</span><span class="runcard-l">kcal</span></div>`;
-  return `<div class="runcard" id="runcard">
-    <div class="runcard-top"><span class="runcard-k">${runIco(r.kind)} ${esc(K[2])}</span><span class="runcard-brand">kinnfit</span></div>
-    <div class="runcard-dist">${skip?durStr(r.dur):kmStr(r.dist)}</div>
-    <div class="runcard-row">${row}</div>
-    ${r.start?`<div class="runcard-time">${clockStr(r.start)} → ${clockStr(r.at)}</div>`:''}
-  </div>`;
-}
-function runDoneHTML(){
-  const r=run.saved||{kind:run.kind,dist:run.dist,dur:run.dur,start:run.startedAt,at:run.endedAt}; const K=runKind(r.kind);
-  return `<div class="runwrap done" role="dialog" aria-modal="true" aria-label="Saved">
-    <header class="runhead"><button class="iconbtn" data-act="runclose" aria-label="Done">${ICON.back}</button><b style="font-size:17px">${esc(K[2])} saved ✓</b><span style="width:40px"></span></header>
-    <div class="rundone">
-      ${runStatCard(r)}
-      <button class="cta" data-act="runwm" data-id="${esc(r.id||'')}">${gi('camera')} Add to a photo ${ICON.arrow}</button>
-      <button class="cta ghost" data-act="runclose">Done</button>
-      <button class="linkbtn danger" data-act="rundelete" data-id="${esc(r.id||'')}">Delete this activity</button>
-    </div></div>`;
-}
-function openRunHistory(){ if(!run) openRun(); run.status='history'; mountRun(); armBack(); }
-function runHistoryHTML(){
-  const list=runList();
-  return `<div class="runwrap" role="dialog" aria-modal="true" aria-label="Past activities">
-    <header class="runhead"><button class="iconbtn" data-act="runhistback" aria-label="Back">${ICON.back}</button><b style="font-size:17px">Past activities</b><span style="width:40px"></span></header>
-    <div class="runhistlist">
-      ${list.length?list.map(r=>{const K=runKind(r.kind),d=new Date(r.at),skip=r.kind==='skip',kc=r.kcal!=null?r.kcal:kcalFor(r.kind,r.dur,r.dist);const when=(dayKey(d)===today()?'Today':dayKey(d)===addDays(today(),-1)?'Yesterday':d.getDate()+' '+MON[d.getMonth()]);const t=skip?durStr(r.dur)+' · '+esc(K[2]):kmStr(r.dist)+' · '+esc(K[2]);const sub=skip?when+' · '+kc+' kcal':when+' · '+durStr(r.dur)+' · '+speedStr(r.dur,r.dist)+' km/h';return `<button class="runhistrow" data-act="rundetailopen" data-id="${esc(r.id)}"><span class="runhist-ic" aria-hidden="true">${runIco(r.kind)}</span><span class="grow" style="min-width:0;text-align:left"><span class="runhist-t">${t}</span><span class="runhist-s">${sub}</span></span><span aria-hidden="true" style="opacity:.5">›</span></button>`;}).join(''):`<div class="small-note" style="text-align:center;padding:30px 16px">No activities yet. Tap back and start one.</div>`}
-    </div></div>`;
-}
-function openRunDetail(id){ const r=runList().find(x=>x.id===id); if(!r){toast('That activity is gone.');return;} if(!run) openRun(); run.detail=r; run.status='detail'; mountRun(); armBack(); }
-function runDetailHTML(r){
-  const K=runKind(r.kind), hasPath=r.path&&r.path.length>1;
-  return `<div class="runwrap" role="dialog" aria-modal="true" aria-label="Activity details">
-    <header class="runhead"><button class="iconbtn" data-act="rundetailback" aria-label="Back">${ICON.back}</button><b style="font-size:17px">${esc(K[2])} details</b><span style="width:40px"></span></header>
-    <div class="runmap detail" id="rdmap">${hasPath?'<div class="runmapmsg" id="runmapmsg">'+routeSVG(r.path)+'</div>':'<div class="runmapmsg"><span class="small-note">No route saved for this one.</span></div>'}</div>
-    <div class="rundetailbody">
-      ${runStatCard(r)}
-      <button class="cta" data-act="runwm" data-id="${esc(r.id)}">${gi('camera')} Add to a photo ${ICON.arrow}</button>
-      <button class="linkbtn danger" data-act="rundelete" data-id="${esc(r.id)}">Delete this activity</button>
-    </div></div>`;
-}
-function routeSVG(path){
-  if(!path||path.length<2) return '';
-  let loLa=90,hiLa=-90,loLn=180,hiLn=-180;
-  path.forEach(p=>{loLa=Math.min(loLa,p[0]);hiLa=Math.max(hiLa,p[0]);loLn=Math.min(loLn,p[1]);hiLn=Math.max(hiLn,p[1]);});
-  const W=320,H=200,pad=24; const spanLa=Math.max(1e-6,hiLa-loLa),spanLn=Math.max(1e-6,hiLn-loLn); const sc=Math.min((W-2*pad)/spanLn,(H-2*pad)/spanLa);
-  const ox=(W-spanLn*sc)/2, oy=(H-spanLa*sc)/2;
-  const pts=path.map(p=>[(ox+(p[1]-loLn)*sc).toFixed(1),(oy+(hiLa-p[0])*sc).toFixed(1)]);
-  const d='M'+pts.map(q=>q[0]+' '+q[1]).join(' L');
-  const a=pts[0],b=pts[pts.length-1];
-  return `<svg class="routesvg" viewBox="0 0 ${W} ${H}" aria-label="Your route"><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${a[0]}" cy="${a[1]}" r="5" fill="var(--good)"/><circle cx="${b[0]}" cy="${b[1]}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/></svg>`;
-}
-async function initDetailMap(){
-  const r=run&&run.detail; const box=$('#rdmap'); if(!r||!box||!(r.path&&r.path.length>1)) return;
-  try{
-    const pts=r.path.map(p=>[p[1],p[0]]); // [lng,lat]
-    const mid=pts[Math.floor(pts.length/2)];
-    const m=await makeMap(box,{lat:mid[1],lng:mid[0]},15); if(!$('#rdmap')||!run){try{m.remove();}catch(e){}return;}
-    run.map=m; try{m.touchZoomRotate.disableRotation();}catch(e){}
-    m.on('load',()=>{const mm=$('#runmapmsg');if(mm)mm.innerHTML='';
-      m.addSource('dpath',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:pts}}});
-      m.addLayer({id:'dpath-l',type:'line',source:'dpath',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':isDark()?'#9A9CFF':'#5759F5','line-width':5,'line-opacity':.95}});
-      const mk=(ll,cls)=>{const el=document.createElement('div');el.className=cls;new maplibregl.Marker({element:el}).setLngLat(ll).addTo(m);};
-      mk(pts[0],'runstart-dot'); mk(pts[pts.length-1],'runmedot');
-      let lo=[180,90],hi=[-180,-90]; pts.forEach(q=>{lo[0]=Math.min(lo[0],q[0]);lo[1]=Math.min(lo[1],q[1]);hi[0]=Math.max(hi[0],q[0]);hi[1]=Math.max(hi[1],q[1]);});
-      try{m.fitBounds([lo,hi],{padding:46,duration:0,maxZoom:17});}catch(e){}
-    });
-    m.on('error',()=>{const mm=$('#runmapmsg');if(mm)mm.innerHTML='<span class="small-note" style="padding:0 16px;text-align:center">Map couldn’t load.</span>';});
-  }catch(e){}
-}
-function deleteRun(id){
-  const a=(S.acts||[]).find(x=>x._raw&&x._raw.id===id); if(a){ try{rmAct(a);}catch(e){} }
-  toast('Activity deleted.');
-  if(run&&runList().length){ run.detail=null; run.status='history'; mountRun(); } else closeRun();
-}
-function closeRun(){
-  stopRunHW(); if(run&&run.map){try{run.map.remove();}catch(e){}} run=null;
-  const L=$('#runlayer'); if(L) L.innerHTML=''; document.body.classList.remove('noscroll'); render();
-}
 
 // ---------- photo watermark (pinch to resize, drag anywhere) ----------
 let wm=null, wmPts=new Map(), wmMode=null, wmStart=null;
-function openWatermark(id){
-  const r=(runList().find(x=>x.id===id))||(run&&run.saved)||lastRun(); if(!r){toast('No activity to add.');return;}
-  const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
-  inp.addEventListener('change',()=>{ const f=inp.files&&inp.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>mountWatermark(r,rd.result); rd.readAsDataURL(f); });
-  inp.click();
-}
-function mountWatermark(r,dataUrl){
-  const img=new Image(); img.onload=()=>{
-    wm={run:r,img:img,scale:1,badge:null}; wmPts=new Map(); wmMode=null;
-    const L=$('#runlayer'); document.body.classList.add('noscroll');
-    L.innerHTML=`<div class="runwrap" role="dialog" aria-modal="true" aria-label="Add activity to photo">
-      <header class="runhead"><button class="iconbtn" data-act="wmclose" aria-label="Back">${ICON.back}</button><b style="font-size:17px">Position the badge</b><span style="width:40px"></span></header>
-      <div class="wmscroll"><div class="wmstage" id="wmstage" style="aspect-ratio:${img.naturalWidth}/${img.naturalHeight}"><img src="${dataUrl}" alt="" draggable="false"><div class="wmbadge" id="wmbadge"></div></div></div>
-      <div class="runbottom">
-        <div class="wmbtns"><button class="runbig go" data-act="wmsave">Save photo</button><button class="runbig story" data-act="wmstory">Post to story</button></div>
-        <span class="small-note" style="text-align:center">Drag the badge anywhere. Pinch with two fingers to resize.</span>
-      </div></div>`;
-    wm.fx=0.06; wm.fy=0.72; paintBadge(); placeBadge(); wireWmGestures(); armBack();
-  };
-  img.src=dataUrl;
-}
-function badgeCanvas(r){
-  const K=runKind(r.kind), s=2, W=300*s, pad=18*s, H=118*s;
-  const c=document.createElement('canvas'); const ctx=c.getContext('2d'); c.width=W; c.height=H;
-  const rad=18*s; ctx.fillStyle='rgba(15,15,20,0.58)'; roundRect(ctx,0,0,W,H,rad); ctx.fill();
-  ctx.strokeStyle='rgba(255,255,255,0.14)'; ctx.lineWidth=1.5*s; roundRect(ctx,0.75*s,0.75*s,W-1.5*s,H-1.5*s,rad-1); ctx.stroke();
-  ctx.textBaseline='alphabetic'; ctx.fillStyle='#fff';
-  ctx.font='800 '+(13*s)+'px Manrope, system-ui, sans-serif'; ctx.globalAlpha=.9; ctx.fillText(K[1]+'  '+K[2].toUpperCase(),pad,pad+13*s); ctx.globalAlpha=1;
-  const skip=r.kind==='skip', kc=r.kcal!=null?r.kcal:kcalFor(r.kind,r.dur,r.dist);
-  ctx.font='800 '+(44*s)+'px Manrope, system-ui, sans-serif'; ctx.fillText(skip?durStr(r.dur):kmStr(r.dist),pad,pad+58*s);
-  ctx.font='700 '+(15*s)+'px Manrope, system-ui, sans-serif'; ctx.fillStyle='rgba(255,255,255,0.82)';
-  ctx.fillText(skip?(kc+' kcal'):(durStr(r.dur)+'   ·   '+speedStr(r.dur,r.dist)+' km/h'),pad,pad+88*s);
-  ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,0.6)'; ctx.font='800 '+(13*s)+'px Manrope, system-ui, sans-serif'; ctx.fillText('kinnfit',W-pad,pad+13*s); ctx.textAlign='left';
-  return {canvas:c,w:300,h:118};
-}
-function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
-function paintBadge(){ const b=$('#wmbadge'); if(!b||!wm) return; const bc=badgeCanvas(wm.run); wm.badge=bc; b.innerHTML=''; bc.canvas.style.width='100%'; bc.canvas.style.height='100%'; b.appendChild(bc.canvas); }
-function placeBadge(){ const st=$('#wmstage'),b=$('#wmbadge'); if(!st||!b||!wm) return; const r=st.getBoundingClientRect(); const bw=r.width*0.42*wm.scale; b.style.width=bw+'px'; b.style.height=(bw*wm.badge.h/wm.badge.w)+'px'; b.style.left=(wm.fx*r.width)+'px'; b.style.top=(wm.fy*r.height)+'px'; clampBadge(); }
-function applyBadgeScale(){ const st=$('#wmstage'),b=$('#wmbadge'); if(!st||!b||!wm)return; const r=st.getBoundingClientRect(); const cx=(parseFloat(b.style.left)||0)+b.offsetWidth/2, cy=(parseFloat(b.style.top)||0)+b.offsetHeight/2; const bw=r.width*0.42*wm.scale, bh=bw*wm.badge.h/wm.badge.w; b.style.width=bw+'px'; b.style.height=bh+'px'; b.style.left=(cx-bw/2)+'px'; b.style.top=(cy-bh/2)+'px'; clampBadge(); }
-function clampBadge(){ const st=$('#wmstage'),b=$('#wmbadge'); if(!st||!b||!wm) return; const r=st.getBoundingClientRect(); let x=parseFloat(b.style.left)||0,y=parseFloat(b.style.top)||0; const bw=b.offsetWidth,bh=b.offsetHeight; x=Math.max(0,Math.min(x,r.width-bw)); y=Math.max(0,Math.min(y,r.height-bh)); b.style.left=x+'px'; b.style.top=y+'px'; wm.fx=x/r.width; wm.fy=y/r.height; }
-function wmDist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
-function wireWmGestures(){
-  const st=$('#wmstage'),b=$('#wmbadge'); if(!st||!b) return;
-  st.addEventListener('pointerdown',e=>{ try{st.setPointerCapture(e.pointerId);}catch(_){} wmPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(wmPts.size===1){ const br=b.getBoundingClientRect(); const on=e.clientX>=br.left-14&&e.clientX<=br.right+14&&e.clientY>=br.top-14&&e.clientY<=br.bottom+14; wmMode=on?'drag':null; wmStart={bx:parseFloat(b.style.left)||0,by:parseFloat(b.style.top)||0,px:e.clientX,py:e.clientY}; }
-    else if(wmPts.size===2){ const pv=[...wmPts.values()]; wmMode='pinch'; wmStart={d:wmDist(pv[0],pv[1]),scale:wm.scale}; }
-    e.preventDefault();
-  });
-  st.addEventListener('pointermove',e=>{ if(!wmPts.has(e.pointerId))return; wmPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(wmMode==='drag'&&wmPts.size===1){ b.style.left=(wmStart.bx+(e.clientX-wmStart.px))+'px'; b.style.top=(wmStart.by+(e.clientY-wmStart.py))+'px'; clampBadge(); }
-    else if(wmMode==='pinch'&&wmPts.size>=2){ const pv=[...wmPts.values()]; let sc=wmStart.scale*(wmDist(pv[0],pv[1])/(wmStart.d||1)); wm.scale=Math.max(0.4,Math.min(3,sc)); applyBadgeScale(); }
-    e.preventDefault();
-  });
-  const up=e=>{ wmPts.delete(e.pointerId); if(wmPts.size===0) wmMode=null; else if(wmPts.size===1) wmMode='drag'; };
-  st.addEventListener('pointerup',up); st.addEventListener('pointercancel',up);
-  window.addEventListener('resize',placeBadge);
-}
-function composeWM(maxSide){
-  const img=wm.img; let W=img.naturalWidth,H=img.naturalHeight; const sc=Math.min(1,maxSide/Math.max(W,H)); W=Math.round(W*sc); H=Math.round(H*sc);
-  const c=document.createElement('canvas'); c.width=W; c.height=H; const ctx=c.getContext('2d'); ctx.drawImage(img,0,0,W,H);
-  const bw=W*0.42*wm.scale, bh=bw*wm.badge.h/wm.badge.w; ctx.drawImage(wm.badge.canvas,wm.fx*W,wm.fy*H,bw,bh);
-  return c;
-}
-function wmSave(){
-  if(!wm) return; const c=composeWM(1600);
-  c.toBlob(blob=>{ if(!blob){toast('Couldn’t make the image.');return;} const file=new File([blob],'kinnfit-run.jpg',{type:'image/jpeg'});
-    if(navigator.canShare&&navigator.canShare({files:[file]})){ navigator.share({files:[file],title:'My activity'}).then(()=>{}).catch(()=>dlBlob(blob)); }
-    else dlBlob(blob);
-    toast('Saved ✓'); }, 'image/jpeg', 0.92);
-}
-function wmStory(){
-  if(!wm||!U) return; const c=composeWM(1080); let q=0.82, data=c.toDataURL('image/jpeg',q), g=0;
-  while(data.length>210000&&q>0.4&&g++<6){ q-=0.1; data=c.toDataURL('image/jpeg',q); }
-  if(data.length>220000){ toast('That photo is too detailed to post — try the Save photo option instead.'); return; }
-  const r=wm.run, K=runKind(r.kind), skip=r.kind==='skip', kc=r.kcal!=null?r.kcal:kcalFor(r.kind,r.dur,r.dist);
-  const text=skip?(K[1]+' Skipping · '+durStr(r.dur)+' · '+kc+' kcal'):(K[1]+' '+kmStr(r.dist)+' '+K[2]+' · '+speedStr(r.dur,r.dist)+' km/h');
-  const win=skip?{type:'other',title:'Skipping '+durStr(r.dur)}:{type:r.kind==='cycle'?'cycle':r.kind==='walk'?'walk':'run',dist:(r.dist/1000),sec:r.dur};
-  const evd={kind:'win',text:text.slice(0,116),at:fb.now(),win:win,photo:data,aud:P2.defaultAud()};
-  fb.set(`public/${U.uid}/events/win-run${r.id}`,evd,true).then(()=>{ feedAt=0; try{loadFeed(true);loadMyEvents(true);}catch(e){} toast('Posted to your 24-hour story 🎉'); closeWatermark(); }).catch(()=>toast('Couldn’t post. Check your connection.'));
-}
-function dlBlob(blob){ const u=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=u; a.download='kinnfit-run.jpg'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); }
-function closeWatermark(){ wm=null; wmPts=new Map(); wmMode=null; if(run&&(run.status==='done'||run.status==='detail')){ mountRun(); } else { const L=$('#runlayer'); if(L)L.innerHTML=''; document.body.classList.remove('noscroll'); render(); } }
 
 // ================= Exercise timer (stopwatch + countdown) =================
 let tmr=null, tmrIv=null;
@@ -3271,44 +1689,6 @@ function timerSheet(){
 
 // ================= Warm-up & cool-down guides =================
 // [name, emoji, phase(warm|cool), groups[], seconds, steps[]]
-const WARM_MOVES=[
- ['Arm circles','🙆','warm',['Shoulders','Chest','Arms'],30,['Stand tall, arms straight out to the sides at shoulder height.','Make small circles forward for 15 seconds, then backward for 15.','Keep your shoulders down and relaxed.']],
- ['Shoulder rolls','🤸','warm',['Shoulders','Back'],30,['Roll both shoulders up, back and down in a smooth circle.','10 rolls backward, then 10 forward.','Let your arms hang loose.']],
- ['Band / towel pull-apart','🧵','warm',['Shoulders','Back','Chest'],40,['Hold a band or towel in front of you, arms straight.','Pull your hands apart, squeezing your shoulder blades.','Slowly return. 15 reps.']],
- ['Cat–cow','🐈','warm',['Back','Core'],40,['On all fours, hands under shoulders, knees under hips.','Arch your back and look up (cow), then round it and tuck your chin (cat).','Flow slowly with your breath, 10 rounds.']],
- ['Torso twists','🔄','warm',['Core','Back'],30,['Stand with feet shoulder-width, arms bent in front.','Rotate your upper body left and right, letting arms swing gently.','Keep hips facing forward. 20 twists.']],
- ['Leg swings','🦵','warm',['Legs'],40,['Hold a wall for balance.','Swing one leg forward and back 12 times, then side to side 12 times.','Switch legs. Keep the swing controlled.']],
- ['Hip circles','⭕','warm',['Legs','Core'],30,['Hands on hips, feet shoulder-width.','Circle your hips 10 times one way, then 10 the other.','Keep your upper body steady.']],
- ['Bodyweight squats','🧎','warm',['Legs','Full body'],40,['Feet shoulder-width, toes slightly out.','Sit back and down until thighs are near parallel, then stand.','Go slow and controlled. 12–15 reps.']],
- ['Jumping jacks','⭐','warm',['Full body'],40,['Start with feet together, arms at sides.','Jump feet out while raising arms overhead, then back.','Light and springy, 30–40 seconds.']],
- ['High knees','🏃','warm',['Full body','Legs'],30,['Jog on the spot, driving each knee up to hip height.','Pump your arms, stay light on your feet.','20–30 seconds.']],
- ['Wrist & ankle rolls','🖐️','warm',['Arms','Legs'],30,['Roll each wrist in circles 10 times both ways.','Lift each foot and roll the ankle 10 times both ways.','Great before lifting or a run.']],
- ['Inchworm walkout','🐛','warm',['Full body','Back','Core'],40,['From standing, fold forward and walk your hands out to a plank.','Hold 1 second, then walk your hands back and stand.','6–8 slow reps.']],
- ['Chest doorway stretch','🚪','cool',['Chest','Shoulders'],40,['Place a forearm on a door frame, elbow at shoulder height.','Step forward gently until you feel a stretch across your chest.','Hold 20 seconds each side.']],
- ['Cross-body shoulder stretch','🤗','cool',['Shoulders','Arms'],40,['Bring one arm straight across your chest.','Use the other hand to gently pull it closer.','Hold 20 seconds each side.']],
- ['Overhead triceps stretch','💪','cool',['Arms'],40,['Raise one arm, bend the elbow so your hand drops behind your head.','Use the other hand to ease the elbow back.','Hold 20 seconds each side.']],
- ['Child’s pose','🧘','cool',['Back','Core'],40,['Kneel and sit back on your heels, then fold forward.','Reach your arms out and rest your forehead down.','Breathe slowly for 30–40 seconds.']],
- ['Cobra / upward stretch','🐍','cool',['Core','Back'],30,['Lie face down, hands under your shoulders.','Press up gently to lift your chest, keeping hips down.','Hold 20 seconds, breathe.']],
- ['Standing quad stretch','🧍','cool',['Legs'],40,['Stand on one leg (hold a wall if needed).','Pull the other heel toward your glute, knees together.','Hold 20 seconds each side.']],
- ['Hamstring stretch','🦵','cool',['Legs'],40,['Put one heel forward, toes up, leg straight.','Hinge at the hips and lean over that leg.','Hold 20 seconds each side.']],
- ['Figure-4 glute stretch','🪑','cool',['Legs','Core'],40,['Lie on your back, cross one ankle over the other knee.','Pull the supporting thigh toward you.','Hold 20–30 seconds each side.']],
- ['Calf stretch','🦶','cool',['Legs'],40,['Hands on a wall, one foot back with the heel down.','Lean in until you feel the back calf stretch.','Hold 20 seconds each side.']],
- ['Neck release','🧠','cool',['Shoulders','Back'],30,['Gently tilt your head toward one shoulder.','Hold, then switch. Keep shoulders relaxed.','15 seconds each side.']]
-];
-function warmGroupsSel(){ if(!view.warmGroups) view.warmGroups=EX_GROUPS.slice(); return view.warmGroups; }
-function warmupSheet(){
-  const sel=warmGroupsSel();
-  const match=m=>m[3].includes('Full body')||m[3].some(g=>sel.includes(g));
-  const warm=WARM_MOVES.filter(m=>m[2]==='warm'&&match(m)), cool=WARM_MOVES.filter(m=>m[2]==='cool'&&match(m));
-  const moveHtml=m=>`<details class="warmmove"><summary><span class="wm-emoji" aria-hidden="true">${m[1]}</span><span class="grow"><span class="wm-name">${esc(m[0])}</span><span class="wm-sub">${m[4]}s · ${m[3].join(', ')}</span></span><span class="wm-chev" aria-hidden="true">+</span></summary><ol class="wm-steps">${m[5].map(x=>`<li>${esc(x)}</li>`).join('')}</ol></details>`;
-  return `<h2>${gi('yoga')} Warm-up & cool-down</h2>
-    <div class="chips" role="group" aria-label="Muscle groups">${EX_GROUPS.filter(g=>g!=='Full body').map(g=>`<button class="chip${sel.includes(g)?' on':''}" data-act="warmgroup" data-g="${g}" aria-pressed="${sel.includes(g)}">${g}</button>`).join('')}</div>
-    <h3 class="warmhead">${gi('flame')} Warm-up <span>${warm.length} moves · ~${Math.round(warm.reduce((a,m)=>a+m[4],0)/60)} min</span></h3>
-    <div class="warmlist">${warm.map(moveHtml).join('')||'<span class="small-note">Pick a muscle group above.</span>'}</div>
-    <h3 class="warmhead">${gi('drop')} Cool-down <span>${cool.length} moves · hold, don’t bounce</span></h3>
-    <div class="warmlist">${cool.map(moveHtml).join('')}</div>
-    <span class="small-note" style="text-align:center">Simple guides — move gently and stop if anything hurts.</span>`;
-}
 
 // ================= Challenge ladder (levels 1-100): distance + time per activity =================
 const CH_TRACKS=[['run','🏃','Running','km'],['walk','🚶','Walking','km'],['cycle','🚴','Cycling','km'],['skip','🨢','Skipping','min']];
@@ -3382,7 +1762,6 @@ function comebackCard(){
 }
 
 // ---------------- birthdays ----------------
-function eighteenAgo(){const t=today();let k=(+t.slice(0,4)-18)+t.slice(4);return validDay(k)?k:(+t.slice(0,4)-18)+'-02-28';}
 function nextMd(md,from){const f=from||today(),y=+f.slice(0,4);for(const yy of [y,y+1]){let k=yy+'-'+md;if(!validDay(k))k=yy+'-02-28';if(k>=f)return k;}return (y+1)+'-'+md;}
 function daysUntil(k){return Math.round((new Date(k+'T00:00')-new Date(today()+'T00:00'))/864e5);}
 function upcomingBday(md){const nb=nextMd(md);return nb===today()?nextMd(md,addDays(today(),1)):nb;}
@@ -3467,67 +1846,9 @@ function bdayAlertCard(){ const b=bdaysToday(); if(!b.self&&!b.friends.length) r
     b.friends.map(x=>{const nm=esc(String(x.p.name).split(' ')[0]),wished=ls.get('kinn-wish-'+x.id+'-'+today());return `<div class="item">${av(x.id,x.p.name,42)}<div class="grow" style="min-width:0"><div class="name">${nm}’s birthday today</div><div class="meta">Send ${nm} a wish</div></div>${wished?'<span class="small-note">Wished 💌</span>':`<button class="chip" data-act="bdaywish" data-uid="${esc(x.id)}">Wish</button>`}</div>`;}).join('');
   return `<section class="card"><h2 style="font-size:15px;color:var(--muted)">Birthdays today</h2><div class="list">${rows}</div></section>`;
 }
-function bdayCards(){
-  const p=S.profile; if(!p) return '';
-  let out='';
-  if(!p.dob) out+=`<button class="slimrow" data-act="sheet" data-sheet="profile"><span aria-hidden="true">🎂</span><span class="grow">Add your birthday so friends can wish you</span><span style="color:var(--accent)">Add</span></button>`;
-  else if(isBday(p.dob.slice(5))){
-    const k='kinn-bday-'+today(); if(!ls.get(k)){ls.set(k,'1');setTimeout(()=>{confetti();},500);}
-    const w=(social.notifs||[]).filter(n=>n.kind==='shoutout'&&dayKey(n.at||0)===today()&&!S.blocked.includes(n.from)).length, g=S.bgoal;
-    out+=`<section class="block bday" aria-label="Happy birthday"><span class="bdayemoji" aria-hidden="true">🎂</span><h2 style="font-size:24px">Happy birthday, ${esc(myName().split(' ')[0])}!</h2>
-      <span style="font-weight:600">You’re ${ageOn(p.dob)} today. ${w?w+' friend'+(w>1?'s':'')+' sent you wishes 💌':'Have a great one.'}</span>
-      ${g&&g.due===today()?`<span style="font-weight:700">Birthday goal: ${esc(bgLine(g))} · ${bgProgress(g)>=1?'reached ✅':Math.round((bgProgress(g)||0)*100)+'% of the way'}</span>`:''}
-      <div class="row">${w?`<button class="cta small" data-act="tab" data-tab="alerts" style="flex:1;justify-content:center">See wishes</button>`:''}<button class="cta small" data-act="tab" data-tab="progress" style="flex:1;justify-content:center;background:#fff;color:#16161D">Set next year’s goal</button></div></section>`;
-  }
-  // Friends' birthdays are now behind a single slim button (opens the Birthdays sheet), to keep the home page clean.
-  const fr=friendRows().filter(x=>x.p.bday);
-  const todayFr=fr.filter(x=>isBday(x.p.bday));
-  const soon=fr.map(x=>Object.assign({d:daysUntil(nextMd(x.p.bday))},x)).filter(x=>x.d>0&&x.d<=14).sort((a,b)=>a.d-b.d);
-  if(todayFr.length||soon.length){
-    const lab=todayFr.length?(todayFr.length+' birthday'+(todayFr.length>1?'s':'')+' today'):'Upcoming birthdays';
-    const pill=todayFr.length?'Wish now':(soon.length===1?'1 soon':soon.length+' soon');
-    out+=`<button class="slimrow bdaybtn${todayFr.length?' hot':''}" data-act="sheet" data-sheet="birthdays"><span aria-hidden="true" style="font-size:18px;line-height:0">${gi('cake')}</span><span class="grow">${lab}</span><span class="bdaypill">${pill}</span></button>`;
-  }
-  return out;
-}
 
 // ---------------- social-first home ----------------
 function friendRows(){return social.friends.filter(id=>!S.blocked.includes(id)&&!(social.pubs[id]&&social.pubs[id].away===true)).map(id=>({id,p:social.pubs[id]||{name:'…'}})).sort((a,b)=>(statusOf(b.p).on-statusOf(a.p).on)||(((b.p.lastActive||'')>(a.p.lastActive||''))?1:-1));}
-function shortStatus(p){if(!p||!p.lastActive)return '–';const l=lastDayOf(p);if(l>=today())return 'today';const d=Math.round((new Date(today())-new Date(l))/864e5);return d===1?'1 day':d+' days';}
-function storyFace(uid,name,st){const sp=st&&st.slice().reverse().find(e=>typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/');return sp?`<span class="av" style="width:58px;height:58px;overflow:hidden;background:var(--s2)"><img class="avimg" src="${esc(sp.photo)}" alt="" draggable="false"></span>`:av(uid,name,58);}
-function storiesRow(fr){
-  const g=storyGroups(), mineS=g[U.uid]||[];
-  // Only people who actually posted a story in the last 24h appear here — not the whole friends list.
-  const withS=fr.filter(x=>g[x.id]).sort((a,b)=>hasUnseen(g[b.id])-hasUnseen(g[a.id]));
-  const bubble=x=>{const st=g[x.id],un=hasUnseen(st);return `<button class="story" role="listitem" data-act="story" data-uid="${esc(x.id)}" aria-label="${esc(x.p.name)}’s story"><span class="sring ${un?'story':'storyseen'}">${storyFace(x.id,x.p.name,st)}</span><span class="sname">${esc(String(x.p.name).split(' ')[0])}</span><span class="sstat ${un?'hot':''}">🏆 ${ago(st[st.length-1].at)}</span></button>`;};
-  return `<div class="stories" role="list" aria-label="Stories">
-    <div class="story" role="listitem"><button data-act="${mineS.length?'story':'sheet'}" data-uid="${esc(U.uid)}" data-sheet="achieve" aria-label="${mineS.length?'Your story':'Share an achievement'}" style="border-radius:50%"><span class="sring ${mineS.length?'storyseen mine':'me'}">${storyFace(U.uid,myName(),mineS)}</span></button><button class="splus" data-act="sheet" data-sheet="achieve" aria-label="Share an achievement">+</button><span class="sname">You</span><span class="sstat">${mineS.length?'your story':'share a win'}</span></div>
-    ${withS.map(bubble).join('')}
-    ${withS.length?'':'<div class="storyhint"><span>No stories yet.</span><span class="small-note">Share a win — it shows here for 24h.</span></div>'}
-  </div>`;
-}
-function yourDayStrip(){
-  const T=targets(), d=dayTotals(today()), mins=weekMinutes(), w=(S.water||{})[today()]||0;
-  return `<div class="daystrip" aria-label="Your day">
-    <button data-act="tab" data-tab="today"><span class="label">Eaten</span><b class="num">${fmt(d.kcal)}</b><span class="meta">of ${fmt(T.kLo)}–${fmt(T.kHi)}</span></button>
-    <button data-act="tab" data-tab="today"><span class="label">Active</span><b class="num">${fmt(mins)} min</b><span class="meta">of 150 this week</span></button>
-    <div class="watertile"><button class="wmain" data-act="water" data-d="1" aria-label="Add a glass of water"><span class="label">Water</span><b class="num">${w}/8</b><span class="meta" style="color:var(--accent)">+ glass</span></button>${w>0?`<button class="wminus" data-act="water" data-d="-1" aria-label="Remove a glass of water">−</button>`:''}</div>
-  </div>`;
-}
-function compactStarter(){
-  const L=starterLive(); if(!L||L.ch.done||L.all) return '';
-  if(L.dayN>STARTER_DAYS) return starterEndCard(L);
-  const next=L.rows.find(r=>r.n<STARTER_N);
-  return `<button class="card startermini" data-act="starter" data-go="${next.t[3]}"><span class="row between" style="width:100%"><span class="label">Starter challenge · ${L.tasks} of ${STARTER.length}</span><span class="label golabel" style="color:var(--accent)">${esc(next.t[4])} →</span></span><span class="row between" style="width:100%"><span style="font-weight:800;font-size:15px">Next: ${esc(next.t[2])}</span>${pips(next.n)}</span><span class="bar" style="height:5px;width:100%"><span style="width:${L.steps/L.total*100}%;background:var(--indigo)"></span></span></button>`;
-}
-function feedSection(){
-  const all=(social.feed||[]).filter(e=>e.kind==='win'), fr=social.friends.length, items=all;
-  const body=!social.feedLoaded?skelList(3):items.length?`<section class="card feedcard"><div class="list">${items.map(feedItem).join('')}</div></section>`
-    :`<section class="card emptyfeed"><span style="font-size:34px;color:var(--muted)" aria-hidden="true">${fr?gi('sparkle'):gi('users')}</span><span style="font-weight:800;font-size:16px">${fr?'No achievements this week yet':'Your feed starts with friends'}</span><span class="small-note">${fr?'When you or a friend shares a win, it shows up here. Friends’ workouts and other updates are in Notifications.':'Add your crew by their @username in the Crew tab. Their achievements show up here.'}</span>${fr?`<button class="cta small" data-act="sheet" data-sheet="achieve">${gi('trophy')} Share a win</button>`:`<button class="cta small" data-act="tab" data-tab="friends">Find your crew ${ICON.arrow}</button>`}</section>`;
-  return `<h2 class="sechead">Friends’ activity</h2>
-    ${S.shareFeed===false?`<div class="banner">Sharing is off, so friends don’t see your workouts.<button data-act="sharefeed">Turn on</button></div>`:''}
-    ${body}${items.length?'<p class="small-note">Achievements from the last 7 days. Friends’ workouts are in 🔔 Notifications.</p>':''}`;
-}
 // v4.0.0-alpha.3: Home is built in ui4/p2.js (header, stories, Today hero, crew, one feed with audiences). These two are its banners.
 function vHome(){ return P2.homeHTML(); }
 function homeBanners(){ return P3.banners()+P4.banners()+P6.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
@@ -3536,7 +1857,7 @@ function trackHead(){
 }
 function normTab(){
   const t=view.tab;
-  if(t==='food'||t==='gym'||t==='today'||t==='progress'){view.trackSeg=t;view.tab='track';}
+  if(t==='today'||t==='progress'){view.trackSeg=t;view.tab='track';}
   else if(t==='friends'){view.tab='people';view.clubSeg='crew';}
   else if(t==='clubs'){view.tab='people';view.clubSeg='clubs';}
   else if(t==='kin'){view.tab=view.kinSeg==='chats'?'chats':view.kinSeg==='feed'?'home':'friends';normTab();}
@@ -3562,93 +1883,11 @@ async function loadMyEvents(force){
     render();}catch(e){}
 }
 function rxKeys(){const out=[];Object.values(social.myEv||{}).forEach(ev=>{const rx=ev.reactions||{};Object.keys(rx).forEach(u=>{if(u!==U.uid&&rx[u])out.push(ev.id+'|'+u+'|'+rx[u]);});});return out;}
-function newReactionsBanner(){
-  if(!social.myEv) return '';
-  const seenSet=new Set(JSON.parse(ls.get('kinn-rx-'+U.uid)||'[]')), fresh=rxKeys().filter(k=>!seenSet.has(k));
-  if(!fresh.length) return '';
-  const [eid,uid,em]=fresh[0].split('|'), ev=social.myEv[eid]||{}, more=fresh.length-1;
-  const what=ev.kind==='win'?'your achievement':'your post';
-  return `<button class="card rxbanner" data-act="reactors" data-uid="${esc(U.uid)}" data-id="${esc(eid)}" data-clearrx="1"><span style="font-size:26px">${esc(em)}</span><span class="grow" style="text-align:left"><b>${esc(personName(uid))}</b> reacted to ${what}${more?` <span class="meta">and ${more} more new reaction${more>1?'s':''}</span>`:''}</span><span class="label golabel" style="color:var(--accent)">See</span></button>`;
-}
-function tsMs(v){return v&&typeof v.toMillis==='function'?v.toMillis():v&&typeof v.seconds==='number'?v.seconds*1000:(+v||0);}
-function reactorsSheet(s){
-  const ev=(s.uid===U.uid&&social.myEv&&social.myEv[s.id])||(social.feed||[]).find(e=>e.uid===s.uid&&e.id===s.id)||{};
-  const rx=ev.reactions||{}, who=Object.keys(rx).filter(k=>rx[k]), seen=Object.keys(ev.seen||{}).filter(k=>k!==U.uid&&!rx[k]);
-  const mine=s.uid===U.uid, txt=mine?String(ev.text||'').replace(/^is /,'are '):ev.text;
-  return `<h2>${mine?'Your post':esc(personName(s.uid))+'’s post'}</h2><div class="quote">${ev.kind==='win'?'🏆 ':''}${esc(personName(s.uid))} ${esc(txt||'')}</div>
-    <span class="label">Reactions · ${who.length}</span>
-    ${who.length?`<div class="list">${who.map(u=>`<div class="item">${av(u,personName(u),36)}<span class="grow name">${esc(personName(u))}</span><span style="font-size:22px">${esc(rx[u])}</span></div>`).join('')}</div>`:'<span class="small-note">No reactions yet.</span>'}
-    ${mine?`<span class="label">Seen by · ${seen.length+who.filter(u=>u!==U.uid).length}</span>${seen.length?`<div class="list">${seen.map(u=>`<div class="item">${av(u,personName(u),36)}<span class="grow name">${esc(personName(u))}</span><span class="meta">${timeLabel(tsMs(ev.seen[u]))}</span></div>`).join('')}</div>`:''}<span class="small-note">Friends who opened their feed after you posted. People who reacted have seen it too.</span>`:''}
-    ${mine&&ev.kind==='win'?`<button class="cta ghost" data-act="winsharebyevent" data-id="${esc(s.id)}">Share the picture again</button>`:''}`;
-}
 // ---------------- 24-hour stories (achievements) ----------------
-const STORY_MS=6000;
-function storyGroups(){const cut=Date.now()-864e5,g={};(social.feed||[]).forEach(e=>{if(e.kind==='win'&&(e.at||0)>cut&&!S.blocked.includes(e.uid))(g[e.uid]=g[e.uid]||[]).push(e);});Object.values(g).forEach(l=>l.sort((a,b)=>(a.at||0)-(b.at||0)));return g;}
-function storySeenSet(){try{return new Set(JSON.parse(ls.get('kinn-story-'+U.uid)||'[]'));}catch(e){return new Set();}}
-function hasUnseen(list){const s=storySeenSet();return list.some(e=>!s.has(e.uid+'/'+e.id));}
 function storyWhen(ms){const d=new Date(ms),k=dayKey(d);return (k===today()?'Today':k===addDays(today(),-1)?'Yesterday':'')+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+' · '+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear();}
 let storyState=null, storyT=null;
-function openStories(uid){ return P2.openStory(uid); } // the viewer moved to ui4/p2.js and ui4/story.js (pause, reduced motion, reply, report)
-function openStoriesOld(uid){
-  const g=storyGroups(); if(!g[uid]||!g[uid].length) return; if(uid!==U.uid) bumpC('story');
-  let order;
-  if(uid===U.uid) order=[U.uid];
-  else {const rest=Object.keys(g).filter(u=>u!==U.uid&&u!==uid).sort((a,b)=>hasUnseen(g[b])-hasUnseen(g[a]));order=[uid].concat(rest);}
-  const seen=storySeenSet(), first=g[uid].findIndex(e=>!seen.has(e.uid+'/'+e.id));
-  storyState={g:g,order:order,ui:0,si:first<0?0:first}; document.body.classList.add('noscroll'); renderStory();
-}
-function closeStories(){P2.closeStory();}
-function closeStoriesOld(){clearTimeout(storyT);storyState=null;$('#storylayer').innerHTML='';document.body.classList.remove('noscroll');render();}
-function storyStep(d){
-  const st=storyState; if(!st) return; const list=st.g[st.order[st.ui]];
-  st.si+=d;
-  if(st.si>=list.length){st.ui++;if(st.ui>=st.order.length){closeStories();return;}st.si=0;}
-  else if(st.si<0){if(st.ui>0){st.ui--;st.si=st.g[st.order[st.ui]].length-1;}else st.si=0;}
-  renderStory();
-}
-function renderStory(){
-  const st=storyState; if(!st) return; clearTimeout(storyT);
-  const uid=st.order[st.ui], list=st.g[uid], ev=list[st.si], mine=uid===U.uid, name=personName(uid);
-  const w=ev.win, sm=w?winSummary(w):null, type=(w&&w.type)||'other', bg=WIN_BG[type]||'#FFC6B4';
-  const rx=ev.reactions||{}, myR=rx[U.uid]||'', rs=reactSummary(ev);
-  const s=storySeenSet(); s.add(uid+'/'+ev.id); ls.set('kinn-story-'+U.uid,JSON.stringify([...s].slice(-300)));
-  if(!mine&&!(ev.seen&&ev.seen[U.uid])){const d={};d['seen.'+U.uid]=fb.now();ev.seen=Object.assign({},ev.seen||{},{[U.uid]:Date.now()});fb.update(`public/${uid}/events/${ev.id}`,d).catch(()=>{});}
-  const bars=list.map((_,i)=>`<span class="${i<st.si?'done':i===st.si?'cur':''}"><i style="animation-duration:${STORY_MS}ms"></i></span>`).join('');
-  const headInner=`${av(uid,mine?myName():name,38)}<div class="grow" style="min-width:0"><div class="name">${esc(mine?'Your story':name)}</div><div class="meta">${esc(storyWhen(ev.at))}</div></div><button class="iconbtn" data-act="storyclose" aria-label="Close stories" style="font-size:22px">×</button>`;
-  // Photo story overlay: distance + time only (no emoji, title, note or label).
-  let ovl='';
-  if(w){ if(['run','swim','cycle','walk'].includes(w.type)){const unit=w.type==='swim'?'m':'km',dstr=(w.type==='swim'?fmt(w.dist):r1(w.dist))+' '+unit;ovl=`<span class="sbig num">${esc(dstr)}</span>${w.sec?`<span class="smid num">${esc(fmtTime(w.sec))}</span>`:''}`;}
-    else if(w.type==='gym'){ovl=`<span class="sbig num">${esc((w.kg?w.kg+' kg':'Bodyweight')+' × '+w.reps)}</span>`;}
-    else {ovl=`<span class="sbig">${esc(w.title||'')}</span>`;} }
-  const foot=mine?(st.confirmDel?`<div class="hrow2"><button class="cta" data-act="storydelno" style="justify-content:center">Keep</button><button class="cta" data-act="storydelyes" style="justify-content:center;background:var(--coral);color:#fff">Delete story</button></div>`:`<div class="hrow2"><button class="cta" data-act="reactors" data-uid="${esc(uid)}" data-id="${esc(ev.id)}" style="justify-content:center">👀 Seen by ${rs.seen.length}</button><button class="cta" data-act="cmts" data-uid="${esc(uid)}" data-id="${esc(ev.id)}" style="justify-content:center">💬 ${(ev.nc|0)>0?(ev.nc|0)+' comment'+((ev.nc|0)===1?'':'s'):'Comments'}</button></div><button class="cta small ghost" data-act="storydel" style="justify-content:center;color:#fff;border-color:rgba(255,255,255,.4)">🗑 Delete story</button>`)
-    :`<form class="cmtform onstory" data-uid="${esc(uid)}" data-id="${esc(ev.id)}"><label class="sr" for="cmt-story">Comment on ${esc(String(name).split(' ')[0])}’s story</label><input class="cmtin" id="cmt-story" maxlength="280" autocomplete="off" placeholder="Comment…"><button class="cmtsend" type="submit" aria-label="Send comment">${ICON.send}</button></form><div class="hrow2">${(ev.nc|0)>0?`<button class="cta small ghost" data-act="cmts" data-uid="${esc(uid)}" data-id="${esc(ev.id)}" style="justify-content:center;color:#fff;border-color:rgba(255,255,255,.4)">💬 ${ev.nc|0}</button>`:''}<button class="cta small ghost" data-act="storydm" data-uid="${esc(uid)}" style="justify-content:center;color:#fff;border-color:rgba(255,255,255,.4);${ev.nc?'':'grid-column:1/-1'}">Message ${esc(String(name).split(' ')[0])}</button></div><button class="cta small ghost" data-act="postreport" data-uid="${esc(uid)}" data-id="${esc(ev.id)}" data-text="${esc(String(ev.text||'').slice(0,120))}" style="justify-content:center;color:#fff;border-color:rgba(255,255,255,.4)">⚑ Report this story</button>`;
-  if(ev.photo){
-    $('#storylayer').innerHTML=`<div class="storywrap photostory" role="dialog" aria-modal="true" aria-label="${esc(name)}’s story"><img class="sphoto-full" src="${esc(ev.photo)}" alt="" draggable="false"><div class="sscrim"></div>
-      <div class="sbars">${bars}</div>
-      <div class="shead">${headInner}</div>
-      <div class="sbody">
-        <button class="szone left" data-act="storyprev" aria-label="Previous"></button><button class="szone right" data-act="storynext" aria-label="Next"></button>
-        ${ovl?`<div class="soverlay">${ovl}</div>`:''}
-      </div>
-      <div class="sfoot">${foot}</div></div>`;
-  } else {
-    $('#storylayer').innerHTML=`<div class="storywrap" role="dialog" aria-modal="true" aria-label="${esc(name)}’s story" style="--sbg:${bg}">
-      <div class="sbars">${bars}</div>
-      <div class="shead">${headInner}</div>
-      <div class="sbody">
-        <button class="szone left" data-act="storyprev" aria-label="Previous"></button><button class="szone right" data-act="storynext" aria-label="Next"></button>
-        <div class="scard"><span class="sem">${winIcon(type)}</span>
-          ${sm?`<span class="stitle">${esc(sm.title)}</span>${sm.stat?`<span class="sstat2 num">${esc(sm.stat)}</span>`:''}${sm.sub?`<span class="ssub">${esc(sm.sub)}</span>`:''}${w.note?`<span class="snote">“${esc(w.note)}”</span>`:''}`
-            :`<span class="stitle">${esc(name)} ${esc(String(ev.text||''))}</span>`}
-          <span class="sago">🏆 Achievement · ${ago(ev.at)==='now'?'just now':ago(ev.at)+' ago'}</span></div>
-      </div>
-      <div class="sfoot">${foot}</div></div>`;
-  }
-  storyT=setTimeout(function tick(){if(!storyState)return;const ae=document.activeElement;if(view.sheet||storyState.confirmDel||(ae&&ae.classList&&ae.classList.contains('cmtin'))){storyT=setTimeout(tick,500);return;}storyStep(1);},STORY_MS);
-}
 
 // ---------------- notifications ----------------
-const SHOUTS=['👏 Proud of you!','🔥 You’re on fire this week','💪 Beast mode','🙌 Keep going, you’ve got this','🏃 Let’s train together soon'];
 function sendNotifStrict(to,id,data){return sendNotif(to,id,data,true);}
 function sendNotif(to,id,data,strict){
   if(!U||deleting||!to||to===U.uid) return strict?Promise.reject(new Error('blocked')):Promise.resolve();
@@ -3657,47 +1896,9 @@ function sendNotif(to,id,data,strict){
   return strict?w:w.catch(()=>{});
 }
 function unreadNotifs(){return P6.alertCount()+social.reqIn.length+bdayUnread();} // v4.0.0-alpha.7: per-alert read state, mutes and challenge invites (ui4/alerts.js)
-function notifText(n){
-  if(n.kind==='reaction') return `reacted ${n.emoji||''} to your ${n.ref&&n.ref.startsWith('win-')?'achievement':'post'}`;
-  if(n.kind==='comment') return `commented: “${String(n.text||'').slice(0,80)}”`;
-  if(n.kind==='shoutout') return 'gave you a shout-out';
-  if(n.kind==='nudge') return 'nudged you';
-  if(n.kind==='accepted') return 'accepted your friend request';
-  if(n.kind==='plan') return 'is in for your plan';
-  if(n.kind==='partner') return 'wants to link as your partner';
-  if(n.kind==='partnered') return 'is now your partner on KinnFit 💑';
-  if(n.kind==='hudinvite') return 'invited you to a Club 🤝';
-  return n.text||'';
-}
 // v4.0.0-alpha.7: the Alerts inbox moved to ui4/p6a.js (P6.alertsPage).
-function shoutSheet(s){
-  const p=social.pubs[s.uid]||{name:'Friend'};
-  return `<div class="row">${av(s.uid,p.name,48)}<div><h2>Shout-out to ${esc(String(p.name).split(' ')[0])}</h2></div></div>
-    <div class="chips">${SHOUTS.map((t,i)=>`<button class="chip" data-act="shoutpick" data-i="${i}" aria-pressed="${s.text===t}">${esc(t)}</button>`).join('')}</div>
-    <form id="shoutform" class="stack"><label class="label" for="shouttext">Or write your own</label><input class="input" id="shouttext" maxlength="100" value="${esc(s.text||'')}" placeholder="Great run today!">
-    <button class="cta" type="submit">Send shout-out ${ICON.arrow}</button></form>`;
-}
 
 // ---------------- favourite friends ----------------
-function favRow(){
-  const favs=(S.favFriends||[]).filter(id=>social.friends.includes(id)&&!S.blocked.includes(id));
-  if(!social.friends.length) return '';
-  if(!favs.length) return `<button class="slimrow" data-act="tab" data-tab="friends"><span aria-hidden="true" style="font-size:18px;line-height:0">${gi('star',1)}</span><span class="grow">Star friends to follow their progress here</span><span style="color:var(--accent)">Pick friends</span></button>`;
-  return `<div class="row between" style="margin-bottom:-6px"><h2 style="font-size:17px">${gi('star',1)} Favourites</h2><button class="linkbtn" style="font-size:12.5px" data-act="tab" data-tab="friends">Edit</button></div>
-    <div class="favrow">${favs.map(id=>{const p=social.pubs[id]||{name:'…'},st=statusOf(p),pct=Math.min(100,liveWeekMin(p)/150*100);
-      return `<button class="favcard" data-act="friend" data-uid="${esc(id)}"><span class="row" style="gap:8px">${av(id,p.name,36,st.on)}<span class="grow" style="min-width:0;text-align:left"><b class="fname">${esc(String(p.name).split(' ')[0])}</b><span class="meta" style="display:block;color:${st.on?'var(--good)':'var(--muted)'}">${st.on?'Moved today':st.checked?'Checked in today':esc(shortStatus(p))}</span></span></span>
-        <span class="fstat"><b class="num">${fmt(liveWeekMin(p))}</b><span class="meta">/150 min</span></span><span class="bar" style="height:5px;width:100%"><span style="width:${pct}%;background:var(--indigo)"></span></span><span class="meta">${liveStreak(p)>1?'🔥 '+liveStreak(p)+'-day streak':'No streak right now'}</span></button>`;}).join('')}</div>`;
-}
-const SRCH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:1.3em;height:1.3em"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>';
-function miniRow(){
-  const hn=hud.loadedAt?hudFiltered().filter(h=>!(h.going||[]).includes(U.uid)).length:0;
-  const all=(social.allPlans||[]).filter(p=>p.when>Date.now()-3600e3), pl=all.find(x=>(x.going||[]).includes(U.uid))||all[0];
-  return `<div class="optrow">
-    <button class="optbtn" data-act="tab" data-tab="friends"><span class="oi">${SRCH_SVG}</span><b>Find friends</b></button>
-    <button class="optbtn" data-act="tab" data-tab="clubs"><span class="oi">${gi('users')}</span><b>Clubs</b>${hn?`<span class="opill">${hn}</span>`:''}</button>
-    <button class="optbtn" ${pl?`data-act="openchat" data-id="${esc(pl.chatId)}"`:'data-act="tab" data-tab="chats"'}><span class="oi">${ICON.cal}</span><b>${pl?esc(pl.title):'Plans'}</b></button>
-  </div>`;
-}
 
 // ---------------- couples ----------------
 // v4.0.0-alpha.7 (F10): six per-category switches (ui4/couples.js), a pause flag, the couple card on You and the screens in ui4/p6c.js.
@@ -3792,17 +1993,6 @@ function onPopBack(){
   if(P4.isOpen()){P4.back();armBack();return;}
   if(P3.isOpen()){P3.back();armBack();return;}
   if(view.confirm||view.sheet||view.fmenu||view.hmenu){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
-  if(storyState){try{closeStories();}catch(e){}armBack();return;}
-  if(typeof wm!=='undefined'&&wm){try{closeWatermark();}catch(e){}armBack();return;}
-  if(typeof run!=='undefined'&&run){try{
-      if(run.status==='live'||run.status==='paused'){toast('Tap Finish to end your activity.');}
-      else if(run.status==='detail'){run.detail=null;run.status='history';mountRun();}
-      else if(run.status==='history'){run.status='pre';mountRun();}
-      else{closeRun();}
-    }catch(e){}armBack();return;}
-  if(view.hudchat){try{closeHudChat();}catch(e){}armBack();return;}
-  if(typeof hud!=='undefined'&&hud&&hud.open){try{closeHuddles();}catch(e){}armBack();return;}
-  if(view.chat){try{closeChat();}catch(e){}armBack();return;}
   if(view.tab&&view.tab!=='home'){view.tab='home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);armBack();return;}
   if(backArmed){backArmed=false;backOn=false;window.removeEventListener('popstate',onPopBack);history.back();return;}
   backArmed=true;armBack();toast('Press back again to leave KinnFit');clearTimeout(backT);backT=setTimeout(()=>{backArmed=false;},2000);
@@ -3815,7 +2005,7 @@ function render(){
     if(S.profile) enableBackGuard();
     // Full-screen gates come first: updated terms, the break prompt, then first-time setup.
     const gate=view.reconsent?P1.reconsentHTML():view.breakPrompt?P1.breakPromptHTML():view.setup?P1.setupHTML():null;
-    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?((view.trackSeg||'today')==='food'?vFood():view.trackSeg==='gym'?vGym():view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
+    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?(view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
     tabs.parentElement.hidden=gate!=null;
     tabs.innerHTML=K.tabBarHTML(view,{crew:social.reqIn.length+unreadCount()});
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
@@ -3828,45 +2018,14 @@ function render(){
   }
   if(view.screen!=='loading') hideSplash();
   restoreInputs(app,snap);
-  bindAppForms(); P1.afterRender();
+  P1.afterRender();
   try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':'clubs')):view.tab):'';}catch(e){}
-  try{syncClubMap();}catch(e){}
   if(view.screen==='app') setTimeout(watchSeen,60);
 }
-function tabBtn(id,label,badge){const ic={home:ICON.kin,people:ICON.find,track:ICON.track,chats:ICON.chats,alerts:ICON.alerts}[id]||ICON[id];return `<button class="tab" data-act="tab" data-tab="${id}" aria-label="${label}${badge?', '+badge+' new':''}" ${view.tab===id?'aria-current="page"':''}>${ic}<span class="tl">${label}</span>${badge?`<span class="badge">${badge>9?'9+':badge}</span>`:''}</button>`;}
 
 // ---------------- forms ----------------
-function bindAppForms(){
-  const si=$('#search'); if(si){si.addEventListener('input',e=>{view.search=e.target.value;render();});}
-  const fdi=$('#fdinput'); if(fdi){fdi.addEventListener('change',e=>{const v=e.target.value;if(v){view.foodDate=(v===today())?null:v;view.foodAdding=null;render();}});}
-  const fsi=$('#frsearch'); if(fsi){fsi.addEventListener('input',e=>{view.frSearch=e.target.value;render();});}
-  const gwi=$('#gw'); if(gwi){gwi.addEventListener('input',e=>{const v=parseFloat(e.target.value);view.gW=isNaN(v)?0:Math.max(0,v);});}
-  const gri=$('#gr'); if(gri){gri.addEventListener('input',e=>{const v=parseInt(e.target.value,10);view.gR=isNaN(v)?1:Math.max(1,v);});}
-  const wf=$('#wform'); if(wf){wf.addEventListener('submit',e=>{e.preventDefault();const v=num($('#wt').value);if(!(v>=30&&v<=300)){toast('Enter your weight in kg between 30 and 300, for example 72.4.');return;}S.weights[today()]=r1(v);S.profile.weight=r1(v);dayWrite(today(),{weight:r1(v)});saveUser({profile:{weight:r1(v)}});$('#wt').value='';render();toast('Saved '+r1(v)+' kg for today.');});}
-  const au=$('#f-adduser'); if(au){const ai=$('#addname'); if(ai)ai.addEventListener('input',e=>{view.addName=e.target.value;}); au.addEventListener('submit',e=>{e.preventDefault();addByUsername($('#addname').value);});}
-}
 function bindLayerForms(){
   if(view.sheet&&view.sheet.type==='avcrop'){ initCrop(); }
-  const tsi=$('#tplsearch'); if(tsi){tsi.addEventListener('input',e=>{if(!view.sheet)return;view.sheet.q=e.target.value;const pos=e.target.selectionStart;renderLayer();const n=$('#tplsearch');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}});}
-  const cf=$('#cform'); if(cf){cf.addEventListener('submit',e=>{e.preventDefault();const k=num($('#ck').value);if(!(k>0&&k<5000)){toast('Enter calories as a number, for example 250.');return;}
-    const ed=view.sheet&&view.sheet.edit?S.custom.find(x=>x.id===view.sheet.edit):null;
-    const f={id:'c'+Date.now(),name:$('#cn').value.trim().slice(0,60),serving:$('#cs').value.trim().slice(0,30),kcal:k,p:num($('#cp').value)||0,c:num($('#cc').value)||0,f:num($('#cf').value)||0};
-    if(!f.name||!f.serving){toast('Add a name and what one portion is.');return;}
-    S.custom.push(f);
-    // Editing keeps your old logs as they were and hides the old version from search.
-    if(ed){const hid=Object.assign({},ed,{hidden:true});S.custom=S.custom.map(x=>x===ed?hid:x);saveUser({custom:fb.arrDel(ed)}).then(()=>saveUser({custom:fb.arrAdd(hid,f)}));view.sheet=null;renderLayer();render();toast('Updated '+f.name+'.');return;}
-    saveUser({custom:fb.arrAdd(f)});
-    view.sheet={type:'pick',food:f.id,qty:1,slot:view.foodSlot};renderLayer();});}
-  const es=$('#exsearch'); if(es){es.addEventListener('input',e=>{view.sheet.q=e.target.value;const pos=e.target.selectionStart;renderLayer();const n=$('#exsearch');n.focus();n.setSelectionRange(pos,pos);});}
-  const xf=$('#exform'); if(xf){xf.addEventListener('submit',e=>{e.preventDefault();const name=$('#exn').value.trim().slice(0,40);if(!name)return;const kind=$('#exk').value;
-    const ex={id:'x'+Date.now(),name:name,group:$('#exg').value,kind:kind,lo:8,hi:12,inc:kind==='db'?2:kind==='bb'||kind==='mc'?2.5:2.5,unit:'reps'};
-    S.customEx=(S.customEx||[]).concat([ex]);S.gym=(S.gym||DEFAULT_GYM.slice()).filter(x=>x!==ex.id).concat([ex.id]);saveUser({customEx:fb.arrAdd(ex),gym:S.gym});
-    view.sheet=null;view.exOpen=ex.id;view.gW=null;view.gR=null;view.tab='gym';renderLayer();render();toast(name+' added to your list.');});}
-  const sf=$('#shoutform'); if(sf){sf.addEventListener('submit',e=>{e.preventDefault();const sh=view.sheet;if(!sh||sh.type!=='shout')return;const t=($('#shouttext').value||sh.text||'').trim().slice(0,100);if(!t){toast('Pick a message or write one.');return;}
-    const uid=sh.uid, lk='kinn-shouts-'+uid+'-'+today(), n=+(ls.get(lk)||0);
-    if(n>=3){toast('You’ve sent 3 shout-outs to them today. Save some for tomorrow!');return;}
-    once('shout'+uid,async()=>{ls.set(lk,String(n+1));if(sh.bday)ls.set('kinn-wish-'+uid+'-'+today(),'1');view.sheet=null;renderLayer();
-      await sendNotif(uid,'shout_'+Date.now()+'_'+U.uid,{kind:'shoutout',text:t});bumpC('shout');toast(/🎂/.test(t)?'Birthday wish sent 🎂':'Shout-out sent 👏');render();});});}
   const wf=$('#winform'); if(wf){wf.addEventListener('submit',async e=>{e.preventDefault();readWinForm();const s=view.sheet,t=s.wtype||'',err=$('#winerr');
     const hasPhoto=typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/', note=(s.note||'').trim().slice(0,80), ach=s.showAch&&t;
     if(!hasPhoto&&!ach){ err.textContent='Add a photo, or add an achievement.'; return; }
@@ -3921,20 +2080,6 @@ function bindLayerForms(){
     }});}
   // Auto-insert the colon as you type the time: 2730 -> 27:30, 13045 -> 1:30:45.
   const wtm=$('#wtime'); if(wtm&&!wtm.dataset.fmt){wtm.dataset.fmt='1';wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}
-  const tf=$('#tplform'); if(tf){tf.addEventListener('submit',e=>{e.preventDefault();const name=$('#tplname').value.trim().slice(0,30),ex=[...tf.querySelectorAll('input[name=tx]:checked')].map(x=>x.value);
-    if(!name){$('#tplerr').textContent='Give it a name, like Push day.';return;} if(!ex.length){$('#tplerr').textContent='Pick at least one exercise.';return;}
-    S.templates=(S.templates||[]).filter(t=>t.name.toLowerCase()!==name.toLowerCase()).concat([{id:'t'+Date.now(),name:name,ex:ex}]).slice(-12);saveUser({templates:S.templates});
-    if(view.workout){view.workout.name=name;ls.set(workoutKey(),JSON.stringify(view.workout));}
-    view.sheet=null;renderLayer();render();toast('Saved “'+name+'”. Start it from Workouts next time.');});}
-  const pl=$('#planform'); if(pl){pl.addEventListener('submit',e=>{e.preventDefault();once('planpost',async()=>{const title=$('#pltitle').value.trim().slice(0,40),place=$('#plplace').value.trim().slice(0,60),when=new Date($('#plwhen').value),err=$('#plerr');
-    if(!title||isNaN(when)){err.textContent='Add what and when.';return;} if(when.getTime()<Date.now()-3600e3){err.textContent='Pick a time that hasn’t passed yet.';return;}
-    const id=view.chat,pid=rid(),mid=rid(),txt='📅 New plan: '+title+' · '+planTime(when.getTime())+(place?' · '+place:'')+'. Tap “I’m in” at the top.';
-    const btn=pl.querySelector('button[type=submit]');if(btn)btn.disabled=true;
-    try{await fb.batch([{op:'set',path:`chats/${id}/plans/${pid}`,data:{by:U.uid,title:title,place:place,when:when,going:[U.uid],at:fb.now(),msg:mid}},{op:'set',path:`chats/${id}/messages/${mid}`,data:{from:U.uid,text:txt.slice(0,1000),at:fb.now()}},{op:'update',path:`chats/${id}`,data:{lastText:txt.slice(0,90),lastAt:fb.now(),lastBy:U.uid}}]);
-      if(!S.flags.plan){S.flags.plan=true;saveUser({flags:{plan:true}});} bumpStat('plans'); bumpC('plan'); view.sheet=null; renderLayer(); toast('Plan posted.'); refreshAllPlans(true);}
-    catch(er){if(btn)btn.disabled=false;err.textContent='Couldn’t post the plan. Check your connection.';}});});}
-  const gf2=$('#goalform'); if(gf2){gf2.addEventListener('submit',async e=>{e.preventDefault();const n=parseInt($('#ggoal').value,10);if(!(n>=30&&n<=20000)){toast('Pick a goal between 30 and 20,000 minutes.');return;}
-    try{await fb.update('chats/'+view.sheet.id,{goal:n});toast('Group goal set: '+fmt(n)+' minutes in 7 days.');view.sheet=null;renderLayer();setTimeout(renderPlans,300);}catch(er){toast('Only admins can set the goal.');}});}
   const pf=$('#pform'); if(pf){pf.addEventListener('submit',e=>{e.preventDefault();
     const dob=$('#pdob').value; const p={name:$('#pn').value.trim().slice(0,40),dob:dob,age:dob&&validDay(dob)?ageOn(dob):NaN,sex:$('#ps').value,height:num($('#ph').value),weight:num($('#pw').value),activity:parseInt($('#pact').value,10),goal:$('#pg').value,targetWeight:num($('#ptw').value)||null,pace:(S.profile&&S.profile.goal===$('#pg').value&&S.profile.pace)||null};
     const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height in centimetres, for example 175.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
@@ -3947,31 +2092,6 @@ function bindLayerForms(){
     try{await fb.add('feedback',{by:U.uid,email:$('#fbcontact').checked?U.email:'',type:view.sheet.kind||'Something else',text:t.slice(0,2000),version:VERSION,screen:view.tab,online:navigator.onLine,ua:navigator.userAgent.slice(0,200),at:fb.now()});
       bumpC('feedback');view.sheet=null;renderLayer();toast('Thanks! Your feedback reached the KinnFit team.');}
     catch(err){b.disabled=false;toast('Couldn’t send. Check your connection and try again.');}});}
-  const gf=$('#gform'); if(gf){gf.addEventListener('submit',async e=>{e.preventDefault();
-    const name=$('#gname').value.trim().slice(0,40), ids=[...gf.querySelectorAll('input[name=gm]:checked')].map(x=>x.value).slice(0,29);
-    if(!name){$('#gerr').textContent='Give the group a name.';return;} if(!ids.length){$('#gerr').textContent='Pick at least one friend.';return;}
-    const names={}; names[U.uid]=myName(); ids.forEach(id=>names[id]=((social.pubs[id]||{}).name||'Friend').slice(0,40));
-    const btn=gf.querySelector('button[type=submit]'); if(btn.disabled) return; btn.disabled=true; $('#gerr').textContent='Creating…';
-    try{const id=rid(); view.chatPendingCreate=true; const nm={}; nm[U.uid]=myName(); await fb.set('chats/'+id,{type:'group',name:name,members:[U.uid],names:nm,admins:[U.uid],createdBy:U.uid,lastText:'',lastAt:fb.now(),lastBy:'',at:fb.now()});
-      for(const f of ids){try{await fb.update('chats/'+id,{members:fb.arrAdd(f)});}catch(e){}}
-      view.chatPendingCreate=false; view.sheet=null; renderLayer(); openChat(id);}
-    catch(err){view.chatPendingCreate=false;btn.disabled=false;$('#gerr').textContent='Couldn’t create the group. Check your connection.';}});}
-  const rf=$('#renameform'); if(rf){rf.addEventListener('submit',async e=>{e.preventDefault();const n=$('#rname').value.trim().slice(0,40);if(!n)return;try{await fb.update('chats/'+view.sheet.id,{name:n});toast('Group renamed.');}catch(err){toast('Only admins can rename the group.');}});}
-  const ga=$('#gaddform'); if(ga){ga.addEventListener('submit',async e=>{e.preventDefault();const c=social.chats.find(x=>x.id===view.sheet.id);const ids=[...ga.querySelectorAll('input[name=gm]:checked')].map(x=>x.value);if(!ids.length||!c)return;
-    const room=30-c.members.length; if(ids.length>room){$('#gaerr').textContent='Only '+room+' more '+(room===1?'person':'people')+' can join (30 max). Untick '+(ids.length-room)+'.';return;}
-    const btn=ga.querySelector('button[type=submit]'); if(btn.disabled) return; btn.disabled=true; let ok=0;
-    for(const f of ids){try{await fb.update('chats/'+c.id,{members:fb.arrAdd(f)});ok++;}catch(err){}}
-    toast(ok===ids.length?'Added '+ok+' to the group.':'Added '+ok+' of '+ids.length+'. You can only add your own friends.');view.sheet=null;renderLayer();});}
-  const nf=$('#nickform'); if(nf){nf.addEventListener('submit',async e=>{e.preventDefault();const v=$('#nick').value.trim().slice(0,20);if(v&&badName(v)){toast('Pick a different nickname.');return;}const d={};d['nicks.'+U.uid]=v?v:fb.delField();try{await fb.update('chats/'+view.sheet.id,d);toast(v?'Nickname saved.':'Nickname removed.');}catch(err){toast('Couldn’t save the nickname.');}});}
-  const hinv=$('#hinvform'); if(hinv){hinv.addEventListener('submit',async e=>{e.preventDefault();const h=hud.rows.find(x=>x.id===view.sheet.id);if(!h)return;
-    const ids=[...hinv.querySelectorAll('input[name=gm]:checked')].map(x=>x.value); if(!ids.length){$('#hinverr').textContent='Pick at least one friend.';return;}
-    const btn=hinv.querySelector('button[type=submit]'); if(btn.disabled) return; btn.disabled=true;
-    for(const f of ids){try{await sendNotif(f,'hinv_'+h.id+'_'+U.uid,{kind:'hudinvite',text:String(h.title||'').slice(0,80),ref:'hud:'+h.id});}catch(err){}}
-    view.sheet=null;renderLayer();toast('Invited '+ids.length+' '+(ids.length===1?'friend':'friends')+'.');});}
-  const rp=$('#repform'); if(rp){rp.addEventListener('submit',async e=>{e.preventDefault();const s=view.sheet;if(!s.reason){toast('Pick a reason first.');return;}
-    const rb=rp.querySelector('button[type=submit]');if(rb.disabled)return;rb.disabled=true;
-    try{const ref=await P7.sendOld(s,$('#repnote').value);view.sheet=null;renderLayer();toastAction('Report sent. Your reference is '+ref+'.','My reports',()=>P7.openMyReports(),8000);}
-    catch(err){rb.disabled=false;toast(err&&err.friendly?err.friendly:'Couldn’t send the report. Try again.');}});}
 }
 
 // ---------------- clicks ----------------
@@ -3992,41 +2112,16 @@ document.addEventListener('click',async e=>{
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){location.reload();return;}
   if(a==='tab'){view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
-  if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{if(v!=='food')view.foodDate=null;view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
+  if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}
   if(a==='updatereload'){applyUpdate();return;}
-  if(a==='clubseg'){view.clubSeg=b.dataset.v;view.clubDistOpen=false;if(view.clubSeg!=='crew')P5.onTab();render();return;}
-  if(a==='clubdist'){view.clubDistOpen=!view.clubDistOpen;render();return;}
-  if(a==='clubsetdist'){hud.max=Math.max(1,+b.dataset.v||10);hud.min=0;view.clubDistOpen=false;ls.set('kinn-hrange','0,'+hud.max);render();return;}
-  if(a==='clubtype'){view.clubType=b.dataset.v;render();return;}
-  if(a==='trackseg'){if(b.dataset.seg!=='food')view.foodDate=null;view.trackSeg=b.dataset.seg;render();window.scrollTo(0,0);return;}
-  if(a==='dlreport'){downloadReport();return;}
   if(a==='quick'){view.sheet={type:'quick'};renderLayer();return;}
-  if(a==='quickgo'){P3.click('log',b,e);return;}
-  if(a==='exgroup'){view.sheet.group=b.dataset.v;renderLayer();return;}
-  if(a==='pin'){const id=b.dataset.ex;S.gym=(S.gym||DEFAULT_GYM.slice()).filter(x=>x!==id).concat([id]);saveUser({gym:S.gym});view.exOpen=id;view.gW=null;view.gR=null;view.sheet=null;renderLayer();view.tab='gym';render();
-    setTimeout(()=>{const el=document.querySelector('[data-act="exopen"][data-ex="'+CSS.escape(id)+'"]');if(el)el.scrollIntoView({block:'center'});},50);toast(exOf(id).name+' added to your list.');return;}
-  if(a==='unpin'){const id=b.dataset.ex;S.gym=(S.gym||DEFAULT_GYM.slice()).filter(x=>x!==id);saveUser({gym:S.gym});view.exOpen=null;render();toast('Removed from your list. Your history is kept.');return;}
-  if(a==='slot'){view.foodSlot=b.dataset.slot;render();return;}
-  if(a==='foodadd'){view.foodAdding=b.dataset.slot;view.foodSlot=b.dataset.slot;view.search='';render();setTimeout(()=>{const s=$('#search');if(s)s.focus();},30);return;}
-  if(a==='foodadddone'){view.foodAdding=null;view.search='';render();return;}
-  if(a==='pick'){view.sheet={type:'pick',food:b.dataset.food,qty:1,slot:view.foodSlot};renderLayer();return;}
-  if(a==='pslot'){view.sheet.slot=b.dataset.slot;renderLayer();return;}
-  if(a==='qty'){view.sheet.qty=Math.max(0.5,r1(view.sheet.qty+parseFloat(b.dataset.d)));renderLayer();return;}
-  if(a==='addfood'){const s=view.sheet;if(!s||s.type!=='pick')return;const k=fdate(),e={id:k+'-'+Date.now(),slot:s.slot,food:s.food,qty:s.qty};const f=foodOf(s.food);
-    view.sheet=null;view.search='';view.foodSlot=s.slot;addFoodEntry(k,e);renderLayer();render();toastAction('Added '+f.name.toLowerCase()+' to '+s.slot.toLowerCase()+': '+fmt(f.kcal*s.qty)+' kcal.','Undo',()=>{rmFoodEntry(k,e);render();toast('Removed.');});return;}
-  if(a==='rmfood'){const k=fdate(),e=(S.food[k]||[]).find(x=>x.id===b.dataset.id);if(!e)return;rmFoodEntry(k,e);render();const f=foodOf(e.food);toastAction('Removed '+(f?f.name.toLowerCase():'it')+'.','Undo',()=>{addFoodEntry(k,e);render();toast('Put back.');});return;}
   if(a==='rmact'){const a2=S.acts.find(x=>x.date===today()&&(x.id||'')===b.dataset.id&&x.kind===b.dataset.kind&&String(x.min)===b.dataset.min);if(!a2)return;rmAct(a2);render();toastAction('Removed '+a2.kind.toLowerCase()+' · '+a2.min+' min.','Undo',()=>{addAct(a2.date,a2.kind,a2.min,a2.id);render();});return;}
-  if(a==='rmset'){const s2=S.sessions.find(x=>x.date===today());if(!s2)return;const x=s2.sets[+b.dataset.i];if(!x)return;rmSet(today(),x);render();toastAction('Set removed.','Undo',()=>{addSet(today(),x);render();});return;}
-  if(a==='editdish'){const f=S.custom.find(x=>x.id===b.dataset.id);if(!f)return;view.sheet={type:'custom',edit:f.id,pre:f};renderLayer();return;}
-  if(a==='deldish'){const f=S.custom.find(x=>x.id===b.dataset.id);if(!f)return;const hid=Object.assign({},f,{hidden:true});S.custom=S.custom.map(x=>x===f?hid:x);saveUser({custom:fb.arrDel(f)}).then(()=>saveUser({custom:fb.arrAdd(hid)}));render();toast('Removed '+f.name+' from search. Past logs keep it.');return;}
   if(a==='nonudge'){S.noNudge=S.noNudge!==true;saveUser({noNudge:S.noNudge});lastPub='';publish();render();toast(S.noNudge?'Friends won’t see nudge buttons for you.':'Friends can nudge you again.');return;}
   if(a==='unblock'){const id=b.dataset.uid;S.blocked=(S.blocked||[]).filter(x=>x!==id);saveUser({blocked:fb.arrDel(id)});renderLayer();render();toast('Unblocked.');return;}
   if(a==='homearea'){const v=b.dataset.v||null;S.homeArea=v;saveUser({homeArea:v});view.sheet=null;renderLayer();loadAreas(true);render();toast(v?'Your workouts now count for '+v+'.':'Your workouts no longer count for an area.');return;}
   if(a==='starterend'){if(S.challenge){S.challenge.endSeen=true;S.challenge.hidden=true;saveUser({challenge:S.challenge});}render();return;}
-  if(a==='notifmore'){notifLimit=Math.min(500,notifLimit+100);watchNotifs();return;}
-  if(a==='msgmore'){msgLimit+=80;watchMsgs(view.chat);return;}
   if(a==='sheet'&&b.dataset.sheet==='blocked'){P4.openBlocked();return;}
   if(a==='sheet'&&b.dataset.sheet==='newchat'){P4.openNewMessage();return;}
   if(a==='sheet'&&b.dataset.sheet==='newgroup'){P4.openNewGroup();return;}
@@ -4038,122 +2133,29 @@ document.addEventListener('click',async e=>{
   if(a==='akind'){view.sheet.kind=b.dataset.kind;renderLayer();return;}
   if(a==='amin'){view.sheet.min=Math.max(5,Math.min(240,view.sheet.min+parseInt(b.dataset.d,10)));renderLayer();return;}
   if(a==='addact'){const sh=view.sheet;if(!sh||sh.type!=='activity')return;const m=sh.min,k=sh.kind;view.sheet=null;addAct(today(),k,m);postDayActs();countArea(m);renderLayer();render();toast(k+' added: '+m+' minutes.');return;}
-  if(a==='exopen'){view.exOpen=view.exOpen===b.dataset.ex?null:b.dataset.ex;view.gW=null;view.gR=null;render();return;}
-  if(a==='w'||a==='r'){const ex=exOf(view.exOpen);if(!ex)return;const n=nextFor(ex);if(view.gW==null)view.gW=n?n.w:(ex.unit==='sec'?0:startW(ex));if(view.gR==null)view.gR=n?n.r:ex.lo;
-    const minW=(ex.kind==='bw'||ex.unit==='sec')?0:ex.inc;
-    if(a==='w')view.gW=Math.max(minW,r1(view.gW+parseInt(b.dataset.d,10)*ex.inc));else view.gR=Math.max(1,view.gR+parseInt(b.dataset.d,10)*(ex.unit==='sec'?5:1));
-    // Update just the input in place — no full re-render, so it never lags.
-    const we=document.getElementById('gw'), re=document.getElementById('gr');
-    if(we)we.value=view.gW||0;
-    if(re)re.value=view.gR;
-    return;}
-  if(a==='logset'){const ex=exOf(b.dataset.ex);if(!ex)return;if(busy.has('set'))return;busy.add('set');setTimeout(()=>busy.delete('set'),500);
-    const n=nextFor(ex);const w=view.gW!=null?view.gW:(n?n.w:(ex.unit==='sec'?0:startW(ex))),r=view.gR!=null?view.gR:(n?n.r:ex.lo);
-    if(!w&&ex.kind!=='bw'&&ex.unit!=='sec'){toast('Add the weight you lifted (a '+(EQUIP[ex.kind]||'').toLowerCase()+' set can’t be 0 kg).');return;}
-    const hist=exHistory(ex.id),isBw=bwMode(ex,[{w:w,r:r}]),prevBest=Math.max(0,...hist.filter(x=>x.bw===isBw).map(x=>x.best));
-    // Rep record: most reps ever done at this weight or heavier (only for sets above 12 reps, where the 1-rep-max estimate isn't used).
-    const prevRepsAt=Math.max(0,...hist.flatMap(h=>h.sets).filter(x=>(x.w||0)>=w).map(x=>x.r));
-    const firstToday=!S.sessions.some(s=>s.date===today()&&s.sets.length);
-    addSet(today(),{id:'s'+Date.now(),ex:ex.id,w:w,r:r});view.gW=w;view.gR=r;render();
-    if(firstToday)countArea(20);
-    // v4.0.0-alpha.4 (LC-07): logging a set never posts anything. Sharing is a choice on the workout summary.
-    const score=isBw?r:e1rm(w,r);startRest();
-    const pr=score>prevBest+0.01&&prevBest>0, repRec=!isBw&&!pr&&r>12&&prevRepsAt>0&&r>prevRepsAt;
-    if(pr){confetti();/* v4.0.0-alpha.4 (LC-07): a new best is celebrated here, never posted on its own. */const exid=ex.id,kg=w,rp=r;toastAction('New best on '+ex.name.toLowerCase()+'! 🎉','Share it',()=>{view.sheet={type:'achieve',wtype:'gym',ex:exid,kg:kg,reps:rp,showAch:true};renderLayer();});}
-    else if(repRec){/* LC-07: rep records are not posted either. */toast('Rep record: '+r+' reps at '+w+' kg on '+ex.name.toLowerCase()+' 🎉');}
-    else toast('Logged '+setText(ex,{w:w,r:r})+'.');return;}
   if(a==='theme'){S.theme=b.dataset.themeV;ls.set('kinn-theme',S.theme);saveUser({theme:S.theme});render();return;}
   if(a==='export'){once('export',exportData);return;}
   if(a==='import'){importOld();return;}
   // kin
-  if(a==='actall'){view.actAll=true;render();return;}
-  if(a==='hinvite'){view.hmenu=false;view.sheet={type:'hudinvite',id:b.dataset.id};renderLayer();return;}
   if(a==='startrun'){P3.openRun();return;}
-  if(a==='runfromquick'){P3.click('log',{dataset:{q:'run'}},e);return;}
   if(a==='cbkdismiss'){ls.set('kinn-cbk-'+today(),'1');render();return;}
   if(a==='opentimer'){openTimer();return;}
-  if(a==='openwarmup'){view.sheet={type:'warmup'};renderLayer();return;}
   if(a==='openchallenges'){view.sheet={type:'challenges'};renderLayer();return;}
-  if(a==='warmgroup'){const g=b.dataset.g,sel=warmGroupsSel();if(sel.includes(g))view.warmGroups=sel.filter(x=>x!==g);else view.warmGroups=sel.concat([g]);renderLayer();return;}
   if(a==='tmrmode'){if(tmr){tmr.mode=b.dataset.m;tmr.running=false;tmr.acc=0;stopTmrIv();renderLayer();}return;}
   if(a==='tmrset'){if(tmr){tmr.target=+b.dataset.s;renderLayer();}return;}
   if(a==='tmrtoggle'){if(tmr){if(tmr.running){tmr.acc=tmrElapsed();tmr.running=false;stopTmrIv();}else{if(tmr.mode==='down'&&tmrRemain()<=0)tmr.acc=0;tmr.startedAt=Date.now();tmr.running=true;startTmrIv();}renderLayer();}return;}
   if(a==='tmrreset'){if(tmr){tmr.running=false;tmr.acc=0;stopTmrIv();renderLayer();}return;}
-  if(a==='tpladd'){const s=view.sheet;if(!s)return;s.name='';s.sel=[];s.groups=[];s.editId=null;s.q='';s.creating=false;s.step='name';renderLayer();return;}
-  if(a==='tpledit'){const t=(S.templates||[]).find(x=>x.id===b.dataset.id);if(!t)return;const s=view.sheet;s.name=t.name;s.sel=t.ex.slice();s.editId=t.id;s.groups=[...new Set(t.ex.map(id=>(exOf(id)||{}).group).filter(Boolean))];s.q='';s.creating=false;s.step='name';renderLayer();return;}
-  if(a==='tplstep'){const s=view.sheet,to=b.dataset.to;if(!s)return;const ni=$('#tplname');if(ni)s.name=ni.value.trim().slice(0,30);if(to==='groups'&&!s.name){toast('Give it a name first.');return;}s.step=to;renderLayer();return;}
-  if(a==='tplgroup'){const s=view.sheet,g=b.dataset.g;if(!s)return;if(!s.groups)s.groups=[];s.groups=s.groups.includes(g)?s.groups.filter(x=>x!==g):s.groups.concat([g]);renderLayer();return;}
-  if(a==='tpltoggle'){const id=b.dataset.ex,s=view.sheet;if(!s)return;if(!s.sel)s.sel=[];s.sel=s.sel.includes(id)?s.sel.filter(x=>x!==id):s.sel.concat([id]);renderLayer();return;}
-  if(a==='tplnew'){if(view.sheet){view.sheet.creating=true;renderLayer();}return;}
-  if(a==='tplnewcancel'){if(view.sheet){view.sheet.creating=false;renderLayer();}return;}
-  if(a==='tplcreate'){const s=view.sheet,nm=($('#cxname')?$('#cxname').value:'').trim().slice(0,40),gp=$('#cxgroup')?$('#cxgroup').value:'Full body';
-    if(!nm){toast('Give the exercise a name.');return;}
-    const ex={id:'cx'+Date.now().toString(36),name:nm,group:EX_GROUPS.includes(gp)?gp:'Full body',kind:'bw',lo:8,hi:12,inc:2.5,unit:'reps'};
-    S.customEx=(S.customEx||[]).concat([ex]);saveUser({customEx:fb.arrAdd(ex)});
-    s.sel=(s.sel||[]).concat([ex.id]);s.creating=false;s.q='';renderLayer();toast(nm+' added.');return;}
-  if(a==='tplsave'){const s=view.sheet,name=((s&&s.name)||($('#tplname')?$('#tplname').value:'')).trim().slice(0,30),ex=(s&&s.sel)||[],err=$('#tplerr');
-    if(!name){if(err)err.textContent='Give it a name, like Push day.';if(s){s.step='name';renderLayer();}return;} if(!ex.length){if(err)err.textContent='Add at least one exercise.';return;}
-    const keep=(S.templates||[]).filter(t=> s&&s.editId ? t.id!==s.editId : t.name.toLowerCase()!==name.toLowerCase());
-    S.templates=keep.concat([{id:(s&&s.editId)||('t'+Date.now()),name:name,ex:ex.slice()}]).slice(-12);saveUser({templates:S.templates});
-    if(view.workout){view.workout.name=name;view.workout.ex=ex.slice();ls.set(workoutKey(),JSON.stringify(view.workout));}
-    view.sheet=null;renderLayer();render();toast('Saved “'+name+'”. Start it from Workouts next time.');return;}
-  if(a==='runclose'){closeRun();return;}
-  if(a==='runkind'){if(run){run.kind=b.dataset.k;run.chosen=true;mountRun();}return;}
-  if(a==='runrechoose'){if(run){if(run.map){try{run.map.remove();}catch(e){}run.map=null;}run.chosen=false;mountRun();}return;}
-  if(a==='runstart2'){startRun();return;}
-  if(a==='runpause'){pauseRun();return;}
-  if(a==='runresume'){resumeRun();return;}
-  if(a==='runfinish'){finishRun();return;}
-  if(a==='runwm'){openWatermark(b.dataset.id);return;}
-  if(a==='rundelete'){deleteRun(b.dataset.id);return;}
-  if(a==='runhistory'){openRunHistory();return;}
-  if(a==='runhistback'){if(run){run.status='pre';mountRun();}return;}
-  if(a==='rundetailopen'){openRunDetail(b.dataset.id);return;}
-  if(a==='rundetailback'){if(run){run.detail=null;run.status='history';mountRun();}return;}
-  if(a==='wmclose'){closeWatermark();return;}
-  if(a==='wmsave'){wmSave();return;}
-  if(a==='wmstory'){wmStory();return;}
-  if(a==='hudchat'){const id=b.dataset.id;view.hmenu=false;view.sheet=null;renderLayer();openHudChat(id);return;}
-  if(a==='closehudchat'){closeHudChat();return;}
-  if(a==='hudmsg'){view.msgAction=view.msgAction===b.dataset.id?null:b.dataset.id;renderHudMsgs();return;}
-  if(a==='hudmsgmore'){hudMsgLimit+=60;watchHudMsgs(view.hudchat);return;}
-  if(a==='hdelmsg'){const hid=view.hudchat,mid=b.dataset.id;try{await fb.del(`huddles/${hid}/messages/${mid}`);view.msgAction=null;}catch(err){toast('Couldn’t delete the message.');}return;}
-  if(a==='hudreport'){const m=hudMsgs.find(x=>x.id===b.dataset.id);if(!m)return;view.sheet={type:'report',chat:'hud:'+view.hudchat,msg:m.id,about:m.from,text:m.text};view.msgAction=null;renderHudMsgs();renderLayer();return;}
   if(a==='notifopen'){const n=(social.notifs||[]).find(x=>x.id===b.dataset.id);if(!n)return;if(P6.openNotice(n)){render();return;}
     if(n.kind==='reaction'&&n.ref){loadMyEvents(true);view.sheet={type:'reactors',uid:U.uid,id:n.ref};renderLayer();}
     else if(n.kind==='comment'&&n.ref){const own=(social.myEv||{})[n.ref]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===n.ref);const ouid=own?U.uid:((social.feed||[]).find(x=>x.id===n.ref)||{}).uid||U.uid;view.sheet={type:'cmts',uid:ouid,id:n.ref};renderLayer();loadComments(ouid,n.ref);}
     else if(n.kind==='plan'){const cid=n.ref&&n.ref.startsWith('chat:')?n.ref.slice(5):null;if(cid&&social.chats.find(c=>c.id===cid))openChat(cid);else{view.tab='chats';render();}}
     else if(n.kind==='partnered'){view.tab='couple';onTabEnter();render();}
     else if(n.kind==='partner'){if(social.partnerReq){window.scrollTo(0,0);const el=document.querySelector('.couplecard');if(el){el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600);}}else toast('That request was already answered.');}
-    else if(n.kind==='hudinvite'){const hid=n.ref&&n.ref.indexOf('hud:')===0?n.ref.slice(4):null;if(hid)openHuddleInvite(hid);else toast('That club isn’t available anymore.');}
-    else {view.fmenu=false;view.sheet={type:'friend',uid:n.from};view.confirm=null;renderLayer();}return;}
+    else if(n.kind==='hudinvite'){const hid=n.ref&&n.ref.indexOf('hud:')===0?n.ref.slice(4):null;if(hid)openHudById(hid);else toast('That club isn’t available anymore.');}
+    else {P4.openFriend(n.from);}return;}
   if(a==='shout'){if(S.blocked.includes(b.dataset.uid)){toast('You’ve blocked this person.');return;}view.sheet={type:'shout',uid:b.dataset.uid,text:''};renderLayer();return;}
-  if(a==='shoutpick'){view.sheet.text=SHOUTS[+b.dataset.i];renderLayer();return;}
-  if(a==='favfriend'){view.fmenu=false;const id=b.dataset.uid;S.favFriends=S.favFriends||[];const was=S.favFriends.includes(id);if(!was&&S.favFriends.length>=12){toast('You can star up to 12 friends.');return;}S.favFriends=was?S.favFriends.filter(x=>x!==id):S.favFriends.concat([id]);saveUser({favFriends:was?fb.arrDel(id):fb.arrAdd(id)});renderLayer();render();toast(S.favFriends.includes(id)?'Added to favourites. They’re at the top of Kin now.':'Removed from favourites.');return;}
-  if(a==='fmenu'){view.fmenu=!view.fmenu;renderLayer();if(view.fmenu){const m=document.querySelector('.fmenu .mitem');if(m)m.focus();}return;}
-  if(a==='partnerreq'){view.fmenu=false;view.confirm='partner';renderLayer();return;}
-  if(a==='partnerreqyes'){const id=b.dataset.uid;view.confirm=null;await once('partner'+id,()=>requestPartner(id));renderLayer();return;}
-  if(a==='partneraccept'){const r=social.partnerReq;if(!r||busy.has('pacc'))return;busy.add('pacc');setTimeout(()=>busy.delete('pacc'),2000);await acceptPartner(r);return;}
-  if(a==='partnerend'){const d=social.partnerDoc||social.partnerReq||social.partnerOut;if(!d)return;try{await fb.del('partners/'+d.id);clearShare(U.uid);social.partnerData=null;view.confirm=null;if(view.tab==='couple'){view.tab='home';}render();toast('Unlinked.');}catch(e){toast('Couldn’t unlink. Try again.');}return;}
-  if(a==='askendcouple'){view.confirm='endcouple';render();return;}
-  if(a==='confirmno2'){view.confirm=null;render();return;}
-  if(a==='story'){openStories(b.dataset.uid);return;}
   if(a==='winsaveonly'){readWinForm();if(view.sheet&&view.sheet.type==='achieve'){view.sheet.post=false;const f=$('#winform');if(f&&f.requestSubmit)f.requestSubmit();}return;}
-  if(a==='storynext'){storyStep(1);return;}
-  if(a==='storyprev'){storyStep(-1);return;}
-  if(a==='storyclose'){closeStories();return;}
-  if(a==='storydel'){if(storyState){storyState.confirmDel=true;renderStory();}return;}
-  if(a==='storydelno'){if(storyState){storyState.confirmDel=false;renderStory();}return;}
-  if(a==='storydelyes'){const st=storyState;if(!st)return;const uid=st.order[st.ui],list=st.g[uid],ev=list&&list[st.si];if(!ev||uid!==U.uid){if(st)st.confirmDel=false;renderStory();return;}
-    const id=ev.id;
-    if(id.indexOf('win-')===0){const wid=id.slice(4);const w=(S.wins||[]).find(x=>x.id===wid);if(w){S.wins=S.wins.filter(x=>x!==w);saveUser({wins:fb.arrDel(w)});const la=S.acts.find(x=>x.id===id);if(la)rmAct(la);}}
-    delEventWithComments(`public/${U.uid}/events/${id}`).catch(()=>{});
-    if(social.myEv)delete social.myEv[id];
-    social.feed=(social.feed||[]).filter(e=>!(e.uid===U.uid&&e.id===id));
-    closeStories();toast('Story deleted.');return;}
-  if(a==='storydm'){const u=b.dataset.uid;closeStories();openDM(u);return;}
   if(a==='reactors'){if(b.dataset.clearrx||b.dataset.uid===U.uid){ls.set('kinn-rx-'+U.uid,JSON.stringify(rxKeys().slice(-500)));}view.sheet={type:'reactors',uid:b.dataset.uid,id:b.dataset.id};renderLayer();render();return;}
-  if(a==='winsharebyevent'){const w=(S.wins||[]).find(x=>'win-'+x.id===b.dataset.id);if(w){b.disabled=true;await shareWin(w);b.disabled=false;}else toast('That achievement was deleted.');return;}
   if(a==='wintype'){readWinForm();view.sheet.wtype=b.dataset.v;view.sheet.showAch=true;renderLayer();return;}
   if(a==='winachon'){readWinForm();view.sheet.showAch=true;if(!view.sheet.wtype)view.sheet.wtype='run';renderLayer();return;}
   if(a==='winachoff'){readWinForm();view.sheet.showAch=false;view.sheet.wtype='';renderLayer();return;}
@@ -4174,23 +2176,6 @@ document.addEventListener('click',async e=>{
   if(a==='shareuser'){const handle='@'+(S.username||''),url=location.origin+location.pathname,text='Add me on KinnFit: '+handle;try{if(navigator.share){await navigator.share({text:text+' '+url});}else{await navigator.clipboard.writeText(handle);toast('Copied '+handle);}}catch(e){}return;}
   if(a==='pace'){S.profile.pace=b.dataset.v;saveUser({profile:{pace:S.profile.pace}});render();const T=targets();toast('Plan updated: '+fmt(T.kLo)+'–'+fmt(T.kHi)+' kcal a day.');return;}
   if(a==='undo'){const f=undoFn;undoFn=null;toast('');if(f)f();return;}
-  if(a==='qfood'){const f=foodOf(b.dataset.food);if(!f)return;const q=parseFloat(b.dataset.qty)||1;addFoods([{food:f.id,qty:q}],view.foodSlot,'Added '+f.name.toLowerCase()+' to '+view.foodSlot.toLowerCase()+'.');return;}
-  if(a==='favtoggle'){const id=b.dataset.food;S.favFoods=(S.favFoods||[]);const was=S.favFoods.includes(id);if(!was&&S.favFoods.length>=16){toast('You can keep up to 16 favourites.');return;}S.favFoods=was?S.favFoods.filter(x=>x!==id):S.favFoods.concat([id]);saveUser({favFoods:was?fb.arrDel(id):fb.arrAdd(id)});renderLayer();return;}
-  if(a==='sameyday'){const sl=b.dataset.slot,prev=(S.food[addDays(fdate(),-1)]||[]).filter(e=>e.slot===sl&&foodOf(e.food));addFoods(prev.map(e=>({food:e.food,qty:e.qty})),sl,'Added yesterday’s '+sl.toLowerCase()+'.');return;}
-  if(a==='fooddate'){const nk=addDays(fdate(),+b.dataset.d||0);if(nk<=addDays(today(),60)&&nk>=addDays(today(),-365)){view.foodDate=nk===today()?null:nk;view.foodAdding=null;render();}return;}
-  if(a==='sameallyday'){const k=fdate(),prev=(S.food[addDays(k,-1)]||[]).filter(e=>foodOf(e.food));if(!prev.length){toast('Nothing logged the day before to copy.');return;}
-    const es=prev.map((e,i)=>({id:k+'-'+Date.now()+'-'+i,slot:e.slot,food:e.food,qty:e.qty}));
-    es.forEach(e=>{S.food[k]=(S.food[k]||[]).concat([e]);}); dayWrite(k,{food:fb.arrAdd(...es)}); render();
-    toastAction('Copied yesterday’s '+prev.length+' items to '+foodDateLabel(k).toLowerCase()+'.','Undo',()=>{S.food[k]=(S.food[k]||[]).filter(e=>!es.includes(e));dayWrite(k,{food:fb.arrDel(...es)});render();toast('Removed.');});
-    return;}
-  if(a==='repeatlast'){const l=lastSessionBefore(today());if(l)startWorkout('Repeat of '+short(l.date),[...new Set(l.sets.map(x=>x.ex))]);return;}
-  if(a==='starttpl'){const t=(S.templates||[]).find(x=>x.id===b.dataset.id);if(t)startWorkout(t.name,t.ex);return;}
-  if(a==='endworkout'){const w=view.workout,sess=S.sessions.find(s=>s.date===today()),n=sess?sess.sets.length:0;view.workout=null;ls.del(workoutKey());clearInterval(restT);restT=null;$('#rest').innerHTML='';render();toast(n?'Workout done: '+n+' sets today. Nice work 💪':'Workout ended.');return;}
-  if(a==='resttoggle'){S.restSec=(S.restSec>0)?0:(S.restLast||90);if(S.restSec)S.restLast=S.restSec;saveUser({restSec:S.restSec});render();toast(S.restSec?'Rest timer on · '+restStr(S.restSec):'Rest timer off.');return;}
-  if(a==='restsave'){const el=$('#restin');S.restSec=parseRest(el?el.value:'');S.restLast=S.restSec;saveUser({restSec:S.restSec});render();toast('Rest timer set to '+restStr(S.restSec)+' after each set.');return;}
-  if(a==='restadd'){restEnd+=parseInt(b.dataset.v,10)*1000;tickRest();return;}
-  if(a==='restskip'){clearInterval(restT);restT=null;$('#rest').innerHTML='';return;}
-  if(a==='deltpl'){S.templates=(S.templates||[]).filter(t=>t.id!==b.dataset.id);saveUser({templates:S.templates});renderLayer();render();return;}
   if(a==='calprev'){view.calOff=(view.calOff||0)-1;render();return;}
   if(a==='calnext'){view.calOff=Math.min(0,(view.calOff||0)+1);render();return;}
   if(a==='water'){const k=today(),d=parseInt(b.dataset.d,10);S.water=S.water||{};const cur=S.water[k]||0;if((d<0&&cur<=0)||(d>0&&cur>=20))return;S.water[k]=cur+d;dayWrite(k,{water:fb.inc(d)});render();if(S.water[k]===8&&b.dataset.d==='1'){toast('💧 8 glasses. Nicely done.');}return;}
@@ -4204,20 +2189,11 @@ document.addEventListener('click',async e=>{
   if(a==='installnow'){if(installEvt){installEvt.prompt();try{await installEvt.userChoice;}catch(err){}installEvt=null;}view.sheet=null;renderLayer();render();return;}
   if(a==='push'){ if(pushOn()) await disablePush(); else await enablePush(); return; }
   if(a==='pushyes'){view.sheet=null;renderLayer();await enablePush();return;}
-  if(a==='pushno'){view.sheet=null;renderLayer();toast('No problem. You can turn it on later in Profile → Settings.');return;}
   if(a==='pushdismiss'){ls.set('kinn-push-dismiss','1');render();toast('Got it. You can turn notifications on in Profile → Settings.');return;}
   if(a==='remn'){S.remN=+b.dataset.n===1?1:2;saveUser({remN:S.remN});render();pushStatus(true);return;}
   if(a==='pushkind'){const k=b.dataset.k,off=new Set(S.pushOff||[]);off.has(k)?off.delete(k):off.add(k);S.pushOff=[...off];saveUser({pushOff:S.pushOff});render();
     pushSubscribe().catch(()=>toast('Couldn’t save that. Check your connection and try again.'));return;}
   if(a==='installdismiss'){ls.set('kinn-install-dismiss','1');render();toast('Got it. You can find this in Profile → Settings.');return;}
-  if(a==='wnext'){view.welcome=(view.welcome||0)+1;render();return;}
-  if(a==='wdone'){ls.set('kinn-welcomed','1');view.authMode=b.dataset.mode;view.authMsg='';render();return;}
-  if(a==='react'){P2.react(b.dataset.uid,b.dataset.id,b.dataset.e);return;} // optimistic, rolled back with a message when the write fails (LC-19)
-  if(a==='reactold'){const uid=b.dataset.uid,id=b.dataset.id,em=b.dataset.e;const ev=(social.feed||[]).find(x=>x.uid===uid&&x.id===id);if(!ev||busy.has('rx'+id))return;busy.add('rx'+id);setTimeout(()=>busy.delete('rx'+id),400);ev.reactions=ev.reactions||{};const nv=ev.reactions[U.uid]===em?'':em;ev.reactions[U.uid]=nv;render();
-    if(storyState)renderStory();const upd={};upd['reactions.'+U.uid]=nv;try{await fb.update(`public/${uid}/events/${id}`,upd);if(uid!==U.uid){if(nv)sendNotif(uid,'rx_'+id+'_'+U.uid,{kind:'reaction',emoji:nv,ref:id,text:String(ev.text||'').slice(0,80)});else fb.del(`notifs/${uid}/items/rx_${id}_${U.uid}`).catch(()=>{});}if(nv){bumpStat('reacts');if(uid!==U.uid)bumpC('react');if(!S.flags.social){S.flags.social=true;saveUser({flags:{social:true}});}}}catch(err){toast('Couldn’t react. Try again.');}return;}
-  if(a==='cmts'){view.sheet={type:'cmts',uid:b.dataset.uid,id:b.dataset.id};renderLayer();loadComments(b.dataset.uid,b.dataset.id);return;}
-  if(a==='cmtdel'){deleteComment(b.dataset.uid,b.dataset.id,b.dataset.cid);return;}
-  if(a==='feedrefresh'){loadFeed(true);return;}
   if(a==='sharefeed'){S.shareFeed=S.shareFeed===false;saveUser({shareFeed:S.shareFeed});render();toast(S.shareFeed?'Friends will see your workouts in their feed.':'Your workouts are hidden from the feed.');return;}
   if(a==='starter'){const go=b.dataset.go;
     if(go==='activity'){view.sheet={type:'activity',kind:'Walk',min:30};renderLayer();return;}
@@ -4226,118 +2202,20 @@ document.addEventListener('click',async e=>{
     if(go==='nearby'){view.tab='clubs';normTab();onTabEnter();render();window.scrollTo(0,0);return;}
     view.tab=go;normTab();onTabEnter();render();window.scrollTo(0,0);
     // "Log water or sleep" lands on Today: bring the water card into view so the tap visibly does something.
-    if(go==='today'){const w=document.querySelector('[aria-label="Water and sleep"]');if(w){w.scrollIntoView({behavior:'smooth',block:'center'});w.classList.add('flash');setTimeout(()=>w.classList.remove('flash'),1200);}}
+    if(go==='today'){const w=document.querySelector('[aria-label="Water and sleep"]');if(w){w.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});w.classList.add('flash');setTimeout(()=>w.classList.remove('flash'),1200);}}
     return;}
   if(a==='stseg'){view.stSeg=b.dataset.seg;render();return;}
-  if(a==='frall'){view.frAll=!view.frAll;render();return;}
-  if(a==='addopen'){view.addOpen=!view.addOpen;render();if(view.addOpen)setTimeout(()=>{const x=$('#addcode');if(x)x.focus();},30);return;}
-  if(a==='feedall'){view.feedAll=!view.feedAll;render();return;}
   if(a==='bgtype'){view.sheet.gtype=b.dataset.v;renderLayer();return;}
   if(a==='bgdone'){if(S.bgoal){S.bgoal.done=true;saveUser({bgoal:S.bgoal});render();toast('🎉 Goal reached. Proud of you!');confetti();}return;}
   if(a==='sharebday'){S.shareBday=S.shareBday!==true;saveUser({shareBday:S.shareBday});lastPub='';publish();render();toast(S.shareBday?'Friends will see your birthday (day and month).':'Your birthday is hidden from friends.');return;}
   if(a==='bdaywish'){const id=b.dataset.uid,nm=String((social.pubs[id]||{}).name||'').split(' ')[0];view.sheet={type:'shout',uid:id,text:'🎂 Happy birthday'+(nm?', '+nm:'')+'! Have an amazing year',bday:true};renderLayer();return;}
-  if(a==='progseg'){view.progSeg=b.dataset.v;render();return;}
-  if(a==='progrange'){view.progRange=+b.dataset.v;render();return;}
   if(a==='sharerecap'){shareRecap();return;}
-  if(a==='newplan'){view.sheet={type:'newplan',kind:''};renderLayer();return;}
-  if(a==='plankind'){const s=view.sheet,t=$('#pltitle');s.when=$('#plwhen').value;s.place=$('#plplace').value;const cur=t.value.trim();s.title=(!cur||PLAN_KINDS.includes(cur))?b.dataset.v:cur;s.kind=b.dataset.v;renderLayer();return;}
-  if(a==='planin'){const p=(social.chatPlans||[]).find(x=>x.id===b.dataset.id)||(social.allPlans||[]).find(x=>x.id===b.dataset.id);if(!p)return;const cid=p.chatId||view.chat;const going=(p.going||[]).includes(U.uid);
-    if(busy.has('plan'+p.id))return;busy.add('plan'+p.id);
-    // Add or remove only yourself, so many people can tap "I'm in" at the same moment.
-    try{await fb.update(`chats/${cid}/plans/${p.id}`,{going:going?fb.arrDel(U.uid):fb.arrAdd(U.uid)});
-      const ng=going?(p.going||[]).filter(x=>x!==U.uid):(p.going||[]).concat([U.uid]);
-      if(!going&&p.by&&p.by!==U.uid)sendNotif(p.by,'plan_'+p.id+'_'+U.uid,{kind:'plan',text:String(p.title||'').slice(0,60),ref:'chat:'+cid});p.going=ng;(social.allPlans||[]).forEach(x=>{if(x.id===p.id)x.going=ng;});if(!going){bumpC('plan');if(!S.flags.plan){S.flags.plan=true;saveUser({flags:{plan:true}});}}renderPlans();render();toast(going?'You’re out of this plan.':'You’re in! See you there.');}
-    catch(err){const gone=err&&(err.code==='not-found'||/not-found|missing|No document/i.test(String(err.message||err.code)));toast(gone?'This plan was cancelled.':'Couldn’t update the plan. Try again.');if(gone){social.chatPlans=(social.chatPlans||[]).filter(x=>x.id!==p.id);social.allPlans=(social.allPlans||[]).filter(x=>x.id!==p.id);renderPlans();render();}}
-    finally{setTimeout(()=>busy.delete('plan'+p.id),400);}return;}
-  if(a==='plancancel'){const p=(social.chatPlans||[]).find(x=>x.id===b.dataset.id);const cid=view.chat;if(!p||busy.has('pc'+p.id))return;busy.add('pc'+p.id);
-    try{const txt='❌ Plan cancelled: '+p.title+' · '+planTime(p.when);const ops=[{op:'delete',path:`chats/${cid}/plans/${p.id}`},{op:'set',path:`chats/${cid}/messages/${rid()}`,data:{from:U.uid,text:txt,at:fb.now()}},{op:'update',path:`chats/${cid}`,data:{lastText:txt.slice(0,90),lastAt:fb.now(),lastBy:U.uid}}];
-      await fb.batch(ops); if(p.msg&&p.by===U.uid) fb.del(`chats/${cid}/messages/${p.msg}`).catch(()=>{});
-      toast('Plan cancelled.');refreshAllPlans(true);}catch(err){toast('Couldn’t cancel the plan.');}finally{busy.delete('pc'+p.id);}return;}
-  if(a==='nint'){const s=view.sheet,v=b.dataset.v;s.area=$('#narea').value;s.interests=s.interests.includes(v)?s.interests.filter(x=>x!==v):s.interests.concat([v]).slice(0,6);renderLayer();return;}
-  if(a==='npick'){view.sheet.area=$('#narea').value;view.sheet.pick=b.dataset.v;if(b.dataset.v&&!view.sheet.area)view.sheet.area=b.dataset.v;renderLayer();return;}
-  if(a==='ndur'){view.sheet.area=$('#narea').value;view.sheet.dur=b.dataset.v;renderLayer();return;}
-  if(a==='hudopen'){view.tab='clubs';normTab();onTabEnter();render();window.scrollTo(0,0);return;}
-  if(a==='hudhost'){view.sheet=null;renderLayer();view.tab='clubs';normTab();render();P5.hostNow();return;}
-  if(a==='hoststep'){showHostStep(+b.dataset.to||1);return;}
-  if(a==='hkpick'){const hk=$('#hk');if(hk)hk.value=b.dataset.k;document.querySelectorAll('#hostform .acttile2').forEach(t=>t.classList.toggle('on',t.dataset.k===b.dataset.k));return;}
-  if(a==='hudclose'){closeHuddles();return;}
-  if(a==='hudclosehost'){hud.hostStep=1;closeHuddles();loadHuddles(false);return;}
-  if(a==='hudback'){hud.hostStep=1;hud.edit=null;closeHuddles();loadHuddles(false);return;}
-  if(a==='hudreload'){loadHuddles(true);return;}
-  if(a==='hudwhen'){hud.when=b.dataset.v;renderHud();return;}
-  if(a==='hudhere'){const c=hud.map&&hud.map.getCenter();if(c){hudSetCenter({lat:c.lat,lng:c.lng,label:'this area',gps:false});b.hidden=true;drawRadius();loadHuddles(true);}return;}
-  if(a==='hudloc'){view.sheet={type:'hudloc'};renderLayer();return;}
-  if(a==='hudlocarea'){const ar=AREAS.find(x=>x[0]===b.dataset.v);if(ar){hudSetCenter({lat:ar[1],lng:ar[2],label:ar[0],gps:false});view.sheet=null;renderLayer();if(hud.map)hud.map.jumpTo({center:[ar[2],ar[1]]});drawRadius();loadHuddles(true);}return;}
-  if(a==='hudlocme'){const er=$('#hlerr');if(er){er.textContent='Finding where you are…';er.classList.add('ok');}b.disabled=true;
-    try{const c=await getPos();hudSetCenter({lat:c.latitude,lng:c.longitude,label:'you',gps:true});view.sheet=null;renderLayer();if(hud.map)hud.map.jumpTo({center:[c.longitude,c.latitude]});drawRadius();loadHuddles(true);}
-    catch(e){if(er){er.classList.remove('ok');er.textContent=e&&e.code===1?'Location is blocked for KinnFit. Pick an area below instead, or allow location in your browser settings.':'Couldn’t get your location. Pick an area below instead.';}b.disabled=false;}return;}
-  if(a==='hpinme'){b.disabled=true;try{const c=await getPos();if(hud.pinMap)hud.pinMap.jumpTo({center:[c.longitude,c.latitude],zoom:15});else hud.pin={lat:c.latitude,lng:c.longitude};}catch(e){toast('Couldn’t get your location. Drag the map or jump to an area instead.');}b.disabled=false;return;}
-  if(a==='hcapstep'){const i=$('#hcap');if(i){const v=Math.max(2,Math.min(50,(Math.round(num(i.value))||8)+(+b.dataset.d)));i.value=v;}return;}
-  if(a==='hopen'){P5.openClub(b.dataset.id);return;}
-  if(a==='hmenu'){view.hmenu=!view.hmenu;renderLayer();if(view.hmenu){const m=document.querySelector('.fmenu .mitem');if(m)m.focus();}return;}
-  if(a==='hjoin'){P5.openClub(b.dataset.id);return;}
-  if(a==='hsafeok'){ls.set('kinn-hsafe','1');const id=b.dataset.id;view.sheet=null;renderLayer();if(id)hJoin(id);return;}
-  if(a==='hleave'){view.confirm='hleave';renderLayer();return;}
-  if(a==='hleaveyes'){hLeave(b.dataset.id);return;}
-  if(a==='hunask'){hUnask(b.dataset.id);return;}
-  if(a==='hyes'||a==='hno'){hApprove(b.dataset.id,b.dataset.uid,a==='hyes');return;}
-  if(a==='hremoveask'){view.confirm={k:'hremove',uid:b.dataset.uid};renderLayer();return;}
-  if(a==='hremoveyes'){hRemove(b.dataset.id,b.dataset.uid);return;}
-  if(a==='hcancelask'){view.hmenu=false;view.confirm='hcancel';renderLayer();return;}
-  if(a==='hcancelyes'){hCancel(b.dataset.id);return;}
-  if(a==='hedit'){view.hmenu=false;hud.edit=b.dataset.id;hud.page='host';view.sheet=null;renderLayer();if(!hud.open){hud.open=true;document.body.classList.add('noscroll');}destroyMaps();renderHud(true);return;}
-  if(a==='hreport'){const h=hud.rows.find(x=>x.id===b.dataset.id);view.hmenu=false;if(h)view.sheet={type:'report',title:'Report Club',chat:'huddle',msg:h.id,about:h.by,text:('Club: '+h.title+' at '+h.place).slice(0,1000)};renderLayer();return;}
-  if(a==='hblockhost'){const h=hud.rows.find(x=>x.id===b.dataset.id);view.hmenu=false;if(h){if(!S.blocked.includes(h.by))S.blocked.push(h.by);view.blockNames=Object.assign(view.blockNames||{},{[h.by]:h.byName});saveUser({blocked:fb.arrAdd(h.by)});view.sheet=null;renderLayer();toast('Blocked. You won’t see their Clubs.');hud.rows=hud.rows.filter(x=>x.by!==h.by);renderHud();render();}return;}
   if(a==='adminrefresh'){social.admin=null;loadAdmin();return;}
   if(a==='admpurge'){try{const cut=new Date(Date.now()-365*864e5);const old=await fb.list('reports',{where:[['at','<',cut]],limit:200});for(const r of old)await fb.del('reports/'+r.id);toast(old.length?'Deleted '+old.length+' old reports.':'No reports older than 12 months.');social.admin=null;loadAdmin();}catch(err){toast('Couldn’t delete old reports ('+((err&&err.code)||'error')+').');}return;}
-  if(a==='admcheck'||a==='admremove'||a==='admdone'){const A=social.admin;if(!A||!Array.isArray(A.rep))return;const r=A.rep.find(x=>x.id===b.dataset.id);if(!r)return;A.chk=A.chk||{};
-    try{
-      if(a==='admcheck'){const path=reportPath(r),d=path?await fb.get(path):null;A.chk[r.id]={path,text:d?String(d.text||d.title||(d.photo?'(photo)':'(no text)')):null};}
-      else if(a==='admremove'){const k=A.chk[r.id];if(!k||!k.path)return;await fb.del(k.path);k.removed=true;toast('Removed.');}
-      else{await fb.del('reports/'+r.id);A.rep=A.rep.filter(x=>x.id!==r.id);toast('Report closed.');}
-    }catch(err){toast('Couldn’t do that ('+((err&&err.code)||'error')+').');}
-    render();return;}
-  if(a==='kinseg'){view.kinSeg=b.dataset.seg;if(view.kinSeg==='feed')loadFeed(false);render();return;}
-  if(a==='share'){const url=location.origin+location.pathname+'?add='+social.myCode;const text='Join me on KinnFit so we can keep each other moving. My code is '+social.myCode+'.';
-    if(navigator.share){try{await navigator.share({title:'KinnFit',text:text,url:url});}catch(err){}}else{try{await navigator.clipboard.writeText(text+' '+url);toast('Invite link copied. Paste it in WhatsApp or anywhere.');}catch(err){toast('Your code is '+social.myCode);}}return;}
-  if(a==='copycode'){try{await navigator.clipboard.writeText(social.myCode);toast('Code copied.');}catch(err){toast('Your code is '+social.myCode);}return;}
   if(a==='accept'){const u=b.dataset.uid;once('acc'+u,()=>acceptReq(u));return;}
   if(a==='decline'){try{await fb.del(`requests/${b.dataset.uid}_${U.uid}`);toast('Request declined.');}catch(err){}return;}
-  if(a==='cancelreq'){try{await fb.del(`requests/${U.uid}_${b.dataset.uid}`);toast('Request cancelled.');}catch(err){}return;}
   if(a==='friend'){P4.openFriend(b.dataset.uid);return;}
-  if(a==='unfriend'){view.fmenu=false;view.confirm='unfriend';renderLayer();return;}
-  if(a==='block'){P4.click('block',b,e);return;}
-  if(a==='confirmno'){view.confirm=null;renderLayer();return;}
-  if(a==='unfriendyes'){const id=b.dataset.uid;view.sheet=null;view.confirm=null;renderLayer();await removeFriend(id);toast('Removed from your friends.');return;}
-  if(a==='blockyes'){const id=b.dataset.uid;if(!S.blocked.includes(id))S.blocked.push(id);saveUser({blocked:fb.arrAdd(id)});view.sheet=null;view.confirm=null;renderLayer();await removeFriend(id);
-    const c=social.chats.find(x=>x.id===view.chat);if(c&&c.type==='dm'&&c.members.includes(id))closeChat();else renderMsgs();toast('Blocked. You won’t see their messages.');return;}
-  if(a==='dm'){const u=b.dataset.uid;once('dm'+u,()=>openDM(u));return;}
-  if(a==='nudge'){P2.click('nudgeopen',b,e);return;} // nudges are a notification with a once-a-day id (see firestore.rules), not a chat message
-  if(a==='openchat'){openChat(b.dataset.id);return;}
-  if(a==='closechat'){closeChat();return;}
-  if(a==='groupinfo'){view.sheet={type:'groupinfo',id:view.chat};renderLayer();return;}
-  if(a==='gremove'){const c=social.chats.find(x=>x.id===view.sheet.id);if(!c)return;const id=b.dataset.uid;
-    try{await fb.update('chats/'+c.id,{members:fb.arrDel(id),admins:fb.arrDel(id)});toast('Removed from the group.');}catch(err){toast('Only admins can remove people.');}
-    setTimeout(renderLayer,150);return;}
-  if(a==='leave'){const c=social.chats.find(x=>x.id===view.sheet.id);if(!c||busy.has('leave'))return;busy.add('leave');
-    try{const others=c.members.filter(m=>m!==U.uid);
-      // If you're the only admin, hand admin to the next member first.
-      if(c.type==='group'&&(c.admins||[]).length===1&&c.admins[0]===U.uid&&others.length) await fb.update('chats/'+c.id,{admins:fb.arrAdd(others[0])});
-      view.leaving=c.id; await fb.update('chats/'+c.id,{members:fb.arrDel(U.uid),admins:fb.arrDel(U.uid)});
-      view.sheet=null;renderLayer();closeChat();toast('You left '+(c.name||'the group')+'.');}
-    catch(err){toast('Couldn’t leave. Check your connection.');}finally{busy.delete('leave');}return;}
-  if(a==='msg'){view.msgAction=view.msgAction===b.dataset.id?null:b.dataset.id;renderMsgs();return;}
-  if(a==='chatphoto'){const cid=view.chat;if(!cid||(social.chats.find(x=>x.id===cid)||{}).type!=='dm')return;pickImage(f=>{toast('Preparing your photo…');shrinkImage(f,{max:1080,maxBytes:150000,quality:0.72}).then(d=>sendPhotoMsg(cid,d)).catch(er=>toast((er&&er.message)||'Couldn’t use that image.'));});return;}
-  if(a==='delmsg'){const cid=view.chat,mid=b.dataset.id,m=social.msgs.find(x=>x.id===mid);try{await fb.del(`chats/${cid}/messages/${mid}`);view.msgAction=null;
-    // If it was the last message, the chat list no longer shows its text.
-    const c=social.chats.find(x=>x.id===cid);if(c&&m&&c.lastBy===U.uid&&c.lastText===String(m.text).slice(0,90))fb.update('chats/'+cid,{lastText:'Message deleted',lastAt:c.lastAt||fb.now(),lastBy:U.uid}).catch(()=>{});
-  }catch(err){toast('Couldn’t delete the message.');}return;}
-  if(a==='report'){const m=social.msgs.find(x=>x.id===b.dataset.id);if(!m)return;view.sheet={type:'report',chat:view.chat,msg:m.id,about:m.from,text:m.text};view.msgAction=null;renderMsgs();renderLayer();return;}
   // TS-01: report comments, posts/stories and friend profiles too.
-  if(a==='cmtreport'){const c=(cmtCache[b.dataset.uid+'/'+b.dataset.id]||[]).find(x=>x.id===b.dataset.cid);if(!c)return;view.sheet={type:'report',title:'Report comment',chat:'comment',msg:`public/${b.dataset.uid}/events/${b.dataset.id}/comments/${c.id}`,about:c.from,text:String(c.text||'')};renderLayer();return;}
-  if(a==='postreport'){const u=b.dataset.uid;if($('#storylayer')&&$('#storylayer').innerHTML)closeStories();view.sheet={type:'report',title:'Report post',chat:'post',msg:`public/${u}/events/${b.dataset.id}`,about:u,text:(personName(u)+': '+(b.dataset.text||'(photo or activity)'))};renderLayer();return;}
-  if(a==='freport'){const u=b.dataset.uid,p=social.pubs[u]||{};view.fmenu=false;view.sheet={type:'report',title:'Report profile',chat:'profile',msg:u,about:u,text:'Profile: '+(p.name||'Someone')+(p.username?' (@'+p.username+')':'')};renderLayer();return;}
-  if(a==='rreason'){view.sheet.reason=b.dataset.v;const note=$('#repnote')?$('#repnote').value:'';renderLayer();$('#repnote').value=note;return;}
 });
 
 // ---------------- start ----------------
@@ -4357,7 +2235,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest&&e.target.closes
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
  document.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)<50)return;const i=view.welcome||0;view.welcome=dx<0?Math.min(2,i+1):Math.max(0,i-1);render();},{passive:true});}
 window.addEventListener('offline',()=>{online=false;try{P3.onNet();}catch(e){}render();});
-window.addEventListener('keydown',e=>{if(storyState&&!view.sheet){if(e.key==='Escape'){closeStories();return;}if(e.key==='ArrowRight'){storyStep(1);return;}if(e.key==='ArrowLeft'){storyStep(-1);return;}}if(e.key==='Escape'&&hud.open&&!view.sheet){if(hud.page==='host'){hud.page='list';hud.edit=null;destroyMaps();renderHud(true);loadHuddles(false);}else closeHuddles();return;}if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){readWinForm();if(P2.composeDirty(view.sheet)){P2.confirmDiscard().then(ok=>{if(ok&&view.sheet&&view.sheet.type==='achieve'){view.sheet=null;renderLayer();}});return;}}if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}else if(view.hudchat)closeHudChat();else if(view.chat)closeChat();}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){readWinForm();if(P2.composeDirty(view.sheet)){P2.confirmDiscard().then(ok=>{if(ok&&view.sheet&&view.sheet.type==='achieve'){view.sheet=null;renderLayer();}});return;}}if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}}});
 // ---------------- phone notifications (web push through the kinnfit-push worker) ----------------
 // The worker checks each item in the database with the sender's own login, then pings the other person's phone.
 const PUSH_URL=String(CFG.pushUrl||'').replace(/\/$/,''), PUSH_KEY=CFG.pushKey||'';
@@ -4458,13 +2336,13 @@ function handleGo(g){
   if(!g) return; if(!U||view.screen!=='app'){pendingGo=g;return;} pendingGo=null;
   const p=String(g).split(':'), k=p[0], ok=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x);
   if(view.sheet){view.sheet=null;renderLayer();}
-  if(k==='chat'&&ok(p[1])){ if(hud.open) closeHuddles(); if(view.chat!==p[1]){view.tab='chats';normTab();render();
+  if(k==='chat'&&ok(p[1])){ view.tab='chats';normTab();render();
     // Wait (up to 4 s) for the chat list on a cold start, so the header shows the right name.
-    let n=0; const go=()=>{ if(social.chats.find(c=>c.id===p[1])||++n>20){ if(view.chat!==p[1]) openChat(p[1]); } else setTimeout(go,200); }; go(); } }
-  else if(k==='post'&&ok(p[1])&&ok(p[2])){ if(hud.open) closeHuddles(); if(view.chat) closeChat(); view.tab='home';normTab();render();view.sheet={type:'cmts',uid:p[1],id:p[2]};renderLayer();loadComments(p[1],p[2]); }
-  else if(k==='today'){ if(hud.open) closeHuddles(); if(view.chat) closeChat(); view.tab='today';normTab();render();window.scrollTo(0,0); }
-  else if(k==='people'){ if(hud.open) closeHuddles(); if(view.chat) closeChat(); view.tab='friends';normTab();render();window.scrollTo(0,0); }
-  else if(k==='hud'&&ok(p[1])){ if(view.chat) closeChat(); openHudById(p[1]); }
+    let n=0; const go=()=>{ if(social.chats.find(c=>c.id===p[1])||++n>20) openChat(p[1]); else setTimeout(go,200); }; go(); }
+  else if(k==='post'&&ok(p[1])&&ok(p[2])){ view.tab='home';normTab();render();view.sheet={type:'cmts',uid:p[1],id:p[2]};renderLayer();loadComments(p[1],p[2]); }
+  else if(k==='today'){ view.tab='today';normTab();render();window.scrollTo(0,0); }
+  else if(k==='people'){ view.tab='friends';normTab();render();window.scrollTo(0,0); }
+  else if(k==='hud'&&ok(p[1])){ openHudById(p[1]); }
 }
 async function openHudById(id){ P5.openClub(id); } // v4.0.0-alpha.6: the Club page lives in ui4/p5.js
 if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.kinnGo) handleGo(e.data.kinnGo);});
@@ -4533,9 +2411,9 @@ P2.init({fb,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()
   openCompose:()=>openStoryCompose(),
   shareMyLink:async()=>{const t='Add me on KinnFit: my username is @'+(S.username||'')+'.';try{if(navigator.share){await navigator.share({text:t});}else{await navigator.clipboard.writeText(t);toast('Copied. Paste it in a message.');}}catch(e){}},
   shareWinEvent:id=>{const w=(S.wins||[]).find(x=>'win-'+x.id===id);if(w)shareWin(w);else toast('You can share a picture of your achievements.');},
-  openReport:(kind,uid,id,text)=>{view.sheet={type:'report',title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))};renderLayer();},
-  openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;view.sheet={type:'report',title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')};renderLayer();},
-  openBlock:uid=>{view.fmenu=false;view.sheet={type:'friend',uid};view.confirm='block';renderLayer();},
+  openReport:(kind,uid,id,text)=>{P7.openReport({title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))});},
+  openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;P7.openReport({title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')});},
+  openBlock:uid=>{P4.click('block',{dataset:{uid}});},
   headerIcons:()=>K.headerIconsHTML(view,unreadCount(),unreadNotifs()),extraBanners:()=>homeBanners()});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
