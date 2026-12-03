@@ -21,7 +21,8 @@ const CFG = window.KINN_CONFIG || {};
 const VERSION = '4.0.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
-const TERMS_VERSION = '2026-11-30';
+// v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
+const TERMS_VERSION = '2026-12-03';
 
 // ---------------- food list (approximate values per typical serving; check against the Indian Food Composition Tables) ----------------
 const FOODS = [
@@ -321,7 +322,8 @@ async function loadAll(){
     const recentFrom=addDays(today(),-35);
     const [u0,st,rows,susp]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null)]);
     let u=u0;
-    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()};await fb.set(`users/${U.uid}`,u,true);}
+    // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
+    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob'); if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);}catch(e){}}}
     S=emptyState();
     applyUserDoc(u);
     // A delete that didn't finish: offer to finish it (F1-10).
@@ -364,7 +366,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null;
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -1028,6 +1030,8 @@ async function deleteAccount(pw,onStep){
     }
     step(2);
     const fr=await fb.list('friends',{where:[['members','array-contains',uid]]});
+    // Review fix: remove my entry from each friend's close-friends list (the rules let me delete public/{friend}/close/{me}). Done before the friendships go.
+    for(const f of fr){const o=(f.members||[]).find(m=>m!==uid); if(o) await fb.del(`public/${o}/close/${uid}`).catch(()=>{});}
     const rin=await fb.list('requests',{where:[['to','==',uid]]}), rout=await fb.list('requests',{where:[['from','==',uid]]});
     const ops=fr.map(f=>({op:'delete',path:'friends/'+f.id})).concat(rin.concat(rout).map(r=>({op:'delete',path:'requests/'+r.id})));
     for(let i=0;i<ops.length;i+=400) await fb.batch(ops.slice(i,i+400));
@@ -1094,9 +1098,14 @@ async function exportData(){
     try{const ms=await fb.list(`chats/${c.id}/messages`,{where:[['from','==',U.uid]]});ms.forEach(m=>myMsgs.push({chat:chatTitle(c),text:m.text,at:m.at}));}catch(e){}
     try{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',U.uid]]});ps.forEach(p=>myPlans.push({chat:chatTitle(c),title:p.title,when:p.when}));}catch(e){}
   }
-  let myHuddles=[];try{myHuddles=(await fb.list('huddles',{where:[['going','array-contains',U.uid]],limit:100})).map(h=>({title:h.title,role:h.by===U.uid?'host':'joined',when:h.when,place:h.place,status:h.status}));}catch(e){}
+  let myHuddles=[];try{myHuddles=(await fb.list('huddles',{where:[['going','array-contains',U.uid]],limit:100})).map(h=>({title:h.title,role:h.by===U.uid?'host':'joined',when:h.when,place:h.place||h.area,status:h.status}));}catch(e){}
   let myRoutes=[];try{myRoutes=await fb.list(`users/${U.uid}/routes`,{});}catch(e){}
   const myComments=[];for(const cp of (S.myCmts||[]).slice(-300)){try{const c=await fb.get(cp);if(c)myComments.push({text:c.text,at:c.at});}catch(e){}}
+  // v4.0.0 (pre-release review): the 4.0 data, read fresh so the file matches what is stored.
+  let udoc={};try{udoc=(await fb.get('users/'+U.uid))||{};}catch(e){}
+  const myChals=[];try{const cs=await fb.list('challenges',{where:[['members','array-contains',U.uid]],limit:20});for(const c of cs){let sc=null;try{sc=await fb.get(`challenges/${c.id}/scores/${U.uid}`);}catch(e){}myChals.push({c,sc});}}catch(e){}
+  let myPartner=[];try{myPartner=await fb.list('partners',{where:[['members','array-contains',U.uid]]});}catch(e){}
+  let myReports=[];try{myReports=await fb.list('reports',{where:[['by','==',U.uid]]});}catch(e){}
 
   // Build a human-readable text report.
   const dt=ms=>ms?new Date(ms).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'';
@@ -1148,6 +1157,42 @@ async function exportData(){
   if(myMsgs.length){ H('Messages you sent ('+myMsgs.length+')'); myMsgs.forEach(m=>L.push('['+m.chat+'] '+m.text+'   ('+dt(m.at)+')')); }
   if(myPlans.length){ H('Plans you made'); myPlans.forEach(x=>L.push('• '+x.title+'  ('+dt(x.when)+')  in '+x.chat)); }
   if((social.friends||[]).length){ H('Friends ('+social.friends.length+')'); social.friends.forEach(id=>L.push('• '+((social.pubs[id]||{}).name||id))); }
+
+  // ---- v4.0.0 sections, in plain words ----
+  const yn=v=>v?'on':'off', ts=v=>typeof v==='number'?v:(v&&typeof v.toMillis==='function'?v.toMillis():0), nameOf=id=>(social.pubs[id]||{}).name||id;
+  H('Account settings');
+  L.push('Username: '+(S.username?'@'+S.username:'not set'));
+  L.push('Private account (only your crew sees your posts): '+yn(S.private));
+  L.push('Show my birthday to my crew (day and month): '+yn(S.shareBday));
+  L.push('Share workouts as posts: '+yn(S.shareFeed));
+  L.push('Friends can nudge me: '+yn(!S.noNudge));
+  L.push('Take a break: '+yn(S.away));
+  L.push('People you blocked: '+(S.blocked||[]).length);
+  const hc=Array.isArray(udoc.hcells)?udoc.hcells.slice(0,9):[];
+  H('Club areas (saved privately, replaced when you search somewhere new)');
+  if(hc.length) hc.forEach(c=>{const m=String(c).match(/^(-?\d+)_(-?\d+)$/); if(m) L.push('• Map square about 28 km wide, near '+((+m[1]+0.5)/4).toFixed(2)+', '+((+m[2]+0.5)/4).toFixed(2)+' (latitude, longitude)');}); else L.push('None saved.');
+  if(myChals.length){ H('Challenges ('+myChals.length+')'); myChals.forEach(x=>{const c=x.c; L.push('• '+(c.title||'Challenge')+': goal '+c.target+' '+(c.metric||'')+', '+(c.start||'')+' to '+(c.end||'')+(c.ended?' (ended)':'')+', '+(c.members||[]).length+' people'+(x.sc?'. Your score: '+x.sc.total:'. No score yet.'));}); }
+  H('What you share with your partner');
+  const pdoc=myPartner[0]; const cats=udoc.shareCats&&typeof udoc.shareCats==='object'?udoc.shareCats:{}; const CL=[['food','Food and calories'],['water','Water'],['sleep','Sleep'],['workouts','Workouts'],['acts','Activities'],['weight','Weight']];
+  if(pdoc){ L.push('Partner link: '+(pdoc.status==='active'?'linked':'waiting for an answer')); L.push('Sharing paused: '+(udoc.sharePaused===true?'yes':'no')); CL.forEach(c=>L.push('• '+c[1]+': '+((typeof cats[c[0]]==='boolean'?cats[c[0]]:c[0]!=='weight')?'shared':'not shared'))); }
+  else { L.push('You are not linked with a partner. Nothing is shared.'); L.push('Saved choices: '+(CL.filter(c=>typeof cats[c[0]]==='boolean'?cats[c[0]]:c[0]!=='weight').map(c=>c[1]).join(', ')||'none')+(udoc.sharePaused===true?' (paused)':'')); }
+  const al=udoc.alerts&&typeof udoc.alerts==='object'?udoc.alerts:{}, muted=al.mutedP&&typeof al.mutedP==='object'?Object.keys(al.mutedP):[];
+  H('Alert settings and muted people');
+  L.push('Alert groups switched off: '+((al.off||[]).join(', ')||'none'));
+  if(al.quiet&&al.quiet.on!==false) L.push('Quiet hours: '+(al.quiet.from||'22:00')+' to '+(al.quiet.to||'07:00')); else L.push('Quiet hours: off');
+  if(al.pause) L.push('Alerts paused until: '+dt(al.pause));
+  if(al.remT) L.push('Reminders: '+(al.remN==null?2:al.remN)+' a day, at '+al.remT.join(' and '));
+  L.push('Muted people: '+muted.length); muted.forEach(id=>L.push('• '+nameOf(id)+' ('+id+')'+(al.mutedP[id]?' until '+dt(al.mutedP[id]):' until you unmute')));
+  const cf=(Array.isArray(udoc.closeFriends)?udoc.closeFriends:(S.closeFriends||[]));
+  H('Close friends ('+cf.length+')'); if(cf.length) cf.forEach(id=>L.push('• '+nameOf(id))); else L.push('None.');
+  if(myReports.length){ H('Reports you sent ('+myReports.length+')'); myReports.slice().sort((a,b)=>ts(a.at)-ts(b.at)).forEach(r=>L.push('• '+(r.reason||'Report')+'  ('+dt(ts(r.at))+')  status: '+({open:'received',reviewing:'in review',actioned:'action taken',dismissed:'no violation found'}[r.status||'open']||'received'))); }
+  H('Consent record');
+  const cn=udoc.consent&&typeof udoc.consent==='object'?udoc.consent:{};
+  L.push('Terms version you accepted: '+(udoc.termsVersion||'unknown'));
+  L.push('Accepted on: '+(ts(udoc.termsAcceptedAt)?dt(ts(udoc.termsAcceptedAt)):'unknown'));
+  if(cn.version) L.push('Consent version: '+cn.version+(ts(cn.at)?' on '+dt(ts(cn.at)):''));
+  if('showBirthday' in cn) L.push('At sign-up: show birthday '+yn(cn.showBirthday)+', public profile '+yn(cn.publicProfile)+', product emails '+yn(cn.productEmail));
+  (Array.isArray(udoc.consentHist)?udoc.consentHist:[]).slice(-10).forEach(h=>L.push('• Agreed to '+h.v+' on '+dt(h.at)));
 
   L.push(''); L.push('— End of your KinnFit data —');
   const text=L.join('\n'), fname='kinnfit-data-'+today()+'.txt';
@@ -2424,7 +2469,7 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
 // ---- P3 (v4.0.0-alpha.4): logging. Food, water, sleep, weight, workouts, runs and activities live in ui4/p3*.js. ----
 P4.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
-  myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubLeft:id=>{}});
+  myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),clubLeft:id=>{}});
 P5.init({fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----

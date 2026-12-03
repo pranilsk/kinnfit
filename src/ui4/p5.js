@@ -19,6 +19,7 @@ export function start() { try { X.bootLists(); X.loadMine(true); } catch (e) { /
 export function reset() { Object.assign(cs, { rows: [], byId: {}, det: {}, askDoc: {}, asks: {}, slots: undefined, mineAt: 0, answered: {}, loadedAt: 0, cellsKey: '', hf: null, sel: '' }); destroyMap(); }
 export const myClubs = X.myClubsForChats;
 export const clubsForBlock = X.clubsForBlock;
+export const removeBlocked = X.removeBlocked;
 export const leaveSilently = h => X.leaveClub(h, true);
 export const purgeMine = X.purgeMine;
 export const hostNow = () => H.startHosting();

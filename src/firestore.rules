@@ -1,5 +1,9 @@
 rules_version = '2';
 // KinnFit security rules (v4.0.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.0.0 pre-release review: challenge invites add exactly one new uid (not invited, a member, recorded in invby or on nope) and a chal_invite notice needs invby[uid] == me;
+//          a users document needs an adult dob on create (a legacy one without a dob can still update other fields) and a public card needs users/{me} with an adult dob;
+//          fromName and comment names pass okName; a DM preview needs friendship, no block and (for new text) good standing; the owner can delete a public card;
+//          Club discovery is capped at 30 and users.hcells is at most 9 cell strings; a friend can delete their own entry on someone's close list.
 // v4.0.0-alpha.8 (P7 safety, moderation, support): reports are typed (SEC-16: at is the server time) and start open; only the owner may write status
 //          (open, reviewing, actioned, dismissed), outcome, hist and upd, and the reporter reads their own report. The owner may send a report_update notice to
 //          the reporter (ref rep:<id>). The owner may read ONE reported item by its id (post, comment, message, group, Club message), never list them.
@@ -86,17 +90,28 @@ service cloud.firestore {
       && (!('usernameChangedAt' in changed()) || newData().usernameChangedAt == request.time); }
     function usernameCooldownOver() { return !exists(/databases/$(database)/documents/users/$(me())) || get(/databases/$(database)/documents/users/$(me())).data.get('usernameChangedAt', null) == null
       || get(/databases/$(database)/documents/users/$(me())).data.usernameChangedAt < request.time - duration.value(30, 'd'); }
+    // REV (age gate): a missing dob no longer counts as adult on create. adultDobReq needs a real adult date; adultDob (null passes) is kept for the profile copy and legacy updates.
+    function adultDobReq(d) { return d != null && adultDob(d); }
+    // REV: hcells is a list of at most 9 cell strings like 51_310 or -3_-77. Rules cannot loop, so each of the 9 places is checked.
+    function cellAt(l, i) { return l.size() <= i || (l[i] is string && l[i].matches('^-?[0-9]+_-?[0-9]+$')); }
+    function hcellsOk(l) { return l is list && l.size() <= 9 && cellAt(l, 0) && cellAt(l, 1) && cellAt(l, 2) && cellAt(l, 3) && cellAt(l, 4) && cellAt(l, 5) && cellAt(l, 6) && cellAt(l, 7) && cellAt(l, 8); }
+    // Your own private document holds an adult date of birth (used before a public card is created).
+    function myDobAdult() { let u = /databases/$(database)/documents/users/$(me()); return exists(u) && adultDobReq(get(u).data.get('dob', null)); }
     function adultDob(d) { return d == null || (d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && adultYMD(int(d.split('-')[0]), int(d.split('-')[1]), int(d.split('-')[2]))); }
 
     // Private profile, settings and daily logs: owner only (plus an agreed partner, read only).
     match /users/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create: if signedIn() && me() == uid
-        && adultDob(newData().get('dob', null))
+        && adultDobReq(newData().get('dob', null))
+        && (!('hcells' in newData()) || hcellsOk(newData().hcells))
         && (!('profile' in newData()) || newData().profile == null || adultDob(newData().profile.get('dob', null)))
         && !('usernameChangedAt' in newData());
+      // A missing dob is allowed only on a legacy document that never had one and where this write does not touch dob.
       allow update: if signedIn() && me() == uid
         && adultDob(newData().get('dob', null))
+        && (newData().get('dob', null) != null || !('dob' in resource.data))
+        && (!('hcells' in changed()) || hcellsOk(newData().hcells))
         && (!('profile' in newData()) || newData().profile == null || adultDob(newData().profile.get('dob', null)))
         && usernameChangeOk();
       allow delete: if signedIn() && me() == uid;
@@ -189,7 +204,7 @@ service cloud.firestore {
         return verified() && me() != uid && isFriend(uid) && !blockedEither(uid)
           && nid.matches('.*_' + me())
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
-          && newData().from == me() && str(newData().fromName, 40)
+          && newData().from == me() && okName(newData().fromName)
           && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel', 'partner_end']
           && (!('text' in newData()) || str(newData().text, 140))
           && (!('emoji' in newData()) || str(newData().emoji, 8))
@@ -216,7 +231,7 @@ service cloud.firestore {
       function clubNoteOk() {
         return verified() && me() != uid && nid.matches('.*_' + me())
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
-          && newData().from == me() && str(newData().fromName, 40)
+          && newData().from == me() && okName(newData().fromName)
           && newData().kind in ['club_cancel', 'club_time', 'club_removed', 'club_declined', 'club_in', 'club_promo']
           && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^hud:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time
           && !blockedEither(uid)
@@ -227,14 +242,14 @@ service cloud.firestore {
       function chalNoteOk() {
         return verified() && me() != uid && nid.matches('.*_' + me())
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
-          && newData().from == me() && str(newData().fromName, 40)
+          && newData().from == me() && okName(newData().fromName)
           && newData().kind in ['chal_invite', 'chal_accept', 'chal_end']
           && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^chal:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time
           && !blockedEither(uid)
           && chalNoteRel(getAfter(chalPath(newData().ref.split(':')[1])).data, newData().kind);
       }
       function chalNoteRel(ch, k) {
-        return k == 'chal_invite' ? (me() in ch.members && uid in ch.invited)
+        return k == 'chal_invite' ? (me() in ch.members && uid in ch.invited && ch.get('invby', {}).get(uid, '') == me())
           : k == 'chal_accept' ? (me() in ch.members && uid in ch.members)
           : (ch.by == me() && ch.get('ended', false) == true && uid in ch.members);
       }
@@ -260,8 +275,9 @@ service cloud.firestore {
     // Public activity card. Fetched one at a time by id (no listing).
     match /public/{uid} {
       allow get: if verified();
-      allow create, update: if verified() && me() == uid
-        && newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away'])
+      allow create: if verified() && me() == uid && myDobAdult() && cardOk();
+      allow update: if verified() && me() == uid && cardOk();
+      function cardOk() { return newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away'])
         && (!('avatar' in newData()) || str(newData().avatar, 24))
         && (!('photo' in newData()) || okPhoto(newData().photo, 60000))
         && (!('bday' in newData()) || (str(newData().bday, 5) && newData().bday.matches('^[01][0-9]-[0-3][0-9]$')))
@@ -272,15 +288,15 @@ service cloud.firestore {
         && (!('private' in newData()) || newData().private is bool)
         && (!('away' in newData()) || newData().away is bool)
         && okName(newData().name) && str(newData().code, 12) && str(newData().lastActive, 10)
-        && newData().streak is int && newData().weekMin is int;
-      allow delete: if signedIn() && me() == uid;
+        && newData().streak is int && newData().weekMin is int; }
+      allow delete: if (signedIn() && me() == uid) || isAdmin(); // P7-03: the owner can remove one public card when suspending
 
       // Close friends: the owner's list, mirrored here so rules can check it. Only the owner writes it, and only friends can be added.
       match /close/{fid} {
         allow read: if signedIn() && (me() == uid || me() == fid);
         allow create, update: if verified() && me() == uid && fid != uid && isFriend(fid)
           && newData().keys().hasOnly(['at']) && newData().at == request.time;
-        allow delete: if signedIn() && me() == uid;
+        allow delete: if signedIn() && (me() == uid || me() == fid); // REV: a friend can remove their own entry on someone's list (account deletion)
       }
 
       // Feed posts. ud says who may see a post: 'crew' (or missing) = the owner, friends, or anyone when the profile is public;
@@ -320,7 +336,7 @@ service cloud.firestore {
           allow get: if isAdmin(); // P7: one reported comment by id
           allow create: if verified() && notSusp() && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud())))
             && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()
-            && str(newData().name, 40) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
+            && okName(newData().name) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
             && newData().at == request.time;
           allow delete: if (signedIn() && (resource.data.from == me() || me() == uid)) || isAdmin();
         }
@@ -452,7 +468,9 @@ service cloud.firestore {
       allow update: if verified() && me() in resource.data.members && (
         // last-message preview after sending (or after deleting your last message)
         (changed().hasOnly(['lastText', 'lastAt', 'lastBy'])
-          && newData().lastBy == me() && str(newData().lastText, 90))
+          && newData().lastBy == me() && str(newData().lastText, 90)
+          // REV: a DM preview needs friendship and no block either way; new text also needs good standing (clearing stays open)
+          && (resource.data.type != 'dm' || (isFriend(otherOf(resource.data.members)) && !blockedEither(otherOf(resource.data.members)) && (newData().lastText == '' || notSusp()))))
         ||
         // your own nickname in this group (always shown next to your real name)
         (resource.data.type == 'group' && notSusp() && changed().hasOnly(['nicks'])
@@ -649,9 +667,9 @@ service cloud.firestore {
     match /huddles/{hid} {
       allow get: if verified();
       // Discovery: only new-shape summaries, only in cells the caller registered on their own private doc (users/{me}.hcells, at most 9 cells, about
-      // 80 km square), at most 50 per query. Rules cannot read a query's filters, so the filter is enforced through this registered list: a query that does
+      // 80 km square), at most 30 per query. Rules cannot read a query's filters, so the filter is enforced through this registered list: a query that does
       // not filter on cell, on v 2 and on a limit is refused. Old exact-spot Clubs are not listable, except your own.
-      allow list: if verified() && request.query.limit <= 50 && resource.data.v == 2
+      allow list: if verified() && request.query.limit <= 30 && resource.data.v == 2
         && get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []).size() <= 9
         && resource.data.cell in get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []);
       allow list: if verified() && request.query.limit <= 50 && me() in resource.data.going;
@@ -873,10 +891,13 @@ service cloud.firestore {
       // A member invites one friend at a time. The inviter is recorded in invby, must be a friend of the invitee, and nobody is blocked either way.
       allow update: if verified() && notSusp() && me() in resource.data.members && chalLive(resource.data)
         && changed().hasOnly(['invited', 'invby'])
-        && !(lastOf(newData().invited) in resource.data.get('nope', []))
+        // REV: exactly one NEW uid is added, at the end (same pattern as the group invite): the list grows by 1, keeps every old entry, and the last entry is not
+        // already invited, a member, recorded in invby, or on the removed (nope) list. A reordered list, a duplicate or a smuggled name fails one of these.
         && newData().invited.size() == resource.data.invited.size() + 1 && newData().invited.hasAll(resource.data.invited)
+        && !(lastOf(newData().invited) in resource.data.invited) && !(lastOf(newData().invited) in resource.data.members)
+        && !(lastOf(newData().invited) in resource.data.invby) && !(lastOf(newData().invited) in resource.data.get('nope', []))
         && resource.data.members.size() + newData().invited.size() <= 20
-        && lastOf(newData().invited) != me() && !(lastOf(newData().invited) in resource.data.members)
+        && lastOf(newData().invited) != me()
         && newData().invby.diff(resource.data.invby).affectedKeys().hasOnly([lastOf(newData().invited)])
         && newData().invby[lastOf(newData().invited)] == me()
         && isFriend(lastOf(newData().invited)) && !blockedEither(lastOf(newData().invited));

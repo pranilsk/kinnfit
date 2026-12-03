@@ -7,7 +7,9 @@ Rules publish: yes, and two new indexes. Nothing goes live until you run the ste
 4. Straight after: Cloudflare > Workers & Pages > kinnfit > Create deployment > Production > upload releases/kinnfit-v4.0.0-site.zip (the zip has everything in src except SETUP.txt and firestore.rules) > Save and deploy.
 5. Open https://kinnfit.com, close and reopen the app. You will see a "Reload" banner if it was already open. Check You > Settings > About and legal shows v4.0.0, then tag v4.0.0 in GitHub.
 Also, before this goes to everyone (see docs/REDESIGN-PLAN.md section 9 for the full numbered list):
-- Set the Grievance Officer address: GRIEVANCE_EMAIL in src/ui4/safety.js (until then the Safety centre shows a marked placeholder).
+- Set the Grievance Officer address: GRIEVANCE_EMAIL in src/ui4/safety.js (until then every screen shows the contact email from config.js as the Grievance contact).
+- Owner settings from the pre-release review (details in docs/REDESIGN-PLAN.md section 9, row 2): create the App Check reCAPTCHA key (config.js appCheckKey) and Enforce Firestore after a day; restrict the browser API key to https://kinnfit.com/*; turn on the Identity Platform password policy with a minimum length of 8 (Firebase > Authentication > Settings); have counsel read privacy.html, terms.html and the re-consent text; check the helpline numbers.
+- The rules changed again in this review (challenge invites, age gate, notice names, DM preview, owner removal of a public card, Club list cap, close-friends delete). Rules publish needed: yes, same as the rest of 4.0.0. Everyone sees the terms screen once more (TERMS_VERSION 2026-12-03).
 - Ask for the push Worker patch (docs/worker-alerts-patch.md) so quiet hours and muted people also work on the phone.
 What people will notice:
 - A new look and a new bottom bar: Home, Crew, + Log, Clubs, You, in light and dark.

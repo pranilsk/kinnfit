@@ -46,9 +46,11 @@ test('profile with an under-18 date of birth is refused', async () => {
 
 // Impersonation
 test('public card with a normal name is accepted', async () => {
+  await seed('users/alice', { dob: adultDob }); // the card needs an adult date of birth on the private doc (REV-age gate)
   await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice'), card('Alice')));
 });
 test('public card cannot pose as KinnFit staff', async () => {
+  await seed('users/alice', { dob: adultDob });
   await assertFails(setDoc(doc(verified('alice'), 'public/alice'), card('KinnFit Official')));
   await assertFails(setDoc(doc(verified('alice'), 'public/alice'), card('support team')));
 });
@@ -219,6 +221,7 @@ test('LC-06: a partner reads only the shared view; other friends cannot', async 
 
 // v4.0.0-alpha.2 (P1): Take a break flag and the 30-day username limit
 test('P1: public card accepts away as a boolean only', async () => {
+  await seed('users/alice', { dob: adultDob });
   await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), away: true }));
   await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), away: false }));
   await assertFails(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), away: 'yes' }));
@@ -359,7 +362,8 @@ test('P2: only the owner writes their close list, and only friends can be added'
   await assertFails(setDoc(doc(verified('alice'), 'public/alice/close/bob'), { at, extra: 1 }));
   await assertSucceeds(getDoc(doc(verified('alice'), 'public/alice/close/bob')));
   await assertFails(getDoc(doc(verified('bob'), 'public/alice/close/carol')));
-  await assertFails(deleteDoc(doc(verified('bob'), 'public/alice/close/bob')));
+  // Pre-release review item 15: the listed friend may now delete their OWN entry (account deletion), so this line now checks a third person instead.
+  await assertFails(deleteDoc(doc(verified('carol'), 'public/alice/close/bob')));
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/close/bob')));
 });
 
@@ -1270,6 +1274,7 @@ test('P6 alerts: the owner marks a notice read or unread (rd); only that field, 
   await assertFails(updateDoc(doc(verified('carol'), 'notifs/bob/items/shout_1_alice'), { rd: true }));
 });
 test('P6 alerts: alert settings (mutes, quiet hours, reminders) sit on your own private user document', async () => {
+  await seed('users/bob', { dob: adultDob }); // the app always has the signed-up user document by now; a merge on a missing one would be a create
   await assertSucceeds(setDoc(doc(verified('bob'), 'users/bob'), { alerts: { off: ['hud'], mutedP: { alice: 0 }, quiet: { on: true, from: '22:00', to: '07:00' }, pause: 0 } }, { merge: true }));
   await assertFails(getDoc(doc(verified('alice'), 'users/bob')));
 });
@@ -1565,4 +1570,145 @@ test('P7 challenges: removal needs a running challenge; the list is capped; leav
   await assertSucceeds(updateDoc(doc(verified('bob'), CHP('c3')), { members: arrayRemove('bob') })); // bob leaves on his own
   await assertSucceeds(createChal('alice', 'c4')); // new challenges still start with no removed list
   await assertFails(createChal('alice', 'c5', { nope: ['bob'] }));
+});
+
+// ===== Pre-release review fixes (v4.0.0): challenge invites, age gate, notice names, DM preview, owner removal, Club list cap, close-friends clean-up =====
+test('REV challenge invite: exactly one NEW person per update; a reordered list, a stranger, a duplicate or a removed (nope) person is refused', async () => {
+  await friends('alice', 'bob'); await friends('alice', 'carol'); await friends('alice', 'dave');
+  await seedChal('c1', { members: ['alice'], invited: ['bob'], invby: { bob: 'alice' } });
+  const up = (o) => updateDoc(doc(verified('alice'), CHP('c1')), o);
+  await assertFails(up({ invited: ['zed', 'bob'] })); // a stranger slipped in front of an old name, no inviter on record
+  await assertFails(up({ invited: ['carol', 'bob'] })); // a friend slipped in front, no inviter on record
+  await assertFails(up({ invited: ['carol', 'bob'], 'invby.carol': 'alice' })); // reordered even with a record
+  await assertFails(up({ invited: ['bob', 'bob'] })); // the same name twice
+  await seedChal('c2', { members: ['alice'], invited: ['carol'], invby: { carol: 'alice' }, nope: ['bob'] });
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c2')), { invited: ['bob', 'carol'] })); // a removed person slipped back in
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c2')), { invited: ['carol', 'bob'], 'invby.bob': 'alice' })); // added openly
+  await seedChal('c3', { members: ['alice'], invited: [], invby: { dave: 'alice' } }); // an old record for dave is still there
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c3')), { invited: ['dave'], 'invby.dave': 'alice' }));
+  await assertSucceeds(invite('alice', 'c1', 'carol')); // one new friend at the end still works
+  await assertSucceeds(invite('alice', 'c1', 'dave'));
+});
+test('REV challenge invite notice: a chal_invite goes only to someone the sender really invited (invby), never to a stranger on the list', async () => {
+  await seedChal('c1', { members: ['alice', 'dave'], invited: ['zed', 'bob'], invby: { bob: 'alice' } }); // zed is on the list with no record (the old loophole)
+  const cn = (from, to, o = {}) => setDoc(doc(verified(from), `notifs/${to}/items/chal_invite_c1_${from}`), { from, fromName: from, kind: 'chal_invite', text: 'invited you', ref: 'chal:c1', at: serverTimestamp(), ...o });
+  await assertSucceeds(cn('alice', 'bob'));
+  await assertFails(cn('alice', 'zed')); // no invby record
+  await assertFails(cn('dave', 'bob')); // bob was invited by alice, not dave
+  // The whole attack in one batch: reorder the list and send the notice.
+  await friends('alice', 'carol');
+  await seedChal('c2', { members: ['alice'], invited: ['carol'], invby: { carol: 'alice' } });
+  const db = verified('alice'), b = writeBatch(db);
+  b.update(doc(db, CHP('c2')), { invited: ['gina', 'carol'] });
+  b.set(doc(db, 'notifs/gina/items/chal_invite_c2_alice'), { from: 'alice', fromName: 'alice', kind: 'chal_invite', text: 'x', ref: 'chal:c2', at: serverTimestamp() });
+  await assertFails(b.commit());
+});
+test('REV age gate: a user document needs an adult date of birth to be created; old documents without one can still update other fields', async () => {
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice'), { termsVersion: '2026-12-03' })); // no dob
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice'), { dob: null }));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice'), { dob: 'yesterday' }));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice'), { dob: minorDob }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'users/alice'), { dob: adultDob }));
+  await seed('users/old', { name: 'Old', profile: { weight: 70 } }); // a legacy document with no dob
+  await assertSucceeds(updateDoc(doc(verified('old'), 'users/old'), { water: 2 }));
+  await assertSucceeds(setDoc(doc(verified('old'), 'users/old'), { alerts: { pause: 0 } }, { merge: true }));
+  await assertFails(updateDoc(doc(verified('old'), 'users/old'), { dob: minorDob })); // touching dob must still pass the check
+  await assertSucceeds(updateDoc(doc(verified('old'), 'users/old'), { dob: adultDob }));
+  await assertFails(updateDoc(doc(verified('alice'), 'users/alice'), { dob: deleteField() })); // cannot remove a dob once it is there
+});
+test('REV age gate: a public card can only be created when your private document holds an adult date of birth; existing cards still update', async () => {
+  await assertFails(setDoc(doc(verified('carol'), 'public/carol'), card('Carol'))); // no users document
+  await seed('users/dave', { name: 'Dave' });
+  await assertFails(setDoc(doc(verified('dave'), 'public/dave'), card('Dave'))); // no dob
+  await seed('users/erin', { dob: minorDob });
+  await assertFails(setDoc(doc(verified('erin'), 'public/erin'), card('Erin'))); // under 18
+  await seed('users/frank', { dob: adultDob });
+  await assertSucceeds(setDoc(doc(verified('frank'), 'public/frank'), card('Frank')));
+  await seed('public/gina', card('Gina')); await seed('users/gina', { name: 'Gina' }); // an old card, old user without dob
+  await assertSucceeds(updateDoc(doc(verified('gina'), 'public/gina'), { streak: 3 }));
+});
+test('REV notices: fromName must pass the name rule on friend, Club and challenge notices; comment names too', async () => {
+  await friends('alice', 'bob');
+  const fr = (fromName) => setDoc(doc(verified('alice'), 'notifs/bob/items/n1_alice'), note({ fromName }));
+  await assertSucceeds(fr('Alice'));
+  await assertSucceeds(fr('Priya K'));
+  await assertFails(fr('KinnFit'));
+  await assertFails(fr('Official Team'));
+  await assertFails(fr('Admin Ravi'));
+  await assertFails(fr(''));
+  await seedClub('h1', { status: 'off', cx: 'weather', cxat: Timestamp.now() }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' } });
+  const cl = (fromName) => setDoc(doc(verified('alice'), 'notifs/bob/items/cc_h1_alice'), { from: 'alice', fromName, kind: 'club_cancel', text: 'cancelled', ref: 'hud:h1', at: serverTimestamp() });
+  await assertSucceeds(cl('Alice'));
+  await assertFails(cl('KinnFit Support'));
+  await seedChal('c1', { members: ['alice'], invited: ['bob'], invby: { bob: 'alice' } });
+  const ch = (fromName) => setDoc(doc(verified('alice'), 'notifs/bob/items/chal_invite_c1_alice'), { from: 'alice', fromName, kind: 'chal_invite', text: 'invited you', ref: 'chal:c1', at: serverTimestamp() });
+  await assertSucceeds(ch('Alice'));
+  await assertFails(ch('kinn team'));
+  await seed('public/bob/events/e1', { kind: 'win', text: 'Ran', at: 1 });
+  const cm = (name) => setDoc(doc(verified('alice'), 'public/bob/events/e1/comments/c1'), { from: 'alice', name, text: 'hi', at: serverTimestamp() });
+  await assertSucceeds(cm('Alice'));
+  await assertFails(cm('Moderator Mia'));
+  await assertFails(cm(''));
+});
+test('REV DM preview: only friends who are not blocked either way can change a DM preview; text needs good standing, clearing does not', async () => {
+  await friends('alice', 'bob');
+  await seed('chats/alice_bob', { type: 'dm', members: ['alice', 'bob'], lastText: 'hi', lastAt: 1, lastBy: 'bob' });
+  const pv = (uid, id, text) => updateDoc(doc(verified(uid), 'chats/' + id), { lastText: text, lastAt: serverTimestamp(), lastBy: uid });
+  await assertSucceeds(pv('alice', 'alice_bob', 'see you at 6'));
+  await seed('suspended/alice', { at: 1 });
+  await assertFails(pv('alice', 'alice_bob', 'still here')); // suspended: no new text
+  await assertSucceeds(pv('alice', 'alice_bob', '')); // clearing is allowed
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'suspended/alice')); });
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(pv('alice', 'alice_bob', 'let me in')); // bob blocked alice
+  await seed('users/bob', { blocked: [] }); await seed('users/alice', { blocked: ['bob'] });
+  await assertFails(pv('alice', 'alice_bob', 'x')); // alice blocked bob
+  await env.clearFirestore();
+  await seed('chats/alice_carol', { type: 'dm', members: ['alice', 'carol'], lastText: '', lastAt: 1, lastBy: '' });
+  await assertFails(pv('alice', 'alice_carol', 'hello')); // not friends (any more)
+  await seed('chats/g1', { type: 'group', name: 'Crew', members: ['alice', 'bob'], admins: ['alice'], createdBy: 'alice' });
+  await assertSucceeds(pv('alice', 'g1', 'group text still works'));
+});
+test('REV owner removal: the owner can delete one public card (suspend flow); nobody else can delete someone else\'s', async () => {
+  await seed('public/bob', card('Bob'));
+  await assertFails(deleteDoc(doc(verified('carol'), 'public/bob')));
+  await assertFails(deleteDoc(doc(unverified('owner'), 'public/bob')));
+  await assertSucceeds(deleteDoc(doc(owner(), 'public/bob')));
+  await seed('public/bob', card('Bob'));
+  await assertSucceeds(deleteDoc(doc(verified('bob'), 'public/bob'))); // your own, as before
+});
+test('REV Club discovery: 30 per query at most; hcells on your own document is a list of at most 9 cell strings', async () => {
+  await seedClub('h1');
+  await seed('users/carol', { dob: adultDob, hcells: ['51_310'] });
+  const lim = (n) => getDocs(query(collection(verified('carol'), 'huddles'), where('cell', '==', '51_310'), where('v', '==', 2), limit(n)));
+  await assertSucceeds(lim(30));
+  await assertFails(lim(31));
+  await assertFails(lim(50));
+  const set = (cells) => updateDoc(doc(verified('carol'), 'users/carol'), { hcells: cells });
+  await assertSucceeds(set(['51_310', '-3_-77', '0_0']));
+  await assertSucceeds(set([]));
+  await assertSucceeds(set(Array.from({ length: 9 }, (_, i) => i + '_' + i)));
+  await assertFails(set(Array.from({ length: 10 }, (_, i) => i + '_' + i))); // 10 cells
+  await assertFails(set(['51_310', 'x'])); // not a cell
+  await assertFails(set(['51_310', '5.1_31'])); // decimals are not cells
+  await assertFails(set(['51_310', 7])); // a number
+  await assertFails(set(['51_310; drop'])); // junk
+  await assertFails(set('51_310')); // not a list
+  await assertFails(set(['1_1', '1_2', '1_3', '1_4', '1_5', '1_6', '1_7', '1_8', 'bad'])); // the ninth is checked too
+  await assertSucceeds(setDoc(doc(verified('dan'), 'users/dan'), { dob: adultDob, hcells: ['1_1'] }));
+  await assertFails(setDoc(doc(verified('eve'), 'users/eve'), { dob: adultDob, hcells: ['nope'] }));
+});
+test('REV re-consent record: consent version, time and a short history are plain fields on your own user document', async () => {
+  await seed('users/carol', { dob: adultDob });
+  await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { termsVersion: '2026-12-03', termsAcceptedAt: serverTimestamp(), consent: { version: '2026-12-03', at: serverTimestamp() },
+    consentHist: [{ v: '2026-10-23', at: 1 }, { v: '2026-12-03', at: 2 }] }, { merge: true }));
+  await assertFails(updateDoc(doc(verified('bob'), 'users/carol'), { consent: { version: 'x' } })); // not yours
+});
+test('REV close friends: a friend can delete their own entry on someone else\'s list (account deletion); nobody else can', async () => {
+  await seed('public/alice/close/bob', { at: 1 }); await seed('public/alice/close/carol', { at: 1 });
+  await assertFails(deleteDoc(doc(verified('dave'), 'public/alice/close/bob')));
+  await assertFails(deleteDoc(doc(verified('carol'), 'public/alice/close/bob'))); // someone else's entry
+  await assertSucceeds(deleteDoc(doc(verified('bob'), 'public/alice/close/bob'))); // my own entry on alice's list
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/close/carol'))); // the owner, as before
+  await assertFails(setDoc(doc(verified('bob'), 'public/alice/close/bob'), { at: serverTimestamp() })); // still cannot add yourself
 });

@@ -111,7 +111,7 @@ function help(c){
     <div class="k-list">${FAQ.map((q,i)=>`<details class="k-faq"><summary>${esc(q[0])}</summary><p>${esc(q[1])}</p></details>`).join('')}</div>
     <div class="k-list">${kcRow('shield','Safety centre','Helplines, reporting and how to reach us','safety')}${navRow('legacy','chat','Send feedback','We read everything',' data-sheet="feedback"')}
     ${mail?`<a class="k-row is-link" href="mailto:${esc(mail)}?subject=${encodeURIComponent('KinnFit help (v'+c.version+')')}">${icon('mail',22)}<span class="k-row-main">Email us<small>We reply within 24 hours</small></span><span class="k-row-end">${icon('chevron',20)}</span></a>`:''}</div>
-    <section class="k-card"><b>Grievance Officer</b><span class="k-help">${gr.placeholder?`<span class="k7-phtag">Placeholder</span> ${esc(gr.label)}. `:`Email <a class="k-link" href="mailto:${esc(gr.email)}">${esc(gr.email)}</a>. `}${gr.placeholder&&gr.fallback?`Until then email <a class="k-link" href="mailto:${esc(gr.fallback)}">${esc(gr.fallback)}</a>. `:''}We acknowledge within ${GRIEVANCE_ACK} and resolve within ${GRIEVANCE_RESOLVE}. If someone is in immediate danger, call 112.</span></section>`,'back');
+    <section class="k-card"><b>Grievance Officer</b><span class="k-help">${gr.email?`Email <a class="k-link" href="mailto:${esc(gr.email)}">${esc(gr.email)}</a>. `:'Email us using the address in the Privacy Policy. '}We acknowledge within ${GRIEVANCE_ACK} and resolve within ${GRIEVANCE_RESOLVE}. If someone is in immediate danger, call 112.</span></section>`,'back');
 }
 
 // ---- F12-15 About and legal ----

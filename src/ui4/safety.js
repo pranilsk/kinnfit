@@ -3,17 +3,20 @@
 // the owner's outcome patch and notice text, the India helplines, the Grievance Officer contact and the privacy checkup steps.
 
 // ---------------- OWNER DECISION: the Grievance Officer address ----------------
-// The owner has not chosen an address yet (for example grievance@kinnfit.com through Cloudflare Email Routing). Until this is a real address the screens show
-// the marked placeholder text below, never a mailto link to it. Set it here, once; the Safety centre, Help and the suspended screen all read it.
-export const GRIEVANCE_EMAIL = '[Grievance Officer email: owner to set]';
+// The owner has not chosen an address yet (for example grievance@kinnfit.com through Cloudflare Email Routing). While this is empty the screens show the app's
+// existing contactEmail (config.js) as the Grievance contact, and never any bracketed placeholder text. Set it here, once; the Safety centre, Help and the
+// suspended screen all read it. STILL AN OPEN OWNER DECISION (REDESIGN-PLAN section 9).
+export const GRIEVANCE_EMAIL = '';
 export const GRIEVANCE_ACK = '24 hours';
 export const GRIEVANCE_RESOLVE = '15 days';
 const EMAIL_RE = /^[^@\s[\]]+@[^@\s[\]]+\.[A-Za-z]{2,}$/;
 export const isRealEmail = v => EMAIL_RE.test(String(v || ''));
-// {email, placeholder, label, fallback}. email is a usable address or ''. fallback is the app's general contact address, if it has one.
+// {email, placeholder, label, fallback, own}. email is the address to show: the Grievance address once the owner sets it, otherwise the general contact address
+// (fallback), otherwise ''. placeholder is always false now (kept so older callers still work). own = the dedicated Grievance address is set.
 export function grievanceContact(fallback) {
-  const real = isRealEmail(GRIEVANCE_EMAIL);
-  return { email: real ? GRIEVANCE_EMAIL : '', placeholder: !real, label: GRIEVANCE_EMAIL, fallback: isRealEmail(fallback) ? String(fallback) : '' };
+  const real = isRealEmail(GRIEVANCE_EMAIL), fb = isRealEmail(fallback) ? String(fallback) : '';
+  const email = real ? GRIEVANCE_EMAIL : fb;
+  return { email, placeholder: false, label: email, fallback: fb, own: real };
 }
 
 // ---------------- India helplines (owner to check the numbers before go-live) ----------------
@@ -36,7 +39,7 @@ export const REASONS = [
   { label: 'Intimate images shared without consent', urgent: true },
   { label: 'Threats or violence', urgent: true },
   { label: 'Self-harm or eating-disorder risk', urgent: true },
-  { label: 'This person is under 18' },
+  { label: 'This person is under 18', urgent: true, child: true },   // review fix: shows the child-safety panel (112, CHILDLINE 1098) and sorts at priority 0, ahead of ordinary reports
   { label: 'Harassment or bullying' },
   { label: 'Hate or discrimination' },
   { label: 'Sexual content or nudity' },
@@ -169,7 +172,7 @@ export function reportPath(r) {
 export const removable = path => !!path && !/^(public\/[A-Za-z0-9_-]+|chats\/[A-Za-z0-9_-]+|challenges\/[A-Za-z0-9_-]+)$/.test(path);
 // A user id that is safe to use as a suspended/{uid} document id.
 export const uidOk = v => typeof v === 'string' && /^[A-Za-z0-9]{6,128}$/.test(v);
-export const SUSPEND_STEPS = ['Open the Firebase console, then Authentication, then Users.', 'Find the user id below and choose Disable account.', 'Come back here and tap Mark as suspended, so the app shows them a suspended screen and stops new posts and messages.'];
+export const SUSPEND_STEPS = ['Open the Firebase console, then Authentication, then Users.', 'Find the user id below and choose Disable account.', 'Come back here and tap Mark as suspended. The app then shows them a suspended screen, stops new posts and messages, and removes their public card.'];
 
 // ---------------- privacy checkup (F13-?, uses only settings that already exist) ----------------
 // c = {private, bday, away, noNudge, blocked (count), routeM (metres hidden), area ('' or name), linked (bool), paused, shares (text), pushOn, quiet (bool)}

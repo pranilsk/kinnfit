@@ -255,9 +255,12 @@ async function reconsent(){
   if(!online()){ rc.msg='Needs internet.'; A.render(); return; }
   rc.busy=true; rc.msg=''; A.render();
   try{
-    const r=await withTimeout(A.fb.set('users/'+A.getU().uid,{termsVersion:A.TERMS_VERSION,termsAcceptedAt:A.fb.now()},true),8000);
+    // Review fix: keep a record of what was agreed and when: consent.version and consent.at (merged into the sign-up consent map) plus a short history (version and time, 10 at most).
+    const u0=A.getU(), prev=(A.getS().consentHist||[]).filter(h=>h&&typeof h.v==='string'&&typeof h.at==='number').slice(-9), nowMs=Date.now();
+    const hist=prev.concat([{v:A.TERMS_VERSION,at:nowMs}]);
+    const r=await withTimeout(A.fb.set('users/'+u0.uid,{termsVersion:A.TERMS_VERSION,termsAcceptedAt:A.fb.now(),consent:{version:A.TERMS_VERSION,at:A.fb.now()},consentHist:hist},true),8000);
     if(r==='timeout') throw new Error('timeout');
-    v.reconsent=false; v.rc=null; A.render(); A.afterConsent();
+    A.getS().consentHist=hist; v.reconsent=false; v.rc=null; A.render(); A.afterConsent();
   }catch(e){ rc.busy=false; rc.msg='Couldn’t save. Check your connection and try again.'; A.render(); }
 }
 

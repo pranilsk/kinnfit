@@ -19,9 +19,11 @@ test('reasons: every label older apps sent is still known, so old reports sort a
   const old = ['Child sexual abuse or exploitation', 'This person is under 18', 'Threats or violence', 'Harassment or bullying', 'Sexual content or nudity', 'Scam, money or selling', 'Pretending to be someone else', 'Body shaming', 'Unsafe health advice', 'Spam', 'Something else'];
   for (const l of old) assert.ok(S.REASON_LABELS.includes(l), l);
 });
-test('reasons: child safety is priority 0; intimate images, threats and self-harm are urgent (1); the rest and unknown labels are 2', () => {
+test('reasons: child safety (and a report that someone is under 18) is priority 0; intimate images, threats and self-harm are urgent (1); the rest and unknown labels are 2', () => {
   assert.equal(S.reasonPrio('Child sexual abuse or exploitation'), 0);
   assert.equal(S.isChildSafety('Child sexual abuse or exploitation'), true);
+  // pre-release review: an under-18 report is never ordinary: priority 1 or better, and it shows the child-safety panel (112 and CHILDLINE 1098)
+  assert.ok(S.reasonPrio('This person is under 18') <= 1); assert.equal(S.isUrgent('This person is under 18'), true); assert.equal(S.isChildSafety('This person is under 18'), true);
   for (const l of ['Intimate images shared without consent', 'Threats or violence', 'Self-harm or eating-disorder risk']) { assert.equal(S.reasonPrio(l), 1, l); assert.equal(S.isUrgent(l), true); }
   for (const l of ['Spam', 'Hate or discrimination', 'Body shaming', 'something typed by an old app', '', undefined]) { assert.equal(S.reasonPrio(l), 2, String(l)); assert.equal(S.isUrgent(l), false); }
   assert.match(S.URGENT_TEXT, /112/); assert.match(S.URGENT_TEXT, /1930/); assert.match(S.URGENT_TEXT, /cybercrime\.gov\.in/);
@@ -37,11 +39,12 @@ test('helplines: India numbers with a working tel link; cyber has its website; n
   assert.equal(S.HELPLINES.find(h => h.id === 'cyber').url, 'https://cybercrime.gov.in');
   for (const h of S.HELPLINES) assert.ok(h.name && h.note, h.id);
 });
-test('grievance contact: the owner placeholder is marked, never a link; a real address is used when the owner sets one', () => {
-  assert.equal(S.isRealEmail(S.GRIEVANCE_EMAIL), false, 'the constant is still a placeholder: set it before go-live');
+test('grievance contact: while the owner has not set GRIEVANCE_EMAIL the app contact address is shown, never bracketed placeholder text', () => {
+  assert.equal(S.isRealEmail(S.GRIEVANCE_EMAIL), false, 'the constant is still unset: an open owner decision, set it before go-live');
   const g = S.grievanceContact('hello@example.com');
-  assert.equal(g.placeholder, true); assert.equal(g.email, ''); assert.match(g.label, /owner to set/); assert.equal(g.fallback, 'hello@example.com');
-  assert.equal(S.grievanceContact('').fallback, ''); assert.equal(S.grievanceContact('not an email').fallback, '');
+  assert.equal(g.placeholder, false); assert.equal(g.email, 'hello@example.com'); assert.equal(g.label, 'hello@example.com'); assert.equal(g.fallback, 'hello@example.com'); assert.equal(g.own, false);
+  for (const x of [S.GRIEVANCE_EMAIL, g.label, g.email]) assert.doesNotMatch(String(x), /\[|\]|owner to set/);
+  assert.equal(S.grievanceContact('').email, ''); assert.equal(S.grievanceContact('not an email').email, ''); assert.equal(S.grievanceContact('').fallback, '');
   assert.equal(S.isRealEmail('grievance@kinnfit.com'), true);
   assert.equal(S.isRealEmail('[x@y.zz]'), false); assert.equal(S.isRealEmail('a b@c.de'), false);
   assert.equal(S.GRIEVANCE_ACK, '24 hours'); assert.equal(S.GRIEVANCE_RESOLVE, '15 days');

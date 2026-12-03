@@ -276,6 +276,8 @@ async function clubsAfterBlock(uid, n) {
   const leave = async h => { try { if (!(await A().clubLeave(h))) toast('Couldn’t leave ' + h.title + '.'); } catch (e) { toast('Couldn’t leave ' + h.title + '.'); } };
   const hosted = mine.filter(x => x.h.by === uid && x.h.by !== me);
   for (const x of hosted) await leave(x.h);
+  // Review fix: they also lose their spot (or place in line) in upcoming Clubs I host, so they cannot see the exact place or read the chat.
+  for (const x of mine.filter(x => x.h.by === me && (x.going.includes(uid) || (x.wait || []).includes(uid)))) { try { if (A().clubRemoveBlocked && !(await A().clubRemoveBlocked(x.h, uid))) toast('Couldn’t remove ' + first(n) + ' from ' + x.h.title + '.'); } catch (e) { toast('Couldn’t remove ' + first(n) + ' from ' + x.h.title + '.'); } }
   for (const x of mine.filter(x => x.h.by !== uid && x.h.by !== me && x.going.includes(uid))) {
     const ok = await confirmDialog({ title: 'Leave ' + x.h.title + '?', body: 'You’re both going to ' + x.h.title + '. Leave the Club?', confirmLabel: 'Leave the Club', cancelLabel: 'Stay', danger: true });
     if (ok) await leave(x.h);

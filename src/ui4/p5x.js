@@ -67,7 +67,7 @@ export async function loadNearby(force) {
   cs.loading = true; cs.err = ''; redraw();
   try {
     const cells = K.cellsAround(c.lat, c.lng); await registerCells(cells);
-    const rows = await fb().list('huddles', { where: [['cell', 'in', cells], ['v', '==', 2], ['when', '>=', new Date(Date.now() - 36e5)]], orderBy: ['when', 'asc'], limit: 50 });
+    const rows = await fb().list('huddles', { where: [['cell', 'in', cells], ['v', '==', 2], ['when', '>=', new Date(Date.now() - 36e5)]], orderBy: ['when', 'asc'], limit: 30 });
     cs.rows = rows.map(h => keep(Object.assign(h, { km: K.kmBetween(c.lat, c.lng, h.lat, h.lng) })));
     cs.loadedAt = Date.now(); cs.loadedKey = key;
     A().ensurePubs(cs.rows.map(h => h.by)).then(() => { if (cs.seg === 'discover') redraw(); }).catch(() => {});
@@ -269,6 +269,24 @@ export async function removePerson(h, uid) {
   if (promoted.length && d2) await promoteFromLine(cs.byId[h.id] || h, d2, promoted);
   return true;
 }
+// Blocking (review fix): take a blocked person out of an upcoming Club I host, from the spot or the waiting line, through the same host path as removePerson
+// (private detail, counts and the removed list), so they lose the exact spot and the chat. No notice is sent: the block screen promises they are not told, and the
+// notice rule refuses a notice to someone you have just blocked anyway.
+export async function removeBlocked(h, uid) {
+  if (!h || h.by !== me() || stateOf(h) !== 'host') return false;
+  try {
+    if (K.shape(h) !== 2) { await fb().update('huddles/' + h.id, { going: fb().arrDel(uid), ['names.' + uid]: fb().delField(), nope: fb().arrAdd(uid) }); return true; }
+    const det = await getDet(h.id); if (!det) return false;
+    const inGo = (det.going || []).includes(uid), inWait = (det.waitlist || []).includes(uid);
+    if (!inGo && !inWait) return true;
+    const plan = K.planRemove(det, uid), wl = (det.waitlist || []).filter(x => x !== uid), wn = Object.assign({}, det.wnames); delete wn[uid];
+    await fb().batch([{ op: 'update', path: detPath(h.id), data: { going: plan.going, names: plan.names, nope: plan.nope, waitlist: wl, wnames: wn } }, { op: 'update', path: 'huddles/' + h.id, data: { n: plan.going.length, wn: wl.length } }]);
+  } catch (e) { return false; }
+  await getClub(h.id).catch(() => {}); const d2 = await getDet(h.id).catch(() => null);
+  const promoted = d2 ? K.planFill(d2, h.cap) : [];
+  if (promoted.length && d2) await promoteFromLine(cs.byId[h.id] || h, d2, promoted);
+  return true;
+}
 // When room appears (a person is removed or the host raises the limit) the first in line are let in.
 export async function promoteFromLine(h, det, uids) {
   if (!uids.length) return 0; const plan = K.planPromote(det, uids);
@@ -295,7 +313,7 @@ export const afterList = () => Object.values(cs.byId).filter(h => h && (stateOf(
 // ---------------- leaving Clubs because of a block, and account deletion ----------------
 export async function clubsForBlock() {
   await loadMine(true); const out = [];
-  for (const h of clubsMine()) { const det = K.shape(h) === 2 ? await getDet(h.id) : null; out.push({ h, going: det ? det.going || [] : h.going || [] }); }
+  for (const h of clubsMine()) { const det = K.shape(h) === 2 ? await getDet(h.id) : null; out.push({ h, going: det ? det.going || [] : h.going || [], wait: det ? det.waitlist || [] : [] }); }
   return out;
 }
 export async function purgeMine() {

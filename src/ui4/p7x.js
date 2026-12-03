@@ -91,7 +91,7 @@ export async function resolve(r, kind) {
 export async function suspendedDoc(uid) { try { return await fb().get('suspended/' + uid); } catch (e) { return undefined; } }
 export async function markSuspended(uid, refId) {
   if (!SF.uidOk(uid)) { toast('That is not a user id.'); return false; }
-  try { await fb().set('suspended/' + uid, {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}); return true; }
+  try { await fb().set('suspended/' + uid, {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}); await fb().del('public/' + uid).catch(() => {}); return true; }   // review fix: also remove their public card (the rules let the owner delete it)
   catch (e) { toast('Couldn’t mark them (' + ((e && e.code) || 'error') + ').'); return false; }
 }
 export async function unsuspend(uid) { try { await fb().del('suspended/' + uid); return true; } catch (e) { toast('Couldn’t lift it (' + ((e && e.code) || 'error') + ').'); return false; } }

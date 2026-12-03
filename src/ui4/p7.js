@@ -72,8 +72,8 @@ const row = (ic, label, sub, k, d) => navRow(ic, label, sub, k, d);
 REG.clicks.safety = () => push({p: 'safety'});
 REG.views.safety = () => {
   const g = SF.grievanceContact(A().supportEmail());
-  const contact = g.placeholder
-    ? `<p class="k7-ph"><span class="k7-phtag">Placeholder</span> ${esc(g.label)}</p>${g.fallback ? `<p class="k-help">Until then, email <a class="k-link" href="mailto:${esc(g.fallback)}?subject=${encodeURIComponent('Grievance (KinnFit v' + A().VERSION + ')')}">${esc(g.fallback)}</a>.</p>` : ''}`
+  const contact = !g.email
+    ? '<p class="k-help">Email us using the address in the Privacy Policy.</p>'
     : `<p><a class="k-link" href="mailto:${esc(g.email)}?subject=${encodeURIComponent('Grievance (KinnFit v' + A().VERSION + ')')}">${esc(g.email)}</a></p>`;
   return page('Safety centre', `<div class="k4-body k7-body">
     <p class="k7-lead">You can report anything that feels wrong. Reports are private, and the person is never told it was you.</p>

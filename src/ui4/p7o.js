@@ -105,7 +105,7 @@ REG.clicks.ores = async b => {
 };
 REG.clicks.osusp = async b => {
   const r = X.queueRow(b.dataset.id); if (!r || !SF.uidOk(r.about)) return;
-  const ok = await confirmDialog({title: 'Mark this account as suspended?', body: 'Do this after you disable the account in the Firebase console. They will see a suspended screen and cannot post, message or join anything. They can still download or delete their data.', confirmLabel: 'Mark as suspended', cancelLabel: 'Not yet', danger: true}); if (!ok) return;
+  const ok = await confirmDialog({title: 'Mark this account as suspended?', body: 'Do this after you disable the account in the Firebase console. They will see a suspended screen and cannot post, message or join anything, and their public card is removed. They can still download or delete their data.', confirmLabel: 'Mark as suspended', cancelLabel: 'Not yet', danger: true}); if (!ok) return;
   if (await X.markSuspended(r.about, r.id)) { rev(r.id).susp = {}; toast('Marked as suspended.'); draw(); }
 };
 REG.clicks.ounsusp = async b => {
