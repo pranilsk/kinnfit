@@ -22,3 +22,8 @@ releases/
 *-service-account*.json
 *.pem
 *.key
+
+# Cloudflare Worker local files: private values for `wrangler dev` must never be committed.
+.dev.vars
+.dev.vars.*
+.wrangler/

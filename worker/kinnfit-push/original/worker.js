@@ -1,0 +1,446 @@
+// KinnFit phone notifications (Cloudflare Worker, free plan).
+// The app calls this after it saves a message, comment, friend request or Huddle request.
+// The worker checks the saved item in Firestore *with the sender's own login*, so the database rules decide
+// what is real. It never trusts text sent by the app: the notification is built from what's in the database.
+//
+// Needs (Worker > Settings):
+//   Variable  VAPID_JWK  (secret)  the private key from push-keys.txt
+//   KV namespace binding  SUBS     a KV namespace (any name) that stores which phones to notify
+//   D1 database binding   DB       a D1 database (any name) for daily reminders (tables are made automatically)
+//   Cron trigger          */15 * * * *   checks every 15 minutes who should get a reminder
+
+const PROJECT = 'kinn-d90ff';
+const ORIGINS = ['https://kinnfit.com', 'https://www.kinnfit.com', 'https://kinnfit.pages.dev'];
+const CONTACT = 'mailto:pranilkhandelwal@gmail.com';
+const FRESH_MS = 3 * 60 * 1000;   // the item must have been saved in the last 3 minutes
+const MAX_DEVICES = 5;
+const KINDS = ['msg', 'cmt', 'req', 'hud', 'rem'];   // what a person can switch off
+
+export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(runReminders(env, Date.now())); },
+  async fetch(req, env, ctx) {
+    const origin = req.headers.get('Origin') || '';
+    const okOrigin = ORIGINS.includes(origin) || (env.DEV_ORIGIN && origin === env.DEV_ORIGIN);
+    const cors = okOrigin ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } : {};
+    const out = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
+    if (req.method === 'OPTIONS') return new Response(null, { status: okOrigin ? 204 : 403, headers: cors });
+    const url = new URL(req.url);
+    if (req.method === 'GET' && url.pathname === '/') return out({ ok: true, app: 'kinnfit-push', ready: !!(env.VAPID_JWK && env.SUBS), reminders: !!env.DB });
+    if (req.method !== 'POST') return out({ error: 'not found' }, 404);
+    if (!okOrigin) return out({ error: 'origin' }, 403);
+    if (!env.VAPID_JWK || !env.SUBS) return out({ error: 'not set up' }, 503);
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
+    const uid = await verifyToken(token);
+    if (!uid) return out({ error: 'login' }, 401);
+    let body; try { body = await req.json(); } catch (e) { return out({ error: 'bad json' }, 400); }
+    try {
+      if (url.pathname === '/sub') return out(await subscribe(env, token, uid, body));
+      if (url.pathname === '/unsub') return out(await unsubscribe(env, token, uid, body));
+      if (url.pathname === '/status') { if (!rateOk(uid)) return out({ error: 'slow down' }, 429); return out(await saveStatus(env, uid, body)); }
+      if (url.pathname === '/send') {
+        if (!rateOk(uid)) return out({ error: 'slow down' }, 429);
+        const r = await send(env, token, uid, body);
+        return out(r);
+      }
+      return out({ error: 'not found' }, 404);
+    } catch (e) {
+      return out({ error: String(e && e.message || e).slice(0, 200) }, e && e.status || 500);
+    }
+  }
+};
+
+// ---------- people's phones ----------
+async function subscribe(env, token, uid, b) {
+  const s = b && b.sub;
+  if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string') throw httpErr(400, 'bad subscription');
+  if (!okPushHost(s.endpoint)) throw httpErr(400, 'unknown push service');
+  const rec = await getRec(env, uid);
+  rec.subs = rec.subs.filter((x) => x.endpoint !== s.endpoint);
+  rec.subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 50) }, at: Date.now() });
+  rec.subs = rec.subs.slice(-MAX_DEVICES);
+  if (Array.isArray(b.off)) rec.off = b.off.filter((k) => KINDS.includes(k));
+  await env.SUBS.put('u:' + uid, JSON.stringify(rec));
+  return { ok: true, devices: rec.subs.length };
+}
+async function unsubscribe(env, token, uid, b) {
+  const rec = await getRec(env, uid);
+  if (b && b.all) rec.subs = [];
+  else rec.subs = rec.subs.filter((x) => x.endpoint !== (b && b.endpoint));
+  if (rec.subs.length) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
+  else { await env.SUBS.delete('u:' + uid); if (env.DB) { await ensureDb(env); await env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(uid).run(); } }
+  return { ok: true, devices: rec.subs.length };
+}
+async function getRec(env, uid) {
+  const raw = await env.SUBS.get('u:' + uid);
+  try { const r = JSON.parse(raw || 'null'); if (r && Array.isArray(r.subs)) return { subs: r.subs, off: Array.isArray(r.off) ? r.off : [] }; } catch (e) {}
+  return { subs: [], off: [] };
+}
+function okPushHost(ep) {
+  const h = new URL(ep).hostname;
+  return /(^|\.)fcm\.googleapis\.com$|(^|\.)android\.googleapis\.com$|(^|\.)push\.services\.mozilla\.com$|(^|\.)push\.apple\.com$|(^|\.)notify\.windows\.com$/.test(h);
+}
+
+// ---------- what happened ----------
+const ID = /^[A-Za-z0-9_-]{1,80}$/;
+function need(...v) { for (const x of v) if (typeof x !== 'string' || !ID.test(x)) throw httpErr(400, 'bad id'); }
+const fresh = (t) => t && Date.now() - t < FRESH_MS && t - Date.now() < 60000;
+const first = (n) => String(n || 'A friend').trim().split(/\s+/)[0].slice(0, 20) || 'A friend';
+const cut = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+
+async function send(env, token, me, b) {
+  const t = b && b.t;
+  let to = [], note = null, kind = '', key = '';
+  // Save database reads: if we already know who it's for and none of them has notifications on, stop here.
+  const known = t === 'msg' && typeof b.chat === 'string' && b.chat.split('_').length === 2 && b.chat.split('_').includes(me) ? [b.chat.split('_').find((u) => u !== me)]
+    : t === 'cmt' && b.owner !== me ? [b.owner] : t === 'cmt' ? (Array.isArray(b.to) ? b.to : [])
+    : ['req', 'acc', 'hok'].includes(t) ? [b.to] : null;
+  const kindOf = { msg: 'msg', cmt: 'cmt', req: 'req', acc: 'req', hok: 'hud' }[t];
+  if (known) {
+    const live = await Promise.all(known.filter((u) => typeof u === 'string' && ID.test(u) && u !== me).slice(0, 10).map(async (u) => { const r = await getRec(env, u); return r.subs.length && !r.off.includes(kindOf); }));
+    if (!live.some(Boolean)) return { ok: true, people: 0, sent: 0, skipped: true };
+  }
+  if (t === 'msg') {
+    need(b.chat, b.msg);
+    const m = await fsGet(token, `chats/${b.chat}/messages/${b.msg}`);
+    if (m.from !== me || !fresh(m.at)) throw httpErr(403, 'not yours or too old');
+    const c = await fsGet(token, 'chats/' + b.chat);
+    to = (c.members || []).filter((u) => u !== me).slice(0, 30);
+    const who = first((c.names || {})[me]);
+    note = c.type === 'group'
+      ? { title: cut(c.name || 'Group', 40), body: who + ': ' + cut(m.text, 120), tag: 'chat-' + b.chat, url: '/?go=chat:' + b.chat }
+      : { title: who, body: cut(m.text, 140), tag: 'chat-' + b.chat, url: '/?go=chat:' + b.chat };
+    kind = 'msg'; key = 'm/' + b.chat + '/' + b.msg;
+  } else if (t === 'cmt') {
+    need(b.owner, b.ev, b.c);
+    const c = await fsGet(token, `public/${b.owner}/events/${b.ev}/comments/${b.c}`);
+    if (c.from !== me || !fresh(c.at)) throw httpErr(403, 'not yours or too old');
+    if (b.owner !== me) {
+      to = [b.owner];
+      note = { title: first(c.name) + ' commented', body: cut(c.text, 140), tag: 'cmt-' + b.ev, url: `/?go=post:${b.owner}:${b.ev}` };
+    } else {
+      // Your reply on your own post goes to the friends who commented on it.
+      const list = await fsList(token, `public/${b.owner}/events/${b.ev}/comments`, 100);
+      const asked = Array.isArray(b.to) ? b.to.filter((u) => typeof u === 'string') : [];
+      const commenters = new Set(list.map((x) => x.from).filter((u) => u && u !== me));
+      to = asked.filter((u) => commenters.has(u)).slice(0, 10);
+      note = { title: first(c.name) + ' replied', body: cut(c.text, 140), tag: 'cmt-' + b.ev, url: `/?go=post:${b.owner}:${b.ev}` };
+    }
+    kind = 'cmt'; key = 'c/' + b.c;
+  } else if (t === 'req') {
+    need(b.to);
+    const r = await fsGet(token, `requests/${me}_${b.to}`);
+    if (r.from !== me || r.to !== b.to || !fresh(r.at)) throw httpErr(403, 'no request');
+    to = [b.to];
+    note = { title: 'New friend request', body: first(r.fromName) + ' wants to be friends on KinnFit', tag: 'req-' + me, url: '/?go=people' };
+    kind = 'req'; key = 'r/' + me + '/' + b.to;
+  } else if (t === 'acc') {
+    need(b.to);
+    const f = await fsGet(token, 'friends/' + (me < b.to ? me + '_' + b.to : b.to + '_' + me));
+    if (!(f.members || []).includes(me) || !(f.members || []).includes(b.to) || !fresh(f.at)) throw httpErr(403, 'not friends');
+    const p = await fsGet(token, 'public/' + me).catch(() => ({}));
+    to = [b.to];
+    note = { title: 'Friend request accepted', body: first(p.name) + ' and you are now friends', tag: 'acc-' + me, url: '/?go=people' };
+    kind = 'req'; key = 'a/' + me + '/' + b.to;
+  } else if (t === 'hask') {
+    need(b.h);
+    const a = await fsGet(token, `huddles/${b.h}/asks/${me}`);
+    if (!fresh(a.at)) throw httpErr(403, 'too old');
+    const h = await fsGet(token, 'huddles/' + b.h);
+    to = [h.by];
+    note = { title: 'Request to join ' + cut(h.title, 40), body: first(a.name) + ' wants to join. Tap to say yes or no.', tag: 'hud-' + b.h, url: '/?go=hud:' + b.h };
+    kind = 'hud'; key = 'ha/' + b.h + '/' + me;
+  } else if (t === 'hok' || t === 'hjoin') {
+    need(b.h);
+    const h = await fsGet(token, 'huddles/' + b.h);
+    if (h.status !== 'on' || !(h.when > Date.now())) throw httpErr(403, 'huddle closed');
+    if (t === 'hok') {
+      need(b.to);
+      if (h.by !== me || !(h.going || []).includes(b.to)) throw httpErr(403, 'not let in');
+      to = [b.to];
+      note = { title: 'You’re in! 🤝', body: first(h.byName) + ' let you into ' + cut(h.title, 50), tag: 'hud-' + b.h, url: '/?go=hud:' + b.h };
+      key = 'hk/' + b.h + '/' + b.to;
+    } else {
+      if (h.by === me || !(h.going || []).includes(me)) throw httpErr(403, 'not joined');
+      to = [h.by];
+      note = { title: cut(h.title, 40), body: first((h.names || {})[me]) + ' joined your Huddle', tag: 'hud-' + b.h, url: '/?go=hud:' + b.h };
+      key = 'hj/' + b.h + '/' + me;
+    }
+    kind = 'hud';
+  } else throw httpErr(400, 'unknown type');
+
+  to = [...new Set(to)].filter((u) => u && u !== me && ID.test(u));
+  let sent = 0, gone = 0;
+  await Promise.all(to.map(async (u) => {
+    if (await seen(key + '>' + u)) return;
+    const rec = await getRec(env, u);
+    if (!rec.subs.length || rec.off.includes(kind)) return;
+    const dead = [];
+    await Promise.all(rec.subs.map(async (s) => {
+      const st = await pushTo(env, s, note, kind === 'msg' ? 'high' : 'normal');
+      if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) sent++;
+    }));
+    if (dead.length) { gone += dead.length; rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + u, JSON.stringify(rec)); else await env.SUBS.delete('u:' + u); }
+  }));
+  console.log('send', JSON.stringify({ t, people: to.length, sent, gone }));
+  return { ok: true, people: to.length, sent, gone };
+}
+
+// One notification per thing per person, even if the app asks twice.
+const memo = new Map();
+async function seen(k) {
+  const now = Date.now();
+  if (memo.size > 5000) for (const [a, t] of memo) if (now - t > 3600e3) memo.delete(a);
+  if (memo.has(k)) return true; memo.set(k, now);
+  try {
+    const cache = caches.default, u = 'https://push-dedupe.kinnfit.invalid/' + encodeURIComponent(k);
+    if (await cache.match(u)) return true;
+    await cache.put(u, new Response('1', { headers: { 'Cache-Control': 'max-age=3600' } }));
+  } catch (e) {}
+  return false;
+}
+const rate = new Map();
+function rateOk(uid) {
+  const now = Date.now(), r = (rate.get(uid) || []).filter((t) => now - t < 600e3);
+  if (r.length >= 120) return false;
+  r.push(now); rate.set(uid, r); if (rate.size > 5000) rate.clear();
+  return true;
+}
+
+// ---------- Firestore (read with the sender's login) ----------
+// Checks the Firebase login token's signature with Google's public keys (no database read needed).
+let jwks = null, jwksAt = 0;
+const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+async function verifyToken(tok) {
+  try {
+    const parts = String(tok || '').split('.'); if (parts.length !== 3) return null;
+    const dec = (s) => JSON.parse(new TextDecoder().decode(b64d(s)));
+    const h = dec(parts[0]), p = dec(parts[1]), now = Date.now();
+    if (h.alg !== 'RS256' || typeof h.kid !== 'string') return null;
+    if (p.aud !== PROJECT || p.iss !== 'https://securetoken.google.com/' + PROJECT) return null;
+    if (!p.exp || p.exp * 1000 < now || (p.iat && p.iat * 1000 > now + 300000)) return null;
+    if (typeof p.sub !== 'string' || !ID.test(p.sub)) return null;
+    if (!jwks || now - jwksAt > 3600e3 || !jwks[h.kid]) {
+      const r = await fetch(JWKS_URL); if (!r.ok) return null;
+      const j = await r.json(); jwks = {}; for (const k of j.keys || []) jwks[k.kid] = k; jwksAt = now;
+    }
+    const k = jwks[h.kid]; if (!k) return null;
+    const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: k.n, e: k.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64d(parts[2]), enc.encode(parts[0] + '.' + parts[1]));
+    return ok ? p.sub : null;
+  } catch (e) { return null; }
+}
+
+// ---------- daily reminders ----------
+// The app sends a tiny summary of *today* (which meals are logged, glasses of water, moved or not, streak).
+// Every 15 minutes the cron picks at most one reminder per person, and never more than their daily limit.
+let dbReady = false;
+async function ensureDb(env) {
+  if (dbReady) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS rem (uid TEXT PRIMARY KEY, name TEXT, tz INTEGER, lim INTEGER, day TEXT, meals TEXT, water INTEGER, moved INTEGER, streak INTEGER, prot INTEGER, opened INTEGER, sday TEXT, sent TEXT, last INTEGER, cb INTEGER, cbn INTEGER)').run();
+  try { await env.DB.prepare('ALTER TABLE rem ADD COLUMN lastwo INTEGER DEFAULT 0').run(); } catch (e) {} // v3.7: track last workout for the 3-day comeback nudge
+  dbReady = true;
+}
+const MEALS = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
+async function saveStatus(env, uid, b) {
+  if (!env.DB) return { ok: false, reminders: false };
+  await ensureDb(env);
+  const day = typeof b.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.day) ? b.day : '';
+  const meals = Array.isArray(b.meals) ? b.meals.filter((m) => MEALS.includes(m)).join(',') : '';
+  const n = (v, lo, hi) => { v = Math.round(Number(v) || 0); return Math.max(lo, Math.min(hi, v)); };
+  const name = String(b.name || '').replace(/[<>]/g, '').trim().split(/\s+/)[0].slice(0, 20);
+  const now = Date.now();
+  const woAt = Number(b.woAt) > 0 ? Math.min(now, Math.round(Number(b.woAt))) : 0;
+  await env.DB.prepare(`INSERT INTO rem (uid, name, tz, lim, day, meals, water, moved, streak, prot, opened, sday, sent, last, cb, cbn, lastwo)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, '', '', 0, 0, 0, ?12)
+    ON CONFLICT(uid) DO UPDATE SET name = ?2, tz = ?3, lim = ?4, day = ?5, meals = ?6, water = ?7, moved = ?8, streak = ?9, prot = ?10, opened = ?11,
+      cbn = CASE WHEN ?12 > lastwo THEN 0 ELSE cbn END,
+      lastwo = CASE WHEN ?12 > lastwo THEN ?12 ELSE lastwo END`)
+    .bind(uid, name, n(b.tz, -720, 840), n(b.lim, 0, 2), day, meals, n(b.water, 0, 30), b.moved ? 1 : 0, n(b.streak, 0, 3650), n(b.p, 0, 400), now, woAt).run();
+  return { ok: true };
+}
+
+// What each reminder says. {name} {w} {p3} {streak} are filled in. Rotates by day so it doesn't repeat.
+export const COPY = {
+  morning: [
+    ['Morning, {name} ☀️', 'Breakfast + a 10-min stretch = a win before 9. Log it in two taps.'],
+    ['Fuel first, then flex 💪', 'Eggs, poha, idli or oats — eat something real, then move.'],
+    ['New day, clean slate', 'Start with breakfast and a little movement. Small wins stack up.'],
+    ['Up and at it, {name}', 'A good breakfast now = fewer 4 pm cravings. Log what you eat.']
+  ],
+  morningStreak: [['{streak}-day streak 🔥', 'Keep it alive today: breakfast, then get moving.']],
+  brunch: [
+    ['Skipped breakfast? 👀', 'No stress — make lunch count: protein + carbs, like dal-rice, paneer or chicken with roti.'],
+    ['Running on chai? ☕', 'Your body needs real fuel. Aim for about {p3} g protein at lunch.'],
+    ['Lunch is your comeback', 'Missed breakfast — go for a full plate: roti or rice, dal or egg, and some veggies.'],
+    ['Don’t skip lunch too 🙏', 'Two skipped meals = low energy and late-night snacking. Grab a proper lunch.']
+  ],
+  water: [
+    ['Sip check 💧', 'Only {w} glasses so far. Grab a bottle — 8 is the goal.'],
+    ['Hydration > caffeination', '{w}/8 glasses today. Two more before 6?'],
+    ['Headache? Could be water', 'You’re at {w} glasses. Top up and tap + glass.']
+  ],
+  move: [
+    ['Still time to move 🚶', 'A 20-min walk counts. So does a quick home workout.'],
+    ['Golden hour walk?', 'Step out for 20 minutes, log it, and today’s done.'],
+    ['Your body called 📞', 'It wants 15 minutes of movement. Stretch, walk, dance — anything counts.']
+  ],
+  moveStreak: [
+    ['Don’t break the streak 🔥', '{streak} days strong. 15 minutes today keeps it going.'],
+    ['{streak} days and counting', 'Don’t let today be the gap. A short walk is enough.']
+  ],
+  dinner: [
+    ['Close your day ✅', 'Log dinner so your numbers are complete.'],
+    ['What’s for dinner? 🍽️', 'Quick log before you forget — keeps your day honest.'],
+    ['Last log of the day', 'Add dinner and see how close you got to your targets.']
+  ],
+  comeback: [
+    ['We saved your spot 👋', 'A few days off? Happens. Log one thing today and you’re back.'],
+    ['Your crew misses you', 'Pop in and log a glass of water. That’s it — that’s the comeback.'],
+    ['Fresh start, {name}?', 'No guilt. One meal or one walk today restarts your streak.']
+  ]
+};
+// Time windows (local time, minutes after midnight). Each fires once a day at most.
+const SLOTS = [
+  { id: 'morning', at: 7 * 60 + 45, minLim: 2 },
+  { id: 'brunch', at: 11 * 60 + 30, minLim: 1 },
+  { id: 'water', at: 15 * 60 + 30, minLim: 2 },
+  { id: 'move', at: 18 * 60 + 30, minLim: 1 },
+  { id: 'dinner', at: 21 * 60, minLim: 2 }
+];
+const DAY = 86400e3;
+function localOf(now, tz) { const d = new Date(now + tz * 60000); return { day: d.toISOString().slice(0, 10), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; }
+function hashN(s, n) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % n; }
+function fill(t, r) { return t.replace(/\{name\}/g, r.name || 'you').replace(/\{w\}/g, String(r.water || 0)).replace(/\{p3\}/g, String(Math.max(20, Math.round((r.prot || 90) / 3)))).replace(/\{streak\}/g, String(r.streak || 0)); }
+// Decide whether this person gets a reminder right now. Returns { slot, title, body, url } or null.
+export function pickReminder(r, now) {
+  const lim = Number(r.lim || 0); if (!lim) return null;
+  const L = localOf(now, Number(r.tz || 330));
+  if (L.min < 7 * 60 + 30 || L.min >= 22 * 60) return null;            // quiet hours
+  const sent = r.sday === L.day ? String(r.sent || '').split(',').filter(Boolean) : [];
+  if (r.last && now - r.last < 3 * 3600e3) return null;                // at least 3 hours apart
+  if (r.opened && now - r.opened < 90 * 60000) return null;             // they're using the app already
+  const away = r.opened ? (now - r.opened) / DAY : 99;
+  const woGap = Number(r.lastwo) ? (now - Number(r.lastwo)) / DAY : away;  // days since last WORKOUT (falls back to last-open)
+  const pick = (list, key) => list[hashN(String(r.uid) + L.day + key, list.length)];
+  // No workout for 3+ days: one gentle comeback nudge in the evening, at most once per 3 days, 3 times per spell.
+  if (woGap >= 3 && L.min >= 19 * 60 && L.min < 20 * 60) {
+    if (woGap <= 30 && Number(r.cbn || 0) < 3 && !(r.cb && now - r.cb < 3 * DAY)) {
+      const c = COPY.comeback[(hashN(String(r.uid), 3) + Number(r.cbn || 0)) % COPY.comeback.length];
+      return { slot: 'comeback', title: fill(c[0], r), body: fill(c[1], r), url: '/?go=today' };
+    }
+  }
+  if (away >= 3) return null;  // fully gone (not even opening) — skip the daily nudges below
+  if (sent.length >= lim) return null;
+  const today = r.day === L.day;
+  const meals = today ? String(r.meals || '').split(',').filter(Boolean) : [];
+  const moved = today && !!r.moved, water = today ? Number(r.water || 0) : 0;
+  const streak = r.day === L.day || r.day === localOf(now - DAY, Number(r.tz || 330)).day ? Number(r.streak || 0) : 0;
+  const R = Object.assign({}, r, { water, streak });
+  for (const s of SLOTS) {
+    if (lim < s.minLim || sent.includes(s.id) || L.min < s.at || L.min >= s.at + 60) continue;
+    let list = null;
+    if (s.id === 'morning' && !meals.includes('Breakfast') && !moved) list = streak >= 2 ? COPY.morningStreak : COPY.morning;
+    if (s.id === 'brunch' && !meals.includes('Breakfast') && !meals.includes('Lunch')) list = COPY.brunch;
+    if (s.id === 'water' && water < 3) list = COPY.water;
+    if (s.id === 'move' && !moved) list = streak >= 2 ? COPY.moveStreak : COPY.move;
+    if (s.id === 'dinner' && meals.length && !meals.includes('Dinner')) list = COPY.dinner;
+    if (!list) continue;
+    const c = pick(list, s.id);
+    return { slot: s.id, title: fill(c[0], R), body: fill(c[1], R), url: '/?go=today' };
+  }
+  return null;
+}
+async function runReminders(env, now) {
+  if (!env.DB || !env.SUBS || !env.VAPID_JWK) return { sent: 0 };
+  await ensureDb(env);
+  const { results } = await env.DB.prepare('SELECT * FROM rem WHERE lim > 0 AND opened > ?').bind(now - 22 * DAY).all();
+  let sent = 0;
+  for (const r of results || []) {
+    const p = pickReminder(r, now); if (!p) continue;
+    const rec = await getRec(env, r.uid);
+    if (!rec.subs.length) { await env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(r.uid).run(); continue; }
+    if (rec.off.includes('rem')) continue;
+    const L = localOf(now, Number(r.tz || 330));
+    const prev = r.sday === L.day ? String(r.sent || '').split(',').filter(Boolean) : [];
+    if (p.slot === 'comeback') await env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, last = ? WHERE uid = ?').bind(now, now, r.uid).run();
+    else await env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid).run();
+    const note = { title: p.title, body: p.body, tag: 'rem', url: p.url };
+    const dead = [];
+    for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) sent++; }
+    if (dead.length) { rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + r.uid, JSON.stringify(rec)); else await env.SUBS.delete('u:' + r.uid); }
+  }
+  return { sent };
+}
+
+const FS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/`;
+async function fsGet(token, path) {
+  const r = await fetch(FS + path, { headers: { Authorization: 'Bearer ' + token } });
+  if (r.status === 404) throw httpErr(404, 'not found');
+  if (!r.ok) throw httpErr(r.status === 401 ? 401 : 403, 'database said no');
+  return fields((await r.json()).fields || {});
+}
+async function fsList(token, path, n) {
+  const r = await fetch(FS + path + '?pageSize=' + n, { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) throw httpErr(403, 'database said no');
+  return ((await r.json()).documents || []).map((d) => fields(d.fields || {}));
+}
+function val(v) {
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('timestampValue' in v) return Date.parse(v.timestampValue);
+  if ('nullValue' in v) return null;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(val);
+  if ('mapValue' in v) return fields(v.mapValue.fields || {});
+  return null;
+}
+function fields(f) { const o = {}; for (const k in f) o[k] = val(f[k]); return o; }
+function httpErr(status, msg) { const e = new Error(msg); e.status = status; return e; }
+
+// ---------- Web Push (RFC 8291 encryption + RFC 8292 VAPID) ----------
+const enc = new TextEncoder();
+function b64d(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function b64e(u) { u = new Uint8Array(u); let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function cat(...a) { const n = a.reduce((s, x) => s + x.length, 0), o = new Uint8Array(n); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; }
+async function hkdf(salt, ikm, info, bits) {
+  const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, k, bits));
+}
+export async function encrypt(sub, payload) {
+  const uaPub = b64d(sub.keys.p256dh), auth = b64d(sub.keys.auth);
+  const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', uaPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, eph.privateKey, 256));
+  const ikm = await hkdf(auth, shared, cat(enc.encode('WebPush: info\0'), uaPub, asPub), 256);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 128);
+  const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 96);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(enc.encode(payload), new Uint8Array([2]))));
+  const head = new Uint8Array(21); head.set(salt, 0); new DataView(head.buffer).setUint32(16, 4096); head[20] = 65;
+  return cat(head, asPub, ct);
+}
+let vapidKey = null;
+async function vapid(env, endpoint) {
+  const jwk = JSON.parse(env.VAPID_JWK);
+  if (!vapidKey) vapidKey = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', d: jwk.d, x: jwk.x, y: jwk.y, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const pub = b64e(cat(new Uint8Array([4]), b64d(jwk.x), b64d(jwk.y)));
+  const head = b64e(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const body = b64e(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: CONTACT })));
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, vapidKey, enc.encode(head + '.' + body));
+  return `vapid t=${head}.${body}.${b64e(sig)}, k=${pub}`;
+}
+async function pushTo(env, sub, note, urgency) {
+  try {
+    const bodyBytes = await encrypt(sub, JSON.stringify(note));
+    const r = await fetch(sub.endpoint, {
+      method: 'POST',
+      headers: { Authorization: await vapid(env, sub.endpoint), TTL: '86400', Urgency: urgency, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Topic: (note.tag || 'kinnfit').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) },
+      body: bodyBytes
+    });
+    console.log('push', new URL(sub.endpoint).hostname, r.status);
+    return r.status;
+  } catch (e) { return 0; }
+}

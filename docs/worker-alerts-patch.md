@@ -1,6 +1,6 @@
-# Push Worker change proposed for P6 alerts (not deployed)
+# Push Worker change for P6 alerts (prepared, not deployed)
 
-For the cloudflare-engineer. The Worker source is not in this repo, so this is a proposal written against what the app sends. Do not deploy as part of the app release; it is go-live row 22.
+**Status (3 Dec 2026): prepared, waiting for the owner to deploy.** The patched Worker, the unchanged deployed source (`original/`), a `wrangler.toml`, offline tests and the owner's steps are in [`worker/kinnfit-push/`](../worker/kinnfit-push/); start with [`DEPLOY.md`](../worker/kinnfit-push/DEPLOY.md). Go-live row 4 in `docs/REDESIGN-PLAN.md`. The text below is the original proposal; where it differs, the code in `worker/kinnfit-push/` is what counts (for example the group of a push kind is mapped in `filter.mjs`, and `/unsub {all:true}` already deleted the KV entry, which now includes the alerts).
 
 ## What the app now sends
 
@@ -53,4 +53,4 @@ The app does not call `/send` for challenges. If wanted: accept `{t:'chal', c:<c
 
 ## Related note from P5 (row 18)
 
-New Clubs have no `going` list on the public document; the Worker should read `huddles/{id}/private/detail` or use the notice text for `hjoin`, `hok` and `hask`.
+New Clubs have no `going` list on the public document. Done in the patch: for `hjoin` and `hok` on a v4 Club (`v: 2`) the Worker reads `huddles/{id}/private/detail` with the sender's own login (the rules let only the host and people going read it, so a stranger gets 403); `hask` already needs only the public summary. The Club and challenge notices the app writes (`club_*`, `chal_*`) never go through the Worker (the app does not call `/send` for them), so they are inbox-only; the filter still knows their groups. The Club chat call `{t:'hmsg'}` is not handled by the deployed Worker either (it answers 400 and the app ignores it); adding it needs the app to send the message id, so it is left as a follow-up.
