@@ -21,14 +21,14 @@ export function grievanceContact(fallback) {
 // ---------------- India helplines (owner to check the numbers before go-live) ----------------
 export const HELPLINES = [
   { id: 'emergency', number: '112', name: 'Emergency', note: 'Police, fire and ambulance. Free, from any phone in India.' },
-  { id: 'cyber', number: '1930', name: 'Cyber crime helpline', note: 'Online abuse, blackmail, scams and intimate images shared without consent. You can also report at cybercrime.gov.in.', url: 'https://cybercrime.gov.in' },
-  { id: 'child', number: '1098', name: 'CHILDLINE', note: 'For a child who is in danger or needs help.' },
-  { id: 'women', number: '181', name: 'Women helpline', note: 'Support for women in distress.' },
-  { id: 'mind', number: '14416', name: 'Tele-MANAS', note: 'Free mental health support, 24 hours a day.' }
+  { id: 'cyber', number: '1930', name: 'Cyber crime helpline', note: 'Mainly for online money fraud: call straight away. Report online abuse, blackmail and intimate images shared without consent at cybercrime.gov.in.', url: 'https://cybercrime.gov.in' },
+  { id: 'child', number: '1098', name: 'CHILDLINE', note: 'For a child who is in danger or needs help. Also reachable through 112.' },
+  { id: 'women', number: '181', name: 'Women helpline', note: 'Support for women in distress. Also reachable through 112.' },
+  { id: 'mind', number: '14416', name: 'Tele-MANAS', note: 'Free mental health support, 24 hours a day, in 20 languages. Also 1800-891-4416.' }
 ];
 export const telHref = n => 'tel:' + String(n).replace(/[^0-9+]/g, '');
 export const CYBER_URL = 'https://cybercrime.gov.in';
-export const DPB_URL = 'https://www.dpb.gov.in';
+export const DPB_URL = 'https://dpbi.gov.in'; // checked 3 Dec 2026 (dpb.gov.in does not resolve)
 
 // ---------------- report reasons (LC-11) ----------------
 // Child sexual abuse or exploitation stays first (Google Play child-safety standards). urgent = show the 112 / 1930 panel before details.

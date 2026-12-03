@@ -145,7 +145,7 @@ _None yet._
 | P7-06 | low | F13 | ui4/p7.js | Report details F13-02 "Include the last 10 messages" is not built. "Also block" is offered after the report is sent, not before | Decide with the owner |
 | P7-07 | low | F14 | ui4/settings.js | Feedback history and the "5 a day" check across devices (F14-02, F14-03) are not built; the count is still per phone | Needs a counter document or App Check |
 | P7-08 | low | F6 | firestore.rules | A removed challenge member's score document stays in the database (the leaderboard only shows current members, and nobody can delete another person's score) | Accept; it goes when the challenge is deleted |
-| P7-09 | low | F13 | ui4/safety.js | Helpline numbers (112, 1930, 1098, 181, 14416) and the cybercrime.gov.in and dpb.gov.in links were written from memory | Owner to check before go-live (row 26) |
+| P7-09 | low | F13 | ui4/safety.js | Helpline numbers (112, 1930, 1098, 181, 14416) and the cybercrime.gov.in and dpb.gov.in links were written from memory | fixed 3 Dec 2026: checked against official sources; 112, 1930, 1098, 181, 14416 and cybercrime.gov.in are correct; the Board link was wrong (dpb.gov.in does not resolve) and is now dpbi.gov.in |
 
 ## Found in P8 (4.0.0 release candidate), not fixed
 | ID | Sev | Area | Where | What | Plan |
