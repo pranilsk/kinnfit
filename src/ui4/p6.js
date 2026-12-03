@@ -7,7 +7,7 @@ import * as G from './progress.js';
 import * as CH from './challenges.js';
 import * as AL from './alerts.js';
 import * as CO from './couples.js';
-import {REG, st, U, S, SO, online, ls, act, btn, ghost, small, ibtn, chip, banner, empty, field, page, sheet, face, nm, push, pop, replace, draw, openSheet, closeSheet, closeAll, offlineNote, isFriend} from './p4x.js';
+import {REG, st, U, S, SO, online, ls, act, btn, ghost, small, ibtn, chip, banner, empty, field, page, sheet, face, nm, push, pop, replace, draw, openSheet, closeSheet, closeAll, offlineNote, isFriend, openReport} from './p4x.js';
 import * as X from './p6x.js';
 import {A, ps, me, toast, redraw} from './p6x.js';
 import * as PC from './p6c.js';
@@ -182,16 +182,32 @@ REG.views.chdet = t => {
   let board;
   if (ps.scoreLoading[c.id] && !(ps.scores[c.id] || []).length) board = '<div class="k-skel k-skel--block"></div>';
   else if (ps.scoreErr[c.id] && !(ps.scores[c.id] || []).length) board = banner('error', 'alert', esc(ps.scoreErr[c.id]), small('Try again', 'chscores', {d: {id: c.id}}));
-  else board = `<div class="k-list" role="list" aria-label="Leaderboard">${rows.map(r => `<div class="k-row k-row--static k6-lbrow${r.uid === me() ? ' is-me' : ''}" role="listitem"><span class="k6-rank num" aria-label="Rank ${r.rank}">${r.rank}</span>${face(r.uid, 36, r.uid === me() ? A().myName() : r.name || nm(r.uid))}<span class="k-row-main">${esc(r.uid === me() ? 'You' : r.name || first(nm(r.uid)))}${r.done ? ' <span class="k-tag k-tag--volt">Done</span>' : ''}<span class="k-progress k6-prog" role="progressbar" aria-label="${esc(r.uid === me() ? 'Your' : (r.name || 'Their') + '’s')} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}"><span style="width:${r.pct}%"></span></span></span><b class="num k6-val">${esc(CH.valueText(c.metric, r.total))}</b></div>`).join('')}</div>`;
+  else board = `<div class="k-list" role="list" aria-label="Leaderboard">${rows.map(r => `<div class="k-row k-row--static k6-lbrow${r.uid === me() ? ' is-me' : ''}" role="listitem"><span class="k6-rank num" aria-label="Rank ${r.rank}">${r.rank}</span>${face(r.uid, 36, r.uid === me() ? A().myName() : r.name || nm(r.uid))}<span class="k-row-main">${esc(r.uid === me() ? 'You' : r.name || first(nm(r.uid)))}${r.done ? ' <span class="k-tag k-tag--volt">Done</span>' : ''}<span class="k-progress k6-prog" role="progressbar" aria-label="${esc(r.uid === me() ? 'Your' : (r.name || 'Their') + '’s')} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}"><span style="width:${r.pct}%"></span></span></span><b class="num k6-val">${esc(CH.valueText(c.metric, r.total))}</b>${r.uid !== me() && mine ? ibtn('more', 'More about ' + (r.name || first(nm(r.uid))), 'chmem', {id: c.id, uid: r.uid}) : ''}</div>`).join('')}</div>`;
   const pend = (c.invited || []).map(u => first(nm(u))).filter(Boolean);
   const actions = [];
   if (mine && live && (c.members.length + (c.invited || []).length) < CH.MAX_PEOPLE) actions.push(btn('Invite friends', 'chinvite', {icon: 'plus', d: {id: c.id}}));
   if (mine && !creator && live) actions.push(ghost('Leave challenge', 'chleave', {d: {id: c.id}}));
   if (creator && live) actions.push(btn('End challenge', 'chend', {cls: 'k-btn--danger', d: {id: c.id}}));
   const body = `<div class="k4-body">${offlineNote()}${hero}${live && mine ? '' : !live ? banner('', 'trophy', 'This challenge has ended. This is the final leaderboard.') : ''}<h3 class="k-group-title">Leaderboard</h3>${board}
-    ${pend.length ? `<p class="k-help">Invited, not joined yet: ${esc(pend.join(', '))}</p>` : ''}<p class="k-help">${icon('lock', 14)} Only members see this. Scores come from each person’s own logs.</p>
+    ${pend.length ? `<p class="k-help">Invited, not joined yet: ${esc(pend.join(', '))}</p>` : ''}<p class="k-help">${icon('lock', 14)} Only members see this. Scores come from each person’s own logs.</p>${!creator && mine ? `<p class="k-help">${small('Report this challenge', 'chreport', {d: {id: c.id}})}</p>` : ''}
     ${actions.length ? `<div class="k4-stack">${actions.join('')}</div>` : ''}</div>`;
   return page(c.title, body, {right: ibtn('refresh', 'Refresh the leaderboard', 'chscores', {id: c.id})});
+};
+// v4.0.0-alpha.8 (P6 risks): report or block a member, report the challenge itself, and let the creator remove a member (P6-04).
+REG.clicks.chmem = b => { const c = X.chalById(b.dataset.id); if (c) openSheet({t: 'chmem', id: c.id, uid: b.dataset.uid}); };
+REG.sheets.chmem = s => {
+  const c = X.chalById(s.id); if (!c) return '';
+  const n = (((ps.scores[c.id] || []).find(x => x.uid === s.uid) || {}).name) || first(nm(s.uid)), creator = c.by === me(), live = CH.isLive(c, Date.now());
+  const r = (ic, label, k, cls) => `<button type="button" class="k-row is-link ${cls || ''}" ${act(k, {id: c.id, uid: s.uid})}>${icon(ic, 22)}<span class="k-row-main">${esc(label)}</span></button>`;
+  return sheet(n, `<div class="k-list">${r('flag', 'Report ' + n, 'chmemreport')}${r('ban', 'Block ' + n, 'chmemblock', 'k-row--danger')}${creator && live && s.uid !== me() ? r('logout', 'Remove ' + n + ' from the challenge', 'chmemremove', 'k-row--danger') : ''}</div>`);
+};
+REG.clicks.chmemreport = b => { const c = X.chalById(b.dataset.id); if (!c) return; closeSheet(); const n = (((ps.scores[c.id] || []).find(x => x.uid === b.dataset.uid) || {}).name) || first(nm(b.dataset.uid)); openReport({title: 'Report ' + n, chat: 'challenge', msg: c.id, about: b.dataset.uid, text: 'Member of the challenge "' + c.title + '": ' + n}); };
+REG.clicks.chmemblock = b => { closeSheet(); if (REG.clicks.block) REG.clicks.block({dataset: {uid: b.dataset.uid}}); };
+REG.clicks.chreport = b => { const c = X.chalById(b.dataset.id); if (c) openReport({title: 'Report challenge', chat: 'challenge', msg: c.id, about: c.by, text: 'Challenge: ' + c.title}); };
+REG.clicks.chmemremove = async b => {
+  const c = X.chalById(b.dataset.id); if (!c) return; closeSheet();
+  const n = first(nm(b.dataset.uid)), ok = await confirmDialog({title: 'Remove ' + n + '?', body: n + ' is taken off the leaderboard and cannot be invited or rejoin this challenge. They are not told why.', confirmLabel: 'Remove ' + n, cancelLabel: 'Keep them', danger: true}); if (!ok) return;
+  if (await X.removeMember(c, b.dataset.uid)) { redraw(); toast(n + ' was removed.'); }
 };
 REG.clicks.chscores = b => { X.syncScores().then(() => X.loadScores(b.dataset.id, true)); };
 REG.clicks.chleave = async b => {

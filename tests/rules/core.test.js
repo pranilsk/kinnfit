@@ -1327,3 +1327,242 @@ test('P6 couples: the neutral "ended partner sharing" notice (partner_end) goes 
   await assertSucceeds(setDoc(doc(verified('alice'), 'notifs/bob/items/pend_alice'), note({ kind: 'partner_end', text: '' })));
   await assertFails(setDoc(doc(verified('alice'), 'notifs/zed/items/pend_alice'), note({ kind: 'partner_end', text: '' })));
 });
+
+// ===== P7 (4.0.0-alpha.8): report status and outcome, owner notices, suspension, challenge member removal =====
+const REP = (o = {}) => ({ by: 'alice', chat: 'post', msg: 'public/bob/events/e1', about: 'bob', text: 'Bob: hello', reason: 'Spam', note: '', at: serverTimestamp(), status: 'open', ...o });
+const putReport = (uid, id, o = {}) => setDoc(doc(verified(uid), 'reports/' + id), REP({ by: uid, ...o }));
+const OWNER_UPD = (o = {}) => ({ status: 'actioned', outcome: 'action', hist: [{ s: 'actioned', t: 1 }], upd: serverTimestamp(), ...o });
+
+test('P7 SEC-16: a report must have typed fields and a server time; the old shape without status still works', async () => {
+  await assertSucceeds(putReport('alice', 'r1'));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'reports/r2'), { by: 'alice', reason: 'spam', note: '', text: 'x' })); // a cached 3.x app
+  await assertFails(putReport('alice', 'r3', { at: Timestamp.fromMillis(5) })); // an invented time
+  await assertFails(putReport('alice', 'r4', { at: 1700000000000 }));
+  await assertFails(putReport('alice', 'r5', { chat: 12 }));
+  await assertFails(putReport('alice', 'r6', { msg: 'x'.repeat(201) }));
+  await assertFails(putReport('alice', 'r7', { about: ['bob'] }));
+  await assertFails(putReport('alice', 'r8', { text: { a: 1 } }));
+  await assertFails(putReport('alice', 'r9', { by: 'bob' })); // someone else's name
+});
+test('P7: a new report starts open; the reporter cannot set a status, an outcome or any owner field on create', async () => {
+  await assertFails(putReport('alice', 'r1', { status: 'actioned' }));
+  await assertFails(putReport('alice', 'r2', { status: 'dismissed' }));
+  await assertFails(putReport('alice', 'r3', { outcome: 'action' }));
+  await assertFails(putReport('alice', 'r4', { hist: [] }));
+  await assertFails(putReport('alice', 'r5', { upd: serverTimestamp() }));
+  await assertSucceeds(putReport('alice', 'r6', { status: 'open' }));
+});
+test('P7: only the owner writes status, outcome, hist and upd; the reporter cannot change a report after creating it', async () => {
+  await seed('reports/r1', { by: 'alice', chat: 'post', msg: 'm', about: 'bob', text: 'x', reason: 'Spam', note: '', at: 1, status: 'open' });
+  for (const patch of [{ status: 'dismissed' }, { outcome: 'none' }, { text: 'edited' }, { hist: [] }, { note: 'more' }]) await assertFails(updateDoc(doc(verified('alice'), 'reports/r1'), patch));
+  await assertFails(updateDoc(doc(verified('bob'), 'reports/r1'), OWNER_UPD())); // the person reported cannot either
+  await assertSucceeds(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD()));
+  await assertSucceeds(updateDoc(doc(owner(), 'reports/r1'), { status: 'reviewing', outcome: deleteField(), hist: [{ s: 'reviewing', t: 2 }], upd: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ status: 'dismissed', outcome: 'none' })));
+  await assertSucceeds(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ status: 'reviewing', outcome: 'info' })));
+});
+test('P7: the owner can only set known statuses and outcomes, and only these fields, with the server time', async () => {
+  await seed('reports/r1', { by: 'alice', reason: 'Spam', text: 'x', note: '', at: 1, status: 'open' });
+  await assertFails(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ status: 'closed' })));
+  await assertFails(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ status: 7 })));
+  await assertFails(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ outcome: 'banned' })));
+  await assertFails(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ upd: Timestamp.fromMillis(5) })));
+  await assertFails(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ hist: Array.from({ length: 13 }, (_, i) => ({ s: 'open', t: i })) })));
+  await assertFails(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ text: 'rewritten' }))); // the report itself is evidence
+  await assertFails(updateDoc(doc(owner(), 'reports/r1'), OWNER_UPD({ by: 'bob' })));
+});
+test('P7: the reporter reads their own report and its status; nobody else does; the reporter can still withdraw it', async () => {
+  await seed('reports/r1', { by: 'alice', reason: 'Spam', text: 'x', note: '', at: 1, status: 'reviewing', outcome: 'info' });
+  await assertSucceeds(getDoc(doc(verified('alice'), 'reports/r1')));
+  await assertSucceeds(getDocs(query(collection(verified('alice'), 'reports'), where('by', '==', 'alice'), limit(30))));
+  await assertFails(getDoc(doc(verified('bob'), 'reports/r1')));
+  await assertFails(getDocs(query(collection(verified('bob'), 'reports'), where('by', '==', 'alice'), limit(30))));
+  await assertSucceeds(getDoc(doc(owner(), 'reports/r1')));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'reports/r1')));
+});
+const OWNER_NOTE = (o = {}) => ({ from: 'owner', fromName: 'KinnFit', kind: 'report_update', text: 'Update on report K7F2: we took action.', ref: 'rep:r1', at: serverTimestamp(), ...o });
+test('P7: only the owner can send a report_update notice, to anyone, with an id that ends with the owner uid', async () => {
+  await assertSucceeds(setDoc(doc(owner(), 'notifs/alice/items/ru_r1_actioned_owner'), OWNER_NOTE()));
+  await assertSucceeds(setDoc(doc(owner(), 'notifs/alice/items/ru_r1_actioned_owner'), OWNER_NOTE({ text: 'Updated text' }))); // the owner may re-send
+  await assertFails(setDoc(doc(owner(), 'notifs/alice/items/ru_r1_wrong'), OWNER_NOTE())); // id must end with the sender
+  await assertFails(setDoc(doc(owner(), 'notifs/alice/items/ru_r2_owner'), OWNER_NOTE({ kind: 'shoutout' }))); // only report_update from this path
+  await assertFails(setDoc(doc(owner(), 'notifs/alice/items/ru_r3_owner'), OWNER_NOTE({ ref: 'chat:r1' })));
+  await assertFails(setDoc(doc(owner(), 'notifs/alice/items/ru_r4_owner'), OWNER_NOTE({ text: 'x'.repeat(141) })));
+  await assertFails(setDoc(doc(owner(), 'notifs/alice/items/ru_r5_owner'), OWNER_NOTE({ extra: 1 })));
+  await assertFails(setDoc(doc(owner(), 'notifs/alice/items/ru_r6_owner'), OWNER_NOTE({ from: 'someone' })));
+  await assertFails(setDoc(doc(owner(), 'notifs/alice/items/ru_r7_owner'), OWNER_NOTE({ at: Timestamp.fromMillis(3) })));
+  await assertFails(setDoc(doc(owner(), 'notifs/owner/items/ru_r8_owner'), OWNER_NOTE())); // not to yourself
+});
+test('P7: nobody else can forge a report_update or a report notice, not even a friend', async () => {
+  await friends('alice', 'bob');
+  await assertFails(setDoc(doc(verified('bob'), 'notifs/alice/items/ru_r1_bob'), OWNER_NOTE({ from: 'bob' })));
+  await assertFails(setDoc(doc(verified('bob'), 'notifs/alice/items/ru_r2_bob'), OWNER_NOTE({ from: 'bob', kind: 'report' })));
+  await assertFails(setDoc(doc(verified('carol'), 'notifs/alice/items/ru_r3_carol'), OWNER_NOTE({ from: 'carol' })));
+  await seed('notifs/alice/items/ru_r1_actioned_owner', OWNER_NOTE({ at: 1 }));
+  await assertFails(updateDoc(doc(verified('bob'), 'notifs/alice/items/ru_r1_actioned_owner'), { text: 'changed' }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'notifs/alice/items/ru_r1_actioned_owner'), { rd: true })); // the reporter marks it read (P6)
+});
+test('P7: the owner can read one reported item by its id (private post, comment, message, group, Club message); others cannot; no listing', async () => {
+  await seed('public/bob/events/e1', { kind: 'win', text: 'x', at: 1, aud: 'close' });
+  await seed('public/bob/events/e1/comments/c1', { from: 'bob', name: 'Bob', text: 'x', at: 1 });
+  await seed('chats/c1', { type: 'dm', members: ['bob', 'carol'] });
+  await seed('chats/c1/messages/m1', { from: 'bob', text: 'x', at: 1 });
+  await seedClub('h1');
+  await seed('huddles/h1/messages/m1', { from: 'alice', text: 'x', at: 1 });
+  await seedChal('c1', { members: ['alice'] });
+  for (const p of ['public/bob/events/e1', 'public/bob/events/e1/comments/c1', 'chats/c1', 'chats/c1/messages/m1', 'huddles/h1/messages/m1', CHP('c1')]) {
+    await assertSucceeds(getDoc(doc(owner(), p)));
+    await assertFails(getDoc(doc(verified('zed'), p)));
+  }
+  await assertFails(getDocs(query(collection(owner(), 'chats/c1/messages'), limit(10)))); // a message is read only by id, from a report
+  await assertFails(getDoc(doc(owner(), 'users/bob'))); // the private profile and logs stay private
+  await assertFails(getDoc(doc(owner(), 'users/bob/days/2026-12-01')));
+});
+
+// Suspension (US-073): suspended/{uid} is written only by the owner; a suspended person is refused on the main write paths, reads are untouched.
+test('P7 suspended: only the owner writes suspended/{uid}; the person reads their own; strangers do not; the owner can unsuspend', async () => {
+  await assertSucceeds(setDoc(doc(owner(), 'suspended/zed'), { at: serverTimestamp(), ref: 'r1' }));
+  await assertSucceeds(setDoc(doc(owner(), 'suspended/zed'), { at: serverTimestamp() })); // replace
+  await assertSucceeds(getDoc(doc(verified('zed'), 'suspended/zed')));
+  await assertFails(getDoc(doc(verified('alice'), 'suspended/zed')));
+  await assertSucceeds(getDoc(doc(owner(), 'suspended/zed')));
+  await assertFails(setDoc(doc(verified('zed'), 'suspended/zed2'), { at: serverTimestamp() }));
+  await assertFails(setDoc(doc(verified('alice'), 'suspended/bob'), { at: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(verified('zed'), 'suspended/zed'))); // cannot lift their own
+  await assertFails(setDoc(doc(owner(), 'suspended/owner'), { at: serverTimestamp() })); // the owner cannot lock themselves out
+  await assertFails(setDoc(doc(owner(), 'suspended/zed3'), { at: serverTimestamp(), extra: 1 }));
+  await assertFails(setDoc(doc(owner(), 'suspended/zed4'), { at: Timestamp.fromMillis(2) }));
+  await assertFails(setDoc(doc(owner(), 'suspended/zed5'), { at: serverTimestamp(), ref: 'x'.repeat(41) }));
+  await assertFails(getDoc(doc(anon(), 'suspended/zed')));
+  await assertSucceeds(deleteDoc(doc(owner(), 'suspended/zed')));
+  assert.equal((await seedGet('suspended/zed')).exists(), false);
+});
+// Each case runs as a person in good standing (must succeed) and as a suspended person (zed, must fail), then zed is let back in (must succeed).
+const bothWays = async (setup, op, good = 'alice') => {
+  await env.clearFirestore();
+  await seed('suspended/zed', { at: 1 });
+  await setup();
+  await assertSucceeds(op(good));
+  await env.clearFirestore();
+  await seed('suspended/zed', { at: 1 });
+  await setup();
+  await assertFails(op('zed'));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'suspended/zed')); });
+  await assertSucceeds(op('zed'));
+};
+test('P7 suspended: posts, comments, reactions and comment counts are refused (a count can still go down)', async () => {
+  const bobPost = () => Promise.all([friends('alice', 'bob'), friends('zed', 'bob'), seed('public/bob/events/e1', { kind: 'win', text: 'x', at: 1, nc: 1 })]);
+  await bothWays(async () => {}, (u) => setDoc(doc(verified(u), `public/${u}/events/e9`), evt()));
+  await bothWays(bobPost, (u) => setDoc(doc(verified(u), 'public/bob/events/e1/comments/c' + u), { from: u, name: u, text: 'hi', at: serverTimestamp() }));
+  await bothWays(bobPost, (u) => updateDoc(doc(verified(u), 'public/bob/events/e1'), { ['reactions.' + u]: '💪' }));
+  await bothWays(bobPost, (u) => updateDoc(doc(verified(u), 'public/bob/events/e1'), { nc: 2 }));
+  await env.clearFirestore(); await seed('suspended/zed', { at: 1 }); await bobPost();
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'public/bob/events/e1'), { nc: 0 })); // taking a comment away (account deletion) is allowed
+});
+test('P7 suspended: chats, messages, plans, group invites, requests and friendships are refused', async () => {
+  await bothWays(async () => {}, (u) => setDoc(doc(verified(u), 'chats/g' + u), { type: 'group', name: 'Crew', members: [u], admins: [u], createdBy: u }));
+  const dm = (u) => `chats/${u < 'bob' ? u + '_bob' : 'bob_' + u}`;
+  const dms = () => Promise.all([friends('alice', 'bob'), friends('zed', 'bob'), seed('chats/alice_bob', { type: 'dm', members: ['alice', 'bob'] }), seed('chats/bob_zed', { type: 'dm', members: ['bob', 'zed'] })]);
+  await bothWays(dms, (u) => setDoc(doc(verified(u), dm(u) + '/messages/m1'), { from: u, text: 'hi', at: serverTimestamp() }));
+  await bothWays(() => Promise.all([dms(), seed('chats/alice_bob/messages/m1', { from: 'bob', text: 'x', at: 1 }), seed('chats/bob_zed/messages/m1', { from: 'bob', text: 'x', at: 1 })]),
+    (u) => updateDoc(doc(verified(u), dm(u) + '/messages/m1'), { ['rx.' + u]: '👍' }));
+  await bothWays(() => Promise.all([friends('alice', 'dave'), friends('zed', 'dave'), seed('chats/ga', { type: 'group', name: 'A', members: ['alice'], admins: ['alice'], createdBy: 'alice' }), seed('chats/gz', { type: 'group', name: 'Z', members: ['zed'], admins: ['zed'], createdBy: 'zed' })]),
+    (u) => inviteTo(u, u === 'alice' ? 'ga' : 'gz', 'dave', []));
+  const gp = () => seed('chats/gp', { type: 'group', name: 'Crew', members: ['alice', 'zed'], admins: ['alice', 'zed'], createdBy: 'alice' });
+  await bothWays(gp, (u) => setDoc(doc(verified(u), 'chats/gp/plans/p' + u), plan({ by: u, going: [u] })));
+  await bothWays(gp, (u) => updateDoc(doc(verified(u), 'chats/gp'), { name: 'Renamed' })); // renaming the group
+  await bothWays(async () => {}, (u) => setDoc(doc(verified(u), `requests/${u}_bob`), request(u, 'bob')));
+  await bothWays(() => Promise.all([seed('requests/bob_alice', { from: 'bob', to: 'alice', fromName: 'B', toName: 'A', at: Timestamp.now() }), seed('requests/bob_zed', { from: 'bob', to: 'zed', fromName: 'B', toName: 'Z', at: Timestamp.now() })]),
+    (u) => setDoc(doc(verified(u), 'friends/' + (u < 'bob' ? u + '_bob' : 'bob_' + u)), { members: [u, 'bob'], at: serverTimestamp() }));
+});
+test('P7 suspended: notices and Club writes (create, join, join the line, ask, chat) are refused', async () => {
+  await bothWays(() => Promise.all([friends('alice', 'bob'), friends('zed', 'bob')]), (u) => setDoc(doc(verified(u), `notifs/bob/items/n1_${u}`), note({ from: u })));
+  await bothWays(async () => {}, (u) => createClub(u, 'h' + u));
+  await bothWays(() => seedClub('h1', { cap: 5 }), (u) => joinBatch(u, 'h1', ['alice', u], { alice: 'alice', [u]: 'X' }, 2), 'carol');
+  await bothWays(() => seedClub('h1', { cap: 1 }), (u) => { const db = verified(u), b = writeBatch(db); b.update(doc(db, DET('h1')), { waitlist: [u], ['wnames.' + u]: 'X' }); b.update(doc(db, 'huddles/h1'), { wn: 1 }); return b.commit(); }, 'carol');
+  await bothWays(() => seedClub('h2', { mode: 'ask' }), (u) => setDoc(doc(verified(u), 'huddles/h2/asks/' + u), { name: 'X', at: serverTimestamp() }), 'carol');
+  await bothWays(() => seedClub('h1', { cap: 5 }, { going: ['alice', 'zed'], names: { alice: 'alice', zed: 'zed' }, }), (u) => setDoc(doc(verified(u), 'huddles/h1/messages/m' + u), { from: u, text: 'hi', at: serverTimestamp() }));
+});
+test('P7 suspended: a suspended host cannot edit their Club; challenges (create, invite, accept, score) are refused', async () => {
+  await seedClub('h1', { by: 'zed', cap: 5 }, { by: 'zed', going: ['zed'], names: { zed: 'Zed' } });
+  await seed('suspended/zed', { at: 1 });
+  await assertFails(updateDoc(doc(verified('zed'), DET('h1')), { note: 'Come to my house' }));
+  await assertFails(updateDoc(doc(verified('zed'), 'huddles/h1'), { title: 'Edited', edited: true }));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'suspended/zed')); });
+  await assertSucceeds(updateDoc(doc(verified('zed'), DET('h1')), { note: 'Bring water' }));
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'huddles/h1'), { title: 'Edited', edited: true }));
+  await bothWays(async () => {}, (u) => createChal(u, 'c' + u));
+  await bothWays(() => Promise.all([friends('alice', 'dave'), friends('zed', 'dave'), seedChal('c1', { members: ['alice', 'zed'] })]), (u) => invite(u, 'c1', 'dave'));
+  await bothWays(() => seedChal('c1', { members: ['alice'], invited: ['zed', 'bob'], invby: { zed: 'alice', bob: 'alice' } }), (u) => acceptChal(u, 'c1'), 'bob');
+  await bothWays(() => seedChal('c1', { members: ['alice', 'zed'] }), (u) => putScore(u, 'c1'));
+});
+test('P7 suspended: leaving and deleting still work, so account deletion and the data export are never blocked', async () => {
+  await friends('alice', 'zed');
+  await seed('suspended/zed', { at: 1 });
+  await seed('users/zed', { name: 'Zed' });
+  await seed('public/zed/events/e1', { kind: 'win', text: 'x', at: 1 });
+  await seed('public/zed/events/e1/comments/c1', { from: 'zed', name: 'Zed', text: 'x', at: 1 });
+  await seed('chats/g1', { type: 'group', name: 'Crew', members: ['alice', 'zed'], admins: ['alice', 'zed'], createdBy: 'alice', lastBy: 'zed' });
+  await seed('chats/g1/messages/m1', { from: 'zed', text: 'x', at: 1 });
+  await seed('chats/g1/plans/p1', { by: 'alice', title: 'Run', place: 'Park', when: Timestamp.fromMillis(Date.now() + 2 * DAY), going: ['alice', 'zed'], at: 1, msg: 'm1' });
+  await seed('chalslots/zed', { a: 'c1' });
+  await seedChal('c1', { members: ['alice', 'zed'] });
+  await seed(`${CHP('c1')}/scores/zed`, score({ name: 'zed' }));
+  await seedClub('h1', { cap: 3, n: 2 }, { going: ['alice', 'zed'], names: { alice: 'alice', zed: 'zed' } });
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'users/zed'), { deleting: true })); // the delete marker
+  await assertSucceeds(getDoc(doc(verified('zed'), 'chats/g1')));
+  await assertSucceeds(getDocs(query(collection(verified('zed'), 'chats/g1/messages'), where('from', '==', 'zed'), limit(50))));
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'chats/g1/plans/p1'), { going: ['alice'] }));
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'chats/g1/messages/m1')));
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'chats/g1'), { lastText: '', lastAt: serverTimestamp(), lastBy: 'zed' }));
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'chats/g1'), { members: ['alice'], admins: ['alice'] })); // leave
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'public/zed/events/e1/comments/c1')));
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'public/zed/events/e1')));
+  await assertSucceeds(joinBatch('zed', 'h1', ['alice'], { alice: 'alice' }, 1)); // leave a Club
+  await assertSucceeds(updateDoc(doc(verified('zed'), CHP('c1')), { members: arrayRemove('zed') })); // leave a challenge
+  await assertSucceeds(deleteDoc(doc(verified('zed'), `${CHP('c1')}/scores/zed`)));
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'chalslots/zed')));
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'friends/alice_zed')));
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'public/zed')));
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'users/zed')));
+});
+test('P7 suspended: leaving a Club with a promotion and leaving the waiting line work; reports stay open', async () => {
+  await seed('suspended/zed', { at: 1 });
+  await seedClub('h2', { cap: 2 }, { going: ['alice', 'zed'], names: { alice: 'A', zed: 'Z' }, waitlist: ['carol', 'dave'], wnames: { carol: 'C', dave: 'D' } });
+  const db = verified('zed'), b = writeBatch(db);
+  b.update(doc(db, DET('h2')), { going: ['alice', 'carol'], names: { alice: 'A', carol: 'C' }, waitlist: ['dave'], wnames: { dave: 'D' } });
+  b.update(doc(db, 'huddles/h2'), { n: 2, wn: 1 });
+  await assertSucceeds(b.commit()); // leave + promote
+  await seedClub('h3', { cap: 2 }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'B' }, waitlist: ['zed'], wnames: { zed: 'Z' } });
+  const d2 = verified('zed'), c = writeBatch(d2); c.update(doc(d2, DET('h3')), { waitlist: [], wnames: {} }); c.update(doc(d2, 'huddles/h3'), { wn: 0 });
+  await assertSucceeds(c.commit()); // leave the line
+  await assertSucceeds(putReport('zed', 'r1'));
+});
+
+// P6 follow-up (P6-04): the creator can remove a member; the person cannot be invited or accept again.
+const removeMember = (uid, cid, who) => updateDoc(doc(verified(uid), CHP(cid)), { members: arrayRemove(who), nope: arrayUnion(who) });
+test('P7 challenges: only the creator removes a member, one at a time, who then cannot be invited or accept again', async () => {
+  await friends('alice', 'bob'); await friends('carol', 'bob');
+  await seedChal('c1', { members: ['alice', 'bob', 'carol'] });
+  await assertFails(removeMember('bob', 'c1', 'carol')); // not the creator
+  await assertFails(removeMember('alice', 'c1', 'alice')); // the creator cannot remove themselves (they end it instead)
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { members: arrayRemove('bob') })); // without the removed list this is not allowed
+  await assertFails(updateDoc(doc(verified('alice'), CHP('c1')), { members: ['alice'], nope: ['bob', 'carol'] })); // two at once
+  await assertFails(removeMember('alice', 'c1', 'zed')); // not a member
+  await assertSucceeds(removeMember('alice', 'c1', 'bob'));
+  assert.deepEqual((await seedGet(CHP('c1'))).data().members, ['alice', 'carol']);
+  await assertFails(invite('carol', 'c1', 'bob')); // a member tries to bring them back
+  await assertFails(invite('alice', 'c1', 'bob'));
+  await seed(CHP('c1'), chalDoc({ at: 1, members: ['alice'], nope: ['bob'], invited: ['bob'], invby: { bob: 'alice' } })); // an old invite still on the list
+  await assertFails(acceptChal('bob', 'c1'));
+});
+test('P7 challenges: removal needs a running challenge; the list is capped; leaving still works for everyone else', async () => {
+  await seedChal('c1', { members: ['alice', 'bob'], ended: true, endedAt: Timestamp.now() });
+  await assertFails(removeMember('alice', 'c1', 'bob')); // already ended
+  await seedChal('c2', { members: ['alice', 'bob'], nope: Array.from({ length: 20 }, (_, i) => 'x' + i) });
+  await assertFails(removeMember('alice', 'c2', 'bob')); // 21 would be too many
+  await seedChal('c3', { members: ['alice', 'bob'] });
+  await assertSucceeds(updateDoc(doc(verified('bob'), CHP('c3')), { members: arrayRemove('bob') })); // bob leaves on his own
+  await assertSucceeds(createChal('alice', 'c4')); // new challenges still start with no removed list
+  await assertFails(createChal('alice', 'c5', { nope: ['bob'] }));
+});

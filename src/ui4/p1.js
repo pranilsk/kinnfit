@@ -30,7 +30,8 @@ function focusInvalid(){ setTimeout(()=>{const el=document.querySelector('[aria-
 // ---------------- what app.js asks for ----------------
 export function authHTML(){
   const v=view();
-  if(v.suspended) return AUTH.unavailableHTML({email:A.supportEmail()});
+  if(v.suspended&&v.suspDel&&A.getU()) return AUTH.unavailableHTML({deleting:true,susp:true,err:v.fd&&v.fd.err,busy:v.fd&&v.fd.busy});
+  if(v.suspended) return AUTH.unavailableHTML({email:A.supportEmail(),signedIn:!!(A.getU()&&v.suspendedIn)});
   if(v.finishDelete) return AUTH.unavailableHTML({deleting:true,err:v.fd&&v.fd.err,busy:v.fd&&v.fd.busy});
   const m=v.authMode;
   if(m==='u18'||(m==='signup'&&AUTH.underageLocked(A.ls))) return AUTH.notEligibleHTML();
@@ -68,7 +69,7 @@ function ctx(){
   const next=S.usernameChangedAt?S.usernameChangedAt+30*864e5:0;
   return {email:U.email||'',emailVerified:!!U.emailVerified,name:(S.profile&&S.profile.name)||'',username:S.username||'',private:S.private!==false,shareBday:S.shareBday===true,theme:S.theme||'auto',
     away:S.away===true,blocked:(S.blocked||[]).length,pushOn:A.pushOn(),usernameNext:next>Date.now()?next:0,offline:!online(),version:A.VERSION,isOwner:A.isAdminUser(),
-    contactEmail:A.supportEmail(),standalone:A.isStandalone(),lastExport:A.ls.get('kinn-last-export')||''};
+    contactEmail:A.supportEmail(),standalone:A.isStandalone(),lastExport:A.ls.get('kinn-last-export')||'',checkAt:+(A.ls.get('kinn-checkup-'+(U.uid||''))||0)||0};
 }
 const coolLeft=t=>t&&t>Date.now()?Math.ceil((t-Date.now())/1000):0;
 

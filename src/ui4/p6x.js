@@ -106,6 +106,8 @@ export async function loadChals(force) {
   ps.chalLoading = true; ps.chalErr = ''; redraw();
   try {
     const [mine, inv] = await Promise.all([fb().list('challenges', {where: [['members', 'array-contains', me()]], limit: 20}), fb().list('challenges', {where: [['invited', 'array-contains', me()]], limit: 10})]);
+    const safeT = c => Object.assign(c, {title: A().maskBad ? A().maskBad(c.title) : c.title}); // v4.0.0-alpha.8: a title from another app version is masked on screen
+    mine.forEach(safeT); inv.forEach(safeT);
     ps.chals = mine; ps.inv = inv.filter(c => !(c.members || []).includes(me()) && !blockedList().includes((c.invby || {})[me()] || c.by)); ps.chalAt = Date.now();
     A().ensurePubs([...mine, ...inv].map(c => c.by)).then(redraw).catch(() => {});
   } catch (e) { console.warn('challenges', e); ps.chalErr = 'Couldn’t load challenges. Check your connection and try again.'; }
@@ -115,7 +117,7 @@ export async function loadScores(id, force) {
   if (!online() || ps.scoreLoading[id]) return;
   if (!force && ps.scoreAt[id] && Date.now() - ps.scoreAt[id] < 60000) return;
   ps.scoreLoading[id] = true; ps.scoreErr[id] = ''; redraw();
-  try { const rows = await fb().list(`challenges/${id}/scores`, {limit: 30}); ps.scores[id] = rows.map(r => Object.assign(r, {uid: r.id})); ps.scoreAt[id] = Date.now(); }
+  try { const rows = await fb().list(`challenges/${id}/scores`, {limit: 30}); ps.scores[id] = rows.map(r => Object.assign(r, {uid: r.id, name: A().maskBad ? A().maskBad(r.name) : r.name})); ps.scoreAt[id] = Date.now(); }
   catch (e) { ps.scoreErr[id] = 'Couldn’t load the leaderboard. Try again.'; }
   ps.scoreLoading[id] = false; redraw();
 }
@@ -182,6 +184,13 @@ export async function leaveChallenge(ch) {
     await fb().batch([{op: 'update', path: 'challenges/' + ch.id, data: {members: fb().arrDel(me())}}, {op: 'delete', path: `challenges/${ch.id}/scores/${me()}`}]);
     ps.chals = ps.chals.filter(c => c.id !== ch.id); delete ps.last[ch.id]; return true;
   } catch (e) { toast('Couldn’t leave. Try again.'); return false; }
+}
+// P6-04: the creator removes one member; the rules put them on the challenge's nope list so they cannot be invited or accept again.
+export async function removeMember(ch, uid) {
+  try {
+    await fb().update('challenges/' + ch.id, {members: fb().arrDel(uid), nope: fb().arrAdd(uid)});
+    ch.members = (ch.members || []).filter(u => u !== uid); ch.nope = (ch.nope || []).concat([uid]); ps.scoreAt[ch.id] = 0; return true;
+  } catch (e) { toast('Couldn’t remove them. Try again.'); return false; }
 }
 export async function endChallenge(ch) {
   try {

@@ -3,6 +3,7 @@
 import {icon} from './icons.js';
 import {esc,validDay,ageOn,today} from './core/format.js';
 import {field,withError,stepHeader,banner,btn} from './core/forms.js';
+import {grievanceContact,GRIEVANCE_ACK,GRIEVANCE_RESOLVE} from './safety.js';
 
 // ---- the three lines shown on the "We've updated our terms" screen (LC-10). Edit when TERMS_VERSION changes. ----
 export const TERMS_CHANGES=[
@@ -159,19 +160,21 @@ export function resetHTML(rs,off){
 
 // ---- F1-10 Account unavailable (LC-20). Suspended, or a deletion that did not finish. ----
 export function unavailableHTML(o){
-  o=o||{}; const mail=o.email||'';
+  o=o||{}; const g=grievanceContact(o.email), mail=g.email||g.fallback; // the Grievance Officer address while it is set, else the app's contact address
   if(o.deleting){
+    const susp=!!o.susp; // v4.0.0-alpha.8: a suspended person can still delete their account (they keep the right to leave)
     return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('alert',32)}</span>
-      <h1 id="kst">Deleting your account isn’t finished</h1><p>Some of your data is still waiting to be deleted. Enter your password to finish. This can’t be undone.</p>
+      <h1 id="kst">${susp?'Delete your account':'Deleting your account isn’t finished'}</h1><p>${susp?'Enter your password to delete your account and everything in it. This can’t be undone.':'Some of your data is still waiting to be deleted. Enter your password to finish. This can’t be undone.'}</p>
       <form class="k-stack" data-k4form="finishdel" style="width:100%;max-width:320px" novalidate>
       ${field(withError({id:'fd-pw',label:'Password',type:'password',autocomplete:'current-password',required:true,k4in:'fd.pw'},o.err))}
-      <button type="submit" class="k-btn k-btn--danger"${o.busy?' disabled':''}>${o.busy?'Deleting…':'Finish deleting'}</button>
-      <button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button></form></section>`);
+      <button type="submit" class="k-btn k-btn--danger"${o.busy?' disabled':''}>${o.busy?'Deleting…':susp?'Delete my account':'Finish deleting'}</button>
+      ${susp?'<button type="button" class="k-btn k-btn--ghost" data-act="suspdelcancel">Cancel</button>':'<button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button>'}</form></section>`);
   }
+  const mailto=mail?'mailto:'+esc(mail)+'?subject='+encodeURIComponent('Suspended account'):'';
   return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('shield',32)}</span>
     <h1 id="kst">This account is suspended</h1>
-    <p>It broke our Community guidelines. If you think this is a mistake, email our Grievance Officer${mail?` at <a class="k-link" href="mailto:${esc(mail)}?subject=${encodeURIComponent('Suspended account')}">${esc(mail)}</a>`:' (see our Privacy Policy for the address)'}. We reply within 24 hours and resolve complaints within 15 days.</p>
-    <div class="k-dialog-actions" style="width:100%;max-width:320px">${mail?`<a class="k-btn k-btn--primary" href="mailto:${esc(mail)}?subject=${encodeURIComponent('Suspended account')}">Contact us</a>`:''}<button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button></div>
+    <p>It broke our Community guidelines. If you think this is a mistake, email our Grievance Officer${mail?` at <a class="k-link" href="${mailto}">${esc(mail)}</a>`:' (see our Privacy Policy for the address)'}. We reply within ${GRIEVANCE_ACK} and resolve complaints within ${GRIEVANCE_RESOLVE}.</p>
+    <div class="k-dialog-actions" style="width:100%;max-width:320px">${mail?`<a class="k-btn k-btn--primary" href="${mailto}">Contact us</a>`:''}${o.signedIn?'<button type="button" class="k-btn k-btn--ghost" data-act="suspexport">Download my data</button><button type="button" class="k-btn k-btn--ghost" data-act="suspdelete">Delete my account</button>':''}<button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button></div>
     <span class="k-code">Code: suspended</span></section>`);
 }
 

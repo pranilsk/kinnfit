@@ -12,11 +12,13 @@ import * as P4 from './ui4/p4.js';
 import * as CR4 from './ui4/crew.js';
 import * as P5 from './ui4/p5.js';
 import * as P6 from './ui4/p6.js';
+import * as P7 from './ui4/p7.js';
+import * as SF from './ui4/safety.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.0.0-alpha.7';
+const VERSION = '4.0.0-alpha.8';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 const TERMS_VERSION = '2026-11-30';
@@ -176,7 +178,7 @@ const SLOTS = ['Breakfast','Lunch','Snack','Dinner'];
 const ACTIVITY = [['Mostly sitting',1.2],['Light (1–3 days a week)',1.375],['Moderate (3–5 days)',1.55],['Very active (6–7 days)',1.725]];
 const GOALS = [['lose','Lose fat',-400],['keep','Stay where I am',0],['gain','Build muscle',250]];
 const FEEDBACK_TYPES = ['Idea','Bug','Slow loading','Lost data','Stats','Something else'];
-const REPORT_REASONS = ['Child sexual abuse or exploitation','This person is under 18','Threats or violence','Harassment or bullying','Sexual content or nudity','Scam, money or selling','Pretending to be someone else','Body shaming','Unsafe health advice','Spam','Something else'];
+const REPORT_REASONS = SF.REASON_LABELS; // v4.0.0-alpha.8 (LC-11): one list for every surface, in ui4/safety.js (child safety first; adds hate, self-harm and intimate images)
 const NUDGES = ['👋 Let’s move today?','🔥 Keep the streak going!','🏃 Walk later? I’m in.'];
 
 // ---------------- helpers ----------------
@@ -322,7 +324,7 @@ async function loadAll(){
   try{
     // Load the profile, stats and the last 5 weeks of logs at the same time (faster first screen, fewer database reads).
     const recentFrom=addDays(today(),-35);
-    const [u0,st,rows]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom})]);
+    const [u0,st,rows,susp]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null)]);
     let u=u0;
     if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()};await fb.set(`users/${U.uid}`,u,true);}
     S=emptyState();
@@ -333,6 +335,8 @@ async function loadAll(){
     S.stats=st||{joined:u.createdAt?dayKey(u.createdAt):today()};
     rows.forEach(addDayRow);
     S.sessions.sort((a,b)=>a.date<b.date?-1:1);
+    // v4.0.0-alpha.8 (US-073): the owner marked this account suspended. Show the suspended screen (export and delete still work); nothing social starts.
+    if(susp){view.suspended=true;view.suspendedIn=true;view.suspDel=false;view.screen='auth';render();return;}
     social.myCode=(u.code&&u.codeV===2)?u.code:await claimCode(u.code);
     if(S.profile){try{await claimUsername();}catch(e){}}
     if(S.profile&&(!S.challenge||(S.challenge.v!==2&&!S.challenge.hidden))){S.challenge={start:today(),v:2};saveUser({challenge:S.challenge});}
@@ -463,6 +467,7 @@ function startListeners(){
   watchNotifs();
   unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
   unsubs.push(P5.start()); // v4.0.0-alpha.6: my Clubs (hosting, going, requests) load in ui4/p5x.js
+  unsubs.push(P7.start()); // v4.0.0-alpha.8: checks suspended/{me} again at most every 20 minutes while the app is open
   unsubs.push(P6.start()); // v4.0.0-alpha.7: challenges (invites), alert reminders, and the Alerts settings live in ui4/p6*.js
   watchPartner();
   unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();render();},err));
@@ -1316,7 +1321,7 @@ function sheetHTML(){
       <form id="fbform" class="stack">
       <label class="label" for="fbtext">${s.kind==='Bug'||s.kind==='Lost data'?'What happened, and what were you doing just before?':s.kind==='Slow loading'?'Which screen was slow, and roughly how long did it take?':s.kind==='Stats'?'Which stats do you want to see?':'Tell us more'}</label>
       <textarea class="input" id="fbtext" rows="5" maxlength="2000" required></textarea>
-      <label class="check"><input type="checkbox" id="fbcontact" checked> You can email me about this</label>
+      <label class="check"><input type="checkbox" id="fbcontact"> You can email me about this (optional)</label>
       <button class="cta" type="submit">Send feedback ${ICON.arrow}</button></form>`;
   } else if(s.type==='hsafe'){
     inner=`<h2>Before you meet</h2><span class="sub">Clubs are meetups with people you may not know yet.</span>
@@ -1389,7 +1394,7 @@ function sheetHTML(){
       ${list.length?`<div class="list">${list.map(id=>{const n=(social.pubs[id]||{}).name||(view.blockNames||{})[id]||'Someone';return `<div class="item">${av(id,n,34)}<span class="grow name">${esc(n)}</span><button class="chip" data-act="unblock" data-uid="${esc(id)}">Unblock</button></div>`;}).join('')}</div>`:'<span class="small-note">You haven’t blocked anyone.</span>'}`;
   } else if(s.type==='report'){
     inner=`<h2>${esc(s.title||'Report message')}</h2><div class="quote">${esc(s.text)}</div><span class="sub">Reports are private. We review them and remove people who break the <a href="guidelines.html" target="_blank" rel="noopener">community guidelines</a>. Tip: take a screenshot first if you also plan to block.</span>
-      <div class="chips" role="group" aria-label="Reason">${REPORT_REASONS.map(x=>`<button class="chip" data-act="rreason" data-v="${x}" aria-pressed="${s.reason===x}">${x}</button>`).join('')}</div>
+      <div class="chips" role="group" aria-label="Reason">${REPORT_REASONS.map(x=>`<button class="chip" data-act="rreason" data-v="${x}" aria-pressed="${s.reason===x}">${x}</button>`).join('')}</div>${P7.urgentHTML(s.reason)}
       <form id="repform" class="stack"><label class="label" for="repnote">Anything else? (optional)</label><textarea class="input" id="repnote" rows="3" maxlength="1000"></textarea>
       <button class="cta" type="submit">Send report ${ICON.arrow}</button></form>`;
   } else if(s.type==='settings'){
@@ -1739,6 +1744,11 @@ async function deleteAccount(pw,onStep){
     return {ok:true};
   }catch(e){console.error(e);deleting=false;return {err:'Some data couldn’t be deleted yet. We’ll finish the next time you open KinnFit, or email us.'};}
 }
+// v4.0.0-alpha.8: Privacy checkup helpers (ui4/p7.js). noNudge true = friends can't nudge me; the area stays off until chosen again.
+function setNudge(noNudge){S.noNudge=noNudge===true;saveUser({noNudge:S.noNudge});lastPub='';publish();render();toast(S.noNudge?'Friends won’t see nudge buttons for you.':'Friends can nudge you again.');}
+function clearArea(){S.homeArea=null;saveUser({homeArea:null});render();toast('Your workouts no longer count for an area.');}
+// The owner marked this account suspended while the app was open: stop everything social and show the suspended screen.
+function suspendedNow(){if(view.suspended||!U)return;cancelTimers();stopListeners();closeChat();try{P7.closePages();}catch(e){}view.sheet=null;renderLayer();view.suspended=true;view.suspendedIn=true;view.suspDel=false;view.screen='auth';render();}
 // Settings helpers (used by ui4/p1.js)
 function setPrivate(on){S.private=on;saveUser({private:on});lastPub='';publish();render();toast(on?'Private: only your crew can see your achievements and posts.':'Public: anyone on KinnFit can see your achievements and posts.');}
 function setBirthday(on){S.shareBday=on;saveUser({shareBday:on});lastPub='';publish();render();toast(on?'Your crew will see your birthday (day and month).':'Your birthday is hidden from your crew.');}
@@ -2618,13 +2628,7 @@ function huddleSheetHTML(s){
 function isAdminUser(){return !!U&&(CFG.admins||[]).map(x=>String(x).toLowerCase()).includes(String(U.email||'').toLowerCase());}
 // Where the reported thing lives (TS-17). Report fields come from the reporter, so only known shapes are accepted,
 // and the owner sees the real stored text (not the reporter's copy) before removing anything.
-function reportPath(r){const c=String(r.chat||''),m=String(r.msg||''),id=/^[A-Za-z0-9_-]{1,128}$/;
-  if(c==='post'&&/^public\/[A-Za-z0-9_-]+\/events\/[A-Za-z0-9_-]+$/.test(m))return m;
-  if(c==='comment'&&/^public\/[A-Za-z0-9_-]+\/events\/[A-Za-z0-9_-]+\/comments\/[A-Za-z0-9_-]+$/.test(m))return m;
-  if(c==='huddle'&&id.test(m))return 'huddles/'+m;
-  if(c.startsWith('hud:')&&id.test(c.slice(4))&&id.test(m))return 'huddles/'+c.slice(4)+'/messages/'+m;
-  if(!['profile','nearby','post','comment','huddle'].includes(c)&&id.test(c)&&id.test(m))return 'chats/'+c+'/messages/'+m;
-  return null;}
+const reportPath=SF.reportPath; // v4.0.0-alpha.8: known shapes only, now also Club, group, challenge and profile reports (ui4/safety.js)
 function adminReportTools(r){const A=social.admin||{},k=(A.chk||{})[r.id],path=reportPath(r);
   const done=`<button class="chip" data-act="admdone" data-id="${esc(r.id)}">Close report</button>`;
   if(!path)return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${done}<span class="meta">To suspend this person: Firebase console › Authentication › find user ${esc(r.about)} › Disable account.</span></div>`;
@@ -2650,12 +2654,12 @@ function vAdmin(){
   const mx=Math.max(1,...days.map(d=>d.n)), W=320, H=110, bw=W/14;
   const chartSvg=`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Members who opened KinnFit each day, last 14 days">${days.map((d,i)=>`<rect x="${i*bw+3}" y="${H-18-(d.n/mx)*(H-30)}" width="${bw-6}" height="${(d.n/mx)*(H-30)}" rx="4" fill="${i===13?'var(--indigo)':'var(--lav)'}"><title>${short(d.k)}: ${d.n}</title></rect><text x="${i*bw+bw/2}" y="${H-18-(d.n/mx)*(H-30)-4}" text-anchor="middle">${d.n||''}</text>`).join('')}<text x="3" y="${H-4}">${short(days[0].k)}</text><text x="${W}" y="${H-4}" text-anchor="end">Today</text></svg>`;
   const fbList=A.fbk.err?`<span class="small-note">Couldn’t load feedback (${esc(A.fbk.err)}).</span>`:A.fbk.length?`<div class="list">${A.fbk.map(f=>`<div class="item" style="align-items:flex-start"><div class="grow"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip" style="padding:3px 9px;font-size:12px">${esc(f.type)}</span><span class="meta">${timeLabel(f.at)} · v${esc(f.version||'')} · ${esc(f.screen||'')}</span></div><div style="margin-top:6px;white-space:pre-wrap;font-size:14px">${esc(f.text)}</div>${f.email?`<a class="meta" href="mailto:${esc(f.email)}">${esc(f.email)}</a>`:''}</div></div>`).join('')}</div>`:'<span class="small-note">No feedback yet.</span>';
-  const repList=A.rep.err?`<span class="small-note">Couldn’t load reports (${esc(A.rep.err)}).</span>`:A.rep.length?`<div class="list">${A.rep.map(r=>`<div class="item" style="align-items:flex-start"><div class="grow"><div class="name">${esc(r.reason)}</div><div class="quote" style="margin:6px 0">${esc(r.text)}</div>${r.note?`<div class="meta">Note: ${esc(r.note)}</div>`:''}<div class="meta">${timeLabel(r.at)} · chat ${esc(r.chat)} · message ${esc(r.msg)} · about user ${esc(r.about)}</div>${adminReportTools(r)}</div></div>`).join('')}</div>`:'<span class="small-note">No reports. 🎉</span>';
+  const repList=A.rep.err?`<span class="small-note">Couldn’t load reports (${esc(A.rep.err)}).</span>`:P7.ownerSummary(A.rep); // v4.0.0-alpha.8: the queue, review and suspension are in ui4/p7o.js
   return header('Owner dashboard','Only you can see this page.')+`
   <div class="grid3 tiles">${tiles.map(x=>`<div class="card tile"><span class="label">${x[0]}</span><span class="num tilev">${x[1]}</span></div>`).join('')}</div>
   <section class="card"><h2 style="font-size:17px">Members who opened KinnFit each day</h2>${chartSvg}</section>
   <section class="card"><div class="row between"><h2 style="font-size:17px">Feedback</h2><button class="linkbtn" style="font-size:12.5px" data-act="adminrefresh">Refresh</button></div>${fbList}</section>
-  <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">To act on a report, open Firestore → chats → that chat → messages, or disable the account in Authentication → Users.</span></section>
+  <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">The queue shows child-safety reports first, the stored content, and tells the reporter what you decided. To suspend someone, disable the account in Authentication → Users first.</span></section>
   <p class="small-note">Numbers count members on version 2.2 or later. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
 }
 
@@ -3966,8 +3970,8 @@ function bindLayerForms(){
     view.sheet=null;renderLayer();toast('Invited '+ids.length+' '+(ids.length===1?'friend':'friends')+'.');});}
   const rp=$('#repform'); if(rp){rp.addEventListener('submit',async e=>{e.preventDefault();const s=view.sheet;if(!s.reason){toast('Pick a reason first.');return;}
     const rb=rp.querySelector('button[type=submit]');if(rb.disabled)return;rb.disabled=true;
-    try{await fb.add('reports',{by:U.uid,chat:s.chat,msg:s.msg,about:s.about,text:s.text.slice(0,1000),reason:s.reason,note:$('#repnote').value.trim().slice(0,1000),at:fb.now()});view.sheet=null;renderLayer();toast('Report sent. Thanks for keeping KinnFit safe.');}
-    catch(err){toast('Couldn’t send the report. Try again.');}});}
+    try{const ref=await P7.sendOld(s,$('#repnote').value);view.sheet=null;renderLayer();toastAction('Report sent. Your reference is '+ref+'.','My reports',()=>P7.openMyReports(),8000);}
+    catch(err){rb.disabled=false;toast(err&&err.friendly?err.friendly:'Couldn’t send the report. Try again.');}});}
 }
 
 // ---------------- clicks ----------------
@@ -3983,6 +3987,9 @@ document.addEventListener('click',async e=>{
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
   if(a==='resend'){try{await fb.resendVerify();view.authMsg='Sent again. It can take a minute to arrive. Check Spam too.';view.authOk=true;}catch(err){view.authMsg=authError(err);view.authOk=false;}render();return;}
   if(a==='signout'){await signOut();return;}
+  if(a==='suspexport'){try{social.chats=await fb.list('chats',{where:[['members','array-contains',U.uid]]});}catch(e){} await exportData();return;} // v4.0.0-alpha.8
+  if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
+  if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){location.reload();return;}
   if(a==='tab'){view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{if(v!=='food')view.foodDate=null;view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
@@ -4497,7 +4504,7 @@ else{
   fb.init(CFG.firebase, CFG.appCheckKey);
   fb.onPending(n=>{const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)!==(n>0)&&view.screen==='app'){const el=document.querySelector('.syncpill');if(!el||!n)render();}});
   fb.onUser(u=>{
-    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
@@ -4543,9 +4550,12 @@ P4.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>onl
 P5.init({fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
-P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,BAD_MSG,personName,
+P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,
   dayTotals,activeOn,movedOn,targets,exOf,loadDaysRange,loadPartner,shareApply,clearShare,coupleSummaries,requestPartner,acceptPartner,bdayCard:bdayAlertCard,pushInfo,pushRefresh,
   openClub:id=>openHudById(id),openQuick:q=>P3.click('log',{dataset:{q}},null),moreNotifs:()=>{notifLimit=Math.min(500,notifLimit+100);watchNotifs();}});
+// ---- P7 (v4.0.0-alpha.8): safety centre, report status, privacy checkup, owner queue and suspension live in ui4/p7*.js and ui4/safety.js. ----
+P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,VERSION,pushOn,setPrivate,setBirthday,setNudge,clearArea,suspendedNow,
+  supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});

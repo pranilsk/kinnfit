@@ -4,10 +4,13 @@ import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {field,withError,banner,btn,switchRow,radios,navRow,group,page} from './core/forms.js';
 import {usernameProblem} from './setup.js';
+import {grievanceContact,GRIEVANCE_ACK,GRIEVANCE_RESOLVE} from './safety.js';
 
 export const PARENT={home:null,profile:'home',username:'profile',privacy:'home',account:'home',email:'account',password:'account',data:'home',break:'data',delete:'account',appearance:'home',help:'home',about:'home',legal:'about'};
 const yes=b=>b?'On':'Off';
 const fmtDate=ms=>new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+// A row that opens a ui4 page (Safety centre, My reports, Privacy checkup in ui4/p7.js) through the shared page stack.
+const kcRow=(ic,label,sub,k)=>`<button type="button" class="k-row is-link" data-act="kc" data-kc="${k}">${icon(ic,22)}<span class="k-row-main">${esc(label)}${sub?`<small>${esc(sub)}</small>`:''}</span><span class="k-row-end">${icon('chevron',20)}</span></button>`;
 
 // ---- F12-05 Settings home ----
 function home(c){
@@ -69,6 +72,7 @@ function username(c,st){
 // ---- F12-06 Privacy and safety ----
 function privacy(c){
   return page('Privacy and safety',`
+    <div class="k-list">${kcRow('lock','Privacy checkup',c.checkAt?'Last done '+fmtDate(c.checkAt):'Five quick questions about who sees what','chk')}${kcRow('shield','Safety centre','Helplines, how reporting works, who to contact','safety')}${kcRow('flag','My reports','See what happened to your reports','myreps')}</div>
     <div class="k-list">${switchRow('swprivate','Private account',c.private,'On: only your crew sees your posts and achievements. Off: anyone on KinnFit can. Food, weight and daily logs are always private.')}
     ${switchRow('swbday','Show my birthday',c.shareBday,'Day and month only, never the year.')}</div>
     <h2 class="k-group-title">How it works today</h2>
@@ -80,7 +84,7 @@ function privacy(c){
       <div class="k-row k-row--static"><span class="k-row-main">Profile photo<small>Your crew sees your photo. Others see your emoji or initial on private accounts.</small></span></div>
     </div>
     <div class="k-list">${navRow('legacy','ban','Blocked people',c.blocked?String(c.blocked):'None',' data-sheet="blocked"')}${navRow('legacy','share','Sharing and nudges','',' data-sec="sharing"')}</div>
-    <p class="k-help">Need help or want to report something? Open Help and feedback.</p>`,'back');
+    <p class="k-help">Need help or want to report something? Open the Safety centre or Help and feedback.</p>`,'back');
 }
 
 // ---- F12-11 Appearance and units ----
@@ -98,15 +102,16 @@ const FAQ=[
  ['How do I delete my account?','You > Settings > Account and security > Delete account. You can download your data first, or take a break instead.'],
  ['What if I lose my phone?','Your logs are saved to your account. Log in on a new phone with your email and password. Changing your password signs your old phone out.'],
  ['Notifications on iPhone','Add KinnFit to your Home Screen (Share, then Add to Home Screen), open it from the icon, then turn notifications on in Settings.'],
- ['Is it safe to meet people from a Club?','Meet in a public place, tell someone where you are going, and leave if you feel unsafe. You can report or block anyone.']
+ ['Is it safe to meet people from a Club?','Meet in a public place, tell someone where you are going, and leave if you feel unsafe. You can report or block anyone.'],
+ ['How do I report something?','Open the More menu on a post, comment, message, profile, Club or group and choose Report. You get a reference and can follow it in Safety centre > My reports.']
 ];
 function help(c){
-  const mail=c.contactEmail;
+  const mail=c.contactEmail, gr=grievanceContact(mail);
   return page('Help and feedback',`
     <div class="k-list">${FAQ.map((q,i)=>`<details class="k-faq"><summary>${esc(q[0])}</summary><p>${esc(q[1])}</p></details>`).join('')}</div>
-    <div class="k-list">${navRow('legacy','chat','Send feedback','We read everything',' data-sheet="feedback"')}
+    <div class="k-list">${kcRow('shield','Safety centre','Helplines, reporting and how to reach us','safety')}${navRow('legacy','chat','Send feedback','We read everything',' data-sheet="feedback"')}
     ${mail?`<a class="k-row is-link" href="mailto:${esc(mail)}?subject=${encodeURIComponent('KinnFit help (v'+c.version+')')}">${icon('mail',22)}<span class="k-row-main">Email us<small>We reply within 24 hours</small></span><span class="k-row-end">${icon('chevron',20)}</span></a>`:''}</div>
-    <section class="k-card"><b>Grievance Officer</b><span class="k-help">${mail?`Email <a class="k-link" href="mailto:${esc(mail)}">${esc(mail)}</a>. `:''}We acknowledge within 24 hours and resolve within 15 days. If someone is in immediate danger, call 112.</span></section>`,'back');
+    <section class="k-card"><b>Grievance Officer</b><span class="k-help">${gr.placeholder?`<span class="k7-phtag">Placeholder</span> ${esc(gr.label)}. `:`Email <a class="k-link" href="mailto:${esc(gr.email)}">${esc(gr.email)}</a>. `}${gr.placeholder&&gr.fallback?`Until then email <a class="k-link" href="mailto:${esc(gr.fallback)}">${esc(gr.fallback)}</a>. `:''}We acknowledge within ${GRIEVANCE_ACK} and resolve within ${GRIEVANCE_RESOLVE}. If someone is in immediate danger, call 112.</span></section>`,'back');
 }
 
 // ---- F12-15 About and legal ----

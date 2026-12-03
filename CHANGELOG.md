@@ -2,6 +2,30 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.0.0-alpha.8 - 3 Dec 2026 (P7 safety, moderation, support: F13, F14, branch release/v4.0.0, NOT live)
+Rules publish needed: yes. No new index (My reports and the queue use single-field queries). No new network origin. Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
+
+### Added
+- Safety centre (You > Settings > Privacy and safety, and Help): India helplines with tap-to-call (112, 1930, 1098, 181, 14416) and cybercrime.gov.in, "Before you meet" tips, how reporting works, the Grievance Officer card with the 24 hour and 15 day promises and the Data Protection Board route. Readable offline. The Grievance Officer address is one constant (`GRIEVANCE_EMAIL` in ui4/safety.js, **owner decision**); until it is set the screens show a marked placeholder and fall back to the contact address.
+- Report flow: reasons now include hate or discrimination, self-harm or eating-disorder risk and intimate images shared without consent; child sexual abuse or exploitation stays first. An urgent reason shows 112, 1098 or 1930 and cybercrime.gov.in before sending. After sending: a reference (for example K7F2Q), a timeline preview, View my reports, and Block. The same sentence "You already reported this." and a 20-a-day limit (kept on the phone). The old sheet in app.js (feed, story and comment reports) shares the reasons, the urgent panel and the sending code.
+- My reports and a report's status page: Received, In review, Action taken or No violation found with dates, the outcome in plain words, Withdraw (confirm), Block. Tapping the owner's notice in Alerts opens it.
+- Owner report queue (Owner dashboard > Open the report queue): child-safety reports first, then other urgent reasons, then by age; filters Open, Urgent, Overdue (over 24 h), Closed, All; search by reference; a review page with the reporter's copy and note, **Check what is stored now** (the real stored item, not the reporter's copy), Remove it (confirm), outcomes In review, Action taken, No violation found, Need more info, Reopen. An outcome writes a `report_update` notice to the reporter in the same batch.
+- Suspension: the owner disables the account in the Firebase console (no Admin SDK on the free plan), then taps **Mark as suspended** (writes `suspended/{uid}`) or **Lift the suspension**. The suspended person sees a suspended screen with Contact us, Download my data, Delete my account and Log out. Checked once when the app opens and at most every 20 minutes while it is in front.
+- Privacy checkup (five steps, no new data): who can find you, messages and nudges, location and runs, partner sharing, alerts. Uses the existing switches; the last-done date stays on the phone.
+- Challenges: report or block a member or the challenge itself (More on each leaderboard row), the creator can remove a member (P6-04), and titles and names from other apps are masked with the same word filter the create form already used.
+### Rules
+- reports: typed fields, `at` is the server time when sent (SEC-16), status must be `open` on create; only the owner may update `status` (open, reviewing, actioned, dismissed), `outcome` (action, none, info), `hist` (up to 12 entries) and `upd`. The reporter reads their own report and can still withdraw it.
+- notifs: the owner may create or re-send a `report_update` notice to anyone (id ends with the owner uid, ref `rep:<id>`); nobody else can use that kind.
+- suspended/{uid}: written only by the owner (not for themself), read by that person and the owner. While it exists the person is refused on: posts, reactions, comment counts going up, comments, chats, group names and nicknames, group invites and accepts, plans (create and edit), messages and reactions, friend requests and friendships, invite links, partner requests, notices, Club create, join, join the waiting line, host edits, requests to join and Club chat, and challenge create, invite, accept and scores. Leaving, removing yourself, deleting your own things, reports, feedback and your own profile stay open, so account deletion and the data export always work. Reads are not checked.
+- The check sits once per path: on the Club summary only when a count goes up (joins always raise one), on the host's detail edits, and not on leaves. The Club join, leave and promote batches were re-tested.
+- The owner can read one reported item by its id (post, comment, message, group, Club message, challenge); there is no listing.
+- challenges: the creator can remove one member while it runs (`members` and `nope`, 20 at most); a removed person cannot be invited or accept an old invite.
+### Fixed
+- LC-11 (new report reasons), LC-14 (feedback contact off by default), SEC-16 (typed report fields and server time), P6-04 (creator can remove a member).
+### Notes
+- Tests: 14 new rules tests (tests/rules/core.test.js, 152 in the file) and 27 unit tests (tests/unit/p7.test.js). test:rules now also runs the P5 and P6 unit tests, which were left out.
+- The old owner-dashboard report buttons and the old report sheet stay in app.js until P8.
+- A fully offline report is not queued: sending needs internet and keeps the note.
 ## v4.0.0-alpha.7 - 3 Dec 2026 (P6 progress, challenges, couples, alerts: F6, F10, F11, branch release/v4.0.0, NOT live)
 Rules publish needed: yes. No new index (challenge lists use single-field array-contains). Internal milestone of the single v4.0.0 release; nothing here ships until go-live.
 

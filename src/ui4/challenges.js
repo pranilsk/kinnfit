@@ -86,7 +86,7 @@ export function leaderboard(ch, scores, members) {
 // ---------------- who can be invited ----------------
 // Friends not already in or invited, not blocked either way (this phone knows only the people I blocked; the rules check the other direction), with room left.
 export function inviteChoices(ch, friends, blocked) {
-  const taken = new Set([...(ch.members || []), ...(ch.invited || [])]);
+  const taken = new Set([...(ch.members || []), ...(ch.invited || []), ...(ch.nope || [])]); // nope = removed by the creator (P7)
   return friends.filter(f => !taken.has(f) && !(blocked || []).includes(f));
 }
 export function inviteBlock(ch, nowMs) {
