@@ -2,10 +2,9 @@
 // Report reasons and priority, the report status timeline, the owner queue (sort, filter, counts), what a reported item's stored path is,
 // the owner's outcome patch and notice text, the India helplines, the Grievance Officer contact and the privacy checkup steps.
 
-// ---------------- OWNER DECISION: the Grievance Officer address ----------------
-// The owner has not chosen an address yet (for example grievance@kinnfit.com through Cloudflare Email Routing). While this is empty the screens show the app's
-// existing contactEmail (config.js) as the Grievance contact, and never any bracketed placeholder text. Set it here, once; the Safety centre, Help and the
-// suspended screen all read it. STILL AN OPEN OWNER DECISION (REDESIGN-PLAN section 9).
+// ---------------- The Grievance Officer address ----------------
+// Owner decision (3 Dec 2026): use the app's contactEmail (config.js) as the Grievance contact. Leave this empty to keep that; set a role address here
+// (for example grievance@kinnfit.com through Cloudflare Email Routing) to override it on the Safety centre, Help and the suspended screen.
 export const GRIEVANCE_EMAIL = '';
 export const GRIEVANCE_ACK = '24 hours';
 export const GRIEVANCE_RESOLVE = '15 days';
