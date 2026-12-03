@@ -1,0 +1,83 @@
+// KinnFit 4.0 P3 core: one full-screen page plus one bottom sheet on top of it, mounted in #k3layer.
+// The logging screens (food, workouts, runs) draw into this host. It owns focus (move in, return on close), inert background,
+// Esc, and the scroll position of the page across redraws, so a controller can just call show(pageHTML, sheetHTML) again.
+let host = null, pageEl = null, sheetEl = null, cfg = {};
+let pageOpener = null, sheetOpener = null, hadSheet = false, hadPage = false;
+
+function ensure() {
+  if (host && host.isConnected) return;
+  host = document.getElementById('k3layer');
+  if (!host) { host = document.createElement('div'); host.id = 'k3layer'; document.body.appendChild(host); }
+  host.innerHTML = '<div id="k3page"></div><div id="k3sheet"></div>';
+  pageEl = host.firstChild; sheetEl = host.lastChild;
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !hadPage) return;
+    if (cfg.esc && cfg.esc()) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
+// A key for a control that survives a redraw: its data-k3 name plus its data-id/slot/i values.
+function keyOf(el) {
+  if (!el || !el.dataset) return null;
+  if (el.id) return '#' + CSS.escape(el.id);
+  if (!el.dataset.k3) return null;
+  let s = '[data-k3="' + el.dataset.k3 + '"]';
+  ['id', 'slot', 'i', 'v', 'day'].forEach(k => { if (el.dataset[k] != null) s += '[data-' + k + '="' + String(el.dataset[k]).replace(/"/g, '') + '"]'; });
+  return s;
+}
+const refind = (root, key) => { try { return key ? root.querySelector(key) : null; } catch (e) { return null; } };
+const focusEl = el => { try { el.focus({ preventScroll: true }); } catch (e) { /* element gone */ } };
+function inertBack(on) {
+  ['app', 'layer', 'chatlayer'].forEach(id => { const n = document.getElementById(id); if (n) n.inert = on; });
+  const tb = document.querySelector('.k-tabbar'); if (tb) tb.inert = on;
+}
+
+// show(pageHTML | null, sheetHTML | null, config). config.esc() runs on Esc and returns true when it handled it.
+export function show(page, sheet, c) {
+  ensure(); if (c) cfg = c;
+  const scroll = pageEl.firstElementChild ? pageEl.firstElementChild.scrollTop : 0;
+  const active = document.activeElement, activeKey = active && pageEl.contains(active) ? keyOf(active) : null;
+  const ssTop = sheetEl.firstElementChild ? (sheetEl.querySelector('.k-sheet') || {}).scrollTop || 0 : 0;
+  if (page == null) { close(); return; }
+  const first = !hadPage;
+  if (first) pageOpener = document.activeElement;
+  pageEl.innerHTML = page; hadPage = true;
+  const pg = pageEl.firstElementChild;
+  document.body.classList.add('noscroll'); inertBack(true);
+  if (!first && pg) pg.style.animation = 'none'; // a redraw must not replay the fade-in
+  if (first) { const h = pg.querySelector('h1'); if (h) focusEl(h); }
+  else if (pg) pg.scrollTop = scroll;
+  const opening = !!sheet && !hadSheet;
+  if (opening) sheetOpener = active && active !== document.body ? active : null;
+  const sheetKey = opening ? keyOf(sheetOpener) : null;
+  if (opening) cfg._sheetKey = sheetKey;
+  sheetEl.innerHTML = sheet || '';
+  if (sheet && !opening) sheetEl.querySelectorAll('.k-scrim,.k-sheet').forEach(n => { n.style.animation = 'none'; });
+  pageEl.inert = !!sheet;
+  if (sheet) {
+    const sh = sheetEl.querySelector('.k-sheet');
+    if (opening) { const h = sheetEl.querySelector('h2'); if (h) focusEl(h); }
+    else if (sh) sh.scrollTop = ssTop;
+    // typing in a sheet field redraws the sheet; keep the caret where it was
+    if (!opening && active && sheetEl.contains(active) === false && active.id) { const again = sheetEl.querySelector('#' + CSS.escape(active.id)); if (again && cfg.keepFocus !== false && document.activeElement === document.body) focusEl(again); }
+  } else if (hadSheet) {
+    // Sheet closed: focus returns to the control that opened it (found again after the redraw), else the page heading.
+    const back = refind(pageEl, cfg._sheetKey) || (sheetOpener && sheetOpener.isConnected ? sheetOpener : null) || pageEl.querySelector('h1');
+    if (back) focusEl(back);
+  } else if (activeKey) {
+    const again = refind(pageEl, activeKey); if (again && document.activeElement === document.body) focusEl(again);
+  }
+  hadSheet = !!sheet;
+}
+export function close() {
+  if (!host) return;
+  pageEl.innerHTML = ''; sheetEl.innerHTML = ''; pageEl.inert = false;
+  const was = hadPage; hadPage = false; hadSheet = false; cfg = {};
+  document.body.classList.remove('noscroll'); inertBack(false);
+  const o = pageOpener; pageOpener = null; sheetOpener = null;
+  if (was && o && o.isConnected && o.focus) focusEl(o); else if (was) { const m = document.getElementById('app'); if (m) focusEl(m); }
+}
+export const isOpen = () => hadPage;
+export const hasSheet = () => hadSheet;
+// Set text of one region without redrawing the page (search results, timers); returns false when the region is gone.
+export function patch(id, html) { const el = document.getElementById(id); if (!el) return false; el.innerHTML = html; return true; }
+export function setText(id, text) { const el = document.getElementById(id); if (!el) return false; if (el.textContent !== text) el.textContent = text; return true; }

@@ -1,5 +1,43 @@
 rules_version = '2';
-// KinnFit security rules (v3.13.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.0.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.0.0 pre-release review: challenge invites add exactly one new uid (not invited, a member, recorded in invby or on nope) and a chal_invite notice needs invby[uid] == me;
+//          a users document needs an adult dob on create (a legacy one without a dob can still update other fields) and a public card needs users/{me} with an adult dob;
+//          fromName and comment names pass okName; a DM preview needs friendship, no block and (for new text) good standing; the owner can delete a public card;
+//          Club discovery is capped at 30 and users.hcells is at most 9 cell strings; a friend can delete their own entry on someone's close list.
+// v4.0.0-alpha.8 (P7 safety, moderation, support): reports are typed (SEC-16: at is the server time) and start open; only the owner may write status
+//          (open, reviewing, actioned, dismissed), outcome, hist and upd, and the reporter reads their own report. The owner may send a report_update notice to
+//          the reporter (ref rep:<id>). The owner may read ONE reported item by its id (post, comment, message, group, Club message), never list them.
+//          suspended/{uid} is written only by the owner and read by that person; while it exists the person is refused on the write paths that ADD things (posts,
+//          comments, reactions, chats, messages, plans, group and friend requests, Club create/join/ask/chat, challenges, notices). Leaving, removing yourself,
+//          deleting your own things, reports and your own profile stay open, so account deletion and the data export keep working. Reads are not checked (quota).
+//          A challenge creator can remove one member at a time (the person goes on the challenge's nope list and cannot be invited or accept again).
+// v4.0.0-alpha.7 (P6 challenges, couples, alerts): challenges/{id} (creator, metric, target, dates, members, invited, invby). People join only by accepting an
+//          invite from a member (friend of the inviter, nobody blocked either way), through chalslots/{uid} (3 active at most, same pattern as hostslots). Each member
+//          writes only challenges/{id}/scores/{uid}: while it runs, with a bounded total. Only the creator ends it. Challenge notices (chal_invite, chal_accept,
+//          chal_end) may go to people tied to the challenge, not only friends. The owner of a notice can mark it read or unread (rd). share/{uid} takes six
+//          per-category switches plus a pause flag, and a shared day may hold only the categories switched on (and nothing while paused). A neutral partner_end
+//          notice goes to a friend.
+// v4.0.0-alpha.6 (P5 Clubs): a new-shape Club (v 2) is a public summary in huddles/{id} (rounded area, time, kind, counts, host first name) plus a private
+//          detail in huddles/{id}/private/detail (exact spot, note, who is going) that only people going and the host can read (SEC-04). Joins, leaves,
+//          waitlist moves (the first in line is promoted by the person who leaves) and removals change both documents in one batch. Discovery lists need
+//          v 2, a limit and a cell from the caller's own users/{uid}.hcells (at most 9). Hosts hold at most 3 upcoming Clubs through hostslots/{uid} (SEC-09).
+//          Time changes carry a stamp, a cancel carries a reason; Club notices (club_*) may go to people tied to the Club; after-Club answers live in
+//          huddles/{id}/after/{uid} (one each, private, counts for the owner). Club chat closes 24 h after the Club. Old-shape Clubs keep their old rules until they
+//          expire (60 days at most) but can no longer be created or listed.
+// v4.0.0-alpha.5 (P4 Crew and Chats): invites/{token} (owner-made expiring links; a request may carry one only if the rules confirm it is live, and using it
+//          raises the use count by exactly 1 in the same batch); friend requests expire after 30 days (can't be accepted later) and a receiver can decline silently
+//          (declined:true, the sender can't re-send for 30 days); group chats gain an invited list: an admin invites one friend at a time (with a ginvites card),
+//          the invitee alone moves themself into members (within 14 days, inviter not blocked) or declines, and the old direct admin-add is closed (SEC-17);
+//          the last admin can't leave; plans are validated on create and update (SEC-08); messages may carry a reply preview (rt, rf) and reactions (rx);
+//          blocking is checked on invites, group invites, plans and 1-to-1 messages.
+// v4.0.0-alpha.4: daily logs are validated (SEC-02): water 0-60, sleep 0-24, weight 20-500 as numbers, food/sets/acts/wk as capped lists, sleep detail and a weight
+//          note with fixed shapes, at most 30 fields. New private routes collection users/{uid}/routes/{id} holds the raw run path and the trimmed copy (TS-14);
+//          owner only. Old app shapes still pass.
+// v4.0.0-alpha.3: feed posts have an audience, events.aud = 'crew' | 'close' | 'me' (missing = crew, so old apps keep working). 'me' is owner-only; 'close' is the owner plus\n//          friends who have a public/{owner}/close/{friend} doc (the owner's Close friends list, written only by the owner). Comments, reactions and the comment count\n//          follow the post's audience. Notifications: the id must end with the sender's uid (nobody can overwrite another friend's note); a nudge id is\n//          nudge_<utc y-m-d>_<uid>, so one per friend per day holds from any device, and a nudge can't be edited or deleted for 2 days.\n// v4.0.0-alpha.2: public card accepts `away` (bool, "Take a break"); the @username can change once every 30 days: users/{uid}.usernameChangedAt
+//          must equal the server time when the handle changes, can't be set any other way, and a new handle can't be claimed inside the window.
+//          Old apps never write usernameChangedAt (they never changed a handle), so they keep working.
+// v3.13.1: requests can no longer carry the auto-accept invite flag (LC-05); partners read only the shared view in share/{uid},
+//          never the private profile or raw day logs (LC-06).
 // v3.13.0: 18+ checked on the full birth date (TS-05); reserved usernames (TS-08); new Clubs can't be women-only or charge a fee;
 //          the host can't move the meeting point after others joined (TS-09); photos only in 1-to-1 chats.
 // v3.12.1: the owner can close (delete) any report from the dashboard.
@@ -28,6 +66,9 @@ service cloud.firestore {
     function str(v, max) { return v is string && v.size() <= max; }
     function okPhoto(v, max) { return str(v, max) && v.matches('data:image/[A-Za-z0-9/;:,+=.-]+'); }
     function newData() { return request.resource.data; }
+    // P7: true unless the owner marked this person suspended (suspended/{uid}). Used after verified(), on write paths that add content only.
+    function notSusp() { return !exists(/databases/$(database)/documents/suspended/$(me())); }
+    function detPath(hid) { return /databases/$(database)/documents/huddles/$(hid)/private/detail; }
     function changed() { return newData().diff(resource.data).affectedKeys(); }
     function partnerDoc(other) { return /databases/$(database)/documents/partners/$(pairId(me(), other)); }
     // A couple link only works while the two are still friends, so unfriending or blocking ends it straight away.
@@ -44,27 +85,108 @@ service cloud.firestore {
     function blockedEither(uid) { return blockedBy(uid) || iBlocked(uid); }
     // 18+ on the full date (TS-05): born before this day 18 years ago.
     function adultYMD(y, m, dd) { return y < request.time.year() - 18 || (y == request.time.year() - 18 && (m < request.time.month() || (m == request.time.month() && dd <= request.time.day()))); }
+    // Username changes (F12-04): one change per 30 days. usernameChangedAt is written only together with a handle change, and only as the server time.
+    function usernameChangeOk() { return (!('username' in changed()) || resource.data.get('username', null) == null || newData().get('usernameChangedAt', null) == request.time)
+      && (!('usernameChangedAt' in changed()) || newData().usernameChangedAt == request.time); }
+    function usernameCooldownOver() { return !exists(/databases/$(database)/documents/users/$(me())) || get(/databases/$(database)/documents/users/$(me())).data.get('usernameChangedAt', null) == null
+      || get(/databases/$(database)/documents/users/$(me())).data.usernameChangedAt < request.time - duration.value(30, 'd'); }
+    // REV (age gate): a missing dob no longer counts as adult on create. adultDobReq needs a real adult date; adultDob (null passes) is kept for the profile copy and legacy updates.
+    function adultDobReq(d) { return d != null && adultDob(d); }
+    // REV: hcells is a list of at most 9 cell strings like 51_310 or -3_-77. Rules cannot loop, so each of the 9 places is checked.
+    function cellAt(l, i) { return l.size() <= i || (l[i] is string && l[i].matches('^-?[0-9]+_-?[0-9]+$')); }
+    function hcellsOk(l) { return l is list && l.size() <= 9 && cellAt(l, 0) && cellAt(l, 1) && cellAt(l, 2) && cellAt(l, 3) && cellAt(l, 4) && cellAt(l, 5) && cellAt(l, 6) && cellAt(l, 7) && cellAt(l, 8); }
+    // Your own private document holds an adult date of birth (used before a public card is created).
+    function myDobAdult() { let u = /databases/$(database)/documents/users/$(me()); return exists(u) && adultDobReq(get(u).data.get('dob', null)); }
     function adultDob(d) { return d == null || (d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && adultYMD(int(d.split('-')[0]), int(d.split('-')[1]), int(d.split('-')[2]))); }
 
     // Private profile, settings and daily logs: owner only (plus an agreed partner, read only).
     match /users/{uid} {
       allow read: if signedIn() && me() == uid;
-      allow create, update: if signedIn() && me() == uid
+      allow create: if signedIn() && me() == uid
+        && adultDobReq(newData().get('dob', null))
+        && (!('hcells' in newData()) || hcellsOk(newData().hcells))
+        && (!('profile' in newData()) || newData().profile == null || adultDob(newData().profile.get('dob', null)))
+        && !('usernameChangedAt' in newData());
+      // A missing dob is allowed only on a legacy document that never had one and where this write does not touch dob.
+      allow update: if signedIn() && me() == uid
         && adultDob(newData().get('dob', null))
-        && (!('profile' in newData()) || newData().profile == null || adultDob(newData().profile.get('dob', null)));
+        && (newData().get('dob', null) != null || !('dob' in resource.data))
+        && (!('hcells' in changed()) || hcellsOk(newData().hcells))
+        && (!('profile' in newData()) || newData().profile == null || adultDob(newData().profile.get('dob', null)))
+        && usernameChangeOk();
       allow delete: if signedIn() && me() == uid;
-      allow read: if verified() && isPartner(uid);
+      // Daily logs (SEC-02, US-017): owner only, with types and size caps on the fields the app writes. Other keys are allowed (old apps),
+      // up to 30 in all. Lists can only be size-capped here, rules cannot look inside their entries.
       match /days/{day} {
-        allow read, write: if signedIn() && me() == uid;
-        allow read: if verified() && isPartner(uid);
+        function dayOk() {
+          let d = request.resource.data;
+          return d.keys().size() <= 30
+            && (!('food' in d) || (d.food is list && d.food.size() <= 150))
+            && (!('water' in d) || (d.water is number && d.water >= 0 && d.water <= 60))
+            && (!('sleep' in d) || (d.sleep is number && d.sleep >= 0 && d.sleep <= 24))
+            && (!('weight' in d) || (d.weight is number && d.weight >= 20 && d.weight <= 500))
+            && (!('sets' in d) || (d.sets is list && d.sets.size() <= 400))
+            && (!('acts' in d) || (d.acts is list && d.acts.size() <= 60))
+            && (!('wk' in d) || (d.wk is list && d.wk.size() <= 12))
+            && (!('wnote' in d) || str(d.wnote, 200))
+            && (!('sleepd' in d) || (d.sleepd is map && d.sleepd.keys().hasOnly(['bed', 'wake', 'q'])
+                && (!('bed' in d.sleepd) || str(d.sleepd.bed, 5)) && (!('wake' in d.sleepd) || str(d.sleepd.wake, 5))
+                && (!('q' in d.sleepd) || (d.sleepd.q is int && d.sleepd.q >= 1 && d.sleepd.q <= 5))));
+        }
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid && dayOk();
+      }
+      // Run routes (TS-14): the raw path and the trimmed copy for sharing. Owner only; flat lists of whole numbers (lat, lng times 1e5).
+      match /routes/{rid} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid
+          && newData().keys().hasOnly(['path', 'spath', 'at', 'kind'])
+          && newData().path is list && newData().path.size() <= 12000
+          && (!('spath' in newData()) || (newData().spath is list && newData().spath.size() <= 12000))
+          && newData().at is number
+          && (!('kind' in newData()) || str(newData().kind, 12));
+      }
+    }
+
+    // P6 (F10): cats holds one switch per category (food, water, sleep, workouts, acts, weight); a category missing from cats counts as on, except
+    // weight (the v3.13.1 default). paused stops sharing without losing the choices.
+    function catsOk(c) { return c is map && c.keys().hasOnly(['food', 'water', 'sleep', 'workouts', 'acts', 'weight'])
+      && (!('food' in c) || c.food is bool) && (!('water' in c) || c.water is bool) && (!('sleep' in c) || c.sleep is bool)
+      && (!('workouts' in c) || c.workouts is bool) && (!('acts' in c) || c.acts is bool) && (!('weight' in c) || c.weight is bool); }
+
+    // What a partner may see (LC-06): written by the owner with only the categories they share. No profile, birthday or routes.
+    match /share/{uid} {
+      allow read: if verified() && (me() == uid || isPartner(uid));
+      allow create, update: if signedIn() && me() == uid
+        && newData().keys().hasOnly(['T', 'cats', 'custom', 'at', 'paused'])
+        && (!('cats' in newData()) || catsOk(newData().cats))
+        && (!('paused' in newData()) || newData().paused is bool)
+        && (!('custom' in newData()) || (newData().custom is list && newData().custom.size() <= 40));
+      allow delete: if signedIn() && me() == uid;
+      match /days/{day} {
+        // A shared day may hold only the categories switched on in the same batch (getAfter), and nothing at all while paused. Clearing is always fine.
+        function shareAfter() { return getAfter(/databases/$(database)/documents/share/$(uid)).data; }
+        function catOn(k) { return shareAfter().get('paused', false) != true && shareAfter().get('cats', {}).get(k, k != 'weight') != false; }
+        function daysCatsOk() {
+          return (!('food' in newData()) || catOn('food')) && (!('water' in newData()) || catOn('water')) && (!('sleep' in newData()) || catOn('sleep'))
+            && (!('sets' in newData()) || catOn('workouts')) && (!('acts' in newData()) || catOn('acts')) && (!('weight' in newData()) || catOn('weight'));
+        }
+        allow read: if verified() && (me() == uid || isPartner(uid));
+        allow create, update: if signedIn() && me() == uid && daysCatsOk()
+          && newData().keys().hasOnly(['food', 'water', 'sleep', 'sets', 'acts', 'weight'])
+          && (!('food' in newData()) || (newData().food is list && newData().food.size() <= 80))
+          && (!('sets' in newData()) || (newData().sets is list && newData().sets.size() <= 200))
+          && (!('acts' in newData()) || (newData().acts is list && newData().acts.size() <= 30));
+        allow delete: if signedIn() && me() == uid;
       }
     }
 
     // Couples: one person asks, the other accepts. Either can end it (delete) at any time.
     match /partners/{id} {
       allow read: if verified() && me() in resource.data.members;
-      allow create: if verified()
-        && newData().keys().hasOnly(['members', 'status', 'from', 'at'])
+      allow create: if verified() && notSusp()
+        && newData().keys().hasOnly(['members', 'status', 'from', 'at', 'fcats'])
+        && (!('fcats' in newData()) || catsOk(newData().fcats))
         && newData().members.size() == 2 && me() in newData().members && newData().from == me()
         && newData().status == 'pending' && id == pairId(newData().members[0], newData().members[1])
         && isFriend(otherOf(newData().members)) && !blockedEither(otherOf(newData().members));
@@ -74,25 +196,88 @@ service cloud.firestore {
       allow delete: if signedIn() && me() in resource.data.members;
     }
 
-    // Notifications: friends can drop a note into your inbox.
+    // Notifications: friends can drop a note into your inbox. The id must end with the sender's uid (SEC-06), so one friend can
+    // never overwrite another friend's note. Only the original sender may replace their own note (e.g. a new reaction emoji).
+    // A nudge is create-only: its id carries the UTC date, so it is one per friend per day from any device.
     match /notifs/{uid}/items/{nid} {
-      allow read, delete: if signedIn() && me() == uid;
-      allow create, update: if verified() && me() != uid && isFriend(uid) && !blockedEither(uid)
-        && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
-        && newData().from == me() && str(newData().fromName, 40)
-        && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite']
-        && (!('text' in newData()) || str(newData().text, 140))
-        && (!('emoji' in newData()) || str(newData().emoji, 8))
-        && (!('ref' in newData()) || str(newData().ref, 80))
-        && newData().at == request.time;
-      allow delete: if verified() && resource.data.from == me();
+      function noteOk() {
+        return verified() && me() != uid && isFriend(uid) && !blockedEither(uid)
+          && nid.matches('.*_' + me())
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
+          && newData().from == me() && okName(newData().fromName)
+          && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel', 'partner_end']
+          && (!('text' in newData()) || str(newData().text, 140))
+          && (!('emoji' in newData()) || str(newData().emoji, 8))
+          && (!('ref' in newData()) || str(newData().ref, 80))
+          && newData().at == request.time
+          && (newData().kind != 'nudge' || (
+               nid == 'nudge_' + string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day()) + '_' + me()
+               && (!exists(/databases/$(database)/documents/public/$(uid)) || get(/databases/$(database)/documents/public/$(uid)).data.get('noNudge', false) != true)));
+      }
+      // Club notices (P5): the host tells people going, waiting or asking about a cancel, a new time, a removal, a decline or a let-in; a member who
+      // leaves tells the person they promote from the waiting line. Not friends-only, but tied to a real Club and the right people.
+      function clubNoteRel(h, k) {
+        let m = get(/databases/$(database)/documents/huddles/$(h)).data;
+        let new2 = m.get('v', 1) == 2;
+        return k == 'club_promo'
+          ? (new2 && me() in get(detPath(h)).data.going && uid in get(detPath(h)).data.get('waitlist', []) && uid in getAfter(detPath(h)).data.going)
+          : (m.by == me()
+              && (k != 'club_cancel' || m.status == 'off')
+              && (k != 'club_time' || m.tchg > request.time - duration.value(10, 'm'))
+              && (new2
+                  ? (uid in get(detPath(h)).data.going || uid in get(detPath(h)).data.get('waitlist', []) || exists(/databases/$(database)/documents/huddles/$(h)/asks/$(uid)) || uid in getAfter(detPath(h)).data.going)
+                  : (uid in m.going || exists(/databases/$(database)/documents/huddles/$(h)/asks/$(uid)))));
+      }
+      function clubNoteOk() {
+        return verified() && me() != uid && nid.matches('.*_' + me())
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
+          && newData().from == me() && okName(newData().fromName)
+          && newData().kind in ['club_cancel', 'club_time', 'club_removed', 'club_declined', 'club_in', 'club_promo']
+          && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^hud:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time
+          && !blockedEither(uid)
+          && clubNoteRel(newData().ref.split(':')[1], newData().kind);
+      }
+      // Challenge notices (P6): tied to a real challenge and the right people, not only friends. An invite goes to someone on its invited list, an accepted
+      // notice to another member, and the end notice only from the creator, after it ended, to a member.
+      function chalNoteOk() {
+        return verified() && me() != uid && nid.matches('.*_' + me())
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
+          && newData().from == me() && okName(newData().fromName)
+          && newData().kind in ['chal_invite', 'chal_accept', 'chal_end']
+          && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^chal:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time
+          && !blockedEither(uid)
+          && chalNoteRel(getAfter(chalPath(newData().ref.split(':')[1])).data, newData().kind);
+      }
+      function chalNoteRel(ch, k) {
+        return k == 'chal_invite' ? (me() in ch.members && uid in ch.invited && ch.get('invby', {}).get(uid, '') == me())
+          : k == 'chal_accept' ? (me() in ch.members && uid in ch.members)
+          : (ch.by == me() && ch.get('ended', false) == true && uid in ch.members);
+      }
+      allow read: if signedIn() && me() == uid;
+      // The owner's notice to a reporter (P7): only the owner, only report_update, tied to a report id. The owner may re-send (update) their own notice.
+      function ownerNoteOk() {
+        return isAdmin() && me() != uid && nid.matches('.*_' + me())
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
+          && newData().from == me() && str(newData().fromName, 40)
+          && newData().kind == 'report_update'
+          && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^rep:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time;
+      }
+      allow create: if ((noteOk() || clubNoteOk() || chalNoteOk()) && notSusp()) || ownerNoteOk();
+      allow update: if noteOk() && notSusp() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';
+      allow update: if ownerNoteOk() && resource.data.from == me();
+      // The owner marks a notice read or unread (F11): only the rd flag changes.
+      allow update: if signedIn() && me() == uid && changed().hasOnly(['rd']) && newData().rd is bool;
+      allow delete: if signedIn() && me() == uid;
+      allow delete: if verified() && resource.data.from == me()
+        && (resource.data.kind != 'nudge' || request.time > resource.data.at + duration.value(2, 'd'));
     }
 
     // Public activity card. Fetched one at a time by id (no listing).
     match /public/{uid} {
       allow get: if verified();
-      allow create, update: if verified() && me() == uid
-        && newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private'])
+      allow create: if verified() && me() == uid && myDobAdult() && cardOk();
+      allow update: if verified() && me() == uid && cardOk();
+      function cardOk() { return newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away'])
         && (!('avatar' in newData()) || str(newData().avatar, 24))
         && (!('photo' in newData()) || okPhoto(newData().photo, 60000))
         && (!('bday' in newData()) || (str(newData().bday, 5) && newData().bday.matches('^[01][0-9]-[0-3][0-9]$')))
@@ -101,45 +286,62 @@ service cloud.firestore {
         && (!('noNudge' in newData()) || newData().noNudge is bool)
         && (!('username' in newData()) || okUsername(newData().username))
         && (!('private' in newData()) || newData().private is bool)
+        && (!('away' in newData()) || newData().away is bool)
         && okName(newData().name) && str(newData().code, 12) && str(newData().lastActive, 10)
-        && newData().streak is int && newData().weekMin is int;
-      allow delete: if signedIn() && me() == uid;
+        && newData().streak is int && newData().weekMin is int; }
+      allow delete: if (signedIn() && me() == uid) || isAdmin(); // P7-03: the owner can remove one public card when suspending
 
-      // Feed posts. Owner + friends always; plus anyone verified when the owner's profile is public.
-      // Friends may only change their own reaction and "seen" time.
+      // Close friends: the owner's list, mirrored here so rules can check it. Only the owner writes it, and only friends can be added.
+      match /close/{fid} {
+        allow read: if signedIn() && (me() == uid || me() == fid);
+        allow create, update: if verified() && me() == uid && fid != uid && isFriend(fid)
+          && newData().keys().hasOnly(['at']) && newData().at == request.time;
+        allow delete: if signedIn() && (me() == uid || me() == fid); // REV: a friend can remove their own entry on someone's list (account deletion)
+      }
+
+      // Feed posts. ud says who may see a post: 'crew' (or missing) = the owner, friends, or anyone when the profile is public;
+      // 'close' = the owner and friends on the owner's close list; 'me' = the owner only. Friends may only change their own
+      // reaction and "seen" time, and only on posts they are allowed to see. Feed queries must filter on aud (rules are not filters).
       match /events/{eid} {
-        allow read: if verified() && (me() == uid || isFriend(uid) || profilePublic(uid));
-        allow create, update: if verified() && me() == uid
-          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo'])
+        function closeMember() { return exists(/databases/$(database)/documents/public/$(uid)/close/$(me())) && isFriend(uid); }
+        function audSees(a) { return a == 'crew' || (a == 'close' && closeMember()); }
+        allow read: if verified() && (me() == uid
+          || (resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)))
+          || (resource.data.get('aud', 'crew') == 'close' && closeMember()));
+        allow get: if isAdmin(); // P7: the owner opens one reported post by id (never a list)
+        allow create, update: if verified() && notSusp() && me() == uid
+          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud'])
           && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
           && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
+          && (!('aud' in newData()) || newData().aud in ['crew', 'close', 'me'])
           && str(newData().text, 120) && str(newData().kind, 20);
-        allow update: if verified() && isFriend(uid) && !blockedEither(uid)
+        allow update: if verified() && notSusp() && isFriend(uid) && !blockedEither(uid) && audSees(resource.data.get('aud', 'crew'))
           && changed().hasOnly(['reactions', 'seen'])
           && newData().get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([me()])
           && newData().get('seen', {}).diff(resource.data.get('seen', {})).affectedKeys().hasOnly([me()])
           && (!(me() in newData().get('reactions', {})) || str(newData().reactions[me()], 8))
           && (!(me() in newData().get('seen', {})) || newData().seen[me()] is timestamp);
-        // Comment count: the owner or a friend can only add or remove 1 at a time.
-        allow update: if verified() && (me() == uid || isFriend(uid))
+        // Comment count: the owner or a friend who can see the post can only add or remove 1 at a time.
+        allow update: if verified() && (me() == uid || (isFriend(uid) && audSees(resource.data.get('aud', 'crew'))))
           && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
-          && (newData().nc == resource.data.get('nc', 0) + 1 || newData().nc == resource.data.get('nc', 0) - 1);
+          && ((newData().nc == resource.data.get('nc', 0) + 1 && notSusp()) || newData().nc == resource.data.get('nc', 0) - 1);
         allow delete: if (signedIn() && me() == uid) || isAdmin();
 
-        // Comments: only the post's owner and their friends can read or write them.
+        // Comments: only the post's owner and friends who can see the post can read or write them.
         // You can delete your own comments; the owner can delete any comment on their post.
         match /comments/{cid} {
-          allow read: if verified() && (me() == uid || isFriend(uid));
-          allow create: if verified() && (me() == uid || (isFriend(uid) && !blockedEither(uid)))
+          function parentAud() { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('aud', 'crew'); }
+          allow read: if verified() && (me() == uid || (isFriend(uid) && audSees(parentAud())));
+          allow get: if isAdmin(); // P7: one reported comment by id
+          allow create: if verified() && notSusp() && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud())))
             && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()
-            && str(newData().name, 40) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
+            && okName(newData().name) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
             && newData().at == request.time;
           allow delete: if (signedIn() && (resource.data.from == me() || me() == uid)) || isAdmin();
         }
       }
     }
-
     // Anonymous usage numbers for the owner dashboard.
     match /stats/{uid} {
       allow read: if (signedIn() && me() == uid) || isAdmin();
@@ -175,7 +377,7 @@ service cloud.firestore {
     // To change your handle you delete your old one (frees it) then create the new one.
     match /usernames/{name} {
       allow get: if verified();
-      allow create: if verified() && newData().keys().hasOnly(['uid']) && newData().uid == me() && okUsername(name) && freeUsername(name);
+      allow create: if verified() && newData().keys().hasOnly(['uid']) && newData().uid == me() && okUsername(name) && freeUsername(name) && usernameCooldownOver();
       allow delete: if signedIn() && resource.data.uid == me();
     }
 
@@ -190,35 +392,68 @@ service cloud.firestore {
     // Friend requests: id is "<from>_<to>".
     match /requests/{id} {
       allow read: if verified() && (resource.data.to == me() || resource.data.from == me());
-      allow create: if verified()
+      // inv = an invite token. The token must belong to the person being asked, be switched on, not expired and not used up, and the same batch must raise its
+      // use count by 1 (getAfter). A request can never be auto-accepted: only the receiver creates the friendship (LC-05).
+      allow create: if verified() && notSusp()
         && newData().keys().hasOnly(['from', 'to', 'fromName', 'toName', 'fromCode', 'at', 'inv'])
         && newData().from == me() && newData().to != me()
         && id == me() + '_' + newData().to && !blockedEither(newData().to)
         && str(newData().fromName, 40) && str(newData().toName, 40)
         && (!('fromCode' in newData()) || str(newData().fromCode, 12))
-        && (!('inv' in newData()) || newData().inv == true)
+        && (!('inv' in newData()) || (str(newData().inv, 40) && inviteLive(newData().inv, newData().to)))
         && newData().at == request.time;
-      allow delete: if signedIn() && (resource.data.to == me() || resource.data.from == me());
+      // The receiver can decline without telling the sender: the request stays, marked declined, so it can't be sent again for 30 days.
+      allow update: if verified() && resource.data.to == me() && changed().hasOnly(['declined']) && newData().declined == true;
+      allow delete: if signedIn() && (resource.data.to == me()
+        || (resource.data.from == me() && (resource.data.get('declined', false) != true || resource.data.at < request.time - duration.value(30, 'd'))));
+    }
+
+    // Invite links (F7-07). The token is the document id. Anyone verified can read one by token; only the owner lists, switches off or deletes theirs.
+    // Someone using a link can only raise the use count by 1, while sending a request to the owner in the same batch.
+    function inviteLive(tok, owner) {
+      let i = get(/databases/$(database)/documents/invites/$(tok)).data;
+      return i.by == owner && i.on == true && i.exp > request.time && i.uses < i.max
+        && getAfter(/databases/$(database)/documents/invites/$(tok)).data.uses == i.uses + 1;
+    }
+    match /invites/{tok} {
+      allow get: if verified();
+      allow list: if verified() && resource.data.by == me() && request.query.limit <= 50;
+      allow create: if verified() && notSusp() && tok.size() >= 16 && tok.size() <= 40
+        && newData().keys().hasOnly(['by', 'at', 'exp', 'on', 'uses', 'max'])
+        && newData().by == me() && newData().at == request.time
+        && newData().exp is timestamp && newData().exp > request.time && newData().exp <= request.time + duration.value(30, 'd') + duration.value(1, 'h')
+        && newData().on == true && newData().uses == 0 && newData().max in [1, 5, 25];
+      allow update: if verified() && resource.data.by == me() && changed().hasOnly(['on']) && newData().on == false;
+      allow update: if verified() && resource.data.by != me() && changed().hasOnly(['uses'])
+        && resource.data.on == true && resource.data.exp > request.time
+        && newData().uses == resource.data.uses + 1 && newData().uses <= resource.data.max
+        && !blockedEither(resource.data.by)
+        && existsAfter(/databases/$(database)/documents/requests/$(me() + '_' + resource.data.by));
+      allow delete: if signedIn() && resource.data.by == me();
     }
 
     // Friendships: id is the two uids sorted and joined with "_". Only the person who received a request can create it.
     match /friends/{id} {
       allow read: if verified() && me() in resource.data.members;
-      allow create: if verified()
+      allow create: if verified() && notSusp()
         && newData().keys().hasOnly(['members', 'at'])
         && newData().members.size() == 2 && me() in newData().members
         && id == pairId(newData().members[0], newData().members[1])
         && exists(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me()))
+        && get(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me())).data.at > request.time - duration.value(30, 'd')
+        && get(/databases/$(database)/documents/requests/$(otherOf(newData().members) + '_' + me())).data.get('declined', false) != true
         && !blockedEither(otherOf(newData().members));
       allow delete: if signedIn() && me() in resource.data.members;
     }
 
     // Chats: 1-to-1 ("dm", friends only) and groups (up to 30 people).
-    // A group starts with just its creator; admins then add people one at a time, and only people who are THEIR friends.
+    // A group starts with just its creator. Admins INVITE people one at a time (invited list, only their own friends, up to 20 pending); the invitee moves
+    // themself into members, or declines. Nobody can be put straight into members (SEC-17). An invitee can't read the chat, only their ginvites card.
     match /chats/{chatId} {
       allow read: if verified() && me() in resource.data.members;
+      allow get: if isAdmin(); // P7: the owner opens one reported group by id
 
-      allow create: if verified()
+      allow create: if verified() && notSusp()
         && newData().keys().hasOnly(['type', 'name', 'members', 'names', 'admins', 'createdBy', 'lastText', 'lastAt', 'lastBy', 'at', 'goal'])
         && newData().createdBy == me() && me() in newData().members
         && (
@@ -233,41 +468,68 @@ service cloud.firestore {
       allow update: if verified() && me() in resource.data.members && (
         // last-message preview after sending (or after deleting your last message)
         (changed().hasOnly(['lastText', 'lastAt', 'lastBy'])
-          && newData().lastBy == me() && str(newData().lastText, 90))
+          && newData().lastBy == me() && str(newData().lastText, 90)
+          // REV: a DM preview needs friendship and no block either way; new text also needs good standing (clearing stays open)
+          && (resource.data.type != 'dm' || (isFriend(otherOf(resource.data.members)) && !blockedEither(otherOf(resource.data.members)) && (newData().lastText == '' || notSusp()))))
         ||
         // your own nickname in this group (always shown next to your real name)
-        (resource.data.type == 'group' && changed().hasOnly(['nicks'])
+        (resource.data.type == 'group' && notSusp() && changed().hasOnly(['nicks'])
           && newData().nicks.diff(resource.data.get('nicks', {})).affectedKeys().hasOnly([me()])
           && (!(me() in newData().nicks) || str(newData().nicks[me()], 20)))
         ||
-        // leave: remove only yourself; admins can only lose you
+        // leave: remove only yourself; admins can only lose you. The last admin must hand over first (the group keeps an admin while it has members).
         (changed().hasOnly(['members', 'admins'])
           && newData().members.toSet() == resource.data.members.toSet().difference([me()].toSet())
-          && newData().get('admins', []).toSet() == resource.data.get('admins', []).toSet().difference([me()].toSet()))
-        ||
-        // group admins: add ONE friend of yours at a time (added at the end of the list)
-        (resource.data.type == 'group' && me() in resource.data.admins
-          && changed().hasOnly(['members'])
-          && newData().members.size() == resource.data.members.size() + 1
-          && newData().members.hasAll(resource.data.members)
-          && newData().members.size() <= 30
-          && isFriend(newData().members[newData().members.size() - 1])
-          && !blockedEither(newData().members[newData().members.size() - 1]))
+          && newData().get('admins', []).toSet() == resource.data.get('admins', []).toSet().difference([me()].toSet())
+          && (newData().members.size() == 0 || newData().get('admins', []).size() >= 1))
         ||
         // group admins: remove one member (and their admin role)
         (resource.data.type == 'group' && me() in resource.data.admins
           && changed().hasOnly(['members', 'admins'])
           && resource.data.members.toSet().difference(newData().members.toSet()).size() == 1
           && newData().members.toSet().difference(resource.data.members.toSet()).size() == 0
-          && newData().members.hasAll(newData().admins))
+          && newData().get('admins', []).size() >= 1 && newData().members.hasAll(newData().admins))
         ||
         // group admins: make another member an admin, rename, set the group goal
-        (resource.data.type == 'group' && me() in resource.data.admins
+        (resource.data.type == 'group' && me() in resource.data.admins && notSusp()
           && changed().hasOnly(['name', 'admins', 'goal'])
           && newData().members.hasAll(newData().admins) && newData().admins.size() >= 1
           && (!('goal' in newData()) || (newData().goal is int && newData().goal >= 0 && newData().goal <= 20000))
           && str(newData().name, 40) && newData().name.size() > 0)
       );
+      // Invitations (SEC-17). Separate statements, so each has its own evaluation budget.
+      allow update: if verified() && notSusp() && resource.data.type == 'group' && me() in resource.data.admins
+        && changed().hasOnly(['invited'])
+        && newData().invited.size() == resource.data.get('invited', []).size() + 1
+        && newData().invited.hasAll(resource.data.get('invited', []))
+        && newData().invited.size() <= 20
+        && resource.data.members.size() + newData().invited.size() <= 30
+        && !(newData().invited[newData().invited.size() - 1] in resource.data.members)
+        && !(newData().invited[newData().invited.size() - 1] in resource.data.get('invited', []))
+        && isFriend(newData().invited[newData().invited.size() - 1])
+        && !blockedEither(newData().invited[newData().invited.size() - 1])
+        && existsAfter(/databases/$(database)/documents/ginvites/$(chatId + '_' + newData().invited[newData().invited.size() - 1]));
+      // an admin takes back one pending invite
+      allow update: if verified() && resource.data.type == 'group' && me() in resource.data.admins
+        && changed().hasOnly(['invited'])
+        && newData().get('invited', []).size() == resource.data.get('invited', []).size() - 1
+        && resource.data.get('invited', []).hasAll(newData().get('invited', []));
+      // the invitee says no: removes only themself from invited
+      allow update: if verified() && resource.data.type == 'group' && me() in resource.data.get('invited', [])
+        && changed().hasOnly(['invited'])
+        && newData().get('invited', []).toSet() == resource.data.invited.toSet().difference([me()].toSet())
+        && newData().get('invited', []).size() == resource.data.invited.size() - 1;
+      // the invitee says yes: moves only themself from invited to members, within 14 days, and not if the inviter is blocked either way
+      allow update: if verified() && notSusp() && resource.data.type == 'group' && me() in resource.data.get('invited', [])
+        && changed().hasOnly(['members', 'invited'])
+        && newData().members.size() == resource.data.members.size() + 1
+        && newData().members.toSet() == resource.data.members.toSet().union([me()].toSet())
+        && newData().members.size() <= 30
+        && newData().get('invited', []).toSet() == resource.data.invited.toSet().difference([me()].toSet())
+        && newData().get('invited', []).size() == resource.data.invited.size() - 1
+        && exists(/databases/$(database)/documents/ginvites/$(chatId + '_' + me()))
+        && get(/databases/$(database)/documents/ginvites/$(chatId + '_' + me())).data.at > request.time - duration.value(14, 'd')
+        && !blockedEither(get(/databases/$(database)/documents/ginvites/$(chatId + '_' + me())).data.by);
       allow delete: if false;
 
       // Plans: anyone in the chat can see them and say "I'm in" (adding or removing only themselves).
@@ -275,16 +537,25 @@ service cloud.firestore {
       match /plans/{planId} {
         function chatOf() { return get(/databases/$(database)/documents/chats/$(chatId)).data; }
         allow read: if verified() && me() in chatOf().members;
-        allow create: if verified() && me() in chatOf().members
-          && newData().keys().hasOnly(['by', 'title', 'place', 'when', 'going', 'at', 'msg'])
+        // Plans (SEC-08): a title (1-40), a place (up to 60) and a time from 15 minutes ago to 90 days ahead, checked on create AND on every edit.
+        function planWhenOk(w) { return w is timestamp && w > request.time - duration.value(15, 'm') && w < request.time + duration.value(90, 'd'); }
+        function dmOk() { return chatOf().type == 'group' || (isFriend(otherOf(chatOf().members)) && !blockedEither(otherOf(chatOf().members))); }
+        allow create: if verified() && notSusp() && me() in chatOf().members && dmOk()
+          && newData().keys().hasOnly(['by', 'title', 'place', 'when', 'going', 'at', 'msg', 'edited'])
           && newData().by == me() && newData().going == [me()]
           && str(newData().title, 40) && newData().title.size() > 0 && str(newData().place, 60)
-          && newData().when is timestamp;
+          && planWhenOk(newData().when)
+          && (!('at' in newData()) || newData().at == request.time)
+          && (!('msg' in newData()) || str(newData().msg, 40))
+          && (!('edited' in newData()) || newData().edited is bool);
         allow update: if verified() && me() in chatOf().members && (
           (changed().hasOnly(['going'])
             && (newData().going.toSet() == resource.data.going.toSet().union([me()].toSet())
                 || newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet())))
-          || (resource.data.by == me() && changed().hasOnly(['title', 'place', 'when'])));
+          || (resource.data.by == me() && notSusp() && dmOk() && changed().hasOnly(['title', 'place', 'when', 'edited'])
+            && str(newData().title, 40) && newData().title.size() > 0 && str(newData().place, 60)
+            && (!('when' in changed()) || planWhenOk(newData().when))
+            && (!('edited' in newData()) || newData().edited is bool)));
         allow delete: if verified() && (resource.data.by == me() || me() in chatOf().get('admins', []));
       }
 
@@ -292,22 +563,48 @@ service cloud.firestore {
         function chat() { return get(/databases/$(database)/documents/chats/$(chatId)).data; }
         function canPost() {
           let c = chat();
-          return me() in c.members && (c.type == 'group' || isFriend(otherOf(c.members)));
+          return me() in c.members && (c.type == 'group' || (isFriend(otherOf(c.members)) && !blockedEither(otherOf(c.members))));
         }
         allow read: if verified() && me() in chat().members;
-        allow create: if verified() && canPost()
-          && newData().keys().hasOnly(['from', 'text', 'at', 'photo'])
+        allow get: if isAdmin(); // P7: the owner opens one reported message by id (never a list)
+        allow create: if verified() && notSusp() && canPost()
+          && newData().keys().hasOnly(['from', 'text', 'at', 'photo', 'rt', 'rf'])
           && newData().from == me()
+          && (!('rt' in newData()) || (str(newData().rt, 100) && 'rf' in newData() && str(newData().rf, 40)))
+          && (!('rf' in newData()) || 'rt' in newData())
           && (!('photo' in newData()) || (okPhoto(newData().photo, 220000) && chat().type == 'dm'))
           && (!('text' in newData()) || (newData().text is string && newData().text.size() <= 1000))
           && (('photo' in newData()) || (newData().text is string && newData().text.size() > 0))
           && newData().at == request.time;
+        // Reactions (rx: uid -> emoji): any member who can post may set or clear only their own entry.
+        allow update: if verified() && notSusp() && canPost() && changed().hasOnly(['rx'])
+          && newData().get('rx', {}).diff(resource.data.get('rx', {})).affectedKeys().hasOnly([me()])
+          && (!(me() in newData().get('rx', {})) || str(newData().rx[me()], 8));
         allow delete: if (verified() && resource.data.from == me()) || isAdmin();
       }
     }
 
-    // Huddles: public meet-ups at public places. Anyone signed in can find them by area (cell = ~27 km square).
-    // Entry fees are shown only; people pay the host directly. Hosts choose instant join or approve-each-person.
+    // Group invite cards (F8-09): what the invitee may see before accepting (name, who invited, member count; never the messages).
+    // Created by an admin in the same batch that adds the invitee to invited; removed by the invitee, the inviter or any admin.
+    match /ginvites/{id} {
+      allow read: if verified() && (resource.data.to == me() || resource.data.by == me());
+      allow create: if verified() && notSusp() && newData().keys().hasOnly(['chat', 'to', 'by', 'byName', 'gname', 'n', 'at'])
+        && newData().by == me() && id == newData().chat + '_' + newData().to
+        && str(newData().byName, 40) && str(newData().gname, 40) && newData().n is int && newData().n >= 1 && newData().n <= 30
+        && newData().at == request.time
+        && get(/databases/$(database)/documents/chats/$(newData().chat)).data.type == 'group'
+        && me() in get(/databases/$(database)/documents/chats/$(newData().chat)).data.admins
+        && newData().to in getAfter(/databases/$(database)/documents/chats/$(newData().chat)).data.get('invited', [])
+        && isFriend(newData().to) && !blockedEither(newData().to);
+      allow delete: if verified() && (resource.data.to == me() || resource.data.by == me()
+        || me() in get(/databases/$(database)/documents/chats/$(resource.data.chat)).data.get('admins', []));
+    }
+
+    // Clubs (Huddles): free, public meet-ups. Two shapes live side by side until the old ones expire (60 days at most).
+    //  v 2 (new, P5): huddles/{id} is a PUBLIC SUMMARY only (title, kind, time, rounded area, counts, host first name). The exact spot, the note and
+    //    the list of people live in huddles/{id}/private/detail, readable only by people going and the host (SEC-04). Joins, leaves, waitlist moves and
+    //    removals change the detail and the public counts in ONE batch; each document's rule checks the other with getAfter, so they cannot drift.
+    //  no v (old, v3.x): the whole Club is one document. Old rules stay so people in an old Club keep working. It can no longer be created or discovered by list.
     function okKind(k) { return k in ['run', 'walk', 'gym', 'yoga', 'cycle', 'sport', 'hike', 'dance', 'other']; }
     function hudOk(d) {
       return d.keys().hasOnly(['by', 'byName', 'title', 'kind', 'when', 'dur', 'place', 'lat', 'lng', 'cell', 'fee', 'pay', 'mode', 'cap', 'women', 'going', 'names', 'nope', 'note', 'status', 'at', 'edited'])
@@ -326,17 +623,82 @@ service cloud.firestore {
     }
     function womanOrAny(h) { return h.women == false || get(/databases/$(database)/documents/users/$(me())).data.profile.sex == 'f'; }
     function hudOf(hid) { return get(/databases/$(database)/documents/huddles/$(hid)).data; }
+    function hudNew(hid) { return get(/databases/$(database)/documents/huddles/$(hid)).data.get('v', 1) == 2; }
+    function hudAfter(hid) { return getAfter(/databases/$(database)/documents/huddles/$(hid)).data; }
+    // 0.01 degrees is about 1 km: the public circle. A number counts as rounded when it is within 0.0001 of a whole hundredth.
+    function round2(x) { return x is number && math.abs(x * 100 - math.round(x * 100)) < 0.0001; }
+    function closeTo(exact, pub) { return exact is number && pub is number && math.abs(exact - pub) < 0.0051; }
+    function okCause(c) { return c in ['weather', 'people', 'personal', 'other']; }
+    // The public summary of a new-shape Club.
+    function hudOk2(d) {
+      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat'])
+        && d.v == 2 && okName(d.byName) && str(d.byName, 20) && str(d.title, 60) && d.title.size() > 0 && okKind(d.kind)
+        && d.when is timestamp && d.when < request.time + duration.value(61, 'd')
+        && d.dur is int && d.dur >= 15 && d.dur <= 600
+        && str(d.area, 60) && d.area.size() > 0
+        && d.lat is number && d.lng is number && d.lat > -90 && d.lat < 90 && d.lng > -180 && d.lng < 180 && round2(d.lat) && round2(d.lng)
+        && d.cell == string(int(math.floor(d.lat * 4))) + '_' + string(int(math.floor(d.lng * 4)))
+        && d.mode in ['open', 'ask'] && d.cap is int && d.cap >= 2 && d.cap <= 50
+        && d.n is int && d.n >= 1 && d.n <= d.cap && d.wn is int && d.wn >= 0 && d.wn <= 50
+        && d.status in ['on', 'off'] && d.edited is bool
+        && (!('tchg' in d) || d.tchg is timestamp)
+        && ((d.status == 'on') == (!('cx' in d)))
+        && (!('cx' in d) || (okCause(d.cx) && d.cxat is timestamp && (!('cxm' in d) || str(d.cxm, 140))))
+        && (('cx' in d) || (!('cxm' in d) && !('cxat' in d)));
+    }
+    // Host limit (SEC-09): hostslots/{uid} has three slots a, b, c. A Club can be created only if it holds a slot, and a slot can change hands only
+    // when its current Club is over, cancelled or gone. So nobody holds more than 3 upcoming Clubs.
+    function slotFree(h) { return h == '' || !exists(/databases/$(database)/documents/huddles/$(h))
+      || get(/databases/$(database)/documents/huddles/$(h)).data.status == 'off' || get(/databases/$(database)/documents/huddles/$(h)).data.when < request.time; }
+    function okSlot(v) { return v is string && v.matches('^[A-Za-z0-9_-]{1,40}$'); }
+    function slotHeld(h) { let s = getAfter(/databases/$(database)/documents/hostslots/$(me())).data; return s.get('a', '') == h || s.get('b', '') == h || s.get('c', '') == h; }
+    function slotLive(h) { return h != '' && !slotFree(h); }
+    match /hostslots/{uid} {
+      allow read: if verified() && uid == me();
+      allow create: if verified() && uid == me() && newData().keys().size() == 1 && newData().keys().hasOnly(['a', 'b', 'c'])
+        && okSlot(newData().get('a', newData().get('b', newData().get('c', ''))));
+      allow update: if verified() && uid == me() && changed().size() == 1 && changed().hasOnly(['a', 'b', 'c'])
+        && newData().keys().hasOnly(['a', 'b', 'c'])
+        && (!('a' in changed()) || (okSlot(newData().a) && slotFree(resource.data.get('a', ''))))
+        && (!('b' in changed()) || (okSlot(newData().b) && slotFree(resource.data.get('b', ''))))
+        && (!('c' in changed()) || (okSlot(newData().c) && slotFree(resource.data.get('c', ''))));
+      allow delete: if verified() && uid == me() && !slotLive(resource.data.get('a', '')) && !slotLive(resource.data.get('b', '')) && !slotLive(resource.data.get('c', ''));
+    }
     match /huddles/{hid} {
       allow get: if verified();
-      allow list: if verified() && request.query.limit <= 100;
-      allow create: if verified() && hudOk(newData())
-        && newData().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()])
-        && newData().nope.size() == 0 && newData().status == 'on' && newData().edited == false
-        && newData().when > request.time && newData().at == request.time && womanOrAny(newData())
-        // v3.13.0: no new women-only Clubs (not verifiable) and no entry fees.
-        && newData().women == false && newData().fee == 0 && newData().pay == '';
-      // The host edits details, cancels, lets people in (only people who asked), or removes people.
-      allow update: if verified() && resource.data.by == me() && newData().by == me() && hudOk(newData())
+      // Discovery: only new-shape summaries, only in cells the caller registered on their own private doc (users/{me}.hcells, at most 9 cells, about
+      // 80 km square), at most 30 per query. Rules cannot read a query's filters, so the filter is enforced through this registered list: a query that does
+      // not filter on cell, on v 2 and on a limit is refused. Old exact-spot Clubs are not listable, except your own.
+      allow list: if verified() && request.query.limit <= 30 && resource.data.v == 2
+        && get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []).size() <= 9
+        && resource.data.cell in get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []);
+      allow list: if verified() && request.query.limit <= 50 && me() in resource.data.going;
+      // New Clubs (v 2) are created together with their private detail and a free host slot. The old shape is closed (SEC-04).
+      allow create: if verified() && notSusp() && hudOk2(newData()) && newData().by == me()
+        && newData().n == 1 && newData().wn == 0 && newData().status == 'on' && newData().edited == false
+        && !('tchg' in newData()) && newData().when > request.time + duration.value(25, 'm') && newData().at == request.time
+        && slotHeld(hid)
+        && existsAfter(detPath(hid)) && getAfter(detPath(hid)).data.by == me() && getAfter(detPath(hid)).data.going == [me()]
+        && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng);
+      // The host: edit, change the time (with a time-change stamp), cancel (with a reason) or change the counts together with the detail.
+      allow update: if verified() && notSusp() && resource.data.get('v', 1) == 2 && resource.data.by == me() && newData().by == me() && hudOk2(newData())
+        && resource.data.status == 'on'
+        && changed().hasOnly(['title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'edited', 'tchg', 'cx', 'cxm', 'cxat'])
+        && newData().n == getAfter(detPath(hid)).data.going.size() && newData().wn == getAfter(detPath(hid)).data.get('waitlist', []).size()
+        && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng)
+        && (resource.data.n <= 1 || (newData().lat == resource.data.lat && newData().lng == resource.data.lng && newData().area == resource.data.area))
+        && (!('when' in changed()) || (resource.data.when > request.time && newData().when > request.time + duration.value(25, 'm') && newData().tchg == request.time))
+        && (!('tchg' in changed()) || 'when' in changed())
+        && (('status' in changed()) == ('cx' in changed()))
+        && (!('cx' in changed()) || newData().cxat == request.time);
+      // Anyone else: only the counts move, and only together with the detail document (which holds the real rules for who may join or leave).
+      // P7: every join (a spot or the waiting line) raises n or wn, and that change must come through this rule, so the suspension check sits here once
+      // and only when a count goes up; leaving, leaving with a promotion and leaving the line only lower or keep the counts and stay open.
+      allow update: if verified() && resource.data.get('v', 1) == 2 && resource.data.by != me() && changed().hasOnly(['n', 'wn'])
+        && ((newData().n <= resource.data.n && newData().wn <= resource.data.wn) || notSusp())
+        && newData().n == getAfter(detPath(hid)).data.going.size() && newData().wn == getAfter(detPath(hid)).data.get('waitlist', []).size();
+      // Old-shape Clubs: the rules they always had (only for documents without v).
+      allow update: if verified() && notSusp() && resource.data.get('v', 1) == 1 && resource.data.by == me() && newData().by == me() && hudOk(newData())
         && changed().hasOnly(['title', 'kind', 'when', 'dur', 'place', 'lat', 'lng', 'cell', 'fee', 'pay', 'mode', 'cap', 'women', 'going', 'names', 'nope', 'note', 'status', 'edited'])
         && newData().fee <= resource.data.fee && (newData().pay == '' || newData().pay == resource.data.pay)
         && (newData().women == false || resource.data.women == true)
@@ -349,12 +711,11 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/huddles/$(hid)/asks/$(newData().going[newData().going.size() - 1])))
           || (newData().going.size() < resource.data.going.size() && resource.data.going.hasAll(newData().going))
         );
-      // Anyone else: join an open Huddle (adding only yourself, while there's space), or leave one.
-      allow update: if verified() && resource.data.by != me()
+      allow update: if verified() && resource.data.get('v', 1) == 1 && resource.data.by != me()
         && changed().hasOnly(['going', 'names'])
         && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()])
         && (
-          (resource.data.mode == 'open' && resource.data.status == 'on' && resource.data.when > request.time
+          (resource.data.mode == 'open' && resource.data.status == 'on' && resource.data.when > request.time && notSusp()
             && !(me() in resource.data.going) && !(me() in resource.data.nope)
             && newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going) && me() in newData().going
             && newData().going.size() <= resource.data.cap
@@ -367,27 +728,222 @@ service cloud.firestore {
         );
       allow delete: if (verified() && resource.data.by == me()) || isAdmin();
 
-      // Requests to join a Huddle where the host approves each person.
+      // The private detail (SEC-04): the exact spot, the note and who is going. Only people going and the host can read it.
+      match /private/detail {
+        function mainA() { return getAfter(/databases/$(database)/documents/huddles/$(hid)).data; }
+        function det() { return resource.data; }
+        function openNow() { return mainA().status == 'on' && mainA().mode == 'open' && mainA().when > request.time; }
+        function listsOk() {
+          return newData().names.keys().toSet().difference(newData().going.toSet()).size() == 0
+            && newData().get('wnames', {}).keys().toSet().difference(newData().get('waitlist', []).toSet()).size() == 0
+            && newData().get('waitlist', []).size() <= 50 && newData().nope.size() <= 100
+            && mainA().n == newData().going.size() && mainA().wn == newData().get('waitlist', []).size();
+        }
+        allow get: if verified() && (me() in resource.data.going || resource.data.by == me() || isAdmin());
+        allow create: if verified() && !exists(/databases/$(database)/documents/huddles/$(hid)) && existsAfter(/databases/$(database)/documents/huddles/$(hid))
+          && newData().keys().hasOnly(['by', 'place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
+          && newData().by == me() && mainA().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()]) && str(newData().names[me()], 20)
+          && newData().nope == [] && newData().waitlist == [] && newData().wnames == {}
+          && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
+          && newData().plat is number && newData().plng is number && newData().plat > -90 && newData().plat < 90 && newData().plng > -180 && newData().plng < 180
+          && closeTo(newData().plat, mainA().lat) && closeTo(newData().plng, mainA().lng);
+        // The host: edit the note, lock-aware place changes, let people in (only people who asked or who were waiting), remove people.
+        allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me()
+          && changed().hasOnly(['place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
+          && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
+          && newData().plat is number && newData().plng is number && closeTo(newData().plat, mainA().lat) && closeTo(newData().plng, mainA().lng)
+          && (resource.data.going.size() <= 1 || (newData().place == resource.data.place && newData().plat == resource.data.plat && newData().plng == resource.data.plng))
+          && me() in newData().going && listsOk() && newData().going.size() <= mainA().cap
+          && newData().nope.hasAll(resource.data.nope)
+          && newData().get('waitlist', []).toSet().difference(resource.data.get('waitlist', []).toSet()).size() == 0
+          && (
+            newData().going == resource.data.going
+            || (newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going)
+                && (exists(/databases/$(database)/documents/huddles/$(hid)/asks/$(newData().going[newData().going.size() - 1]))
+                    || newData().going[newData().going.size() - 1] in resource.data.get('waitlist', [])))
+            || (newData().going.size() < resource.data.going.size() && resource.data.going.hasAll(newData().going))
+          );
+        // Join an open Club with a free spot (nobody waiting ahead of you, not removed, not blocked either way).
+        allow update: if verified() && resource.data.by != me() && changed().hasOnly(['going', 'names']) && openNow()
+          && !(me() in resource.data.going) && !(me() in resource.data.nope) && !(me() in resource.data.get('waitlist', [])) && resource.data.get('waitlist', []).size() == 0
+          && newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going) && me() in newData().going
+          && newData().going.size() <= mainA().cap
+          && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()]) && str(newData().names[me()], 20) && newData().names[me()].size() > 0
+          && listsOk() && !blockedEither(mainA().by);
+        // Join the waiting line of a full open Club.
+        allow update: if verified() && resource.data.by != me() && changed().hasOnly(['waitlist', 'wnames']) && openNow()
+          && resource.data.going.size() >= mainA().cap
+          && !(me() in resource.data.going) && !(me() in resource.data.nope) && !(me() in resource.data.get('waitlist', []))
+          && newData().waitlist.size() == resource.data.get('waitlist', []).size() + 1 && newData().waitlist.hasAll(resource.data.get('waitlist', [])) && me() in newData().waitlist
+          && newData().wnames.diff(resource.data.get('wnames', {})).affectedKeys().hasOnly([me()]) && str(newData().wnames[me()], 20) && newData().wnames[me()].size() > 0
+          && listsOk() && !blockedEither(mainA().by);
+        // The first in line takes a free spot themself when nobody promoted them (for example the person who left used an older app).
+        allow update: if verified() && resource.data.by != me() && changed().hasOnly(['going', 'names', 'waitlist', 'wnames']) && openNow()
+          && resource.data.get('waitlist', []).size() > 0 && resource.data.waitlist[0] == me()
+          && newData().going.toSet() == resource.data.going.toSet().union([me()].toSet()) && newData().going.size() == resource.data.going.size() + 1
+          && newData().going.size() <= mainA().cap
+          && newData().waitlist.toSet() == resource.data.waitlist.toSet().difference([me()].toSet()) && newData().waitlist.size() == resource.data.waitlist.size() - 1
+          && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()]) && newData().names[me()] == resource.data.wnames[me()]
+          && !(me() in resource.data.nope) && listsOk() && !blockedEither(mainA().by);        // Leave the waiting line.
+        allow update: if verified() && me() in resource.data.get('waitlist', []) && changed().hasOnly(['waitlist', 'wnames'])
+          && newData().waitlist.toSet() == resource.data.waitlist.toSet().difference([me()].toSet()) && newData().waitlist.size() == resource.data.waitlist.size() - 1
+          && listsOk();
+        // Leave the Club.
+        allow update: if verified() && me() in resource.data.going && resource.data.by != me() && changed().hasOnly(['going', 'names'])
+          && newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet()) && newData().going.size() == resource.data.going.size() - 1
+          && !(me() in newData().names) && listsOk();
+        // Leave and promote the first person in the waiting line, in one step (the leaver also sends the promoted person a notice).
+        allow update: if verified() && me() in resource.data.going && resource.data.by != me() && changed().hasOnly(['going', 'names', 'waitlist', 'wnames'])
+          && resource.data.get('waitlist', []).size() > 0
+          && newData().going.toSet() == resource.data.going.toSet().difference([me()].toSet()).union([resource.data.waitlist[0]].toSet())
+          && newData().going.size() == resource.data.going.size()
+          && newData().waitlist.toSet() == resource.data.waitlist.toSet().difference([resource.data.waitlist[0]].toSet()) && newData().waitlist.size() == resource.data.waitlist.size() - 1
+          && !(me() in newData().names) && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me(), resource.data.waitlist[0]])
+          && newData().names[resource.data.waitlist[0]] == resource.data.wnames[resource.data.waitlist[0]]
+          && !(resource.data.waitlist[0] in resource.data.nope) && !blockedEither(resource.data.waitlist[0])
+          && listsOk();
+        allow delete: if (verified() && resource.data.by == me()) || isAdmin();
+      }
+
+      // Requests to join a Club where the host approves each person.
       match /asks/{uid} {
         allow get: if verified() && (uid == me() || hudOf(hid).by == me());
         allow list: if verified() && hudOf(hid).by == me() && request.query.limit <= 50;
-        allow create: if verified() && uid == me()
+        allow create: if verified() && notSusp() && uid == me()
           && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && newData().name.size() > 0 && newData().at == request.time
           && hudOf(hid).mode == 'ask' && hudOf(hid).status == 'on' && hudOf(hid).when > request.time
-          && !(me() in hudOf(hid).going) && !(me() in hudOf(hid).nope) && hudOf(hid).going.size() < hudOf(hid).cap
-          && womanOrAny(hudOf(hid)) && !blockedEither(hudOf(hid).by);
+          && !blockedEither(hudOf(hid).by)
+          && (
+            (hudOf(hid).get('v', 1) == 1
+              && !(me() in hudOf(hid).going) && !(me() in hudOf(hid).nope) && hudOf(hid).going.size() < hudOf(hid).cap && womanOrAny(hudOf(hid)))
+            || (hudOf(hid).get('v', 1) == 2
+              && !(me() in get(detPath(hid)).data.going) && !(me() in get(detPath(hid)).data.nope) && hudOf(hid).n < hudOf(hid).cap)
+          );
         allow delete: if verified() && (uid == me() || hudOf(hid).by == me());
       }
 
-      // Chat inside a Huddle: text-only, readable and postable only by people going to it. Sender or host can delete.
+      // Chat inside a Club: text-only, for people going. New Clubs close it 24 hours after the Club ends (or when it is cancelled); sender or host can delete.
       match /messages/{msgId} {
-        allow read: if verified() && me() in hudOf(hid).going;
-        allow create: if verified() && me() in hudOf(hid).going && hudOf(hid).status == 'on'
+        function amGoing() { return hudOf(hid).get('v', 1) == 2 ? me() in get(detPath(hid)).data.going : me() in hudOf(hid).going; }
+        function chatOpen() { return hudOf(hid).status == 'on' && (hudOf(hid).get('v', 1) == 1 || request.time < hudOf(hid).when + duration.value(hudOf(hid).dur + 1440, 'm')); }
+        allow read: if verified() && amGoing();
+        allow get: if isAdmin(); // P7: the owner opens one reported Club message by id
+        allow create: if verified() && notSusp() && amGoing() && chatOpen()
           && newData().keys().hasOnly(['from', 'text', 'at'])
           && newData().from == me()
           && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 1000
           && newData().at == request.time;
         allow delete: if (verified() && (resource.data.from == me() || hudOf(hid).by == me())) || isAdmin();
+      }
+
+      // After the Club (US-053): one private answer per person, written only by that person once the Club has started. The host never reads it.
+      match /after/{uid} {
+        allow get: if verified() && uid == me();
+        allow create: if verified() && uid == me() && hudOf(hid).when < request.time
+          && newData().keys().hasOnly(['how', 'host', 'rep', 'at'])
+          && newData().how in ['great', 'ok', 'bad', 'skip'] && newData().host in ['yes', 'no', 'na'] && newData().rep is bool && newData().at == request.time
+          && (hudOf(hid).by == me() || (hudOf(hid).get('v', 1) == 2 ? me() in get(detPath(hid)).data.going : me() in hudOf(hid).going));
+        allow delete: if verified() && uid == me();
+      }
+    }
+    // The owner dashboard counts the after-Club answers (counts only; never shown to hosts).
+    match /{path=**}/after/{uid} { allow read: if isAdmin(); }
+
+    // Challenges (P6, F6). Kept apart from the Clubs rules above so each request stays well under the expression limit.
+    // challenges/{id}: by, byName, title, metric, target, start, end (day keys), startAt, endAt (ms, for the running check), members, invited, invby (who invited whom),
+    // at, and ended + endedAt once the creator ends it. People join only by accepting an invite, with a free slot in chalslots/{uid} (3 active at most).
+    function chalPath(cid) { return /databases/$(database)/documents/challenges/$(cid); }
+    function chalOf(cid) { return get(chalPath(cid)).data; }
+    function chalLive(c) { return c.get('ended', false) != true && c.endAt > request.time.toMillis(); }
+    function dateKey(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function chalDay(m) { return m == 'workouts' ? 10 : m == 'minutes' ? 1440 : m == 'distance' ? 200000 : 1; }
+    function lastOf(l) { return l[l.size() - 1]; }
+    function chalNew(d) {
+      return d.keys().hasOnly(['by', 'byName', 'title', 'metric', 'target', 'start', 'end', 'startAt', 'endAt', 'members', 'invited', 'invby', 'at'])
+        && okName(d.byName) && str(d.byName, 40) && str(d.title, 40) && d.title.size() > 0
+        && d.metric in ['workouts', 'minutes', 'distance', 'days']
+        && d.target is int && d.target >= 1 && d.target <= 100000
+        && dateKey(d.start) && dateKey(d.end) && d.start <= d.end
+        && d.startAt is number && d.endAt is number && d.endAt > d.startAt && d.endAt - d.startAt <= 2678400000
+        && d.endAt > request.time.toMillis() && d.startAt > request.time.toMillis() - 172800000 && d.startAt < request.time.toMillis() + 2678400000
+        && d.members == [me()] && d.invited == [] && d.invby is map && d.invby.size() == 0 && d.at == request.time;
+    }
+    // Three active challenges at most per person: a slot is free when its challenge is gone, ended, over, or the person has left it.
+    function chalFree(c) { return c == '' || !exists(chalPath(c)) || get(chalPath(c)).data.get('ended', false) == true
+      || get(chalPath(c)).data.endAt < request.time.toMillis() || !(me() in get(chalPath(c)).data.members); }
+    function chalSlotHeld(c) { let s = getAfter(/databases/$(database)/documents/chalslots/$(me())).data; return s.get('a', '') == c || s.get('b', '') == c || s.get('c', '') == c; }
+    function chalLiveSlot(c) { return c != '' && !chalFree(c); }
+    match /chalslots/{uid} {
+      allow read: if verified() && uid == me();
+      allow create: if verified() && uid == me() && newData().keys().size() == 1 && newData().keys().hasOnly(['a', 'b', 'c'])
+        && okSlot(newData().get('a', newData().get('b', newData().get('c', ''))));
+      allow update: if verified() && uid == me() && changed().size() == 1 && changed().hasOnly(['a', 'b', 'c'])
+        && newData().keys().hasOnly(['a', 'b', 'c'])
+        && (!('a' in changed()) || (okSlot(newData().a) && chalFree(resource.data.get('a', ''))))
+        && (!('b' in changed()) || (okSlot(newData().b) && chalFree(resource.data.get('b', ''))))
+        && (!('c' in changed()) || (okSlot(newData().c) && chalFree(resource.data.get('c', ''))));
+      allow delete: if verified() && uid == me() && !chalLiveSlot(resource.data.get('a', '')) && !chalLiveSlot(resource.data.get('b', '')) && !chalLiveSlot(resource.data.get('c', ''));
+    }
+    match /challenges/{cid} {
+      allow get, list: if verified() && (me() in resource.data.members || me() in resource.data.invited);
+      allow get: if isAdmin(); // P7: the owner opens one reported challenge by id
+      allow create: if verified() && notSusp() && chalNew(newData()) && newData().by == me() && chalSlotHeld(cid);
+      // A member invites one friend at a time. The inviter is recorded in invby, must be a friend of the invitee, and nobody is blocked either way.
+      allow update: if verified() && notSusp() && me() in resource.data.members && chalLive(resource.data)
+        && changed().hasOnly(['invited', 'invby'])
+        // REV: exactly one NEW uid is added, at the end (same pattern as the group invite): the list grows by 1, keeps every old entry, and the last entry is not
+        // already invited, a member, recorded in invby, or on the removed (nope) list. A reordered list, a duplicate or a smuggled name fails one of these.
+        && newData().invited.size() == resource.data.invited.size() + 1 && newData().invited.hasAll(resource.data.invited)
+        && !(lastOf(newData().invited) in resource.data.invited) && !(lastOf(newData().invited) in resource.data.members)
+        && !(lastOf(newData().invited) in resource.data.invby) && !(lastOf(newData().invited) in resource.data.get('nope', []))
+        && resource.data.members.size() + newData().invited.size() <= 20
+        && lastOf(newData().invited) != me()
+        && newData().invby.diff(resource.data.invby).affectedKeys().hasOnly([lastOf(newData().invited)])
+        && newData().invby[lastOf(newData().invited)] == me()
+        && isFriend(lastOf(newData().invited)) && !blockedEither(lastOf(newData().invited));
+      // The invited person alone moves themself into members, with a free slot, while the challenge runs, if the inviter is still in it and not blocked.
+      allow update: if verified() && notSusp() && me() in resource.data.invited && !(me() in resource.data.members) && chalLive(resource.data)
+        && !(me() in resource.data.get('nope', []))
+        && changed().hasOnly(['members', 'invited', 'invby'])
+        && newData().members.size() == resource.data.members.size() + 1 && newData().members.hasAll(resource.data.members) && lastOf(newData().members) == me()
+        && newData().members.size() <= 20
+        && newData().invited.size() == resource.data.invited.size() - 1 && resource.data.invited.hasAll(newData().invited) && !(me() in newData().invited)
+        && newData().invby.diff(resource.data.invby).affectedKeys().hasOnly([me()]) && !(me() in newData().invby)
+        && resource.data.invby.get(me(), '') in resource.data.members && !blockedEither(resource.data.invby[me()])
+        && chalSlotHeld(cid);
+      // Decline: remove only yourself from invited.
+      allow update: if verified() && me() in resource.data.invited && changed().hasOnly(['invited', 'invby'])
+        && newData().invited.size() == resource.data.invited.size() - 1 && resource.data.invited.hasAll(newData().invited) && !(me() in newData().invited)
+        && newData().invby.diff(resource.data.invby).affectedKeys().hasOnly([me()]);
+      // Leave: remove only yourself from members. The creator ends the challenge instead.
+      allow update: if verified() && me() in resource.data.members && me() != resource.data.by && changed().hasOnly(['members'])
+        && newData().members.size() == resource.data.members.size() - 1 && resource.data.members.hasAll(newData().members) && !(me() in newData().members);
+      // Remove (P7, P6-04): only the creator, while it runs, one member at a time. The person goes on the nope list (20 at most), so they cannot be invited
+      // again or accept an old invite. The creator cannot remove themselves (they end the challenge).
+      allow update: if verified() && resource.data.by == me() && chalLive(resource.data)
+        && changed().hasOnly(['members', 'nope'])
+        && newData().members.size() == resource.data.members.size() - 1 && resource.data.members.hasAll(newData().members) && me() in newData().members
+        && newData().get('nope', []).size() == resource.data.get('nope', []).size() + 1 && newData().nope.hasAll(resource.data.get('nope', []))
+        && newData().nope.size() <= 20
+        && lastOf(newData().nope) in resource.data.members && !(lastOf(newData().nope) in newData().members);
+      // End: only the creator, once, with the server time.
+      allow update: if verified() && resource.data.by == me() && resource.data.get('ended', false) != true
+        && changed().hasOnly(['ended', 'endedAt']) && newData().ended == true && newData().endedAt == request.time;
+      allow delete: if verified() && resource.data.by == me();
+      // Scores: each member's own app writes only their own score, while the challenge runs (a day of slack for time zones), with a total the metric allows.
+      match /scores/{suid} {
+        function runningNow() { let c = chalOf(cid); return c.get('ended', false) != true && request.time.toMillis() >= c.startAt - 86400000 && request.time.toMillis() <= c.endAt + 86400000; }
+        function scoreOk() {
+          let d = newData();
+          let c = chalOf(cid);
+          return d.keys().hasOnly(['total', 'd', 'name', 'at'])
+            && d.total is number && d.total >= 0 && d.d is list && d.d.size() >= 1 && d.d.size() <= 31
+            && d.total <= chalDay(c.metric) * d.d.size()
+            && okName(d.name) && d.at == request.time;
+        }
+        allow read: if verified() && me() in chalOf(cid).members;
+        allow create, update: if verified() && notSusp() && suid == me() && me() in chalOf(cid).members && runningNow() && scoreOk();
+        allow delete: if signedIn() && suid == me();
       }
     }
 
@@ -395,9 +951,26 @@ service cloud.firestore {
     match /reports/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.by == me());
       allow delete: if (signedIn() && resource.data.by == me()) || isAdmin();
+      // P7 (US-069, SEC-16): fields are typed and at is the server time; a new report is open (an old app sends no status). Reports stay open to a suspended person.
       allow create: if verified() && newData().by == me()
-        && newData().keys().hasOnly(['by', 'chat', 'msg', 'about', 'text', 'reason', 'note', 'at'])
-        && str(newData().reason, 40) && str(newData().note, 1000) && str(newData().text, 1000);
+        && newData().keys().hasOnly(['by', 'chat', 'msg', 'about', 'text', 'reason', 'note', 'at', 'status'])
+        && str(newData().reason, 40) && str(newData().note, 1000) && str(newData().text, 1000)
+        && (!('chat' in newData()) || str(newData().chat, 140)) && (!('msg' in newData()) || str(newData().msg, 200)) && (!('about' in newData()) || str(newData().about, 128))
+        && (!('at' in newData()) || newData().at == request.time)
+        && (!('status' in newData()) || newData().status == 'open');
+      // Only the owner changes the status and outcome (US-070). hist is the timeline: a short list of {s, t} entries.
+      allow update: if isAdmin() && changed().hasOnly(['status', 'outcome', 'hist', 'upd'])
+        && newData().status in ['open', 'reviewing', 'actioned', 'dismissed']
+        && (!('outcome' in newData()) || newData().outcome in ['action', 'none', 'info'])
+        && (!('hist' in newData()) || (newData().hist is list && newData().hist.size() <= 12))
+        && newData().upd == request.time;
+    }
+    // Suspension (US-073): written only by the owner (after disabling the account in the Firebase console), read by that person for the suspended screen.
+    match /suspended/{uid} {
+      allow read: if (signedIn() && me() == uid) || isAdmin();
+      allow create, update: if isAdmin() && uid != me() && newData().keys().hasOnly(['at', 'ref']) && newData().at == request.time
+        && (!('ref' in newData()) || str(newData().ref, 40));
+      allow delete: if isAdmin();
     }
     match /feedback/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.by == me());

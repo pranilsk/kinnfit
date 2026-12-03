@@ -1,0 +1,47 @@
+# kinnfit-push: web push for KinnFit (push.kinnfit.com).
+# Mirrors the bindings of the DEPLOYED Worker as read on 3 Dec 2026 from its own header comment and code.
+# `wrangler deploy` REPLACES the Worker's bindings with the ones below, so every binding must be right before you deploy.
+# Read DEPLOY.md, section "Before you deploy", first.
+#
+# No account id here on purpose: set it for your shell only (DEPLOY.md).
+
+name = "kinnfit-push"
+main = "worker.js"
+compatibility_date = "2026-10-24"   # matches the live version 26844484 (checked 3 Dec 2026)
+
+# The app calls https://push.kinnfit.com (src/config.js pushUrl). The custom domain is already attached to the Worker in the dashboard
+# and is not managed from this file. Turn the workers.dev address off so deploy does not create a second public address.
+# TODO owner: if workers.dev is switched ON today and you still use it, set this to true.
+workers_dev = false
+preview_urls = false
+
+# Reminders: every 15 minutes (the Worker's header comment).
+[triggers]
+crons = ["*/15 * * * *"]
+
+# KV namespace "SUBS": one entry per signed-in person, key "u:<uid>", holds phones, legacy `off` kinds and (v4) `alerts`.
+[[kv_namespaces]]
+binding = "SUBS"
+id = "292fbf0ef3734185b418d657c3bb62b1"   # kinnfit-push-subs
+
+# D1 database "DB": the daily-reminder table `rem` (created by the Worker itself).
+[[d1_databases]]
+binding = "DB"
+database_name = "kinnfit-push-db"
+database_id = "4dd5b087-c090-4154-8454-2405ed110cb7"
+
+# Service binding the live Worker has to itself (not used by the code; kept so deploy does not change the bindings).
+[[services]]
+binding = "SELF"
+service = "kinnfit-push"
+
+# Variables and secrets the code reads:
+#   VAPID_JWK    SECRET. The VAPID private key as JWK (from push-keys.txt). Already set on the Worker; deploy keeps secrets.
+#                If it were ever missing: `npx wrangler secret put VAPID_JWK`. Never write its value in this file or in the repo.
+#   DEV_ORIGIN   optional variable: one extra allowed browser origin for local testing. Not set in production as far as the code shows.
+#                The live version has no variables (checked 3 Dec 2026).
+# [vars]
+# DEV_ORIGIN = "http://localhost:5173"
+
+[observability]
+enabled = true   # TODO owner: match the dashboard (Settings > Observability). Logs are how the 'send' and 'push' lines are read.

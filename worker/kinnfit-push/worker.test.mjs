@@ -1,0 +1,193 @@
+// Offline end-to-end test of the patched Worker (worker.js) with fake KV, D1, Firestore, Google keys and push service.
+// Nothing leaves this machine and no real key is used: the keys are generated here. Run: node --test worker/kinnfit-push/worker.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from './worker.js';
+
+const subtle = globalThis.crypto.subtle;
+const b64u = (buf) => Buffer.from(buf).toString('base64url');
+const ORIGIN = 'https://kinnfit.com';
+
+// ---- fake Google token keys: sign real RS256 JWTs the Worker will accept ----
+const rsa = await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const rsaJwk = await subtle.exportKey('jwk', rsa.publicKey);
+async function tokenFor(uid) {
+  const h = b64u(JSON.stringify({ alg: 'RS256', kid: 'k1' }));
+  const p = b64u(JSON.stringify({ aud: 'kinn-d90ff', iss: 'https://securetoken.google.com/kinn-d90ff', sub: uid, iat: Math.floor(Date.now() / 1000) - 5, exp: Math.floor(Date.now() / 1000) + 3000 }));
+  const sig = await subtle.sign('RSASSA-PKCS1-v1_5', rsa.privateKey, new TextEncoder().encode(h + '.' + p));
+  return h + '.' + p + '.' + b64u(sig);
+}
+const uidOf = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub;
+
+// ---- fake VAPID key (generated, never real) and fake phones ----
+const vapidPair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+const VAPID_JWK = JSON.stringify(await subtle.exportKey('jwk', vapidPair.privateKey));
+async function phone(name) {
+  const k = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  return { endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: b64u(await subtle.exportKey('raw', k.publicKey)), auth: b64u(crypto.getRandomValues(new Uint8Array(16))) } };
+}
+
+// ---- fake KV and D1 ----
+const kvMap = new Map();
+const SUBS = { get: async (k) => kvMap.get(k) ?? null, put: async (k, v) => { kvMap.set(k, v); }, delete: async (k) => { kvMap.delete(k); } };
+const sql = []; let rows = [];
+const DB = { prepare: (q) => ({ run: async () => { sql.push({ q, a: [] }); return {}; }, bind: (...a) => ({ run: async () => { sql.push({ q, a }); return {}; }, all: async () => ({ results: rows }) }) }) };
+const env = { VAPID_JWK, SUBS, DB };
+
+// ---- fake Firestore: the same idea as the rules, a document is readable only by the people named in `canRead` ----
+const docs = new Map();   // path -> { data, canRead(uid) }
+const pushes = [];        // every request the Worker made to a push service: { endpoint, urgency }
+const fv = (v) => typeof v === 'string' ? { stringValue: v } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v }
+  : v instanceof Date ? { timestampValue: v.toISOString() } : Array.isArray(v) ? { arrayValue: { values: v.map(fv) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fv(x)])) } };
+globalThis.fetch = async (url, init = {}) => {
+  url = String(url);
+  if (url.includes('securetoken@system.gserviceaccount.com')) return Response.json({ keys: [{ kid: 'k1', n: rsaJwk.n, e: rsaJwk.e }] });
+  if (url.startsWith('https://firestore.googleapis.com/')) {
+    const path = decodeURIComponent(url.split('/documents/')[1]);
+    const d = docs.get(path), uid = uidOf(String(init.headers.Authorization).replace('Bearer ', ''));
+    if (!d) return new Response('{}', { status: 404 });
+    if (!d.canRead(uid)) return new Response('{}', { status: 403 });
+    return Response.json({ fields: fv(d.data).mapValue.fields });
+  }
+  if (url.startsWith('https://fcm.googleapis.com/')) { pushes.push({ endpoint: url, urgency: init.headers.Urgency }); return new Response(null, { status: 201 }); }
+  throw new Error('unexpected fetch ' + url);
+};
+
+async function call(path, body, uid, extra = {}) {
+  const raw = typeof body === 'string' ? body : JSON.stringify(body);
+  const res = await worker.fetch(new Request('https://push.kinnfit.com' + path, { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + await tokenFor(uid), 'Content-Type': 'application/json', ...extra }, body: raw }), env, {});
+  return { status: res.status, json: await res.json() };
+}
+const rec = (uid) => JSON.parse(kvMap.get('u:' + uid) || 'null');
+const reset = () => { kvMap.clear(); docs.clear(); pushes.length = 0; sql.length = 0; rows = []; };
+const future = (ms) => new Date(Date.now() + ms);
+
+test('/sub stores the alerts the app sends (validated), /status adds the time zone, a 3.x /sub without alerts keeps them', async () => {
+  reset(); const p = await phone('bob1');
+  const alerts = { off: ['chal', 'nonsense'], mute: { alice: 0, carol: Date.now() + 60000, 'bad id!': 0 }, quiet: { from: '22:00', to: '07:00' }, pause: 0, evil: 'x'.repeat(100) };
+  const r = await call('/sub', { sub: p, off: ['msg', 'zzz'], alerts }, 'bob');
+  assert.equal(r.status, 200);
+  const a = rec('bob');
+  assert.deepEqual(a.off, ['msg']);
+  assert.deepEqual(a.alerts, { off: ['chal'], mute: { alice: 0, carol: alerts.mute.carol }, quiet: { from: '22:00', to: '07:00' }, pause: 0 });
+  await call('/status', { day: '2026-12-03', tz: 330, lim: 2, alerts }, 'bob');
+  assert.equal(rec('bob').alerts.tz, 330);
+  // a 3.x phone re-subscribes without `alerts`: stored alerts stay
+  await call('/sub', { sub: await phone('bob2'), off: [] }, 'bob');
+  assert.equal(rec('bob').alerts.tz, 330); assert.deepEqual(rec('bob').alerts.off, ['chal']); assert.equal(rec('bob').subs.length, 2);
+  // /status with no registered phone does not create a KV entry
+  await call('/status', { day: '2026-12-03', tz: 330, alerts }, 'nophone');
+  assert.equal(rec('nophone'), null);
+});
+
+test('size and shape limits: body over 16 KB is refused, alerts over 8 KB are refused, junk bodies are 400', async () => {
+  reset();
+  assert.equal((await call('/sub', 'x'.repeat(20000), 'bob')).status, 413);
+  assert.equal((await call('/sub', 'null', 'bob')).status, 400);
+  assert.equal((await call('/sub', '[1]', 'bob')).status, 400);
+  const huge = {}; for (let i = 0; i < 150; i++) huge['x'.repeat(70) + i] = 0;
+  assert.equal((await call('/sub', { sub: await phone('b'), alerts: { mute: huge } }, 'bob')).status, 400);
+  assert.equal(rec('bob'), null);
+});
+
+async function chatMsg(from, to, id) {
+  const chat = [from, to].sort().join('_');
+  docs.set(`chats/${chat}/messages/${id}`, { data: { from, text: 'hello there', at: new Date() }, canRead: (u) => u === from || u === to });
+  docs.set(`chats/${chat}`, { data: { members: [from, to], type: 'dm', names: { [from]: from, [to]: to } }, canRead: (u) => u === from || u === to });
+  return { t: 'msg', chat, msg: id };
+}
+
+test('a muted sender is not pushed, an unmuted one is; the reply is the same shape; legacy off and group off still block', async () => {
+  reset();
+  await call('/sub', { sub: await phone('bob'), off: [], alerts: { off: [], mute: { alice: 0 }, quiet: null, pause: 0 } }, 'bob');
+  const muted = await call('/send', await chatMsg('alice', 'bob', 'm1'), 'alice');
+  assert.equal(muted.status, 200); assert.equal(pushes.length, 0);
+  const ok = await call('/send', await chatMsg('carol', 'bob', 'm2'), 'carol');
+  assert.equal(ok.status, 200); assert.equal(ok.json.sent, 1); assert.equal(pushes.length, 1); assert.equal(pushes[0].urgency, 'high');
+  // group "chats" switched off
+  await call('/sub', { sub: await phone('bob'), off: [], alerts: { off: ['chats'], mute: {}, quiet: null, pause: 0 } }, 'bob');
+  await call('/send', await chatMsg('carol', 'bob', 'm3'), 'carol'); assert.equal(pushes.length, 1);
+  // legacy list only (a 3.x phone)
+  await call('/sub', { sub: await phone('bob'), off: ['msg'] }, 'bob');
+  await call('/unsub', { all: true }, 'nobody');
+  await call('/send', await chatMsg('carol', 'bob', 'm4'), 'carol'); assert.equal(pushes.length, 1);
+  // quiet hours in the recipient's zone, paused
+  const mnow = Math.floor(Date.now() / 60000), local = (tz) => ((mnow + tz) % 1440 + 1440) % 1440, hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const tz = 330, quiet = { from: hhmm((local(tz) + 1430) % 1440), to: hhmm((local(tz) + 10) % 1440) };   // a window that surrounds "now" and crosses midnight when needed
+  await call('/sub', { sub: await phone('bob'), off: [], alerts: { off: [], mute: {}, quiet, pause: 0 } }, 'bob');
+  await call('/status', { day: '2026-12-03', tz, alerts: { off: [], mute: {}, quiet, pause: 0 } }, 'bob');
+  await call('/send', await chatMsg('carol', 'bob', 'm5'), 'carol'); assert.equal(pushes.length, 1, 'quiet hours');
+  await call('/sub', { sub: await phone('bob'), off: [], alerts: { off: [], mute: {}, quiet: null, pause: Date.now() + 60000 } }, 'bob');
+  await call('/send', await chatMsg('carol', 'bob', 'm6'), 'carol'); assert.equal(pushes.length, 1, 'paused');
+  await call('/sub', { sub: await phone('bob'), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, 'bob');
+  await call('/send', await chatMsg('carol', 'bob', 'm7'), 'carol'); assert.equal(pushes.length, 2, 'all clear');
+});
+
+function club(over = {}, det = {}) {
+  docs.set('huddles/h1', { data: Object.assign({ v: 2, by: 'host', byName: 'Hema', title: 'Sunrise run', status: 'on', when: future(3600e3), n: 2 }, over), canRead: () => true });
+  // like the rules: the private detail is readable by the host and the people going only
+  const d = Object.assign({ by: 'host', going: ['host', 'joiner'], names: { host: 'Hema', joiner: 'Jo' } }, det);
+  docs.set('huddles/h1/private/detail', { data: d, canRead: (u) => u === d.by || d.going.includes(u) });
+}
+test('Club notices on a v4 Club: recipients come from huddles/{id}/private/detail, read with the sender login; strangers get nothing', async () => {
+  reset(); club();
+  for (const u of ['host', 'joiner', 'stranger']) await call('/sub', { sub: await phone(u), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, u);
+  const join = await call('/send', { t: 'hjoin', h: 'h1' }, 'joiner');
+  assert.equal(join.status, 200); assert.equal(join.json.sent, 1); assert.ok(pushes.at(-1).endpoint.endsWith('/host'));
+  const ok = await call('/send', { t: 'hok', h: 'h1', to: 'joiner' }, 'host');
+  assert.equal(ok.json.sent, 1); assert.ok(pushes.at(-1).endpoint.endsWith('/joiner'));
+  const n = pushes.length;
+  assert.equal((await call('/send', { t: 'hjoin', h: 'h1' }, 'stranger')).status, 403);           // cannot read the detail: rules say no
+  assert.equal((await call('/send', { t: 'hok', h: 'h1', to: 'stranger' }, 'host')).status, 403);   // stranger is not in going
+  assert.equal((await call('/send', { t: 'hok', h: 'h1', to: 'host' }, 'joiner')).status, 403);     // only the host lets people in
+  assert.equal((await call('/send', { t: 'hok', h: 'h1', to: 'stranger' }, 'stranger')).json.people, 0);   // naming yourself is a no-op
+  assert.equal(pushes.length, n);
+  // a Club the host cancelled sends nothing
+  club({ status: 'off' }); assert.equal((await call('/send', { t: 'hjoin', h: 'h1' }, 'joiner')).status, 403);
+});
+test('Club ask on a v4 Club still works (host from the public summary) and honours the host switches', async () => {
+  reset(); club(); docs.set('huddles/h1/asks/asker', { data: { name: 'Asha', at: new Date() }, canRead: (u) => u === 'asker' || u === 'host' });
+  await call('/sub', { sub: await phone('host'), off: [], alerts: { off: ['plans'], mute: {}, quiet: null, pause: 0 } }, 'host');
+  assert.equal((await call('/send', { t: 'hask', h: 'h1' }, 'asker')).json.sent, 0);              // plans group off: no ping
+  await call('/sub', { sub: await phone('host'), off: [], alerts: { off: [], mute: { asker: 0 }, quiet: null, pause: 0 } }, 'host');
+  reset(); club(); docs.set('huddles/h1/asks/asker2', { data: { name: 'Ari', at: new Date() }, canRead: (u) => u === 'asker2' || u === 'host' });
+  await call('/sub', { sub: await phone('host'), off: [], alerts: { off: [], mute: { asker2: 0 }, quiet: null, pause: 0 } }, 'host');
+  assert.equal((await call('/send', { t: 'hask', h: 'h1' }, 'asker2')).json.sent, 0);             // muted asker: no ping
+});
+test('old-shape (3.x) Clubs keep working from the public going list; 3.x clients are unaffected', async () => {
+  reset();
+  docs.set('huddles/old', { data: { by: 'host', byName: 'Hema', title: 'Old club', status: 'on', when: future(3600e3), going: ['host', 'joiner'], names: { joiner: 'Jo' } }, canRead: () => true });
+  await call('/sub', { sub: await phone('host'), off: [] }, 'host');
+  assert.equal((await call('/send', { t: 'hjoin', h: 'old' }, 'joiner')).json.sent, 1);
+  assert.equal((await call('/send', { t: 'hjoin', h: 'old' }, 'stranger')).status, 403);
+});
+
+test('/unsub {all:true} deletes the whole KV entry (alerts included) and the reminder row; one endpoint leaves the rest', async () => {
+  reset();
+  const a = await phone('d1'), b = await phone('d2');
+  const al = { off: ['chal'], mute: { x: 0 }, quiet: { from: '22:00', to: '07:00' }, pause: 0 };
+  await call('/sub', { sub: a, off: [], alerts: al }, 'bob'); await call('/sub', { sub: b, off: [], alerts: al }, 'bob');
+  await call('/unsub', { endpoint: a.endpoint }, 'bob');
+  assert.equal(rec('bob').subs.length, 1); assert.deepEqual(rec('bob').alerts.off, ['chal']);
+  const r = await call('/unsub', { all: true }, 'bob');
+  assert.equal(r.json.devices, 0); assert.equal(kvMap.has('u:bob'), false);
+  assert.ok(sql.some((s) => /DELETE FROM rem WHERE uid = \?/.test(s.q) && s.a[0] === 'bob'));
+});
+
+test('reminders (cron) follow pause, Reminders switch and quiet hours; stale reminder rows are purged', async () => {
+  reset();
+  const now = Date.now(), utcMin = Math.floor(now / 60000) % 1440;
+  const tz = (((480 - utcMin) % 1440) + 1440 + 720) % 1440 - 720;   // a zone where the local time is about 08:00 (the morning slot)
+  const mk = () => ({ uid: 'bob', name: 'Bob', tz, lim: 2, day: '', meals: '', water: 0, moved: 0, streak: 0, prot: 90, opened: now - 3 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: now - 3600e3 });
+  const run = async () => { const ps = []; await worker.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
+  await call('/sub', { sub: await phone('bob'), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, 'bob');
+  const set = (al) => kvMap.set('u:bob', JSON.stringify(Object.assign(rec('bob'), { alerts: al })));
+  const quiet = { from: '07:00', to: '09:30' };
+  for (const [al, expect, why] of [
+    [{ off: ['rem'], mute: {}, quiet: null, pause: 0 }, 0, 'Reminders switched off'],
+    [{ off: [], mute: {}, quiet: null, pause: now + 600e3 }, 0, 'paused'],
+    [{ off: [], mute: {}, quiet, pause: 0 }, 0, 'quiet hours'],
+    [{ off: [], mute: {}, quiet: null, pause: 0 }, 1, 'nothing in the way']
+  ]) { rows = [mk()]; pushes.length = 0; set(al); await run(); assert.equal(pushes.length, expect, why); }
+  assert.ok(sql.some((s) => /DELETE FROM rem WHERE opened < \?/.test(s.q)));
+});

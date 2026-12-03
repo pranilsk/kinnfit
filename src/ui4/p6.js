@@ -1,0 +1,236 @@
+// KinnFit 4.0 P6 controller, part 1: Progress (F6-02, F6-03) and group Challenges (F6-07). app.js calls init(api) once and draws progressHTML() inside You > Progress.
+// Couples are in p6c.js, Alerts in p6a.js, data and rules mirrors in p6x.js. Existing data only: nothing new is stored for progress or streak passes.
+import {icon} from './icons.js';
+import {esc, today, addDays, short, fmt, r1} from './core/format.js';
+import {confirmDialog} from './core/dialog.js';
+import * as G from './progress.js';
+import * as CH from './challenges.js';
+import * as AL from './alerts.js';
+import * as CO from './couples.js';
+import {REG, st, U, S, SO, online, ls, act, btn, ghost, small, ibtn, chip, banner, empty, field, page, sheet, face, nm, push, pop, replace, draw, openSheet, closeSheet, closeAll, offlineNote, isFriend, openReport} from './p4x.js';
+import * as X from './p6x.js';
+import {A, ps, me, toast, redraw} from './p6x.js';
+import * as PC from './p6c.js';
+import * as PA from './p6a.js';
+
+export function init(api) { X.X6.A = api; }
+export {PC, PA};
+export function start() {
+  try { X.loadChals(false); PA.startAlerts(); X.startReminders(); retryPurge(); } catch (e) { /* signed out */ }
+  return () => {};
+}
+export function stop() { PA.stopAlerts && PA.stopAlerts(); }
+export function reset() { X.reset(); }
+export const isOpen = () => st.stack.some(t => ['chlist', 'chnew', 'chdet', 'cpask', 'cppick', 'cpin', 'cpset', 'alset', 'almore'].includes(t.p));
+export const alertCount = X.alertCount, onLog = X.onLog, purgeMine = X.purgeMine, pushPayload = X.pushPayload, flushDeletes = X.flushDeletes;
+export const coupleCard = PC.coupleCard, couplePage = PC.couplePage, openRequest = PC.openRequest, partnerExtras = PC.partnerExtras;
+export const alertsPage = PA.alertsPage, openNotice = PA.openNotice, openAlertSettings = PA.openSettings;
+export const passInfo = X.passInfo;
+export const myCats = X.myCats;
+export const shareDayDoc = src => CO.shareDayDoc(src, X.myCats(), X.paused());
+function retryPurge() { /* the couples purge flag is retried by app.js shareApply on the next link sync */ }
+
+// ---------------- Home banners: a streak pass was used, and a reminder that skips when you have logged ----------------
+export function banners() {
+  let out = '';
+  try {
+    if (S().olderDone) {
+      const n = G.passNotice(X.passInfo(), today(), ls.get('kinn-pass-seen-' + me()) || '');
+      if (n) out += `<div class="k-banner" role="status">${icon('fire', 20)}<span class="k-banner-main"><span>${esc(n.text)}</span><span class="k-banner-actions">${small('Got it', 'passok', {d: {day: n.day}})}</span></span></div>`;
+    }
+    const d = X.dueNow();
+    if (d) out += `<div class="k-banner" role="status">${icon('bell', 20)}<span class="k-banner-main"><span>${esc(d.text)}</span><span class="k-banner-actions">${btn(d.need === 'food' ? 'Log food' : 'Log activity', 'remgo', {cls: 'k-btn--primary k-btn--small', auto: true, d: {id: d.id, go: d.action}})}${small('Not now', 'remskip', {d: {id: d.id}})}</span></span></div>`;
+  } catch (e) { /* never block Home */ }
+  return out;
+}
+REG.clicks.passok = b => { ls.set('kinn-pass-seen-' + me(), b.dataset.day); A().render(); };
+REG.clicks.remskip = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().render(); };
+REG.clicks.remgo = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().openQuick(b.dataset.go); };
+
+// ---------------- Progress (F6-02) ----------------
+const chartIcon = {weight: 'scale', kcal: 'food', protein: 'food', workouts: 'dumbbell', runs: 'run'};
+function chartSVG(metric, s) {
+  const pts = s.pts, real = G.real(pts); if (!real.length) return '';
+  const W = 320, H = 156, L = 40, R = 8, T = 12, B = 24, bars = metric === 'workouts' || metric === 'runs';
+  const vals = real.map(p => p.v).concat(s.avg ? G.real(s.avg).map(p => p.v) : []);
+  let lo = bars ? 0 : Math.min(...vals), hi = Math.max(...vals); if (hi === lo) { hi = lo + 1; } if (!bars) { const pad = (hi - lo) * 0.1; lo -= pad; hi += pad; }
+  const x = i => L + (pts.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (pts.length - 1)), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const fmtY = v => metric === 'kcal' || metric === 'protein' ? fmt(v) : String(Math.round(v * 10) / 10);
+  let inner = `<line x1="${L}" x2="${W - R}" y1="${y(hi)}" y2="${y(hi)}" class="k6-grid"/><line x1="${L}" x2="${W - R}" y1="${y(lo)}" y2="${y(lo)}" class="k6-grid"/>
+    <text x="${L - 4}" y="${y(hi) + 4}" text-anchor="end" class="k6-axis">${fmtY(hi)}</text><text x="${L - 4}" y="${y(lo) + 4}" text-anchor="end" class="k6-axis">${fmtY(lo)}</text>
+    <text x="${L}" y="${H - 6}" class="k6-axis">${esc(short(pts[0].k))}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="k6-axis">Today</text>`;
+  if (bars) { const bw = Math.max(2, (W - L - R) / pts.length * 0.62); inner += pts.map((p, i) => p.v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(p.v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(lo) - y(p.v)).toFixed(1)}" rx="2" class="k6-bar"/>` : '').join(''); }
+  else {
+    const line = s.avg || pts, seg = []; let cur = []; line.forEach((p, i) => { if (p.v == null) { if (cur.length) seg.push(cur); cur = []; } else cur.push([x(i), y(p.v)]); }); if (cur.length) seg.push(cur);
+    inner += seg.map(sg => sg.length > 1 ? `<polyline points="${sg.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" class="k6-line" fill="none"/>` : '').join('');
+    if (s.avg && !s.weekly) inner += pts.map((p, i) => p.v != null ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="2.6" class="k6-dot"/>` : '').join('');
+    else inner += real.length <= 40 ? pts.map((p, i) => p.v != null ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3" class="k6-pt"/>` : '').join('') : '';
+  }
+  return `<svg class="k6-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.label)}" focusable="false">${inner}</svg>`;
+}
+function progressChart() {
+  const metric = ps.metric, n = ps.range, T = X.targetsOrNull();
+  if (n === 365 && !ps.yearDone && !ps.yearLoading && online()) setTimeout(() => X.loadYear(), 0);
+  const s = X.series(metric, n), inRange = G.inRangeDays(s.pts, T), ex = {T, inRange, runs: s.runs};
+  s.label = G.summarize(metric, s.pts, n, ex);
+  const few = G.fewPoints(s.pts), cards = G.statCards(metric, s.pts, ex);
+  let body;
+  if (n === 365 && ps.yearLoading) body = '<div class="k-skel k-skel--block" aria-label="Loading older logs"></div>';
+  else if (!G.real(s.pts).length) body = empty(chartIcon[metric], 'Nothing to show yet', {weight: 'Log your weight on a few days to see a trend.', kcal: 'Log your meals to see calories against your range.', protein: 'Log your meals to see your protein.', workouts: 'Log a workout or an activity to start this chart.', runs: 'Track or log a run to see it here.'}[metric]);
+  else if (few) body = `<div class="k6-cards">${cards.map(c => `<div class="k6-stat"><b class="num">${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('')}</div>`;
+  else body = chartSVG(metric, s) + `<div class="k6-cards">${cards.map(c => `<div class="k6-stat"><b class="num">${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('')}</div>`;
+  const rows = G.tableRows(metric, s.pts, s.weekly);
+  const table = ps.table && rows.length ? `<table class="k6-table"><caption class="k-help">${esc({weight: 'Weight', kcal: 'Calories', protein: 'Protein', workouts: 'Workouts', runs: 'Distance'}[metric])}${s.weekly ? ' by week' : ' by day'}</caption><thead><tr><th scope="col">${s.weekly ? 'Week' : 'Day'}</th><th scope="col">Value</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>` : '';
+  return `<p class="k6-summary" role="status">${esc(s.label)}</p>${n === 365 && !online() && !ps.yearDone ? banner('warn', 'wifi-off', 'Needs internet for the older logs. This shows what is saved on this phone.') : ''}${body}
+    ${rows.length && !few ? `<button type="button" class="k-linkbtn" ${act('pgtable')} aria-expanded="${ps.table}">${ps.table ? 'Hide table' : 'Show as table'}</button>` : ''}${table}`;
+}
+function streakCard() {
+  const info = X.passInfo(), ready = !!S().olderDone, pips = [0, 1].map(i => `<span class="k6-pip${i < info.passes ? ' is-on' : ''}" aria-hidden="true">${icon('shield', 18)}</span>`).join('');
+  const lastUsed = info.lastUsed && ready ? ` A pass kept your streak on ${esc(short(info.lastUsed))}.` : '';
+  return `<section class="k-card k6-streak" aria-label="Streak and streak passes">
+    <div class="k6-streakhead"><span class="k6-flame" aria-hidden="true">${icon('fire', 28)}</span><span><b class="k6-big num">${info.streak}</b> <span class="k6-unit">day${info.streak === 1 ? '' : 's'} in a row</span></span><span class="k6-passes" role="img" aria-label="${info.passes} of 2 streak passes held">${pips}<span class="k6-passn num">${info.passes}/2</span></span></div>
+    ${info.atRisk && info.streak ? banner('warn', 'alert', 'Log something today to keep your streak. You have no pass left.') : ''}
+    <p class="k-help">A day counts when you log food, weight, a workout or an activity. Earn a streak pass for every 7 days in a row (you can hold 2). One is used on its own when you miss a day.${info.nextIn != null && info.streak ? ' Next pass in ' + info.nextIn + (info.nextIn === 1 ? ' day.' : ' days.') : ''}${lastUsed}</p></section>`;
+}
+function prCard() {
+  const gym = G.gymPRs(S().sessions, id => { const e = A().exOf(id); return e ? e.name : ''; }), runs = G.runPRs(S().acts);
+  if (!gym.length && !runs.longest) return `<section class="k-card"><h2 class="k6-h2">Personal records</h2><p class="k-help">Your best lifts and runs show up here once you log them.</p></section>`;
+  const row = (ic, t, sub) => `<div class="k-row k-row--static">${icon(ic, 22)}<span class="k-row-main">${esc(t)}<small>${esc(sub)}</small></span></div>`;
+  return `<section class="k-card"><h2 class="k6-h2">Personal records</h2><div class="k-list">
+    ${gym.map(p => row('dumbbell', p.name, (p.bw ? p.r + ' reps' : r1(p.w) + ' kg × ' + p.r) + ' · ' + short(p.date))).join('')}
+    ${runs.longest ? row('run', 'Longest run', r1(runs.longest.m / 1000) + ' km · ' + short(runs.longest.date)) : ''}
+    ${runs.fastest ? row('timer', 'Fastest pace', G.paceText(runs.fastest.pace) + ' over ' + r1(runs.fastest.m / 1000) + ' km · ' + short(runs.fastest.date)) : ''}</div></section>`;
+}
+function challengeEntry() {
+  const now = Date.now(), act_ = CH.active(ps.chals, me(), now).length, inv = CH.invitesFor(ps.inv, me(), now).length;
+  return `<button type="button" class="k-card k6-couplecard" ${act('chlist')}>${icon('trophy', 24)}<span class="k-row-main"><b>Challenges with friends</b><small>${act_ ? act_ + ' active' : 'None active'}${inv ? ' · ' + inv + (inv === 1 ? ' invite' : ' invites') : ''}</small></span>${inv ? `<span class="k-badge" aria-label="${inv} new">${inv}</span>` : ''}<span class="k-row-end">${icon('chevron', 20)}</span></button>`;
+}
+export function progressHTML() {
+  const chips = G.RANGES.map(r => chip(r[1], 'pgrange', ps.range === r[0], {v: r[0]})).join(''), mchips = G.METRICS.map(m => chip(m[1], 'pgmetric', ps.metric === m[0], {v: m[0]})).join('');
+  return `<div class="k4-body">${streakCard()}${challengeEntry()}
+    <section class="k-card" aria-label="Trends"><h2 class="k6-h2">Trends</h2>
+      <div class="k-chips k5-scroll" role="group" aria-label="Range">${chips}</div><div class="k-chips k5-scroll" role="group" aria-label="What to chart">${mchips}</div>
+      ${progressChart()}</section>${prCard()}</div>`;
+}
+REG.clicks.pgrange = b => { ps.range = +b.dataset.v; ps.table = false; if (ps.range === 365) X.loadYear(); redraw(); A().announce(b.textContent + ' range'); };
+REG.clicks.pgmetric = b => { ps.metric = b.dataset.v; ps.table = false; redraw(); };
+REG.clicks.pgtable = () => { ps.table = !ps.table; redraw(); };
+
+// ---------------- Challenges (F6-07): list ----------------
+const first = n => String(n || '').split(' ')[0];
+const phaseTag = (c, nowMs) => { const p = CH.phase(c, nowMs); return p === 'ended' ? '<span class="k-tag">Ended</span>' : p === 'upcoming' ? '<span class="k-tag k-tag--sky">Starts soon</span>' : `<span class="k-tag k-tag--volt">${CH.daysLeft(c, today())} ${CH.daysLeft(c, today()) === 1 ? 'day' : 'days'} left</span>`; };
+function chalRow(c, nowMs) {
+  const m = CH.metricOf(c), mine = c.members.includes(me()), sc = (ps.last[c.id]) || (mine ? X.myScore(c) : null), pct = sc ? Math.min(100, Math.round(sc.total / Math.max(1, CH.targetStored(c)) * 100)) : 0;
+  return `<button type="button" class="k-row is-link k6-chrow" ${act('chopen', {id: c.id})}><span class="k4-gtile" style="background:var(--k-volt)" aria-hidden="true">${icon('trophy', 22)}</span>
+    <span class="k-row-main">${esc(c.title)}<small>${esc(c.target + ' ' + m.unit)} · ${esc(m.label)} · ${c.members.length} ${c.members.length === 1 ? 'person' : 'people'}</small>${mine && sc ? `<span class="k-progress k6-prog" role="progressbar" aria-label="Your progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></span>` : ''}</span>${phaseTag(c, nowMs)}</button>`;
+}
+export function openChallenges() { X.loadChals(true); push({p: 'chlist'}); }
+REG.clicks.chlist = () => openChallenges();
+REG.views.chlist = () => {
+  const now = Date.now(), act_ = CH.active(ps.chals, me(), now), past = ps.chals.filter(c => !CH.isLive(c, now)).sort((a, b) => b.endAt - a.endAt), inv = CH.invitesFor(ps.inv, me(), now), free = CH.hasFreeSlot(ps.chals, me(), now);
+  let body = offlineNote();
+  if (ps.chalLoading && !ps.chals.length && !ps.inv.length) body += '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
+  else if (ps.chalErr && !ps.chals.length) body += empty('alert', 'Couldn’t load challenges', ps.chalErr, `<div class="k4-stack">${btn('Try again', 'chretry', {icon: 'refresh'})}</div>`);
+  else {
+    if (inv.length) body += `<h3 class="k-group-title">Invites</h3><div class="k-list">${inv.map(c => `<div class="k-row k-row--static k4-inv"><span class="k-row-main">${esc(c.title)}<small>${esc(first(nm(c.invby && c.invby[me()] || c.by)))} invited you · ${esc(CH.metricOf(c).label)}, ${c.target} ${esc(CH.metricOf(c).unit)}</small></span><span class="k4-reqbtns">${btn('Accept', 'chaccept', {cls: 'k-btn--primary k-btn--small', auto: true, d: {id: c.id}, dis: ps.busy === 'acc' + c.id})}${small('Decline', 'chdecline', {d: {id: c.id}})}</span></div>`).join('')}</div>`;
+    if (!free) body += banner('', 'info', 'You are in 3 active challenges, the most you can join. Leave or finish one to start or join another.');
+    if (act_.length) body += `<h3 class="k-group-title">Active</h3><div class="k-list">${act_.map(c => chalRow(c, now)).join('')}</div>`;
+    if (past.length) body += `<h3 class="k-group-title">Past</h3><div class="k-list">${past.map(c => chalRow(c, now)).join('')}</div>`;
+    if (!act_.length && !past.length && !inv.length) body += empty('trophy', 'No challenges yet', 'Challenge your friends to a week of workouts, minutes or distance. Everyone sees one leaderboard.', `<div class="k4-stack">${btn('Start a challenge', 'chnew', {icon: 'plus'})}</div>`);
+  }
+  return page('Challenges', `<div class="k4-body">${body}</div>`, {right: free ? ibtn('plus', 'Start a challenge', 'chnew') : ''});
+};
+REG.clicks.chretry = () => X.loadChals(true);
+REG.clicks.chaccept = async b => { const c = ps.inv.find(x => x.id === b.dataset.id); if (c && await X.acceptInvite(c)) { redraw(); } };
+REG.clicks.chdecline = async b => { const c = ps.inv.find(x => x.id === b.dataset.id); if (c) await X.declineInvite(c); };
+
+// ---------------- Challenges: new (a form with a field label, hint and error each) ----------------
+REG.clicks.chnew = () => {
+  if (!online()) { toast('Needs internet.'); return; }
+  if (!CH.hasFreeSlot(ps.chals, me(), Date.now())) { toast('You are in 3 active challenges, the most you can join.'); return; }
+  ps.formErr = {}; ps.formMsg = ''; push({p: 'chnew'});
+};
+REG.views.chnew = () => {
+  const f = ps.form, m = CH.METRICS[f.metric], er = ps.formErr;
+  const body = `<form class="k4-body" data-kcform="chnew" novalidate>
+    ${field('chtitle', 'Name', {value: f.title, k: 'chtitle', max: 40, ph: 'December moves', err: er.title})}
+    <fieldset class="k3-fs"><legend class="k-label">What counts?</legend><div class="k-chips" role="group" aria-label="What counts">${CH.METRIC_LIST.map(x => chip(x.label, 'chmetric', f.metric === x.id, {v: x.id})).join('')}</div>${m ? `<span class="k-help">${esc(m.help)}</span>` : ''}${er.metric ? `<span class="k-error" role="alert">${icon('alert', 16)}<span>${esc(er.metric)}</span></span>` : ''}</fieldset>
+    ${field('chtarget', 'Target (' + (m ? m.unit : '') + ')', {value: f.target, k: 'chtarget', type: 'text', ph: String(m ? m.sample : 10), err: er.target, help: 'The goal for each person over the whole challenge.'}).replace('<input ', '<input inputmode="numeric" ')}
+    <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips" role="group" aria-label="How long">${CH.DURATIONS.map(d => chip(d + ' days', 'chdays', f.days === d, {v: d})).join('')}</div><span class="k-help">It starts today.</span></fieldset>
+    ${ps.formMsg ? `<div class="k-error" role="alert">${icon('alert', 16)}<span>${esc(ps.formMsg)}</span></div>` : ''}
+    ${offlineNote()}<button type="submit" class="k-btn k-btn--primary"${ps.busy === 'create' || !online() ? ' disabled' : ''}>${ps.busy === 'create' ? 'Creating…' : 'Start challenge'}</button>
+    <p class="k-help">You can invite friends next. People join only when they accept.</p></form>`;
+  return page('New challenge', body);
+};
+REG.inputs.chtitle = v => { ps.form.title = v; }; REG.inputs.chtarget = v => { ps.form.target = v; };
+REG.clicks.chmetric = b => { const f = ps.form; f.metric = b.dataset.v; const m = CH.METRICS[f.metric]; if (f.target === '' || f.target == null) f.target = ''; ps.formErr = {}; draw(); const el = document.getElementById('chtarget'); if (el && m) el.placeholder = String(m.sample); };
+REG.clicks.chdays = b => { ps.form.days = +b.dataset.v; draw(); };
+REG.submits.chnew = async () => {
+  const id = await X.createChallenge(); if (!id) return;
+  await X.loadChals(true); replace({p: 'chdet', id}); A().announce('Challenge started'); setTimeout(() => REG.clicks.chinvite && REG.clicks.chinvite({dataset: {id}}), 150);
+};
+
+// ---------------- Challenges: detail with the leaderboard ----------------
+REG.clicks.chopen = b => { const id = b.dataset.id; X.syncScores().then(() => X.loadScores(id, true)); push({p: 'chdet', id}); };
+REG.views.chdet = t => {
+  const c = X.chalById(t.id), now = Date.now(); if (!c) return page('Challenge', `<div class="k4-body">${empty('trophy', 'Challenge not found', 'It may have been deleted.', btn('Back', 'back'))}</div>`);
+  const m = CH.metricOf(c), mine = c.members.includes(me()), live = CH.isLive(c, now), creator = c.by === me();
+  const rows = CH.leaderboard(c, (ps.scores[c.id] || []).map(s => Object.assign({}, s, mine && s.uid === me() && ps.last[c.id] ? {total: ps.last[c.id].total} : {})), c.members);
+  const myRow = rows.find(r => r.uid === me());
+  const hero = `<div class="k-block k-block--hero k6-hero"><span class="k6-herotag">${phaseTag(c, now)}</span><h2>${esc(c.title)}</h2><p>${esc(c.target + ' ' + m.unit)} · ${esc(m.label)} · ${esc(short(c.start))} to ${esc(short(c.end))}</p>
+    ${myRow ? `<p class="k6-herome"><b class="k-hero-num num">${esc(CH.valueText(c.metric, myRow.total))}</b> of ${esc(c.target + ' ' + m.unit)}${myRow.rank ? ' · #' + myRow.rank : ''}</p>` : ''}</div>`;
+  let board;
+  if (ps.scoreLoading[c.id] && !(ps.scores[c.id] || []).length) board = '<div class="k-skel k-skel--block"></div>';
+  else if (ps.scoreErr[c.id] && !(ps.scores[c.id] || []).length) board = banner('error', 'alert', esc(ps.scoreErr[c.id]), small('Try again', 'chscores', {d: {id: c.id}}));
+  else board = `<div class="k-list" role="list" aria-label="Leaderboard">${rows.map(r => `<div class="k-row k-row--static k6-lbrow${r.uid === me() ? ' is-me' : ''}" role="listitem"><span class="k6-rank num" aria-label="Rank ${r.rank}">${r.rank}</span>${face(r.uid, 36, r.uid === me() ? A().myName() : r.name || nm(r.uid))}<span class="k-row-main">${esc(r.uid === me() ? 'You' : r.name || first(nm(r.uid)))}${r.done ? ' <span class="k-tag k-tag--volt">Done</span>' : ''}<span class="k-progress k6-prog" role="progressbar" aria-label="${esc(r.uid === me() ? 'Your' : (r.name || 'Their') + '’s')} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}"><span style="width:${r.pct}%"></span></span></span><b class="num k6-val">${esc(CH.valueText(c.metric, r.total))}</b>${r.uid !== me() && mine ? ibtn('more', 'More about ' + (r.name || first(nm(r.uid))), 'chmem', {id: c.id, uid: r.uid}) : ''}</div>`).join('')}</div>`;
+  const pend = (c.invited || []).map(u => first(nm(u))).filter(Boolean);
+  const actions = [];
+  if (mine && live && (c.members.length + (c.invited || []).length) < CH.MAX_PEOPLE) actions.push(btn('Invite friends', 'chinvite', {icon: 'plus', d: {id: c.id}}));
+  if (mine && !creator && live) actions.push(ghost('Leave challenge', 'chleave', {d: {id: c.id}}));
+  if (creator && live) actions.push(btn('End challenge', 'chend', {cls: 'k-btn--danger', d: {id: c.id}}));
+  const body = `<div class="k4-body">${offlineNote()}${hero}${live && mine ? '' : !live ? banner('', 'trophy', 'This challenge has ended. This is the final leaderboard.') : ''}<h3 class="k-group-title">Leaderboard</h3>${board}
+    ${pend.length ? `<p class="k-help">Invited, not joined yet: ${esc(pend.join(', '))}</p>` : ''}<p class="k-help">${icon('lock', 14)} Only members see this. Scores come from each person’s own logs.</p>${!creator && mine ? `<p class="k-help">${small('Report this challenge', 'chreport', {d: {id: c.id}})}</p>` : ''}
+    ${actions.length ? `<div class="k4-stack">${actions.join('')}</div>` : ''}</div>`;
+  return page(c.title, body, {right: ibtn('refresh', 'Refresh the leaderboard', 'chscores', {id: c.id})});
+};
+// v4.0.0-alpha.8 (P6 risks): report or block a member, report the challenge itself, and let the creator remove a member (P6-04).
+REG.clicks.chmem = b => { const c = X.chalById(b.dataset.id); if (c) openSheet({t: 'chmem', id: c.id, uid: b.dataset.uid}); };
+REG.sheets.chmem = s => {
+  const c = X.chalById(s.id); if (!c) return '';
+  const n = (((ps.scores[c.id] || []).find(x => x.uid === s.uid) || {}).name) || first(nm(s.uid)), creator = c.by === me(), live = CH.isLive(c, Date.now());
+  const r = (ic, label, k, cls) => `<button type="button" class="k-row is-link ${cls || ''}" ${act(k, {id: c.id, uid: s.uid})}>${icon(ic, 22)}<span class="k-row-main">${esc(label)}</span></button>`;
+  return sheet(n, `<div class="k-list">${r('flag', 'Report ' + n, 'chmemreport')}${r('ban', 'Block ' + n, 'chmemblock', 'k-row--danger')}${creator && live && s.uid !== me() ? r('logout', 'Remove ' + n + ' from the challenge', 'chmemremove', 'k-row--danger') : ''}</div>`);
+};
+REG.clicks.chmemreport = b => { const c = X.chalById(b.dataset.id); if (!c) return; closeSheet(); const n = (((ps.scores[c.id] || []).find(x => x.uid === b.dataset.uid) || {}).name) || first(nm(b.dataset.uid)); openReport({title: 'Report ' + n, chat: 'challenge', msg: c.id, about: b.dataset.uid, text: 'Member of the challenge "' + c.title + '": ' + n}); };
+REG.clicks.chmemblock = b => { closeSheet(); if (REG.clicks.block) REG.clicks.block({dataset: {uid: b.dataset.uid}}); };
+REG.clicks.chreport = b => { const c = X.chalById(b.dataset.id); if (c) openReport({title: 'Report challenge', chat: 'challenge', msg: c.id, about: c.by, text: 'Challenge: ' + c.title}); };
+REG.clicks.chmemremove = async b => {
+  const c = X.chalById(b.dataset.id); if (!c) return; closeSheet();
+  const n = first(nm(b.dataset.uid)), ok = await confirmDialog({title: 'Remove ' + n + '?', body: n + ' is taken off the leaderboard and cannot be invited or rejoin this challenge. They are not told why.', confirmLabel: 'Remove ' + n, cancelLabel: 'Keep them', danger: true}); if (!ok) return;
+  if (await X.removeMember(c, b.dataset.uid)) { redraw(); toast(n + ' was removed.'); }
+};
+REG.clicks.chscores = b => { X.syncScores().then(() => X.loadScores(b.dataset.id, true)); };
+REG.clicks.chleave = async b => {
+  const c = X.chalById(b.dataset.id); if (!c) return;
+  const ok = await confirmDialog({title: 'Leave this challenge?', body: 'Your score is removed from the leaderboard. You can be invited again.', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true}); if (!ok) return;
+  if (await X.leaveChallenge(c)) { pop(); toast('You left the challenge.'); }
+};
+REG.clicks.chend = async b => {
+  const c = X.chalById(b.dataset.id); if (!c) return;
+  const ok = await confirmDialog({title: 'End this challenge for everyone?', body: 'The leaderboard is kept as it is, and nobody can add scores after this. Members get a notice.', confirmLabel: 'End challenge', cancelLabel: 'Keep going', danger: true}); if (!ok) return;
+  if (await X.endChallenge(c)) { redraw(); toast('Challenge ended.'); }
+};
+REG.clicks.chinvite = b => {
+  const c = X.chalById(b.dataset.id); if (!c) return; const why = CH.inviteBlock(c, Date.now()); if (why) { toast(why); return; }
+  openSheet({t: 'chinvite', id: c.id}); X.loadChals(false);
+};
+REG.sheets.chinvite = s => {
+  const c = X.chalById(s.id); if (!c) return '';
+  const choices = CH.inviteChoices(c, SO().friends, S().blocked || []);
+  const sent = (c.invited || []);
+  return sheet('Invite friends', choices.length || sent.length ? `<div class="k-list">${choices.map(u => `<div class="k-row k-row--static">${face(u, 40, nm(u))}<span class="k-row-main">${esc(nm(u))}</span>${small('Invite', 'chinviteto', {d: {id: c.id, uid: u}})}</div>`).join('')}${sent.map(u => `<div class="k-row k-row--static">${face(u, 40, nm(u))}<span class="k-row-main">${esc(nm(u))}<small>Invited</small></span></div>`).join('')}</div>` : '<p class="k-help">All your friends are already in. Add friends from Crew first.</p>', 'They join only when they accept.');
+};
+REG.clicks.chinviteto = async b => {
+  const c = X.chalById(b.dataset.id); if (!c || ps.busy === 'inv' + b.dataset.uid) return; ps.busy = 'inv' + b.dataset.uid; b.disabled = true;
+  const ok = await X.inviteTo(c, b.dataset.uid); ps.busy = ''; if (ok) toast('Invite sent.'); draw();
+};

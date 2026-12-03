@@ -1,0 +1,7 @@
+{
+  "indexes": [
+    { "collectionGroup": "events", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "aud", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "huddles", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "cell", "order": "ASCENDING" }, { "fieldPath": "v", "order": "ASCENDING" }, { "fieldPath": "when", "order": "ASCENDING" } ] }
+  ],
+  "fieldOverrides": []
+}

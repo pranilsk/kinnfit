@@ -21,13 +21,14 @@ $app = Read-Src 'app.js'; $sw = Read-Src 'sw.js'; $idx = Read-Src 'index.html'
 $cfg = Read-Src 'config.js'; $rules = Read-Src 'firestore.rules'; $hdr = Read-Src '_headers'
 
 # 1. One version everywhere: app.js VERSION, sw.js VERSION, every ?v= in index.html and sw.js SHELL.
-$appVer = ([regex]"const VERSION = '([0-9.]+)'").Match($app).Groups[1].Value
-$swVer = ([regex]"const VERSION = 'kinnfit-v([0-9.]+)'").Match($sw).Groups[1].Value
+#    Pre-release versions such as 4.0.0-alpha.1 are accepted (the pattern used to allow digits and dots only).
+$appVer = ([regex]"const VERSION = '([0-9][0-9A-Za-z.\-]*)'").Match($app).Groups[1].Value
+$swVer = ([regex]"const VERSION = 'kinnfit-v([0-9][0-9A-Za-z.\-]*)'").Match($sw).Groups[1].Value
 if (-not $appVer) { Fail 'app.js has no VERSION constant' }
 elseif ($appVer -ne $swVer) { Fail "Version mismatch: app.js $appVer vs sw.js $swVer (bump both)" }
 else { Pass "app.js and sw.js both at $appVer" }
 $bad = @()
-foreach ($m in ([regex]'\?v=([0-9.]+)').Matches($idx + $sw)) { if ($m.Groups[1].Value -ne $appVer) { $bad += $m.Value } }
+foreach ($m in ([regex]'\?v=([0-9][0-9A-Za-z.\-]*)').Matches($idx + $sw)) { if ($m.Groups[1].Value -ne $appVer) { $bad += $m.Value } }
 if ($bad.Count) { Fail ("Stale cache-busters: " + (($bad | Select-Object -Unique) -join ', ')) } else { Pass 'All ?v= cache-busters match' }
 
 # 2. Every file the service worker pre-caches exists.
@@ -40,6 +41,16 @@ foreach ($m in ([regex]"'([^']+)'").Matches($shell)) {
 }
 if ($missing.Count) { Fail ("sw.js SHELL lists missing files: " + ($missing -join ', ')) } else { Pass 'Every sw.js SHELL file exists' }
 
+# 2b. Every module under src/ui4 is pre-cached, so the app still opens offline.
+$ui4 = Join-Path $dir 'ui4'
+if (Test-Path $ui4) {
+    $unc = @()
+    foreach ($f in (Get-ChildItem $ui4 -Recurse -Filter *.js)) {
+        $rel = $f.FullName.Substring($dir.Length + 1).Replace('\', '/')
+        if ($sw -notmatch [regex]::Escape("'$rel'")) { $unc += $rel }
+    }
+    if ($unc.Count) { Fail ("sw.js SHELL is missing ui4 files: " + ($unc -join ', ')) } else { Pass 'Every src/ui4 module is in sw.js SHELL' }
+}
 # 3. Admin email in firestore.rules matches config.js admins.
 $ruleAdmin = ([regex]"isAdmin\(\)[^}]*email == '([^']+)'").Match($rules).Groups[1].Value
 $cfgAdmins = ([regex]"admins:\s*\[([^\]]*)\]").Match($cfg).Groups[1].Value

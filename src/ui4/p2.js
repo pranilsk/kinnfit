@@ -1,0 +1,566 @@
+// KinnFit 4.0 P2 controller: Home, feed, post detail and comments, menus, audience, stories, shout-outs, nudges, Close friends, weekly recap.
+// The markup lives in feed.js and story.js; this file holds the state and the actions. app.js calls init(api) once; the modules never
+// reach into app.js internals. Clicks use data-act="k2" data-k2="name"; forms use data-k2form="name".
+import * as F from './feed.js';
+import * as SV from './story.js';
+import {icon} from './icons.js';
+import {confirmDialog} from './core/dialog.js';
+import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
+
+let A=null;
+export function init(api){ A=api; try{ window.addEventListener('pagehide',flushPending); document.addEventListener('keydown',onKey); document.addEventListener('focusin',onFocus); document.addEventListener('focusout',onFocus);}catch(e){} }
+const view=()=>A.view, U=()=>A.getU(), S=()=>A.getS(), SO=()=>A.getSocial(), online=()=>A.online();
+const K=()=>view().k2||(view().k2={filter:'all',more:20,hide:new Set(),cHide:new Set(),cShow:new Set(),cOpen:null,draft:'',err:'',pending:{}});
+const nm=uid=>uid===U().uid?A.myName():((SO().pubs[uid]||{}).name||'A friend');
+const face=(uid,name,big)=>A.av(uid,name||nm(uid),big?58:40);
+const first=n=>String(n||'').split(' ')[0];
+const utcDay=()=>{const d=new Date();return d.getUTCFullYear()+'-'+(d.getUTCMonth()+1)+'-'+d.getUTCDate();};
+const reduceMotion=()=>{try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){return false;}};
+const isMuted=uid=>(S().muted||[]).includes(uid);
+const findEv=(uid,id)=>(SO().feed||[]).find(e=>e.uid===uid&&e.id===id)||(uid===U().uid?(SO().myEv||{})[id]&&Object.assign({uid},(SO().myEv||{})[id]):null);
+const evKey=(uid,id)=>uid+'/'+id;
+const ago=ms=>A.timeLabel(ms);
+
+// ---------------- audience and Close friends ----------------
+export const defaultAud=()=>{const a=A.ls.get('kinn-aud-'+U().uid);return F.AUD[a]&&!(a==='close'&&!(S().closeFriends||[]).length)?a:'crew';};
+export const chosenAud=s=>F.AUD[s&&s.aud]?s.aud:defaultAud();
+function rememberAud(a){ if(F.AUD[a]) A.ls.set('kinn-aud-'+U().uid,a); }
+const closeCount=()=>(S().closeFriends||[]).filter(id=>SO().friends.includes(id)).length;
+async function setClose(fid,on){
+  const u=U().uid, s=S(); s.closeFriends=s.closeFriends||[];
+  const had=s.closeFriends.includes(fid);
+  if(on===had) return true;
+  if(!online()){A.toast('Needs internet to change your Close friends.');return false;}
+  s.closeFriends=on?s.closeFriends.concat([fid]):s.closeFriends.filter(x=>x!==fid);
+  A.renderLayer();
+  try{
+    if(on) await A.fb.set(`public/${u}/close/${fid}`,{at:A.fb.now()});
+    else await A.fb.del(`public/${u}/close/${fid}`);
+    A.saveUser({closeFriends:on?A.fb.arrAdd(fid):A.fb.arrDel(fid)});
+    return true;
+  }catch(e){
+    s.closeFriends=had?s.closeFriends.concat([fid]):s.closeFriends.filter(x=>x!==fid);
+    A.renderLayer(); A.toast('Couldn’t update your Close friends. Try again.'); return false;
+  }
+}
+// Called when someone is removed or blocked: drop them from the list and the mirror doc.
+export function onUnfriend(fid){
+  const s=S(); if(!U()||!(s.closeFriends||[]).includes(fid)) return;
+  s.closeFriends=s.closeFriends.filter(x=>x!==fid);
+  A.saveUser({closeFriends:A.fb.arrDel(fid)}); A.fb.del(`public/${U().uid}/close/${fid}`).catch(()=>{});
+}
+export async function deleteAllClose(uid){ try{const rows=await A.fb.list(`public/${uid}/close`,{});for(const r of rows)await A.fb.del(`public/${uid}/close/${r.id}`).catch(()=>{});}catch(e){} }
+const friendList=()=>SO().friends.filter(id=>!(S().blocked||[]).includes(id)).map(id=>({id,name:nm(id)}));
+function closePageHTML(){
+  return F.closeFriendsPage({face:(id,n)=>face(id,n),friends:friendList(),close:S().closeFriends||[],muted:(S().muted||[]).map(id=>({id,name:nm(id)})),offline:!online()});
+}
+
+// ---------------- feed loading (audience aware) ----------------
+let feedAt=0, idxMissing=false; const closeMemo={};
+const cacheKey=()=>'kinn-feedc-'+U().uid;
+async function amInClose(id){
+  const m=closeMemo[id]; if(m&&Date.now()-m.at<30*60000) return m.v;
+  let v=false; try{ v=!!(await A.fb.get(`public/${id}/close/${U().uid}`)); }catch(e){ v=false; }
+  closeMemo[id]={v,at:Date.now()}; return v;
+}
+async function listEvents(id,aud,cutoff){
+  const path=`public/${id}/events`;
+  if(!aud) return A.fb.list(path,{where:[['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:6});
+  if(!idxMissing){
+    try{ return await A.fb.list(path,{where:[['aud','==',aud],['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:6}); }
+    catch(e){ if(!(e&&(e.code==='failed-precondition'||/index/i.test(String(e.message))))) throw e; idxMissing=true; }
+  }
+  // No composite index yet: equality-only query, newest picked on the phone.
+  return A.fb.list(path,{where:[['aud','==',aud]],limit:25});
+}
+export async function loadFeed(force){
+  const u=U(); if(!u) return;
+  if(!force&&Date.now()-feedAt<180000) return; feedAt=Date.now();
+  const so=SO(), s=S();
+  const wk=addDays(today(),-7);
+  const ids=[u.uid].concat(so.friends.filter(id=>!s.blocked.includes(id)&&!isMuted(id)&&(!so.pubs[id]||A.lastDayOf(so.pubs[id])>=wk||!so.pubs[id].lastActive)));
+  const cutoff=Date.now()-7*864e5, out=[]; let ok=0, fail=0;
+  await Promise.all(ids.map(async id=>{
+    const auds=id===u.uid?[null]:['crew'];
+    if(id!==u.uid&&await amInClose(id)) auds.push('close');
+    for(const a of auds){
+      try{ const rows=await listEvents(id,a,cutoff); ok++; rows.forEach(r=>{if((r.at||0)>cutoff)out.push(Object.assign({uid:id},r));}); }
+      catch(e){ fail++; }
+    }
+  }));
+  const k=K();
+  if(ok>0){
+    const seen=new Set(); const rows=out.filter(r=>{const key=r.uid+'/'+r.id;if(seen.has(key))return false;seen.add(key);return true;});
+    so.feed=rows.sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,60); k.err=false;
+    A.ls.set('kinn-feedat-'+u.uid,String(Date.now())); saveCache();
+  } else if(fail>0){
+    // Nothing loaded: keep what we have (or the saved copy) and say so.
+    if(!so.feed||!so.feed.length) so.feed=readCache();
+    k.err=online()&&!(so.feed&&so.feed.length);
+  } else so.feed=[];
+  so.feedLoaded=true; A.render(); A.loadMyEvents();
+}
+function saveCache(){ try{ const rows=(SO().feed||[]).slice(0,30).map(e=>{const c=Object.assign({},e);if(c.photo)delete c.photo;return c;}); A.ls.set(cacheKey(),JSON.stringify(rows)); }catch(e){} }
+function readCache(){ try{ return JSON.parse(A.ls.get(cacheKey())||'[]').filter(e=>e&&e.uid&&e.id); }catch(e){ return []; } }
+// Posts written before v4 have no aud; give them 'crew' once so new apps still find them.
+export function healAud(rows){
+  const u=U(); if(!u||!online()) return;
+  const old=(rows||[]).filter(r=>!r.aud).slice(0,25); if(!old.length) return;
+  A.fb.batch(old.map(r=>({op:'update',path:`public/${u.uid}/events/${r.id}`,data:{aud:'crew'}}))).catch(()=>{});
+}
+
+// ---------------- Home ----------------
+function storyGroups(){
+  const cut=Date.now()-864e5, g={}, s=S();
+  (SO().feed||[]).forEach(e=>{ if(e.kind==='win'&&(e.at||0)>cut&&!s.blocked.includes(e.uid)&&!isMuted(e.uid)&&!K().hide.has(evKey(e.uid,e.id))) (g[e.uid]=g[e.uid]||[]).push(e); });
+  Object.values(g).forEach(l=>l.sort((a,b)=>(a.at||0)-(b.at||0)));
+  return g;
+}
+const seenSet=()=>{try{return new Set(JSON.parse(A.ls.get('kinn-story-'+U().uid)||'[]'));}catch(e){return new Set();}};
+const hasUnseen=list=>{const s=seenSet();return list.some(e=>!s.has(e.uid+'/'+e.id));};
+function vm(ev){
+  const mine=ev.uid===U().uid, raw=String(ev.text||'').replace(/^joined kinn(?!fit)\b/i,'joined KinnFit');
+  return Object.assign({},ev,{name:mine?'You':nm(ev.uid),text:mine?raw.replace(/^is /,'are '):raw});
+}
+function visibleFeed(){
+  const s=S(), k=K();
+  return (SO().feed||[]).filter(e=>e.kind!=='streak'&&!s.blocked.includes(e.uid)&&!isMuted(e.uid)&&!k.hide.has(evKey(e.uid,e.id)));
+}
+function weekKey(){ const d=new Date(); const t=new Date(d.getFullYear(),d.getMonth(),d.getDate()); t.setDate(t.getDate()-((t.getDay()+6)%7)); return dayKey(t); }
+function recapData(){
+  const s=S(), days=[]; for(let i=0;i<7;i++) days.push(addDays(today(),-i));
+  let logged=0,mins=0,sets=0,kcal=0,kd=0;
+  days.forEach(k=>{
+    const food=(s.food||{})[k]||[], ses=(s.sessions||[]).filter(x=>x.date===k), acts=(s.acts||[]).filter(a=>a.date===k);
+    if(food.length||ses.some(x=>x.sets&&x.sets.length)||acts.length) logged++;
+    ses.forEach(x=>{sets+=(x.sets||[]).length;}); acts.forEach(a=>{mins+=a.min||0;});
+    if(food.length){kcal+=A.dayTotals(k).kcal;kd++;}
+  });
+  let wc=null; const ws=days.map(k=>[k,(s.weights||{})[k]]).filter(x=>x[1]!=null).reverse();
+  if(ws.length>=2) wc=r1(ws[ws.length-1][1]-ws[0][1]);
+  return F.buildRecap({days:logged,mins,sets,kcalAvg:kd?Math.round(kcal/kd):0,includeWeight:s.recapWeight===true,weightChange:wc,streak:A.activity().streak});
+}
+export function homeHTML(){
+  const u=U(), s=S(), so=SO(), k=K();
+  if(!so.feedLoaded){
+    if(!online()){ so.feed=readCache(); so.feedLoaded=true; }
+    else { loadFeed(true); return F.skeletonHome(); }
+  }
+  const d=new Date(), g=storyGroups();
+  const friends=A.friendRows(), items=friends.filter(x=>g[x.id]).sort((a,b)=>hasUnseen(g[b.id])-hasUnseen(g[a.id]));
+  const T=A.targets(), tot=A.dayTotals(today()), st=A.activity();
+  const hero=F.todayHeroHTML({kcal:Math.round(tot.kcal),kcalGoal:Math.round(T.kHi),prot:Math.round(tot.p),protGoal:Math.round(T.p),water:(s.water||{})[today()]||0,waterGoal:8,mins:A.weekMinutes(),minsGoal:150,streak:st.streak||0});
+  const moved=friends.filter(x=>A.statusOf(x.p).on).map(x=>({id:x.id,name:x.p.name}));
+  const crew=F.crewStripHTML({total:friends.length,moved,face:(id,n)=>A.av(id,n,28)});
+  const feed=visibleFeed(), shown=F.filterFeed(feed,k.filter);
+  const hasCrew=so.friends.length>0, mineOnly=feed.every(e=>e.uid===u.uid);
+  const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
+  let body='';
+  if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')});
+  else if(k.err) body=F.feedErrorHTML();
+  else {
+    body=F.filterChipsHTML(k.filter);
+    if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML();
+    else if(!shown.length) body+=`<section class="k-card k-quiet"><h2>Nothing here</h2><p>${k.filter==='wins'?'No wins':'No workouts'} in the last 7 days.</p></section>`;
+    else {
+      const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago};
+      body+=`<div class="k-feed">${shown.slice(0,k.more).map(e=>F.feedCardHTML(vm(e),ctx)).join('')}</div>`;
+      body+=shown.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
+    }
+  }
+  let recap=''; const dow=d.getDay();
+  if((dow===0||dow===6||dow===1)&&!A.ls.get('kinn-recap-'+weekKey())){ const r=recapData(); recap=F.recapCardHTML(r,{canShare:!!navigator.share,weightOn:s.recapWeight===true,hasWeight:r.weightChange!=null||Object.keys(s.weights||{}).length>1}); }
+  const updated=Number(A.ls.get('kinn-feedat-'+u.uid))||0;
+  const off=!online()?F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
+  return `<div class="k-home">${F.homeHeaderHTML({date:F.dateLine(d),greeting:F.greeting(d,A.myName()),icons:A.headerIcons()})}${off}
+    ${F.storiesBarHTML({myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
+    ${hero}${crew}${recap}${body}${A.extraBanners()}</div>`;
+}
+export const closeRow=()=>F.closeRowHTML();
+export function afterRender(){ /* seen-by watcher is started by app.js after every render */ }
+
+// ---------------- reactions (optimistic, rolled back on failure: LC-19) ----------------
+export async function react(uid,id,em){
+  const u=U(); if(!u) return;
+  if(!online()){A.toast('Needs internet to react.');return;}
+  const ev=findEv(uid,id); if(!ev){A.toast('That post isn’t available any more.');return;}
+  const key='rx'+id; if(A.busy.has(key)) return; A.busy.add(key); setTimeout(()=>A.busy.delete(key),400);
+  ev.reactions=ev.reactions||{}; const prev=ev.reactions[u.uid]||'', nv=prev===em?'':em;
+  ev.reactions[u.uid]=nv; refreshViews();
+  try{
+    await A.fb.update(`public/${uid}/events/${id}`,{['reactions.'+u.uid]:nv});
+    if(uid!==u.uid){ if(nv) A.sendNotif(uid,'rx_'+id+'_'+u.uid,{kind:'reaction',emoji:nv,ref:id,text:String(ev.text||'').slice(0,80)}); else A.fb.del(`notifs/${uid}/items/rx_${id}_${u.uid}`).catch(()=>{}); }
+    if(nv){ A.bumpStat('reacts'); if(uid!==u.uid) A.bumpC('react'); }
+  }catch(e){
+    ev.reactions[u.uid]=prev; refreshViews(); A.toast('Couldn’t react. Try again.');
+  }
+}
+function refreshViews(){ A.render(); const t=view().sheet&&view().sheet.type; if(t==='k2post'||t==='reactors') A.renderLayer(); if(st) paintStory(); }
+
+// ---------------- post detail and comments ----------------
+export function openPost(uid,id){
+  const k=K(); k.cOpen=null; k.draft=''; k.err='';
+  const ev=findEv(uid,id);
+  view().sheet={type:'k2post',uid,id,ev:ev||undefined,gone:false};
+  A.renderLayer(); A.loadComments(uid,id);
+  if(!ev) A.fb.get(`public/${uid}/events/${id}`).then(d=>{const sh=view().sheet;if(!sh||sh.type!=='k2post'||sh.id!==id)return;if(d){sh.ev=Object.assign({uid,id},d);}else sh.gone=true;A.renderLayer();}).catch(()=>{const sh=view().sheet;if(sh&&sh.type==='k2post'){sh.gone=true;A.renderLayer();}});
+}
+function detailHTML(s){
+  const k=K(), ev=findEv(s.uid,s.id)||s.ev;
+  if(!ev||s.gone) return F.postGoneHTML();
+  const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
+  const mine=s.uid===U().uid;
+  return F.postDetailHTML({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago,owner:mine,
+    cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft});
+}
+export async function postComment(form){
+  const u=U(), uid=form.dataset.uid, id=form.dataset.id, k=K();
+  const inp=form.querySelector('input[name="text"]'), text=String(inp.value||'').trim().slice(0,280);
+  k.draft=text; if(!text) return;
+  if(!online()){k.err='Needs internet to comment.';A.renderLayer();return;}
+  if(A.hasBadWords(text)){k.err=A.BAD_MSG;A.renderLayer();focusComposer();return;}
+  if(Date.now()-(k.lastC||0)<2000){k.err='You’re commenting fast. Wait a moment.';A.renderLayer();focusComposer();return;}
+  const bk='cm'+uid+id; if(!A.busyStart(bk)) return;
+  const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), path=`public/${uid}/events/${id}/comments/${cid}`;
+  try{
+    await A.fb.batch([{op:'set',path,data:{from:u.uid,name:first(A.myName()),text,at:A.fb.now()}},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]);
+    k.lastC=Date.now(); k.draft=''; k.err='';
+    const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
+    const list=A.cmtCache()[uid+'/'+id]; if(list) list.push({id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now()});
+    const s=S(); s.myCmts=(s.myCmts||[]).concat([path]).slice(-300); A.saveUser({myCmts:A.fb.arrAdd(path)});
+    if(uid!==u.uid){ A.sendNotif(uid,'cm_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:id}); A.pushSend({t:'cmt',owner:uid,ev:id,c:cid}); A.bumpC('react'); A.bumpStat('reacts'); }
+    else {
+      const others=[...new Set((list||[]).map(c=>c.from).filter(f=>f!==u.uid&&SO().friends.includes(f)))].slice(0,10);
+      others.forEach(f=>A.sendNotif(f,'cr_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:id}));
+      if(others.length) A.pushSend({t:'cmt',owner:uid,ev:id,c:cid,to:others});
+    }
+    A.render(); A.renderLayer(); focusComposer();
+  }catch(e){ k.err='Couldn’t post your comment. Your text is kept. Try again.'; A.renderLayer(); focusComposer(); }
+  A.busyEnd(bk);
+}
+function focusComposer(){ setTimeout(()=>{const i=document.getElementById('k2cin');if(i){try{i.focus();}catch(e){}}},30); }
+function deleteComment(uid,id,cid){
+  const k=K(), key='gone:'+cid;
+  k.cHide.add(key); A.renderLayer();
+  const t=setTimeout(async()=>{ delete k.pending[key]; try{ await A.deleteComment(uid,id,cid,true); }catch(e){ k.cHide.delete(key); A.renderLayer(); A.toast('Couldn’t delete the comment. Try again.'); } },8000);
+  k.pending[key]={t,commit:()=>A.deleteComment(uid,id,cid,true)};
+  A.toastAction('Comment deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];k.cHide.delete(key);A.renderLayer();},8000);
+}
+
+// ---------------- menus ----------------
+function openMenu(uid,id){
+  const ev=findEv(uid,id); if(!ev) return;
+  const mine=uid===U().uid, w=(S().wins||[]).find(x=>'win-'+x.id===id);
+  view().sheet={type:'k2menu',uid,id,mine};
+  A.renderLayer();
+}
+function menuHTML(s){
+  const ev=findEv(s.uid,s.id); if(!ev) return F.sheet('Post','<p class="k-help">This post isn’t available any more.</p>');
+  const mine=s.uid===U().uid, w=(S().wins||[]).find(x=>'win-'+x.id===s.id);
+  return F.postMenuHTML({uid:s.uid,id:s.id,mine,name:nm(s.uid),aud:F.audOf(ev),canEdit:mine&&ev.kind==='win',canShare:mine&&!!w,canShout:true});
+}
+async function deletePost(uid,id){
+  const ev=findEv(uid,id); if(!ev) return;
+  const nc=Math.max(0,ev.nc|0);
+  const ok=await confirmDialog({title:'Delete this post?',body:nc?`Its ${nc} ${nc===1?'comment':'comments'} will be deleted too.`:'It will be removed for everyone you shared it with.',confirmLabel:'Delete post',cancelLabel:'Keep post',danger:true});
+  if(!ok) return;
+  const k=K(), key=evKey(uid,id);
+  view().sheet=null; A.renderLayer();
+  k.hide.add(key); A.render();
+  const commit=()=>{ delete k.pending[key]; return A.deleteEvent(`public/${uid}/events/${id}`).then(()=>{ const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; k.hide.delete(key); saveCache(); A.render(); }).catch(()=>{ k.hide.delete(key); A.render(); A.toast('Couldn’t delete the post. Try again.'); }); };
+  const t=setTimeout(commit,8000); k.pending[key]={t,commit};
+  A.toastAction('Post deleted.','Undo',()=>{ clearTimeout(t); delete k.pending[key]; k.hide.delete(key); A.render(); },8000);
+}
+// A closing tab commits any delete that was still waiting for its Undo window.
+function flushPending(){ const k=view().k2; if(!k||!k.pending) return; Object.keys(k.pending).forEach(key=>{const p=k.pending[key];clearTimeout(p.t);try{p.commit();}catch(e){}}); k.pending={}; }
+function mute(uid){
+  const s=S(); if(isMuted(uid)) return;
+  s.muted=(s.muted||[]).concat([uid]); A.saveUser({muted:A.fb.arrAdd(uid)});
+  view().sheet=null; A.renderLayer(); closeStory(); A.render();
+  A.toastAction('Hid '+first(nm(uid))+'’s posts and stories.','Undo',()=>unmute(uid,true),8000);
+}
+function unmute(uid,quiet){
+  const s=S(); s.muted=(s.muted||[]).filter(x=>x!==uid); A.saveUser({muted:A.fb.arrDel(uid)}); feedAt=0; A.render(); if(view().sheet&&view().sheet.type==='k2close') A.renderLayer();
+  if(!quiet) A.toast('Showing '+first(nm(uid))+'’s posts again.');
+}
+
+// ---------------- reactions and seen-by sheet ----------------
+function reactorsSheetHTML(s){
+  const ev=findEv(s.uid,s.id)||{}, mine=s.uid===U().uid, rx=ev.reactions||{};
+  const reacts=Object.keys(rx).filter(u=>rx[u]).map(u=>({uid:u,name:nm(u),emoji:rx[u]}));
+  const seen=F.seenList(ev,U().uid).map(x=>({uid:x.uid,name:nm(x.uid),at:x.at}));
+  return F.reactorsHTML({mine,name:nm(s.uid),tab:mine&&s.tab==='seen'?'seen':'reactions',reacts,seen,face:(id,n)=>A.av(id,n,36),when:ago});
+}
+
+// ---------------- shout-out and nudge ----------------
+function shoutSheetHTML(s){
+  if(s.pick===undefined){ s.presets=s.bday?[s.text||'🎂 Happy birthday']:F.SHOUT_PRESETS; s.pick=0; s.note=''; }
+  s.name=nm(s.uid);
+  return F.shoutHTML(Object.assign({},s,{offline:!online()}));
+}
+async function sendShout(form){
+  const sh=view().sheet; if(!sh||sh.type!=='shout') return;
+  const note=String(form.querySelector('[name="note"]').value||'').trim().slice(0,100); sh.note=note;
+  const text=((sh.pick!=null?sh.presets[sh.pick]:'')+(note?(sh.pick!=null?' · ':'')+note:'')).trim().slice(0,140);
+  if(!text){sh.err='Pick a message or write one.';A.renderLayer();return;}
+  if(note&&A.hasBadWords(note)){sh.err=A.BAD_MSG;A.renderLayer();return;}
+  if(S().blocked.includes(sh.uid)){A.toast('You’ve blocked this person.');return;}
+  if(!online()){return;}
+  const lk='kinn-shouts-'+sh.uid+'-'+today(), n=+(A.ls.get(lk)||0);
+  if(n>=3){sh.err='You’ve sent 3 shout-outs to them today. Save some for tomorrow.';A.renderLayer();return;}
+  sh.busy=true; sh.err=''; A.renderLayer();
+  try{
+    await A.sendNotifStrict(sh.uid,'shout_'+Date.now()+'_'+U().uid,{kind:'shoutout',text});
+    A.ls.set(lk,String(n+1)); if(sh.bday) A.ls.set('kinn-wish-'+sh.uid+'-'+today(),'1');
+    A.bumpC('shout'); const who=first(nm(sh.uid)); view().sheet=null; A.renderLayer(); A.render(); A.toast(sh.bday?'Birthday wish sent to '+who+'.':'Shout-out sent to '+who+'.');
+  }catch(e){ sh.busy=false; sh.err='Couldn’t send. Check your connection and try again.'; A.renderLayer(); }
+}
+function nudgeOpen(uid){
+  const p=SO().pubs[uid]||{};
+  if(S().blocked.includes(uid)||p.noNudge){return;}
+  view().sheet={type:'k2nudge',uid,name:nm(uid),presets:F.NUDGE_PRESETS,pick:0,done:!!A.ls.get('kinn-nudged-'+uid+'-'+utcDay()),err:''};
+  A.renderLayer();
+}
+async function nudgeSend(){
+  const sh=view().sheet; if(!sh||sh.type!=='k2nudge'||sh.busy) return;
+  if(!online()) return;
+  const day=utcDay(), id='nudge_'+day+'_'+U().uid; sh.busy=true; sh.err=''; A.renderLayer();
+  try{
+    await A.sendNotifStrict(sh.uid,id,{kind:'nudge',text:sh.presets[sh.pick]});
+    A.ls.set('kinn-nudged-'+sh.uid+'-'+day,'1'); const who=first(sh.name);
+    view().sheet=null; A.renderLayer(); A.toast('Nudge sent to '+who+'.');
+  }catch(e){
+    sh.busy=false;
+    if(e&&e.code==='permission-denied'){ A.ls.set('kinn-nudged-'+sh.uid+'-'+day,'1'); sh.done=true; }
+    else sh.err='Couldn’t send. Check your connection and try again.';
+    A.renderLayer();
+  }
+}
+
+// ---------------- composer additions (the Share a win sheet lives in app.js) ----------------
+export function composeExtras(s){ return F.composeExtrasHTML(s,{defaultAud:defaultAud(),closeCount:closeCount()}); }
+export function composeDirty(s){ return !!(s&&((s.note||'').trim()||s.photo||s.wtype||s.showAch)); }
+export const confirmDiscard=()=>confirmDialog({title:'Discard this post?',body:'What you wrote will be lost.',confirmLabel:'Discard',cancelLabel:'Keep editing',danger:true});
+// Build the event body. With "Show numbers" off, distances, times, weights and reps are left out.
+export function winEvent(w,o){
+  const t=w.type, sm=A.winSummary(w), emoji=A.winEmoji(t);
+  const plain={run:'went for a run',swim:'went for a swim',cycle:'went for a ride',walk:'went for a walk',gym:'hit a new gym PR',other:'did it: '+(w.title||'a new goal')}[t]||'shared a win';
+  const wd={};
+  if(o.nums){ Object.keys(w).forEach(k=>{if(w[k]!==undefined&&w[k]!==null&&w[k]!==''&&k!=='id'&&k!=='date')wd[k]=w[k];}); if(t==='gym'){const ex=A.exOf(w.ex);if(ex)wd.exName=ex.name;} }
+  else { wd.type=t; if(t==='other'&&w.title) wd.title=w.title; }
+  const base=o.nums?sm.text:plain;
+  const evd={kind:'win',text:(base+(w.note?' · '+w.note:'')).slice(0,116)+' '+emoji,win:wd,aud:F.AUD[o.aud]?o.aud:'crew'};
+  if(o.photo) evd.photo=o.photo;
+  return evd;
+}
+export function photoEvent(note,photo,aud){ return {kind:'win',text:(note||'Shared a moment 📸').slice(0,116),photo,aud:F.AUD[aud]?aud:'crew'}; }
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+export async function publishEvent(id,evd){
+  if(!online()) return {ok:false,msg:'Needs internet to post. You can save it without posting.'};
+  try{ await withTimeout(A.fb.set(`public/${U().uid}/events/${id}`,Object.assign({at:A.fb.now()},evd),true),10000); return {ok:true}; }
+  catch(e){ return {ok:false,msg:'Couldn’t post. Your text is kept. Try again.'}; }
+}
+// After a post lands: remember the audience, refresh, and offer Undo for 5 seconds (Undo removes the post, it stays saved privately).
+export function afterPost(id,aud,saved){
+  rememberAud(aud); feedAt=0; setTimeout(()=>{loadFeed(true);A.loadMyEvents(true);},600);
+  A.toastAction('Posted to '+F.AUD[aud].label+'.','Undo',async()=>{
+    try{ await A.deleteEvent(`public/${U().uid}/events/${id}`); }catch(e){}
+    const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===U().uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; A.render();
+    A.toast(saved?'Post removed. Saved to your achievements.':'Post removed.');
+  },5000);
+}
+export const audLabel=compositeAud=>F.compositeLabel(compositeAud);
+// ---------------- sheets router (called from app.js sheetHTML) ----------------
+export function sheetHTML(s){
+  switch(s.type){
+    case 'k2post': case 'cmts': if(s.type==='cmts'&&!s.uid) return ''; return detailHTML(s);
+    case 'k2menu': return menuHTML(s);
+    case 'k2aud': return F.changeAudienceHTML(s.aud,{closeCount:closeCount()});
+    case 'k2cap': return F.editCaptionHTML(s);
+    case 'reactors': return reactorsSheetHTML(s);
+    case 'shout': return shoutSheetHTML(s);
+    case 'k2nudge': return F.nudgeHTML(Object.assign({},s,{offline:!online()}));
+    case 'k2close': return closePageHTML();
+    case 'k2storymenu': return SV.storyMenuHTML({uid:s.uid,id:s.id,name:nm(s.uid)},F.sheet);
+  }
+  return '';
+}
+export const isK2Sheet=t=>t==='cmts'||t==='reactors'||t==='shout'||(typeof t==='string'&&t.slice(0,2)==='k2');
+export function input(e){
+  const t=e.target; if(!t) return;
+  if(t.id==='k2cin'){ const k=K(); k.draft=t.value; if(k.err){k.err='';t.removeAttribute('aria-invalid');const er=t.closest('form').querySelector('.k-error');if(er)er.remove();} }
+  if(t.id==='k2note'&&view().sheet&&view().sheet.type==='shout'){ view().sheet.note=t.value; }
+  if(t.id==='k2sr'&&st) st.reply=t.value;
+}
+
+// ---------------- clicks ----------------
+export async function click(name,b,e){
+  const d=b.dataset, k=K(), sh=view().sheet;
+  switch(name){
+    case 'filter': k.filter=d.v; A.render(); return;
+    case 'more': k.more+=20; A.render(); return;
+    case 'feedretry': k.err=false; SO().feedLoaded=false; feedAt=0; A.render(); return;
+    case 'react': react(d.uid,d.id,d.e); return;
+    case 'post': if(st) closeStory(true); openPost(d.uid,d.id); return;
+    case 'menu': openMenu(d.uid,d.id); return;
+    case 'reactors': { if(st) closeStory(true); const ev=findEv(d.uid,d.id)||{}; view().sheet={type:'reactors',uid:d.uid,id:d.id,tab:d.tab==='seen'?'seen':'reactions'}; if(d.uid===U().uid) A.ls.set('kinn-rx-'+U().uid,JSON.stringify(A.rxKeys().slice(-500))); A.renderLayer(); A.render(); return; }
+    case 'rtab': if(sh&&sh.type==='reactors'){sh.tab=d.v;A.renderLayer();} return;
+    case 'compose': A.openCompose(); return;
+    case 'shareme': A.shareMyLink(); return;
+    case 'recapclose': A.ls.set('kinn-recap-'+weekKey(),'1'); A.render(); return;
+    case 'recapweight': { const s=S(); s.recapWeight=s.recapWeight!==true; A.saveUser({recapWeight:s.recapWeight}); A.render(); return; }
+    case 'recapshare': { const r=recapData(); const t='My week on KinnFit: '+r.days+' of 7 days logged, '+fmt(r.mins)+' active minutes.'; try{await navigator.share({text:t});}catch(er){} return; }
+    // menu actions
+    case 'editcap': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2cap',uid:d.uid,id:d.id,text:String(ev.text||'').slice(0,120),err:''}; A.renderLayer(); return; }
+    case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
+    case 'audpick': { if(b.getAttribute('aria-disabled')==='true'){A.toast('Add friends to your Close friends list first.');return;} if(sh&&sh.type==='achieve'){A.readWinForm();sh.aud=d.v;A.renderLayer();return;} if(sh&&sh.type==='k2aud'){sh.aud=d.v;A.renderLayer();} return; }
+    case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); if(ev) ev.aud=sh.aud; rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
+    case 'nums': { if(sh&&sh.type==='achieve'){A.readWinForm();sh.showNums=!sh.showNums;A.renderLayer();} return; }
+    case 'sharepic': { const id=d.id||(sh&&sh.id); if(st) closeStory(true); view().sheet=null; A.renderLayer(); A.shareWinEvent(id); return; }
+    case 'delete': deletePost(d.uid,d.id); return;
+    case 'mute': mute(d.uid); return;
+    case 'report': { const ev=findEv(d.uid,d.id)||{}; closeStory(true); view().sheet=null; A.openReport('post',d.uid,d.id,ev.text); return; }
+    case 'block': closeStory(true); A.openBlock(d.uid); return;
+    case 'shout': view().sheet={type:'shout',uid:d.uid,text:''}; A.renderLayer(); return;
+    case 'shoutpick': if(sh&&sh.type==='shout'){sh.note=(document.getElementById('k2note')||{}).value||sh.note;sh.pick=+d.i;A.renderLayer();} return;
+    case 'nudgeopen': nudgeOpen(d.uid); return;
+    case 'nudgepick': if(sh&&sh.type==='k2nudge'){sh.pick=+d.i;A.renderLayer();} return;
+    case 'nudgesend': nudgeSend(); return;
+    // comments
+    case 'cmtmore': k.cOpen=k.cOpen===d.cid?null:d.cid; A.renderLayer(); return;
+    case 'cmtshow': k.cShow.add(d.cid); A.renderLayer(); return;
+    case 'cmthide': k.cHide.add(d.cid); k.cShow.delete(d.cid); k.cOpen=null; A.renderLayer(); A.toast('Comment hidden.'); return;
+    case 'cmtdel': if(sh&&sh.type==='k2post') deleteComment(sh.uid,sh.id,d.cid); return;
+    case 'cmtreport': if(sh&&sh.type==='k2post') A.openCommentReport(sh.uid,sh.id,d.cid); return;
+    case 'cmtblock': A.openBlock(d.uid); return;
+    case 'cmtretry': if(sh&&sh.type==='k2post'){delete A.cmtCache()[sh.uid+'/'+sh.id];A.renderLayer();A.loadComments(sh.uid,sh.id);} return;
+    // Close friends
+    case 'closeopen': view().sheet={type:'k2close'}; A.renderLayer(); return;
+    case 'closetoggle': setClose(d.uid,!(S().closeFriends||[]).includes(d.uid)); return;
+    case 'unmute': unmute(d.uid); return;
+    // stories
+    case 'storyopen': openStory(d.uid); return;
+    case 'storynext': if(st&&st.suppress){st.suppress=false;return;} stepStory(1); return;
+    case 'storyprev': if(st&&st.suppress){st.suppress=false;return;} stepStory(-1); return;
+    case 'storyclose': closeStory(); return;
+    case 'storypause': if(st){st.paused=!st.paused;syncStory();} return;
+    case 'storymenu': view().sheet={type:'k2storymenu',uid:d.uid,id:d.id}; A.renderLayer(); return;
+    case 'storydel': if(st){st.confirmDel=true;paintStory();const b2=document.querySelector('.k-sv-confirm .k-btn');if(b2)b2.focus();} return;
+    case 'storydelno': if(st){st.confirmDel=false;paintStory();} return;
+    case 'storydelyes': storyDelete(); return;
+  }
+}
+export function submit(name,form,e){
+  e.preventDefault();
+  if(name==='comment') return postComment(form);
+  if(name==='shout') return sendShout(form);
+  if(name==='storyreply') return sendReply(form);
+  if(name==='editcap') return saveCaption(form);
+}
+async function saveCaption(form){
+  const sh=view().sheet; if(!sh||sh.type!=='k2cap') return;
+  const text=String(form.querySelector('[name="cap"]').value||'').trim().slice(0,120); sh.text=text;
+  if(!text){sh.err='Write something, or keep the old caption.';A.renderLayer();return;}
+  if(A.hasBadWords(text)){sh.err=A.BAD_MSG;A.renderLayer();return;}
+  if(!online()){sh.err='Needs internet to save.';A.renderLayer();return;}
+  try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{text}); const ev=findEv(sh.uid,sh.id); if(ev) ev.text=text; view().sheet=null; A.renderLayer(); A.render(); A.toast('Caption saved.'); }
+  catch(er){ sh.err='Couldn’t save. Your text is kept. Try again.'; A.renderLayer(); }
+}
+
+// ---------------- stories (F2-02, F2-03) ----------------
+let st=null, tickT=null;
+const TICK=100;
+function storyView(uid,ev){
+  const w=ev.win, mine=uid===U().uid; let card=null;
+  if(w&&w.dist!=null||w&&w.kg!=null){ try{ const sm=A.winSummary(w); card={title:sm.title,stat:sm.stat,sub:sm.sub}; }catch(e){ card=null; } }
+  const type=(w&&w.type)||'other';
+  const rs=F.seenList(ev,U().uid);
+  return {uid,id:ev.id,name:nm(uid),mine,aud:ev.aud,when:A.storyWhen(ev.at),photo:typeof ev.photo==='string'&&ev.photo.slice(0,11)==='data:image/'?ev.photo:'',text:String(ev.text||''),
+    card,note:w&&w.note,bg:A.WIN_BG[type],iconHTML:A.winIcon(type),nc:ev.nc|0,seen:rs.length,myReaction:(ev.reactions||{})[U().uid]||'',canShare:mine&&!!(S().wins||[]).find(x=>'win-'+x.id===ev.id)};
+}
+export function openStory(uid){
+  const g=storyGroups(); if(!g[uid]||!g[uid].length) return;
+  if(uid!==U().uid) A.bumpC('story');
+  const order=uid===U().uid?[uid]:[uid].concat(Object.keys(g).filter(u=>u!==U().uid&&u!==uid).sort((a,b)=>hasUnseen(g[b])-hasUnseen(g[a])));
+  const seen=seenSet(), first_=g[uid].findIndex(e=>!seen.has(e.uid+'/'+e.id));
+  st={g,order,ui:0,si:first_<0?0:first_,paused:false,hold:false,elapsed:0,manual:reduceMotion(),confirmDel:false,reply:'',err:'',running:false,suppress:false,opener:document.activeElement};
+  document.body.classList.add('noscroll');
+  paintStory(true); clearInterval(tickT); tickT=setInterval(tick,TICK);
+}
+function curEv(){ const l=st&&st.g[st.order[st.ui]]; return l&&l[st.si]; }
+function paintStory(focus){
+  if(!st) return; const L=document.getElementById('storylayer'); if(!L) return;
+  const uid=st.order[st.ui], list=st.g[uid]; let ev=list[st.si];
+  const live=findEv(uid,ev.id); const removed=!live&&!(uid===U().uid&&(SO().myEv||{})[ev.id]);
+  const c=removed?{removed:true,uid,id:ev.id,name:nm(uid),mine:uid===U().uid,when:''}:storyView(uid,live||ev);
+  if(!removed){ const s=seenSet(); if(!s.has(uid+'/'+ev.id)){ s.add(uid+'/'+ev.id); A.ls.set('kinn-story-'+U().uid,JSON.stringify([...s].slice(-300))); }
+    if(uid!==U().uid&&!(ev.seen&&ev.seen[U().uid])&&online()){ ev.seen=Object.assign({},ev.seen||{},{[U().uid]:Date.now()}); A.fb.update(`public/${uid}/events/${ev.id}`,{['seen.'+U().uid]:A.fb.now()}).catch(()=>{}); } }
+  const reply=document.getElementById('k2sr'); if(reply) st.reply=reply.value;
+  L.innerHTML=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed});
+  bindHold(L);
+  if(focus){ const t=L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus();}catch(e){} }
+}
+function bindHold(L){
+  const body=L.querySelector('.k-sv-body'); if(!body) return;
+  let t=null;
+  const end=()=>{ clearTimeout(t); if(st&&st.hold){ st.hold=false; st.suppress=true; setTimeout(()=>{if(st)st.suppress=false;},350); syncStory(); } };
+  body.addEventListener('pointerdown',()=>{ clearTimeout(t); t=setTimeout(()=>{ if(st){ st.hold=true; syncStory(); } },SV.HOLD_MS); });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev=>body.addEventListener(ev,end));
+}
+function shouldRun(){
+  if(!st||st.manual||st.paused||st.hold||st.confirmDel||document.hidden) return false;
+  if(view().sheet) return false;
+  const ae=document.activeElement; if(ae&&ae.closest&&ae.closest('.k-sv-reply')) return false;
+  return true;
+}
+function syncStory(){
+  if(!st) return; const root=document.querySelector('.k-sv'); if(!root) return;
+  const p=!shouldRun(); root.dataset.paused=String(p);
+  const btn=root.querySelector('[data-k2="storypause"]');
+  if(btn){ btn.setAttribute('aria-pressed',String(st.paused)); btn.setAttribute('aria-label',st.paused?'Play stories':'Pause stories'); btn.innerHTML=icon(st.paused?'play':'pause',24); }
+  let hint=root.querySelector('.k-sv-hint[role="status"]'); const want=(st.paused||st.hold)&&!st.manual;
+  if(want&&!hint){ hint=document.createElement('p'); hint.className='k-sv-hint'; hint.setAttribute('role','status'); hint.textContent='Paused'; root.querySelector('.k-sv-body').after(hint); } else if(!want&&hint) hint.remove();
+}
+function tick(){
+  if(!st) return;
+  const run=shouldRun(); const root=document.querySelector('.k-sv');
+  if(root&&root.dataset.paused!==String(!run)) root.dataset.paused=String(!run);
+  if(!run) return;
+  st.elapsed+=TICK; if(st.elapsed>=SV.STORY_MS) stepStory(1);
+}
+function onFocus(){ if(st) syncStory(); }
+function stepStory(d){
+  if(!st) return; const n=SV.advance(st,d); if(!n){ closeStory(); return; }
+  st.ui=n.ui; st.si=n.si; st.elapsed=0; st.confirmDel=false; st.err=''; st.reply=''; paintStory();
+}
+export function closeStory(silent){
+  if(!st) return; clearInterval(tickT); tickT=null; const o=st.opener; st=null;
+  const L=document.getElementById('storylayer'); if(L) L.innerHTML='';
+  document.body.classList.remove('noscroll');
+  if(!silent){ A.render(); try{ if(o&&o.isConnected&&o.focus) o.focus(); }catch(e){} }
+}
+function onKey(e){
+  if(!st||view().sheet) return;
+  if(e.key==='Escape'){ e.preventDefault(); closeStory(); }
+  else if(e.key==='ArrowRight'&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){ stepStory(1); }
+  else if(e.key==='ArrowLeft'&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){ stepStory(-1); }
+}
+async function sendReply(form){
+  if(!st) return; const uid=form.dataset.uid, inp=form.querySelector('input[name="text"]'), text=String(inp.value||'').trim().slice(0,280); st.reply=text;
+  if(!text) return;
+  if(!online()){ st.err='Needs internet to reply.'; paintStory(); return; }
+  if(A.hasBadWords(text)){ st.err=A.BAD_MSG; paintStory(); const i=document.getElementById('k2sr'); if(i) i.focus(); return; }
+  try{ await A.sendDMQuiet(uid,text); st.reply=''; st.err=''; paintStory(); A.toast('Reply sent to '+first(nm(uid))+'.'); }
+  catch(e){ st.err='Couldn’t send. Your text is kept. Try again.'; paintStory(); }
+}
+async function storyDelete(){
+  if(!st) return; const uid=st.order[st.ui], ev=curEv(); if(!ev||uid!==U().uid){ st.confirmDel=false; paintStory(); return; }
+  const key=evKey(uid,ev.id), k=K(); k.hide.add(key);
+  closeStory(); A.render();
+  const t=setTimeout(()=>A.deleteEvent(`public/${uid}/events/${ev.id}`).then(()=>{const so=SO();so.feed=(so.feed||[]).filter(e=>!(e.uid===uid&&e.id===ev.id));if(so.myEv)delete so.myEv[ev.id];k.hide.delete(key);A.render();}).catch(()=>{k.hide.delete(key);A.render();A.toast('Couldn’t delete the story. Try again.');}),8000);
+  k.pending[key]={t,commit:()=>A.deleteEvent(`public/${uid}/events/${ev.id}`)};
+  A.toastAction('Story deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];k.hide.delete(key);A.render();},8000);
+}
+
+// v4.0.0-alpha.5 (P4): the friend menu in Crew toggles Close friends and Mute with the same code as the Home screens.
+export { setClose, mute as muteFriend, unmute as unmuteFriend, isMuted };

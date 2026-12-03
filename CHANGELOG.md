@@ -2,6 +2,61 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.0.0 - 3 Dec 2026 (the redesign, release candidate, branch release/v4.0.0, NOT live)
+Rules publish needed: yes (the deploy workflow also publishes `firestore.indexes.json`: two new indexes, `events` aud + at and `huddles` cell + v + when). No new network origin. This folds the eight internal milestones (alpha.1 to alpha.8) into one release: one rules publish, one site zip.
+
+### What changes for people
+- **A new look and a new tab bar:** Home, Crew, + Log, Clubs, You, in light and dark. Every screen has loading, empty, error and offline states. Login, sign-up and the screens in between were rebuilt.
+- **Sign-up and account:** 4-step sign-up (18+ checked on the full date of birth), 7-step first-time setup (nothing pre-filled, nothing posted for you), log in with clear errors, reset password, change password in the app, change @username (once in 30 days), take a break, delete account with a checklist, a suspended-account screen, and a "We've updated our terms" screen that everyone sees once.
+- **Home, feed and stories:** a Today card (Eat, Move, Protein, Water, streak), stories you can pause, one feed with Wins and Workouts filters, an audience on every post (Crew, Close friends, Only me), Seen by on your own posts, shout-outs and nudges, a weekly recap.
+- **Logging (the + button):** Food diary (copy a meal or day, custom dishes, edit up to 30 days back), Water, Sleep, Weight (asks before a big jump), Workouts (routines, live workout, rest timer, resumes after the app closes), Runs and activities (location explained first, manual log if GPS is blocked, route trimmed before it is shared). A chip shows logs waiting to sync when offline.
+- **Crew and Chats:** add friends by exact @username, invite links with an expiry, a QR code, requests that expire, friend profiles, block with every effect listed, group chats that invite instead of adding, replies, reactions, delete for everyone with Undo, plans with calendar files.
+- **Clubs:** discovery by approximate area only (the exact spot is shown to people who joined), My Clubs, a waiting list, ask-to-join, hosting in three steps, Club chat for people going, an after-Club check.
+- **Progress, challenges, couples, alerts:** charts with a written summary, streak passes, personal records, challenges with friends, couples with six sharing switches (all off by default), an Alerts inbox with Needs you, mute and quiet hours.
+- **Safety and support:** a Safety centre (India helplines, Before you meet, how reporting works, the Grievance Officer), more report reasons with a 112 or 1098 panel for urgent ones, My reports with a status timeline, a Privacy checkup, and feedback contact off by default.
+- **Reports from feed posts, stories and comments now use the same report screen as everywhere else** (reference number, status, Block).
+
+### Security and privacy
+- Rules (see below) close the ways to overwrite someone's notification (SEC-06), to add someone to a group without asking (SEC-17), to find Clubs by exact position (SEC-04), to post plans in the past (SEC-08), and to send report fields of any shape (SEC-16). Daily logs are validated (SEC-02).
+- Privacy: accounts private by default, birthday sharing off, re-consent on every terms change (DPDP), delete account removes routes, invite links, challenge scores and Club data. Club exact spot, going list and notes are in a private document only people going can read.
+- The owner reads a reported item only by its id (no listing); a person suspended by the owner is refused on every write path that creates content, but export and delete still work.
+- Bugs closed in the redesign: the LC items (LC-05 and LC-06 were done in 3.13.1), SEC-02, SEC-04, SEC-06, SEC-08, SEC-16, SEC-17, TS-09 and TS-14. Each is marked in bugs/BUGS.md.
+
+### Rules (publish needed: yes)
+- New or changed: daily-log field checks and the private `users/{uid}/routes`; `events.aud` audiences and the close-friends list; one-per-day nudge ids and sender-specific notification ids; `invites/{token}`; group invites (`invited`, `ginvites`); plan checks; message replies and reactions; new-shape Clubs (`huddles/{id}` summary plus `huddles/{id}/private/detail`, `hostslots`, `after`, area cells in `users/{uid}.hcells`); challenges, `scores`, `chalslots`; per-category couple sharing and `partner_end`; typed `reports` with owner-only status and outcome, `report_update` notices; `suspended/{uid}`; away flag and username-change date.
+- **Old-shape rules are still in this file on purpose**, so cached 3.x apps keep working until they update. They are listed in `docs/REDESIGN-PLAN.md` section 10 for removal in 4.0.1.
+- 162 rules tests (tests/rules/core.test.js) and 146 unit tests (tests/unit/p1 to p7) run by `npm run test:rules`.
+
+### Pre-release review fixes (3 Dec 2026, same version 4.0.0)
+Rules publish needed: yes (the rules changed again; no new indexes, no new origin).
+- **Challenge invites:** an invite must add exactly one new person, who is not already invited, a member, recorded in `invby` or removed (nope); a `chal_invite` notice now needs `invby[person] == you`. A reordered list could slip a stranger in before.
+- **Age gate:** a `users` document needs a valid adult date of birth to be created; a public card can be created only when `users/{you}` holds one; a legacy document without a dob can still update other fields. The sign-up recovery path now re-creates the document from the date saved on the phone.
+- **Blocking:** blocking a person also removes them from upcoming Clubs you host (spot or waiting line), so they lose the exact place and the chat. They are not told.
+- **Notices:** the sender name on friend, Club and challenge notices, and the name on comments, must pass the same name rule as the public card. **DM previews:** need friendship and no block either way; new text also needs good standing.
+- **Owner:** can delete one public card (and Mark as suspended now removes it). A report that someone is under 18 is treated as child safety. The Grievance contact shows the contact email until the owner sets a dedicated one.
+- **Clubs:** discovery lists are capped at 30; `hcells` must be at most 9 cell strings.
+- **Privacy and terms rewritten from the code:** Clubs (public listing vs private part), Club areas, after-Club check, challenges, close friends, couples by category, notifications, safety reports and suspension, providers (reCAPTCHA, Cloudflare), withdrawal, a longer deletion list. Terms gain Challenges, suspension and appeal. Re-consent text and `TERMS_VERSION` (2026-12-03) updated, so everyone sees it once more.
+- **Your data download** now includes Club areas, challenges and scores, partner sharing, alerts and muted people, close friends, reports sent, account settings and the consent record. Re-consent saves `consent.version`, `consent.at` and a short history. Account deletion removes your entry from friends' close-friends lists.
+- Rules tests: 162 in core.test.js (152 before; 10 new, 9 of which failed before the fix; one assertion changed for the close-friends delete) and 146 unit tests; 308 in all.
+
+### Clean-up in this release (P8)
+- The new UI is the only UI (there was never a user-facing `ui4` switch to remove). `src/app.js` went from 498 KB and 4,571 lines to 260 KB and 2,449 lines; `src/style.css` from 177 KB to 127 KB. Removed: the old Home, feed, story viewer, chat and group screens, the old Clubs map, list, host form and Club chat, the old run tracker and photo watermark, the old You > Food and Gym screens (Food and Workouts now open from + Log and from the Today screen), the old report sheet and the owner-dashboard report buttons, the old People and Friends lists, old sheets for plans, groups, friends and food, and about 600 CSS rules no screen uses. The unused Club photo (`club-empty.jpg`) is gone too.
+- A tapped Club invite alert now opens the Club page (it used to open the old Club sheet), and Block from a story or comment opens the new Block screen.
+- Accessibility pass: 44 px targets on the older controls (chips, small buttons, steppers, the Settings gear, banners), the "Contact us" button on the suspended screen is readable (it was 1.3:1), selected tabs on Today and Progress meet 4.5:1 in the light theme, visible keyboard focus on links and text areas, smooth scrolling honours reduced motion.
+
+### Known gaps (also in bugs/BUGS.md)
+- You > Settings still opens a few 3.x sheets: Plan and targets, Body and BMI, Notifications, Sharing and nudges, Send feedback, Add to home screen, Edit profile photo. Today, Progress (calendar, wins, birthday goal) and the Timer and Challenges sheets from the + Log sheet are 3.x screens in the new frame.
+- Owner decisions open: the Grievance Officer address (`GRIEVANCE_EMAIL` in `src/ui4/safety.js`), the weigh-in confirm limits, check of the helpline numbers, partner link cool-off, the one-year Progress range quota.
+- The push Worker needs `docs/worker-alerts-patch.md` for quiet hours and per-person mutes on the phone, and a small change to read the Club going list (go-live rows).
+- Real-phone and screen-reader checks are listed in the go-live checklist (`docs/REDESIGN-PLAN.md` section 9).
+
+## v3.13.1 - 30 Nov 2026 (security fixes)
+Rules publish needed: yes.
+
+### Security
+- Forced friendship closed (LC-05): a friend request could carry an "invite" flag that made the other person's app accept it automatically, so knowing someone's username was enough. The flag is gone and the rules refuse it; invite-link requests now wait for the person to accept. Only two people adding each other connect automatically.
+- Partners see only what's shared (LC-06): a linked partner could read your whole private profile and every daily log, including run routes. Partners now read a separate shared view with food, water, sleep, workouts and activities, plus weight only if you turn it on. Your profile, birthday, body details and routes stay private. Ending the partnership or deleting your account removes the shared view.
+
 ## v3.13.0 - 29 Nov 2026 (app store readiness)
 Rules publish needed: yes.
 
