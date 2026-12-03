@@ -7,7 +7,7 @@
 
 name = "kinnfit-push"
 main = "worker.js"
-compatibility_date = "2025-01-01"   # TODO owner: if the dashboard shows a different compatibility date for kinnfit-push, use that one.
+compatibility_date = "2026-10-24"   # matches the live version 26844484 (checked 3 Dec 2026)
 
 # The app calls https://push.kinnfit.com (src/config.js pushUrl). The custom domain is already attached to the Worker in the dashboard
 # and is not managed from this file. Turn the workers.dev address off so deploy does not create a second public address.
@@ -20,25 +20,26 @@ preview_urls = false
 crons = ["*/15 * * * *"]
 
 # KV namespace "SUBS": one entry per signed-in person, key "u:<uid>", holds phones, legacy `off` kinds and (v4) `alerts`.
-# TODO owner: put the namespace id here. The connector does not show it.
-#   Find it with: npx wrangler kv namespace list   (read-only), or Dashboard > Workers > kinnfit-push > Settings > Bindings > SUBS.
 [[kv_namespaces]]
 binding = "SUBS"
-id = "TODO-KV-NAMESPACE-ID"
+id = "292fbf0ef3734185b418d657c3bb62b1"   # kinnfit-push-subs
 
 # D1 database "DB": the daily-reminder table `rem` (created by the Worker itself).
-# TODO owner: put the database name and id here. The connector does not show them.
-#   Find them with: npx wrangler d1 list   (read-only), or Dashboard > Workers > kinnfit-push > Settings > Bindings > DB.
 [[d1_databases]]
 binding = "DB"
-database_name = "TODO-D1-DATABASE-NAME"
-database_id = "TODO-D1-DATABASE-ID"
+database_name = "kinnfit-push-db"
+database_id = "4dd5b087-c090-4154-8454-2405ed110cb7"
+
+# Service binding the live Worker has to itself (not used by the code; kept so deploy does not change the bindings).
+[[services]]
+binding = "SELF"
+service = "kinnfit-push"
 
 # Variables and secrets the code reads:
 #   VAPID_JWK    SECRET. The VAPID private key as JWK (from push-keys.txt). Already set on the Worker; deploy keeps secrets.
 #                If it were ever missing: `npx wrangler secret put VAPID_JWK`. Never write its value in this file or in the repo.
 #   DEV_ORIGIN   optional variable: one extra allowed browser origin for local testing. Not set in production as far as the code shows.
-#                TODO owner: check Settings > Variables. If a DEV_ORIGIN value exists there, add it under [vars] below, or it is removed on deploy.
+#                The live version has no variables (checked 3 Dec 2026).
 # [vars]
 # DEV_ORIGIN = "http://localhost:5173"
 
