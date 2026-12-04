@@ -1800,7 +1800,7 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-nav-who{display:flex;align-items:center;gap:var(--kf-s12);min-width:0;min-height:44px;border:0;background:none;text-align:left;color:inherit}
 .kf-nav-who>span:last-child{display:flex;flex-direction:column;min-width:0}
 .kf-nav-name{font:700 1.0625rem/1.29 var(--kf-font-display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kf-nav-sub{font:400 .8125rem/1.38 var(--kf-font-body);color:var(--kf-label-2)}
+.kf-nav-sub{font:400 .8125rem/1.38 var(--kf-font-body);color:var(--kf-label-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kf-nav .kf-iconbtn{background:transparent}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.kf-nav,.kf-composer,.kf-tabbar,.kf-sheet{background:var(--kf-surface)}}
 /* 11 Tab bar */
@@ -1813,6 +1813,8 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-tab--kin{--pg:var(--kf-page-kin)} .kf-tab--club{--pg:var(--kf-page-club)} .kf-tab--track{--pg:var(--kf-page-track)} .kf-tab--chats{--pg:var(--kf-page-chats)}
 .kf-tab-plus{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border:0;border-radius:50%;background:var(--kf-accent);color:var(--kf-on-accent)}
 @media (max-width:339px){.kf-tab-label{display:none}.kf-tab{width:52px}}
+/* 320 px: display sizes step down one size (01-foundations section 10) */
+@media (max-width:340px){.t-large{font-size:1.75rem}.t-metric-xl{font-size:2.75rem}.t-metric-l{font-size:1.75rem}.t-title1{font-size:1.375rem}}
 /* 12 Section header */
 .kf-section{margin:var(--kf-s24) 0 var(--kf-s8);display:flex;align-items:baseline;justify-content:space-between;gap:var(--kf-s12)}
 .kf-section h2,.kf-section h3,.kf-section h4{margin:0}
@@ -1892,7 +1894,7 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-wd.is-logged i,.kf-wd.is-today.is-logged i{background:var(--kf-ink-peach)} .kf-wd.is-missed i{background:var(--kf-fill-3)}
 .kf-wd.is-today .kf-wd-date{background:var(--kf-accent);color:var(--kf-on-accent)}
 .kf-wd.is-sel:not(.is-today) .kf-wd-date{box-shadow:inset 0 0 0 2px var(--kf-accent)}
-.kf-week{display:flex;justify-content:space-between}
+.kf-week,.kf-streak{display:flex;justify-content:space-between;gap:2px}
 .kf-sd{display:inline-flex;flex-direction:column;align-items:center;gap:2px;width:43px;padding:8px 0;border-radius:14px;background:var(--kf-fill-4);color:var(--kf-label-3);font:600 .75rem/1 var(--kf-font-body)}
 .kf-sd.is-on{background:var(--kf-tint-peach);color:var(--kf-ink-peach)}
 .kf-cd{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:40px;height:40px;border-radius:20px;border:0;background:none;color:var(--kf-label);font:600 .9375rem/1 var(--kf-font-body);position:relative}
@@ -1968,7 +1970,7 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-empty-act{display:flex;flex-direction:column;gap:var(--kf-s12);width:100%;margin-top:var(--kf-s8)}
 .kf-tabhead{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--kf-s12);padding:var(--kf-s16) 0 var(--kf-s8)}
 .kf-tabhead-text{min-width:0}
-.kf-tabhead h1{margin:0}.kf-tabhead h1:focus{outline:none}
+.kf-tabhead h1{margin:0;overflow-wrap:normal;word-break:normal;hyphens:none}.kf-tabhead h1:focus{outline:none}
 .kf-eyebrow{margin:0 0 2px;font:600 .8125rem/1.2 var(--kf-font-body);color:var(--pg,var(--kf-label-2))}
 .kf-tabhead[data-page="kin"]{--pg:var(--kf-page-kin)} .kf-tabhead[data-page="club"]{--pg:var(--kf-page-club)} .kf-tabhead[data-page="track"]{--pg:var(--kf-page-track)} .kf-tabhead[data-page="chats"]{--pg:var(--kf-page-chats)} .kf-tabhead[data-page="profile"]{--pg:var(--kf-page-profile)}
 .kf-tabhead-act{display:flex;align-items:center;gap:var(--kf-s8);flex:none}
@@ -1976,3 +1978,12 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 /* Focus ring for every kf control */
 .kf-btn:focus-visible,.kf-pill:focus-visible,.kf-iconbtn:focus-visible,.kf-chip:focus-visible,.kf-toggle:focus-visible,.kf-seg-btn:focus-visible,.kf-row:focus-visible,.kf-chatrow:focus-visible,.kf-tab:focus-visible,.kf-tab-plus:focus-visible,.kf-react:focus-visible,.kf-menuitem:focus-visible,.kf-story:focus-visible,.kf-link:focus-visible,.kf-win-open:focus-visible,.kf-wd:focus-visible,.kf-cd:focus-visible,.kf-nav-who:focus-visible,.kf-tabhead-me:focus-visible{outline:3px solid var(--kf-accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.kf-skel{animation:none}.kf-spin{animation-duration:2s}}
+/* Component showcase page (ds.html) only */
+.ds{max-width:480px;margin:0 auto;padding-bottom:140px}
+.ds-sec{display:flex;flex-direction:column;gap:12px;margin-top:32px}
+.ds-sec>h2{margin:0}
+.ds .kf-nav{position:relative;border-radius:24px}
+.ds-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.ds-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}
+.ds-sheet{position:relative;height:300px;overflow:hidden;border-radius:24px;transform:translateZ(0)}
+.ds-sheet .kf-scrim,.ds-sheet .kf-sheet{position:absolute}
