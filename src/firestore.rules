@@ -1,5 +1,7 @@
 rules_version = '2';
-// KinnFit security rules (v4.0.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.1.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.1.0 (v2 reskin): persistent clubs (clubs/{owner}_{1|2|3} with private/detail, members carrying kg = the club generation, asks, invites, nope, messages);
+//          the Discover city feed (city/{key}/posts/{uid}_{postId}, tied to your own crew post, 30 days); event check-in and pace groups; kcinvite notices.
 // v4.0.0 pre-release review: challenge invites add exactly one new uid (not invited, a member, recorded in invby or on nope) and a chal_invite notice needs invby[uid] == me;
 //          a users document needs an adult dob on create (a legacy one without a dob can still update other fields) and a public card needs users/{me} with an adult dob;
 //          fromName and comment names pass okName; a DM preview needs friendship, no block and (for new text) good standing; the owner can delete a public card;

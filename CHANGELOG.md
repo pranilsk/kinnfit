@@ -2,6 +2,27 @@
 
 All notable changes to KinnFit. Newest first.
 
+## v4.1.0 - 4 Dec 2026 (the v2 look and new features, branch release/v4.1.0, NOT live)
+Rules publish needed: yes. No new indexes and no new network origin. Everyone sees "We've updated our terms" once and must agree to carry on (TERMS_VERSION 2026-12-04).
+
+### What changes for people
+- **The v2 look:** new colours (Ocean tokens), fonts (Bricolage Grotesque and Figtree), Kinni and 3D icons, Soft squish taps and Soft spring motion (off when reduced motion is on), light and dark. A new tab bar: Kin, Club, +, Track, Chats.
+- **Screens rebuilt:** Track Today (week strip, Calories card, tiles, Up next), Kin home (crew card, nudges, crew wins), Chats and a grouped Inbox (Requests, For you, Updates), Profile and onboarding.
+- **Small additions:** an offline banner, hold to finish a run, interval timer presets (Tabata, EMOM, Custom) with the screen kept awake, a 7-day logging streak card.
+- **Events:** one-off meetups are now called events. Hosts can check people in, and runs and walks can have pace groups.
+- **Clubs that last:** members, join modes (anyone, approval, invite only), club chat, an owner dashboard and the club's events. Up to 3 clubs per person.
+- **Discover:** a city feed. A post shows there only when its author switches "Public in {city}" on: first name, city and words only, for 30 days. Report, block or hide any post.
+- **Levels and XP** from what you log, and a **monthly report** made as a PDF on the phone.
+
+### Security and privacy
+- Clubs: the exact meeting point, members and chat are for members only; member documents carry the club generation, so people from a deleted club cannot see a new club in the same slot. Names that look official are refused.
+- Discover copies must match the author's own crew post; the city key must match the city; expired posts are hidden from others.
+- Reports of clubs, club messages and Discover posts go to the right item and do not copy private text. Account deletion and the data export cover clubs, Discover and levels.
+- Privacy Policy and Terms updated for the above. Review items left for later: E-01 to E-09 in bugs/BUGS.md.
+
+### Rules (publish needed: yes)
+- New: `clubs/{owner}_{1|2|3}` with `private/detail`, `members`, `asks`, `invites`, `nope`, `messages`; `city/{key}/posts`; the `kcinvite` notice kind; event check-in and pace fields.
+
 ## v4.0.0 - 3 Dec 2026 (the redesign, release candidate, branch release/v4.0.0, NOT live)
 Rules publish needed: yes (the deploy workflow also publishes `firestore.indexes.json`: two new indexes, `events` aud + at and `huddles` cell + v + when). No new network origin. This folds the eight internal milestones (alpha.1 to alpha.8) into one release: one rules publish, one site zip.
 
