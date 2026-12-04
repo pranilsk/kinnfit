@@ -127,8 +127,15 @@ REG.views.clh3 = () => {
   const f = cs.hf, e = cs.hshow ? errorsOf(f) : {}, opt = (v, label, help) => `<label class="k-opt"><input type="radio" name="hfm" value="${v}" data-kcin="hf_mode"${f.mode === v ? ' checked' : ''}><span class="k-opt-main"><b>${esc(label)}</b><small>${esc(help)}</small></span></label>`;
   return frame(3, 'Who can join?', `<fieldset class="k3-fs"><legend class="k-label">How do people join?</legend>${opt('open', 'Anyone, instantly', 'People are in as soon as they tap I’m in.')}${opt('ask', 'I approve each person', 'People ask, and you let them in.')}</fieldset>
     <div class="k-field"><label class="k-label" for="hf_cap">Max people (2 to 50)</label><div class="k5-step-in"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: -1 })} aria-label="Fewer people">${icon('minus', 20)}</button><input class="k-input k5-capin" id="hf_cap" type="number" inputmode="numeric" min="2" max="50" value="${f.cap}" data-kcin="hf_cap"${e.cap ? ' aria-invalid="true" aria-describedby="hf_cap-e"' : ''}><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: 1 })} aria-label="More people">${icon('plus', 20)}</button></div>${fieldErr(e, 'cap', 'hf_cap')}</div>
+    ${K.hasPaces(f.kind) ? pacePicker(f) : ''}
     ${inp('hf_note', 'Note for people who join (optional)', f.note, { area: true, max: 200, ph: 'Bring water. We start at the east gate.', err: e.note, errs: e, errKey: 'note', help: 'Only people who join see this note. Don’t ask for payments.' })}`, 'Review', 'clh3go');
 };
+// Pace groups (v2 E2, spec 39): optional, runs and walks only, up to 4.
+function pacePicker(f) {
+  const on = f.paces || [];
+  return `<fieldset class="k3-fs"><legend class="k-label">Pace groups, min/km (optional)</legend><div class="kf-chiprow kf-pacechips" role="group" aria-label="Pace groups">${K.PACES.map(p => `<button type="button" class="kf-chip kf-press${on.includes(p) ? ' is-selected' : ''}" aria-pressed="${on.includes(p)}" ${act('clhpace', { v: p })}${!on.includes(p) && on.length >= K.MAX_PACES ? ' disabled' : ''}>${esc(p)}</button>`).join('')}</div><p class="k-help">Pick up to ${K.MAX_PACES}. People choose one when they join.</p></fieldset>`;
+}
+REG.clicks.clhpace = b => { grab(); cs.hf.paces = K.togglePace(cs.hf.paces, b.dataset.v); cs.hdirty = true; draw(); };
 REG.clicks.clhcap = b => { grab(); cs.hf.cap = Math.max(2, Math.min(50, (cs.hf.cap || 2) + (+b.dataset.v))); cs.hdirty = true; draw(); };
 REG.clicks.clh3go = () => { grab(); cs.hshow = true; const e = errorsOf(cs.hf); if (e.cap || e.note) { draw(); return; } cs.hshow = false; push({ p: 'clreview' }); };
 
@@ -138,7 +145,7 @@ REG.views.clreview = t => {
   return page('Review your Club', `<p class="k-help k5-step">Step 3 of 3 · Check everything</p>${off ? banner('warn', 'wifi-off', 'Needs internet to publish.') : ''}${t.full ? banner('warn', 'alert', 'You can host up to ' + K.MAX_HOST + ' upcoming Clubs. Cancel or finish one first.') : ''}${t.err ? err(t.err) : ''}
     ${card('What', 1, `<p><b>${esc(f.title)}</b><br>${esc(k[1])} · ${esc(String(f.dur))} min</p>`)}
     ${card('Where and when', 2, `<p>${esc(A().planTime(when))}<br>${esc(f.areaName)}</p><p class="k-help">Exact spot (members only): ${esc(f.place)}</p>`)}
-    ${card('Who can join', 3, `<p>${f.mode === 'ask' ? 'You approve each person' : 'Anyone, instantly'} · up to ${f.cap} people</p>${f.note ? `<p class="k-help">Note (members only): ${esc(f.note)}</p>` : ''}`)}
+    ${card('Who can join', 3, `<p>${f.mode === 'ask' ? 'You approve each person' : 'Anyone, instantly'} · up to ${f.cap} people</p>${K.hasPaces(f.kind) && (f.paces || []).length ? `<p class="k-help">Pace groups: ${esc(K.togglePace(f.paces, '').join(' · '))} min/km</p>` : ''}${f.note ? `<p class="k-help">Note (members only): ${esc(f.note)}</p>` : ''}`)}
     <div class="k-card"><h3 class="k-group-title">${icon('eye', 16)} What people see before they join</h3><ul class="k4-list"><li>Name, kind, day and time, length</li><li>${esc(f.areaName)} (a rough area, not a pin)</li><li>How many are going and spots left</li><li>Your first name: <b>${esc(K.first(A().myName()))}</b></li></ul>
       <h3 class="k-group-title">${icon('lock', 16)} Only people who join see</h3><ul class="k4-list"><li>The exact spot and your note</li><li>Who else is going</li></ul></div>
     <p class="k-help">You’re promising to host a free, public Club. <button type="button" class="k-linkbtn" ${act('clrules')}>Read the host rules</button></p>

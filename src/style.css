@@ -2238,6 +2238,11 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-checkrow{align-items:center}
 .kf-checkdone{flex:none;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:var(--kf-tint-mint);color:var(--kf-ink-mint,var(--kf-label));cursor:pointer}
 .kf-checkdone:disabled{opacity:.6;cursor:default}
+/* ===================== Phase E2: pace groups (30, 39) ===================== */
+.kf-paceblock{display:flex;flex-direction:column;gap:var(--kf-s8)}
+.kf-paceblock .k-help{margin:0}
+.kf-pacen{opacity:.7;font-weight:600}
+.kf-pacechips{flex-wrap:wrap;overflow:visible}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}

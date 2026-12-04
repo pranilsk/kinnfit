@@ -103,6 +103,8 @@ export async function loadMine(force) {
   cs.mineLoading = false; redraw();
 }
 export async function getClub(id) { const d = await fb().get('huddles/' + id); if (!d) { cs.byId[id] = null; return null; } return keep(Object.assign(d, { id })); }
+// Pace groups (E2): a member sets or clears only their own pace.
+export async function setPace(h, p) { try { await fb().update(detPath(h.id), { ['pace.' + me()]: p || fb().delField() }); return true; } catch (e) { return false; } }
 // Check-in (E1): the host writes the whole "checked" list (rules: host only, people going, inside the check-in window).
 export async function setChecked(h, list) { try { await fb().update(detPath(h.id), { checked: list }); return true; } catch (e) { return false; } }
 export async function getDet(id) { try { const d = await fb().get(detPath(id)); cs.det[id] = d; return d; } catch (e) { return null; } }

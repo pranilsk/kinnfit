@@ -631,7 +631,9 @@ service cloud.firestore {
     function okCause(c) { return c in ['weather', 'people', 'personal', 'other']; }
     // The public summary of a new-shape Club.
     function hudOk2(d) {
-      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat'])
+      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'paces'])
+        // Pace groups (v2 E2): at most 4 from the fixed list (ui4/clubs.js PACES).
+        && (!('paces' in d) || (d.paces is list && d.paces.size() <= 4 && d.paces.hasOnly(['4:30', '5:00', '5:30', '6:00', '6:30', '7:00', '7:30', '8:00', '9:00', '10:00', '11:00', '12:00'])))
         && d.v == 2 && okName(d.byName) && str(d.byName, 20) && str(d.title, 60) && d.title.size() > 0 && okKind(d.kind)
         && d.when is timestamp && d.when < request.time + duration.value(61, 'd')
         && d.dur is int && d.dur >= 15 && d.dur <= 600
@@ -747,6 +749,10 @@ service cloud.firestore {
           && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
           && newData().plat is number && newData().plng is number && newData().plat > -90 && newData().plat < 90 && newData().plng > -180 && newData().plng < 180
           && closeTo(newData().plat, mainA().lat) && closeTo(newData().plng, mainA().lng);
+        // Pace groups (v2 E2): a member sets or clears only their own pace, only to one the Club lists.
+        allow update: if verified() && me() in resource.data.going && changed().hasOnly(['pace'])
+          && newData().pace.diff(resource.data.get('pace', {})).affectedKeys().hasOnly([me()])
+          && (!(me() in newData().pace) || newData().pace[me()] in mainA().get('paces', []));
         // Check-in (v2 E1, spec 41): only the host, only the "checked" list, only people going, from an hour before the start to three hours after the end.
         // Its own rule (the host rule below is near the expression limit). People removed later may stay on it; the app shows checked ∩ going.
         allow update: if verified() && resource.data.by == me() && changed().hasOnly(['checked'])

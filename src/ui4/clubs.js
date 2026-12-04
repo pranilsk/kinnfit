@@ -17,6 +17,15 @@ export const WHENS = [['today', 'Today'], ['week', 'This week'], ['all', 'Any ti
 export const KINDS = [['run', 'Run', 'run', 'volt'], ['walk', 'Walk', 'map-pin', 'sky'], ['gym', 'Gym', 'dumbbell', 'lav'], ['yoga', 'Yoga', 'heart', 'peach'], ['cycle', 'Cycle', 'refresh', 'sky'],
   ['sport', 'Sport', 'trophy', 'volt'], ['hike', 'Hike', 'target', 'peach'], ['dance', 'Dance', 'star', 'lav'], ['other', 'Other', 'fire', 'peach']];
 export const kindOf = k => KINDS.find(x => x[0] === k) || KINDS[KINDS.length - 1];
+// Pace groups (v2 E2, spec 30/39): min/km, runs and walks only, at most 4 per Club. Same list as firestore.rules (PACES).
+export const PACES = ['4:30', '5:00', '5:30', '6:00', '6:30', '7:00', '7:30', '8:00', '9:00', '10:00', '11:00', '12:00'];
+export const MAX_PACES = 4;
+export const hasPaces = kind => kind === 'run' || kind === 'walk';
+const paceMin = p => { const [m, s] = String(p).split(':'); return +m * 60 + +s; };
+const cleanPaces = l => PACES.filter(p => (l || []).includes(p)).slice(0, MAX_PACES);
+export function togglePace(list, p) { const l = cleanPaces(list); return l.includes(p) ? l.filter(x => x !== p) : l.length >= MAX_PACES ? l : cleanPaces(l.concat(p)); }
+export const paceOf = (det, uid) => (det && (det.going || []).includes(uid) && det.pace && det.pace[uid]) || '';
+export const paceCounts = (h, det) => (h.paces || []).map(p => [p, ((det && det.going) || []).filter(u => paceOf(det, u) === p).length]);
 export const DURS = [[30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1.5 hours'], [120, '2 hours'], [180, '3 hours']];
 export const CAUSES = [['weather', 'Weather'], ['people', 'Not enough people'], ['personal', 'Something came up'], ['other', 'Other']];
 export const causeLabel = c => (CAUSES.find(x => x[0] === c) || ['', ''])[1];
@@ -148,7 +157,7 @@ export const previewChip = f => f.areaName ? 'People see: ' + f.areaName : 'Peop
 export function buildPub(f, o) {
   const lat = round2(f.lat), lng = round2(f.lng);
   return { v: 2, by: o.me, byName: first(o.name), title: String(f.title).trim().slice(0, 60), kind: f.kind, when: new Date(f.when), dur: f.dur, area: f.areaName, lat, lng, cell: cellOf(lat, lng),
-    mode: f.mode === 'ask' ? 'ask' : 'open', cap: f.cap, n: 1, wn: 0, status: 'on', edited: false };
+    mode: f.mode === 'ask' ? 'ask' : 'open', cap: f.cap, n: 1, wn: 0, status: 'on', edited: false, ...(hasPaces(f.kind) && cleanPaces(f.paces).length ? { paces: cleanPaces(f.paces) } : {}) };
 }
 export function buildDet(f, o) {
   return { by: o.me, place: String(f.place).trim().slice(0, 80), plat: round5(f.lat), plng: round5(f.lng), note: String(f.note || '').trim().slice(0, 200), going: [o.me], names: { [o.me]: first(o.name) }, nope: [], waitlist: [], wnames: {} };

@@ -200,6 +200,7 @@ REG.views.club = t => {
     <div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes${member && h.status !== 'off' ? '' : ''}</small></span>${member && h.status !== 'off' ? small('Add to calendar', 'clcal', { d: { id: h.id } }) : ''}</div>
     <div class="k-row k-row--static">${icon('map-pin', 22)}<span class="k-row-main">${esc(K.areaOf(h))}<small>${h.km != null ? esc(K.kmAbout(h.km)) + ' · ' : ''}${member ? 'Your exact spot is below' : 'Exact spot shared after you join'}</small></span></div>
     <div class="k-row k-row--static">${icon('users', 22)}<span class="k-row-main">${K.countOf(h)} of ${K.capOf(h)} going<small>${left ? left + (left === 1 ? ' spot' : ' spots') + ' left' : 'Full'}${K.waitOf(h) ? ' · ' + K.waitOf(h) + ' waiting' : ''}</small></span></div>
+    ${(h.paces || []).length ? `<div class="k-row k-row--static">${icon('run', 22)}<span class="k-row-main">Pace groups<small>${esc(h.paces.join(' · '))} min/km. You pick one after you join.</small></span></div>` : ''}
     <div class="k-row k-row--static">${icon(h.mode === 'ask' ? 'shield' : 'check', 22)}<span class="k-row-main">${h.mode === 'ask' ? 'Host approves each person' : 'Anyone can join'}<small>Clubs are always free.</small></span></div></div>`;
   const hostCard = `<div class="k-list"><button type="button" class="k-row is-link" ${act('clhostcard', { id: h.id })}>${face(h.by, 44, h.byName)}<span class="k-row-main">Hosted by ${esc(K.hostFirst(h))}<small>${host ? 'That’s you' : 'Tap for options'}</small></span><span class="k-row-end">${icon('more', 22)}</span></button></div>`;
   const safe = !member && h.status !== 'off' && s !== 'ended' ? `<button type="button" class="k-row is-link k5-safe" ${act('clsafe', { id: h.id })}>${icon('shield', 22)}<span class="k-row-main">Meet in public places, tell a friend<small>Read the safety tips before you go</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>` : '';
@@ -231,11 +232,23 @@ function memberBlock(h, det, s) {
     <div id="k5pin" class="k5-pin" role="img" aria-label="Map preview of the meeting point"></div>
     <div class="k4-actions"><a class="k-btn k-btn--ghost k-btn--small is-auto" href="${esc(K.mapsUrl(det.plat, det.plng))}" target="_blank" rel="noopener noreferrer">${icon('map-pin', 18)}Open in Maps</a>${small('Copy', 'clcopy', { icon: 'copy', d: { id: h.id } })}</div></div>`;
   const when = `<div class="k-list"><div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes · ${esc(K.areaOf(h))}</small></span>${h.status !== 'off' ? small('Add to calendar', 'clcal', { d: { id: h.id } }) : ''}</div></div>`;
-  const people = `<section aria-label="Who’s going"><h3 class="k-group-title">Who’s going <span class="k-help">${going.length} of ${K.capOf(h)}</span></h3><div class="k-list">${going.map(u => `<button type="button" class="k-row is-link" ${act('clperson', { id: h.id, uid: u })}>${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}${u === h.by ? '<small>Host</small>' : u === me() ? '<small>You</small>' : ''}</span><span class="k-row-end">${u === me() ? '' : icon('more', 22)}</span></button>`).join('')}</div>${(det.waitlist || []).length && host ? `<p class="k-help">${det.waitlist.length} waiting for a spot.</p>` : ''}</section>`;
+  const people = `<section aria-label="Who’s going"><h3 class="k-group-title">Who’s going <span class="k-help">${going.length} of ${K.capOf(h)}</span></h3><div class="k-list">${going.map(u => `<button type="button" class="k-row is-link" ${act('clperson', { id: h.id, uid: u })}>${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}${(t => t ? `<small>${esc(t)}</small>` : '')([u === h.by ? 'Host' : u === me() ? 'You' : '', K.paceOf(det, u) ? K.paceOf(det, u) + ' group' : ''].filter(Boolean).join(' · '))}</span><span class="k-row-end">${u === me() ? '' : icon('more', 22)}</span></button>`).join('')}</div>${(det.waitlist || []).length && host ? `<p class="k-help">${det.waitlist.length} waiting for a spot.</p>` : ''}</section>`;
   const chat = h.status === 'off' ? '' : `<div class="k4-stack">${btn(K.chatState(h, Date.now()) === 'closed' ? 'Club chat (closed)' : 'Club chat', 'clchat', { icon: 'chat', d: { id: h.id } })}${small('Invite friends', 'clinvite', { icon: 'share', d: { id: h.id } })}</div>`;
   const leave = !host && h.status !== 'off' && K.endsAt(h) > Date.now() ? `<div class="k4-stack">${ghost('Leave Club', 'clleave', { d: { id: h.id }, dis: !online() })}</div>` : '';
-  return spot + when + (host && K.checkinOpen(h, Date.now()) ? checkinCard(h, det) : '') + people + chat + leave;
+  return spot + when + paceBlock(h, det) + (host && K.checkinOpen(h, Date.now()) ? checkinCard(h, det) : '') + people + chat + leave;
 }
+// ---------------- pace groups (v2 E2, spec 30): each member picks one; counts per group ----------------
+function paceBlock(h, det) {
+  if (!(h.paces || []).length || h.status === 'off') return '';
+  const mine = K.paceOf(det, me()), counts = K.paceCounts(h, det), off = !online();
+  return `<section class="kf-paceblock" aria-labelledby="k5pace"><h3 class="k-group-title" id="k5pace">Your pace group</h3><div class="kf-chiprow" role="group" aria-label="Your pace group">${counts.map(([p, n]) => `<button type="button" class="kf-chip kf-press${mine === p ? ' is-selected' : ''}" aria-pressed="${mine === p}" ${act('clpace', { id: h.id, v: p })}${off ? ' disabled' : ''}>${esc(p)} <span class="kf-pacen">· ${n}</span></button>`).join('')}</div><p class="k-help">min/km · the number is how many picked it.${mine ? ' Tap yours again to clear it.' : ''}</p></section>`;
+}
+REG.clicks.clpace = async b => {
+  const h = cs.byId[b.dataset.id], det = h && cs.det[h.id]; if (!det || !online()) return;
+  const p = K.paceOf(det, me()) === b.dataset.v ? '' : b.dataset.v, before = det.pace;
+  det.pace = Object.assign({}, det.pace || {}); if (p) det.pace[me()] = p; else delete det.pace[me()]; draw();
+  if (!(await X.setPace(h, p))) { det.pace = before; draw(); toast('Couldn’t save your pace group. Try again.'); }
+};
 // ---------------- check-in (v2 E1, spec 41): the host marks who turned up ----------------
 function checkinCard(h, det) {
   const n = (det.going || []).length, c = K.checkedOf(det).length;
@@ -248,7 +261,7 @@ REG.views.clcheckin = t => {
   const now = Date.now(), open = K.checkinOpen(h, now), live = now >= h.when && now <= K.endsAt(h), names = det.names || {}, going = det.going || [], done = K.checkedOf(det), off = !online();
   const hero = `<section class="kf-hero kf-tint--peach" aria-label="Checked in"><p class="kf-card-eyebrow">${esc(h.title.toUpperCase())} · ${live ? 'LIVE NOW' : open ? 'CHECK-IN OPEN' : 'CHECK-IN CLOSED'}</p><p><span class="t-metric-l">${done.length}</span> <span class="t-callout">of ${going.length} checked in</span></p></section>`;
   const row = u => { const on = done.includes(u);
-    return `<div class="k-row k-row--static kf-checkrow">${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}<small>${u === h.by ? 'Host' : isFriend(u) ? 'In your crew' : 'Going'}</small></span>${on
+    return `<div class="k-row k-row--static kf-checkrow">${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}<small>${[u === h.by ? 'Host' : isFriend(u) ? 'In your crew' : 'Going', K.paceOf(det, u) ? K.paceOf(det, u) + ' group' : ''].filter(Boolean).join(' · ')}</small></span>${on
       ? `<button type="button" class="kf-checkdone kf-press" ${act('clcheck', { id: h.id, uid: u })} aria-pressed="true" aria-label="${esc(names[u] || 'Member')} is checked in. Tap to undo."${!open || off ? ' disabled' : ''}>${icon('check', 18)}</button>`
       : small('Check in', 'clcheck', { d: { id: h.id, uid: u }, dis: !open || off, cls: 'k-btn--primary k-btn--small' })}</div>`; };
   return page('Check-in', `${hero}${!open ? banner('', 'clock', 'Check-in opens an hour before the start and closes three hours after the end.') : off ? '<p class="k-help">Needs internet to check people in.</p>' : ''}<section aria-label="People going"><h3 class="k-group-title">Who’s going</h3><div class="k-list">${going.map(row).join('')}</div></section><p class="k-help">Only you, the host, see who checked in.</p>`);

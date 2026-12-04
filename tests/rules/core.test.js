@@ -1729,3 +1729,20 @@ test('E1: only the host checks people in, only people going, only from an hour b
   await seed('huddles/c3', pubClub({ at: 1, n: 3, cap: 5, when: inMs(20 * 60000) }));
   await assertSucceeds(joinBatch('bob', 'c3', ['alice', 'carol'], { alice: 'a', carol: 'c' }, 2));
 });
+
+// ===== Phase E2 (v2 reskin, spec 30/39): pace groups. The host lists up to 4 paces on the summary; each member picks one on the detail. =====
+test('E2: a Club may list up to 4 paces from the fixed list; a member sets only their own pace, only to a listed one', async () => {
+  await assertSucceeds(createClub('alice', 'p1', { paces: ['5:30', '6:00', '6:30'] }));
+  await assertFails(createClub('bob', 'p2', { paces: ['2:00'] }));
+  await assertFails(createClub('carol', 'p3', { paces: ['4:30', '5:00', '5:30', '6:00', '6:30'] }));
+  await assertFails(createClub('dave', 'p4', { paces: '6:00' }));
+  await seedClub('p5', { paces: ['5:30', '6:00'], cap: 5 }, { going: ['alice', 'bob', 'carol'] });
+  await assertSucceeds(updateDoc(doc(verified('bob'), DET('p5')), { 'pace.bob': '6:00' }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), DET('p5')), { 'pace.bob': '5:30' }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), DET('p5')), { 'pace.bob': deleteField() }));
+  await assertFails(updateDoc(doc(verified('bob'), DET('p5')), { 'pace.bob': '7:00' })); // not listed
+  await assertFails(updateDoc(doc(verified('bob'), DET('p5')), { 'pace.carol': '6:00' })); // someone else
+  await assertFails(updateDoc(doc(verified('erin'), DET('p5')), { 'pace.erin': '6:00' })); // not going
+  await seedClub('p6', { cap: 5 }, { going: ['alice', 'bob'] }); // no pace groups
+  await assertFails(updateDoc(doc(verified('bob'), DET('p6')), { 'pace.bob': '6:00' }));
+});
