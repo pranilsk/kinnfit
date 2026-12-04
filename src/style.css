@@ -1714,3 +1714,13 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 /* Sheets: 32 px corners (top corners on bottom sheets) */
 .sheet{border-radius:var(--kf-r-xl)}
 .k-sheet{border-radius:var(--kf-r-xl) var(--kf-r-xl) 0 0}
+
+/* ===== Reskin A4: 3D icons and Kinni (01-foundations sections 7 and 8) ===== */
+.i3d{display:inline-block;flex:none;object-fit:contain;vertical-align:middle}
+.kinni{--kinni-size:160px;position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:var(--kinni-size);height:var(--kinni-size);border-radius:calc(var(--kinni-size) * .225)}
+.kinni::after{content:"";position:absolute;left:25%;right:25%;bottom:7%;height:9%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.18),transparent)}
+.kinni img{position:relative;z-index:1;width:85%;height:85%;object-fit:contain}
+.kinni--lavender{background:var(--kf-tint-lavender)} .kinni--peach{background:var(--kf-tint-peach)} .kinni--mint{background:var(--kf-tint-mint)}
+.kinni--sky{background:var(--kf-tint-sky)} .kinni--butter{background:var(--kf-tint-butter)} .kinni--rose{background:var(--kf-tint-rose)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .kinni::after{background:radial-gradient(closest-side,rgba(0,0,0,.45),transparent)}}
+:root[data-theme="dark"] .kinni::after{background:radial-gradient(closest-side,rgba(0,0,0,.45),transparent)}
