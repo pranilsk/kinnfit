@@ -1689,3 +1689,28 @@ a:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:not([tab
 .k-page.k7-repbase{background:transparent;pointer-events:none;overflow:hidden}
 /* Reduced motion: the splash leaves with a plain fade (no scale) and the old launch transitions are off */
 @media (prefers-reduced-motion:reduce){#splash{transition:opacity .15s linear}#splash.out{transform:none}}
+
+/* ===== Reskin A3: background glow, shape and gutters (docs/ui-spec/01-foundations sections 3 and 5) ===== */
+/* One soft accent glow at the top of every screen: 16% light, 32% dark. Not on the run screen (it stays dark). */
+.app::before,.k-page:not(.k3-dark):not(.k7-repbase)::before{content:"";position:fixed;left:-40px;top:-260px;width:455px;height:420px;border-radius:50%;
+  background:var(--kf-glow);opacity:var(--kf-glow-opacity);filter:blur(110px);pointer-events:none;z-index:-1}
+.k-page:not(.k3-dark):not(.k7-repbase){isolation:isolate}
+/* 20 px side gutters, 16 px on very narrow phones */
+body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20px, env(safe-area-inset-right, 0px))}
+.k-page-body{padding-left:var(--kf-s20);padding-right:var(--kf-s20)}
+@media (max-width:340px){
+  body{padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+  .k-page-body{padding-left:var(--kf-s16);padding-right:var(--kf-s16)}
+}
+/* Cards and list groups: radius 24, no shadow and no outline (surface colour against the page does the work) */
+.card,.k-card,.k-list{border-radius:var(--kf-r-lg);box-shadow:none}
+.k-card,.k-list{border:0}
+/* Hero colour blocks: radius 32 */
+.block,.k-block{border-radius:var(--kf-r-xl)}
+/* Inputs radius 16, 50 px tall */
+.k-input{border-radius:var(--kf-r-md);min-height:50px}
+/* Buttons, chips and pills are fully round */
+.k-btn,.k-btn--small,.chip,.k-chip{border-radius:var(--kf-r-full)}
+/* Sheets: 32 px corners (top corners on bottom sheets) */
+.sheet{border-radius:var(--kf-r-xl)}
+.k-sheet{border-radius:var(--kf-r-xl) var(--kf-r-xl) 0 0}
