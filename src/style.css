@@ -2151,6 +2151,16 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .k3-page .k-block--hero{border:0}
 .k3-hero .k-progress{background:color-mix(in srgb,var(--kf-label) 10%,transparent)}
 .k-hero-title{font:800 1.25rem/1.25 var(--kf-font-display)}
+/* ===================== Reskin C4: Kin home (57) ===================== */
+.kf-kin-eyebrow{margin:var(--kf-s8) 0 0;color:var(--kf-page-kin)}
+.kf-crewhero{gap:var(--kf-s12);padding:var(--kf-s20)}
+.kf-crewhero .kf-hero-eyebrow{color:var(--kf-ink-lavender)}
+.kf-crewhero-main{display:flex;flex-direction:column;align-items:stretch;gap:var(--kf-s8);width:100%;border:0;padding:0;background:none;color:inherit;text-align:left}
+.kf-crewhero-row{display:flex;align-items:center;justify-content:space-between;gap:var(--kf-s12)}
+.kf-crewhero-of{font:600 1rem/1.2 var(--kf-font-body);color:var(--kf-label-2)}
+.kf-crewhero .kf-nudge{min-height:56px;padding:6px 6px 6px 8px}
+.kf-crewhero .kf-nudge .k-av,.kf-crewhero .kf-nudge img{flex:none}
+.k-home>.kf-section{margin-top:var(--kf-s8)}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}

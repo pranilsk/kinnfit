@@ -148,10 +148,12 @@ export function homeHTML(){
   }
   const d=new Date(), g=storyGroups();
   const friends=A.friendRows(), items=friends.filter(x=>g[x.id]).sort((a,b)=>hasUnseen(g[b.id])-hasUnseen(g[a.id]));
-  const T=A.targets(), tot=A.dayTotals(today()), st=A.activity();
-  const hero=F.todayHeroHTML({kcal:Math.round(tot.kcal),kcalGoal:Math.round(T.kHi),prot:Math.round(tot.p),protGoal:Math.round(T.p),water:(s.water||{})[today()]||0,waterGoal:8,mins:A.weekMinutes(),minsGoal:150,streak:st.streak||0});
+  // v2 reskin (C4): your own Today numbers moved to Track (spec 57 keeps Kin social). todayHeroHTML stays in feed.js.
   const moved=friends.filter(x=>A.statusOf(x.p).on).map(x=>({id:x.id,name:x.p.name}));
-  const crew=F.crewStripHTML({total:friends.length,moved,face:(id,n)=>A.av(id,n,28)});
+  // Quiet friend for the Nudge chip: the one quiet longest, 3 to 30 days (spec 57).
+  const qd=x=>{const l=x.p&&x.p.lastActive;if(!l)return 0;return Math.round((Date.parse(today()+'T12:00:00')-Date.parse(String(l).slice(0,10)+'T12:00:00'))/864e5)||0;};
+  const quietF=friends.map(x=>({uid:x.id,name:x.p.name,days:qd(x)})).filter(x=>x.days>=3&&x.days<=30).sort((a,b)=>b.days-a.days)[0]||null;
+  const crew=F.crewHeroHTML({total:friends.length,moved,quiet:quietF,face:(id,n)=>A.av(id,n,28)});
   const feed=visibleFeed(), shown=F.filterFeed(feed,k.filter);
   const hasCrew=so.friends.length>0, mineOnly=feed.every(e=>e.uid===u.uid);
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
@@ -173,8 +175,8 @@ export function homeHTML(){
   const updated=Number(A.ls.get('kinn-feedat-'+u.uid))||0;
   const off=!online()?F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
   return `<div class="k-home">${F.homeHeaderHTML({date:F.dateLine(d),greeting:F.greeting(d,A.myName()),icons:A.headerIcons()})}${off}
-    ${F.storiesBarHTML({myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
-    ${hero}${crew}${recap}${body}${A.extraBanners()}</div>`;
+    ${F.storiesBarHTML({eyebrow:so.friends.length?'Your crew is moving':'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
+    ${crew}${recap}${hasCrew&&!k.err?F.crewWinsHead():''}${body}${A.extraBanners()}</div>`;
 }
 export const closeRow=()=>F.closeRowHTML();
 export function afterRender(){ /* seen-by watcher is started by app.js after every render */ }

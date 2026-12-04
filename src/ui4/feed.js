@@ -89,7 +89,7 @@ export function storiesBarHTML(o){
   const mine=o.mine, ring=(cls,face)=>`<span class="k-ring ${cls}">${face}</span>`;
   const you=`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="${mine?'storyopen':'compose'}" data-uid="${esc(o.myUid)}" aria-label="${mine?'Your story':'Share a win'}">${ring(mine?'is-seen is-mine':'is-add',o.face(o.myUid,o.myName,true))}</button><button type="button" class="k-story-plus" data-act="k2" data-k2="compose" aria-label="Share a win">${icon('plus',16)}</button><span class="k-story-name">You</span></div>`;
   const rest=o.items.map(x=>`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="storyopen" data-uid="${esc(x.uid)}" aria-label="${esc(x.name)}’s story, ${x.unseen?'new':'seen'}">${ring(x.unseen?'is-new':'is-seen',o.face(x.uid,x.name,false))}</button><span class="k-story-name">${esc(String(x.name).split(' ')[0])}</span></div>`).join('');
-  return `<section class="k-stories" aria-label="Stories">${you}${rest}</section>`;
+  return `${o.eyebrow?`<p class="kf-eyebrow kf-kin-eyebrow">${esc(o.eyebrow)}</p>`:''}<section class="k-stories" aria-label="Stories">${you}${rest}</section>`;
 }
 // "Today" hero: Eat, Move, Protein, Water rings with the numbers also in text, and the streak.
 export function ring(pct,color,label,val,sub){
@@ -101,12 +101,23 @@ export function todayHeroHTML(t){
   return `<button type="button" class="k-block k-block--hero k-hero" data-act="tab" data-tab="today" aria-label="Today: ${fmt(t.kcal)} of ${fmt(t.kcalGoal)} calories, ${fmt(t.prot)} of ${fmt(t.protGoal)} grams protein, ${t.water} of ${t.waterGoal} glasses of water${t.streak>1?', '+t.streak+' day streak':''}. Open today."><span class="k-hero-top"><span class="k-hero-title">Today</span>${t.streak>1?`<span class="k-streak">${icon('fire',16)}${t.streak} day streak</span>`:''}</span>
     <span class="k-hero-rings">${ring(eatPct,'var(--kf-ink-peach)','Eat',fmt(t.kcal),'of '+fmt(t.kcalGoal))}${ring(mPct,'var(--kf-ink-sky)','Move',fmt(t.mins),'of '+t.minsGoal+' min')}${ring(protPct,'var(--kf-ink-rose)','Protein',fmt(t.prot)+' g','of '+fmt(t.protGoal)+' g')}${ring(wPct,'var(--kf-ink-lavender)','Water',t.water+'','of '+t.waterGoal)}</span></button>`;
 }
+// v2 reskin (C4, spec 57): Crew hero card, lavender. TODAY · {moved} /{total} moved today, the faces of who moved,
+// and a Nudge chip for one friend who has been quiet 3+ days (the existing nudge flow). Tap the card → Club · Crew.
+export function crewHeroHTML(c){
+  if(!c||!c.total) return '';
+  const names=c.moved.slice(0,2).map(x=>String(x.name).split(' ')[0]);
+  const foot=c.moved.length?(names.join(' and ')+(c.moved.length>2?' and '+(c.moved.length-2)+' more':'')+(c.moved.length===1?' has':' have')+' moved today'):'No one has moved yet today';
+  const q=c.quiet;
+  const nudge=q?`<div class="kf-nudge">${c.face(q.uid,q.name)}<span class="kf-nudge-t">${esc(String(q.name).split(' ')[0])} is quiet · ${q.days} days</span><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="k2" data-k2="nudgeopen" data-uid="${esc(q.uid)}" aria-label="Nudge ${esc(q.name)}">Nudge</button></div>`:'';
+  return `<section class="kf-hero kf-tint--lavender kf-crewhero" aria-label="Your crew today"><button type="button" class="kf-crewhero-main" data-act="tab" data-tab="friends" aria-label="${c.moved.length} of ${c.total} in your crew moved today. Open your crew."><p class="kf-hero-eyebrow">TODAY</p><span class="kf-crewhero-row"><span><span class="t-metric-l">${c.moved.length}</span><span class="kf-crewhero-of"> /${c.total} moved today</span></span><span class="k-avstack" aria-hidden="true">${c.moved.slice(0,3).map(x=>c.face(x.id,x.name)).join('')}</span></span><span class="kf-hero-foot">${esc(foot)}</span></button>${nudge}</section>`;
+}
 export function crewStripHTML(c){
   if(!c||!c.total) return '';
   const names=c.moved.slice(0,2).map(x=>String(x.name).split(' ')[0]);
   const text=c.moved.length?(names.join(' and ')+(c.moved.length>2?' and '+(c.moved.length-2)+' more':'')+(c.moved.length===1?' has':' have')+' moved today'):'No one in your crew has moved yet today';
   return `<button type="button" class="k-row k-crewstrip" data-act="tab" data-tab="friends"><span class="k-avstack" aria-hidden="true">${c.moved.slice(0,3).map(x=>c.face(x.id,x.name)).join('')}</span><span class="k-row-main">${esc(text)}<small>${c.moved.length} of ${c.total} in your crew</small></span><span class="k-row-end">${icon('chevron',20)}</span></button>`;
 }
+export const crewWinsHead=()=>'<div class="kf-section kf-section--title"><h2 class="t-title3">Crew wins</h2></div>';
 export function filterChipsHTML(cur){
   const f=[['all','All'],['wins','Wins'],['workouts','Workouts']];
   return `<div class="k-chips k-feedfilter" role="group" aria-label="Filter the feed">${f.map(x=>`<button type="button" class="k-chip" data-act="k2" data-k2="filter" data-v="${x[0]}" aria-pressed="${cur===x[0]}">${x[1]}</button>`).join('')}</div>`;
