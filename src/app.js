@@ -3,6 +3,7 @@ import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago
 import {$,ls,announce} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
+import * as KF from './ui4/kf.js';
 import * as ST from './ui4/states.js';
 import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS} from './ui4/core/toast.js';
 import * as P1 from './ui4/p1.js';
@@ -694,28 +695,40 @@ function vToday(){
   const nextEx=myGym().map(e=>({e:e,n:nextFor(e)})).filter(x=>x.n)[0];
   const fr=social.friends.map(id=>({id, p:social.pubs[id]})).filter(x=>x.p).sort((a,b)=>(b.p.lastActive||'')>(a.p.lastActive||'')?1:-1);
   const activeN=fr.filter(x=>statusOf(x.p).on).length;
-  return trackHead()+comebackCard()+runLauncher()+`
-  <section class="block lime" aria-label="Weekly movement goal">
-    <div class="row" style="align-items:flex-start;margin-top:6px"><span class="big num">${pct}</span><span style="font-size:24px;font-weight:800;margin-top:6px">%</span></div>
-    <span style="font-size:18px;font-weight:700;letter-spacing:-.02em;margin-top:8px">weekly movement goal</span>
-    <span class="row" style="gap:6px;font-size:12.5px;font-weight:600;opacity:.75">${fmt(mins)} of 150 active minutes in the last 7 days</span>
-    <button class="cta" data-act="sheet" data-sheet="activity" style="margin-top:8px">Log activity ${ICON.arrow}</button>
-  </section>
+  // v2 reskin (C2, spec 65/65b): week strip, Calories hero, Protein / Move / Water tiles, Up next. One top card at a time
+  // (comeback before starter; both still run so the starter completion check is unchanged). Same numbers and routes as before.
+  const cb=comebackCard(), sc=starterCard(), top=cb||sc;
+  return trackHead()+weekStrip()+caloriesHero(T,d)+todayTiles(T,d,mins)+upNextCard(T,d,needP)+top+runLauncher()+dailyCard()+`
   ${todayActsCard()}
-  ${starterCard()}
-  ${dailyCard()}
-  <section class="card" aria-label="Today’s food">
-    <div class="row between"><span class="label">Eaten today</span><button class="label" data-act="k3" data-k3="log" data-q="food" style="color:var(--accent)">Log food</button></div>
-    <div class="row" style="align-items:baseline;gap:6px"><span class="num" style="font-size:40px;font-weight:800;letter-spacing:-.05em;line-height:1">${fmt(d.kcal)}</span><span class="label">/ ${fmt(T.kLo)}–${fmt(T.kHi)} kcal</span></div>
-    ${kcalBar(T,d)}
-    <span class="small-note">${kcalLeft(T,d)}</span>
-    ${macroRow(d,T)}
-  </section>
-  ${needP>40&&d.kcal>0?`<div class="tip">Protein is at ${fmt(d.p)} g of ${T.p} g. Paneer bhurji, 3 eggs or a bowl of soya chunks later today closes most of the gap.</div>`:''}
   <div class="grid2">
     <button class="card" data-act="k3" data-k3="log" data-q="gym" style="text-align:left;gap:6px"><span class="label">Next lift</span><span style="font-weight:800;font-size:15px">${nextEx?esc(nextEx.e.name):'Log your first set'}</span><span class="small-note" style="color:var(--accent)">${nextEx?esc(nextEx.n.text.replace('Next time: ','')):'Log workout'}</span></button>
     <button class="card" data-act="tab" data-tab="progress" style="text-align:left;gap:6px"><span class="label">Weight, 7-day avg</span><span class="num" style="font-weight:800;font-size:15px">${w7?r1(w7)+' kg':'Not logged'}</span><span class="small-note" style="color:${w7&&w7prev&&w7<w7prev?'var(--good)':'var(--muted)'}">${w7&&w7prev?kgDiff(w7,w7prev,'last week'):'Log a few days to see a trend'}</span></button>
   </div>`;
+}
+// ---- Track · Today (v2 reskin) ----
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function weekStrip(){
+  const t=today(); let h='';
+  for(let i=6;i>=0;i--){const k=addDays(t,-i), dt=new Date(k+'T12:00:00'), on=activeOn(k);
+    h+=KF.kfWeekDay({weekday:WD[dt.getDay()],date:String(dt.getDate()),state:i===0?'today':on?'logged':'missed',logged:on,selected:i===0,label:(i===0?'Today':WD[dt.getDay()]+' '+dt.getDate())+(on?', logged':', not logged')});}
+  return `<div class="kf-week kf-trackweek" role="group" aria-label="Last 7 days">${h}</div>`;
+}
+function caloriesHero(T,d){
+  const over=d.kcal>T.kHi, left=Math.max(0,T.kcal-d.kcal), pct=T.kcal?Math.round(d.kcal/T.kcal*100):0;
+  return `<section class="kf-hero kf-tint--peach" aria-label="Calories today"><p class="kf-hero-eyebrow">${over?'OVER TODAY':d.kcal>=T.kLo?'IN YOUR RANGE':'CALORIES LEFT'}</p>
+    <div class="kf-hero-row"><span class="t-metric-xl">${over?'+'+fmt(d.kcal-T.kcal):fmt(left)}</span><span class="kf-hero-pct">${pct}%</span></div>
+    <div class="kf-bar" role="img" aria-label="${fmt(d.kcal)} of ${fmt(T.kcal)} kcal eaten"><span style="width:${Math.min(100,pct)}%"></span></div>
+    <p class="kf-hero-foot">${fmt(d.kcal)} of ${fmt(T.kcal)} kcal eaten · your range ${fmt(T.kLo)}–${fmt(T.kHi)}</p></section>`;
+}
+function todayTiles(T,d,mins){
+  const wat=S.water[today()]||0;
+  const tile=(tone,label,val,unit,of,pct,act,done)=>`<button type="button" class="kf-ttile kf-tint--${tone} kf-press" ${act}><span class="kf-ttile-l">${label}</span><span class="kf-ttile-v t-metric-m">${val}<small> ${unit}</small></span><span class="kf-ttile-of${done?' is-done':''}">${done?'goal hit ✓':of}</span><span class="kf-bar is-thin" aria-hidden="true"><span style="width:${Math.min(100,Math.round(pct*100))}%"></span></span></button>`;
+  return `<div class="kf-ttiles">${tile('peach','Protein',fmt(d.p),'g','of '+T.p+' g',T.p?d.p/T.p:0,'data-act="k3" data-k3="log" data-q="food" aria-label="Protein: '+fmt(d.p)+' of '+T.p+' grams. Log food."',d.p>=T.p&&T.p>0)}${tile('sky','Move',fmt(mins),'min','of 150 min',mins/150,'data-act="sheet" data-sheet="activity" aria-label="Move: '+fmt(mins)+' of 150 active minutes in the last 7 days. Log activity."',mins>=150)}${tile('sky','Water',wat,'','of 8 glasses',wat/8,'data-act="k3" data-k3="log" data-q="water" aria-label="Water: '+wat+' of 8 glasses. Log water."',wat>=8)}</div>`;
+}
+function upNextCard(T,d,needP){
+  if(d.kcal>T.kHi) return `<section class="kf-card"><p class="kf-card-eyebrow">DONE FOR TODAY</p><p class="t-callout">You’re over by ${fmt(d.kcal-T.kHi)} kcal. A 30-min walk covers some of it. No pressure, tomorrow is a new day.</p></section>`;
+  const txt=d.kcal===0?'Nothing logged yet today. Start with what you ate last.':needP>0?`${fmt(needP)} g protein to go. Paneer bhurji, 3 eggs or a bowl of soya chunks closes most of it.`:kcalLeft(T,d)+'.';
+  return `<section class="kf-card"><p class="kf-card-eyebrow">UP NEXT</p><p class="t-callout">${esc(txt)}</p><div class="kf-btnrow">${KF.kfBtn({label:'Log food',size:'medium',act:'data-act="k3" data-k3="log" data-q="food"'})}${KF.kfBtn({label:'Log activity',style:'gray',size:'medium',act:'data-act="sheet" data-sheet="activity"'})}</div></section>`;
 }
 function kgDiff(a,b,what){const d=r1(a-b);return Math.abs(d)<0.05?'Same as '+what:(d<0?'−':'+')+Math.abs(d)+' kg vs '+what;}
 function todayActsCard(){
