@@ -2200,6 +2200,13 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
    so every component restyled in C3 (ghost buttons, rows, cards, chips) reads correctly on the dark background. */
 .k3-dark{--kf-fill-3:rgba(255,255,255,.12);--kf-surface:var(--kf-imm-surface);--kf-label:var(--kf-imm-label);--kf-label-2:var(--kf-imm-label-2);--kf-label-3:var(--kf-imm-label-2);--kf-separator:var(--kf-imm-line)}
 .k3-hold.k3-finish{white-space:nowrap;padding:0 14px}
+/* ===================== Phase D4: streak milestone card (50), interval presets (69) ===================== */
+.kf-streakcard{align-items:stretch;text-align:center}
+.kf-card.kf-streakcard{background:var(--kf-tint-peach)}
+.kf-streakcard .kinni{align-self:center}
+.kf-streakcard h2,.kf-streakcard p{margin:0}
+.kf-streakcard .kf-card-eyebrow{color:var(--ink)}
+.kf-streakcard .kf-sd.is-on{background:var(--kf-surface);color:var(--kf-ink-peach)}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}

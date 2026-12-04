@@ -699,7 +699,7 @@ function vToday(){
   const activeN=fr.filter(x=>statusOf(x.p).on).length;
   // v2 reskin (C2, spec 65/65b): week strip, Calories hero, Protein / Move / Water tiles, Up next. One top card at a time
   // (comeback before starter; both still run so the starter completion check is unchanged). Same numbers and routes as before.
-  const cb=comebackCard(), sc=starterCard(), top=cb||sc;
+  const stk=P6.streakMilestoneCard(), cb=comebackCard(), sc=starterCard(), top=stk||cb||sc;
   return trackHead()+weekStrip()+caloriesHero(T,d)+todayTiles(T,d,mins)+upNextCard(T,d,needP)+top+runLauncher()+dailyCard()+`
   ${todayActsCard()}
   <div class="grid2">

@@ -153,6 +153,16 @@ export function intervalPlan(work, rest, rounds) {
   for (let i = 1; i <= rounds; i++) { out.push({ phase: 'work', sec: work, round: i }); if (i < rounds && rest > 0) out.push({ phase: 'rest', sec: rest, round: i }); }
   return out;
 }
+// Phase D4 (spec 69): interval presets. Tabata = 20 s work / 10 s rest x 8; EMOM = a 60 s round x 10, no rest.
+export const INTERVAL_PRESETS = [['tabata', 'Tabata', 20, 10, 8], ['emom', 'EMOM', 60, 0, 10]];
+export function presetOf(v) {
+  const p = INTERVAL_PRESETS.find(x => +v.work === x[2] && +v.rest === x[3] && +v.rounds === x[4]);
+  return p ? p[0] : 'custom';
+}
+export function presetValues(key) {
+  const p = INTERVAL_PRESETS.find(x => x[0] === key);
+  return p ? { work: p[2], rest: p[3], rounds: p[4] } : null;
+}
 export function intervalProblem(work, rest, rounds) {
   if (!(work >= 5 && work <= 900)) return 'Work time must be 5 to 900 seconds.';
   if (!(rest >= 0 && rest <= 900)) return 'Rest time must be 0 to 900 seconds.';

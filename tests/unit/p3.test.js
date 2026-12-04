@@ -172,3 +172,17 @@ test('routePath scales into the box and stays inside the padding', () => {
   const pts = L.routePath(LINE, 320, 200, 20).split(' ').map(s => s.split(',').map(Number));
   assert.ok(pts.every(([x, y]) => x >= 19.9 && x <= 300.1 && y >= 19.9 && y <= 180.1));
 });
+
+test('interval presets (Phase D4, spec 69): Tabata and EMOM are valid plans and are recognised', () => {
+  assert.deepEqual(L.presetValues('tabata'), { work: 20, rest: 10, rounds: 8 });
+  assert.deepEqual(L.presetValues('emom'), { work: 60, rest: 0, rounds: 10 });
+  assert.equal(L.presetValues('nope'), null);
+  for (const [key, , work, rest, rounds] of L.INTERVAL_PRESETS) {
+    assert.equal(L.intervalProblem(work, rest, rounds), '', key + ' passes validation');
+    assert.equal(L.presetOf({ work, rest, rounds }), key);
+  }
+  assert.equal(L.presetOf({ work: 30, rest: 15, rounds: 8 }), 'custom');
+  assert.equal(L.presetOf({ work: '20', rest: '10', rounds: '8' }), 'tabata', 'form strings still match');
+  const plan = L.intervalPlan(60, 0, 10);
+  assert.equal(plan.filter(x => x.phase === 'work').length, 10, 'EMOM: 10 work rounds');
+});

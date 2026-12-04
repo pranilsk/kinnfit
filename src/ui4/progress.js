@@ -33,6 +33,12 @@ export function streakInfo(logged, today, start) {
   const lastUsed = used.length ? used[used.length - 1] : '';
   return {streak, passes, best, used, lastUsed, earned, nextIn: passes >= PASS_MAX ? null : PASS_EVERY - run, atRisk: streak > 0 && !logged.has(today) && passes === 0};
 }
+// Phase D4 (spec 50): a streak milestone (7, 14, 21 … days) reached today and not yet celebrated. seen = the last milestone shown.
+export function streakMilestone(info, loggedToday, seen) {
+  if (!loggedToday || !info || info.streak < PASS_EVERY || info.streak % PASS_EVERY) return null;
+  if ((+seen || 0) >= info.streak) return null;
+  return { n: info.streak, best: Math.max(info.best || 0, info.streak), isBest: info.streak >= (info.best || 0) };
+}
 // The Home note: a pass was used yesterday or the day before and has not been dismissed yet.
 export function passNotice(info, today, dismissed) {
   if (!info.lastUsed || info.lastUsed < addDays(today, -2)) return null;

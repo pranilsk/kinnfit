@@ -4,6 +4,7 @@ import {icon} from './icons.js';
 import {esc, today, addDays, short, fmt, r1} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
 import * as G from './progress.js';
+import * as K2 from './kf.js';
 import * as CH from './challenges.js';
 import * as AL from './alerts.js';
 import * as CO from './couples.js';
@@ -43,6 +44,18 @@ export function banners() {
   } catch (e) { /* never block Home */ }
   return out;
 }
+// Phase D4 (spec 50): streak milestone card on Track · Today. Shown once per milestone (kinn-streak-seen-{uid}).
+const WDN = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+export function streakMilestoneCard() {
+  try {
+    if (!S().olderDone) return '';
+    const info = X.passInfo(), m = G.streakMilestone(info, A().activeOn(today()), ls.get('kinn-streak-seen-' + me()));
+    if (!m) return '';
+    let days = ''; for (let i = 6; i >= 0; i--) { const k = addDays(today(), -i), d = new Date(k + 'T12:00:00'); days += K2.kfStreakDay({ day: WDN[d.getDay()], label: short(k), active: true }); }
+    return `<section class="kf-card kf-tint--peach kf-streakcard" aria-labelledby="k6stk">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LOGGING STREAK</p><h2 class="t-title2" id="k6stk">${m.n} days in a row!</h2><p class="t-callout">${m.isBest ? 'That’s your best streak yet.' : 'Your best is ' + m.best + ' days.'} Every day you log keeps it going.</p><div class="kf-streak" aria-label="Last 7 days, all logged">${days}</div><div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" data-act="k3" data-k3="log" data-q="win">Share with my crew</button><button type="button" class="kf-btn kf-btn--gray kf-btn--medium kf-press" ${act('streakok', { n: m.n })}>Keep going</button></div></section>`;
+  } catch (e) { return ''; }
+}
+REG.clicks.streakok = b => { ls.set('kinn-streak-seen-' + me(), String(b.dataset.n)); A().render(); };
 REG.clicks.passok = b => { ls.set('kinn-pass-seen-' + me(), b.dataset.day); A().render(); };
 REG.clicks.remskip = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().render(); };
 REG.clicks.remgo = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().openQuick(b.dataset.go); };

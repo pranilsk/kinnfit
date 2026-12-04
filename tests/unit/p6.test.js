@@ -265,3 +265,14 @@ test('reminders: due inside a three-hour window, skipped when you have already l
   assert.equal(A.dueReminder({ ...base, now: at(13, 45), prefs: A.normPrefs({ remN: 1 }) }), null); // one a day means the evening one only
   assert.equal(A.dueReminder({ ...base, now: at(19, 30), prefs: A.normPrefs({ remN: 1 }) }).need, 'food');
 });
+
+test('streak milestone (Phase D4, spec 50): every 7 days, once, only once today is logged', () => {
+  const info = n => ({ streak: n, best: n });
+  assert.equal(G.streakMilestone(info(6), true, ''), null);
+  assert.deepEqual(G.streakMilestone(info(7), true, ''), { n: 7, best: 7, isBest: true });
+  assert.equal(G.streakMilestone(info(7), false, ''), null, 'not before today is logged');
+  assert.equal(G.streakMilestone(info(7), true, '7'), null, 'shown once');
+  assert.equal(G.streakMilestone(info(8), true, '7'), null);
+  assert.equal(G.streakMilestone(info(14), true, '7').n, 14);
+  assert.equal(G.streakMilestone({ streak: 14, best: 31 }, true, '').isBest, false);
+});
