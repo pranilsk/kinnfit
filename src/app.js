@@ -764,9 +764,9 @@ const GEAR_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 // Profile = your achievements only. Everything else lives behind the gear (Settings).
 function vMe(){
   const p=S.profile, wins=(S.wins||[]).slice().reverse();
-  return `<div class="top"><h1 class="ptitle">Profile</h1><span class="topr"><button class="bell" data-act="sheet" data-sheet="settings" aria-label="Settings">${GEAR_SVG}</button></span></div>
+  return `<header class="kf-tabhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Profile</h1></div><div class="kf-tabhead-act">${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</div></header>
   <section class="card idcard profhead" aria-label="Your profile">
-    <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),72)}<span class="avedit" aria-hidden="true">✎</span></button>
+    <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),96)}<span class="avedit" aria-hidden="true">✎</span></button>
       <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>
         <span class="pillrow">${S.private?`<span class="pill lock">${ICON.lock} Private</span>`:`<span class="pill pub">Public</span>`}${wins.length?`<span class="pill">${wins.length} win${wins.length>1?'s':''}</span>`:''}</span></div></div>
     <div class="row" style="gap:8px"><button class="cta small ghost" data-act="sheet" data-sheet="profile" style="flex:1;justify-content:center">Edit profile</button><button class="cta small ghost" data-act="shareuser" style="flex:1;justify-content:center">Share @${esc(S.username||'me')}</button></div>

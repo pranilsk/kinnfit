@@ -2165,6 +2165,25 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .k-group-title{margin:var(--kf-s8) 0 0;font:600 .8125rem/1.2 var(--kf-font-body);letter-spacing:.04em;text-transform:uppercase;color:var(--kf-label-2)}
 .kf-link{border:0;background:none;cursor:pointer}
 .kf-inboxhead .kf-tabhead-act{align-self:center}
+/* ===================== Reskin C6: Profile (34), pushed v4 screens, legacy headers ===================== */
+/* Profile: avatar L centred, Title 1 name, handle, tags; Edit (gray) and Share (tinted) */
+.profhead{align-items:center;text-align:center;background:none;padding:var(--kf-s8) 0 0}
+.profhead .idtop{flex-direction:column;gap:var(--kf-s12)}
+.profhead .idwho{align-items:center}
+.profhead .idname{font:800 1.75rem/1.21 var(--kf-font-display);letter-spacing:-.02em;margin:0}
+.profhead .idhandle{color:var(--kf-label-2);font:600 .9375rem/1.33 var(--kf-font-body)}
+.profhead .pillrow{justify-content:center}
+.pillrow .pill,.pillrow .pill.lock,.pillrow .pill.pub{background:var(--kf-fill-3);color:var(--kf-label);font:600 .8125rem/1.2 var(--kf-font-body);padding:5px 10px}
+.pillrow .pill.pub{background:var(--kf-tint-mint);color:var(--kf-ink-mint)}
+.profhead>.row{width:100%}
+.profhead .cta.small.ghost{height:42px;background:var(--kf-fill-3);color:var(--kf-label);border:0}
+.profhead .cta.small.ghost+.cta.small.ghost{background:var(--kf-accent-tint);color:var(--kf-accent-text)}
+.sechead{font:700 1.25rem/1.25 var(--kf-font-display);letter-spacing:-.02em}
+.cta.ghost{background:var(--kf-fill-3);color:var(--kf-label);border:0}
+.cta.small{border-radius:var(--kf-r-full);font:600 .9375rem/1.2 var(--kf-font-body)}
+.profhead .cta.small.ghost{height:44px}
+/* Remaining v4 page titles (Partner, Couple) take the display type */
+.top .ptitle{font:800 1.75rem/1.2 var(--kf-font-display);letter-spacing:-.02em}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}
