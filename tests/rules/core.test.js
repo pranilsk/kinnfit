@@ -1755,15 +1755,17 @@ const createK = (uid, cid, pub = {}, det = {}, mem = true) => {
   const db = verified(uid), b = writeBatch(db);
   b.set(doc(db, 'clubs/' + cid), pubK({ by: uid, ...pub }));
   b.set(doc(db, KDET(cid)), { place: 'Main gate', plat: 12.9716, plng: 77.5946, ...det });
-  if (mem) b.set(doc(db, KMEM(cid, uid)), { name: 'Host', role: 'owner', at: serverTimestamp() });
+  if (mem) b.set(doc(db, KMEM(cid, uid)), { name: 'Host', role: 'owner', at: serverTimestamp(), kg: serverTimestamp() });
   return b.commit();
 };
 const seedK = async (cid, pub = {}, members = ['alice']) => {
   await seed('clubs/' + cid, pubK({ at: 1, n: members.length, ...pub }));
   await seed(KDET(cid), { place: 'Main gate', plat: 12.9716, plng: 77.5946 });
-  for (const u of members) await seed(KMEM(cid, u), { name: u, role: u === (pub.by || 'alice') ? 'owner' : 'member', at: 1 });
+  for (const u of members) await seed(KMEM(cid, u), { name: u, role: u === (pub.by || 'alice') ? 'owner' : 'member', at: 1, kg: (pub.at || 1) });
 };
-const joinK = (uid, cid, n) => { const db = verified(uid), b = writeBatch(db); b.set(doc(db, KMEM(cid, uid)), { name: 'Me', role: 'member', at: serverTimestamp() }); b.update(doc(db, 'clubs/' + cid), { n }); return b.commit(); };
+// kg: the club generation (the club's "at"), read by the client before joining.
+const kgOf = async (cid) => (await seedGet('clubs/' + cid)).data().at;
+const joinK = async (uid, cid, n) => { const kg = await kgOf(cid), db = verified(uid), b = writeBatch(db); b.set(doc(db, KMEM(cid, uid)), { name: 'Me', role: 'member', at: serverTimestamp(), kg }); b.update(doc(db, 'clubs/' + cid), { n }); return b.commit(); };
 const leaveK = (uid, cid, n) => { const db = verified(uid), b = writeBatch(db); b.delete(doc(db, KMEM(cid, uid))); b.update(doc(db, 'clubs/' + cid), { n }); return b.commit(); };
 
 test('E5: a club is created with its meeting point and the owner as first member; at most 3 per person; names are checked', async () => {
@@ -1823,6 +1825,12 @@ test('E5: ask and invite clubs, removal and blocking', async () => {
   await assertSucceeds(setDoc(doc(verified('alice'), 'notifs/dave/items/kcinv_alice_2_alice'), { from: 'alice', fromName: 'Alice', kind: 'kcinvite', text: 'Cubbon Park Runners', ref: 'kclub:alice_2', at: serverTimestamp() }));
   await assertFails(setDoc(doc(verified('alice'), 'notifs/carol/items/kcinv_alice_2_alice'), { from: 'alice', fromName: 'Alice', kind: 'kcinvite', text: 'Cubbon Park Runners', ref: 'kclub:alice_2', at: serverTimestamp() }));
   await assertSucceeds(joinK('dave', 'alice_2', 2));
+  // Names that look official are refused for members, requests and invites too.
+  await seedK('alice_3', { mode: 'ask' });
+  await assertFails(setDoc(doc(verified('gus'), 'clubs/alice_3/asks/gus'), { name: 'KinnFit Support', at: serverTimestamp() }));
+  await assertFails(setDoc(doc(verified('alice'), 'clubs/alice_2/invites/dave'), { byName: 'Admin', at: serverTimestamp() }));
+  await seedK('alice_4');
+  { const gdb = verified('gus'), gb = writeBatch(gdb); gb.set(doc(gdb, KMEM('alice_4', 'gus')), { name: 'Official', role: 'member', at: serverTimestamp() }); gb.update(doc(gdb, 'clubs/alice_4'), { n: 2 }); await assertFails(gb.commit()); }
   await seedK('alice_3');
   await seed('users/alice', { blocked: ['erin'] });
   await assertFails(joinK('erin', 'alice_3', 2));
@@ -1843,6 +1851,7 @@ test('E5: club chat is for members only; the sender or the owner deletes', async
 const cp = (o = {}) => ({ by: 'alice', name: 'Alice', city: 'Bengaluru', text: 'went for a run 🏃', at: serverTimestamp(), exp: new Date(Date.now() + 29 * 864e5), ...o });
 test('E6: a city post is your own, first name and words only, and expires within 30 days', async () => {
   const db = verified('alice');
+  for (let i = 1; i <= 8; i++) await seed('public/alice/events/win-p' + i, { kind: 'win', text: 'went for a run', at: 1, aud: 'crew' }); // the crew posts (E7)
   await assertSucceeds(setDoc(doc(db, 'city/bengaluru/posts/alice_win-p1'), cp()));
   await assertFails(setDoc(doc(db, 'city/bengaluru/posts/bob_win-p1'), cp())); // the id must start with your uid
   await assertFails(setDoc(doc(db, 'city/bengaluru/posts/alice_win-p2'), cp({ by: 'bob' })));
@@ -1861,4 +1870,60 @@ test('E6: signed-in people read city posts in pages of 30; only the author or th
   await assertFails(getDocs(query(collection(unverified('bob'), 'city/bengaluru/posts'), limit(30))));
   await assertFails(deleteDoc(doc(verified('bob'), 'city/bengaluru/posts/alice_win-p1')));
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'city/bengaluru/posts/alice_win-p1')));
+});
+
+// ===== E7: review fixes (security review of Phase E) =====
+test('E7: the owner deletes a club completely; leftover members of an old club in the same slot cannot see the new one', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob']);
+  const adb = verified('alice');
+  await assertFails(deleteDoc(doc(verified('bob'), KDET('alice_1'))));
+  await assertSucceeds(deleteDoc(doc(adb, KDET('alice_1'))));          // the meeting point goes with the club
+  await assertSucceeds(deleteDoc(doc(adb, KMEM('alice_1', 'alice')))); // so does the owner's own membership
+  await assertSucceeds(deleteDoc(doc(adb, 'clubs/alice_1')));
+  // bob's member document was left behind (say the clean-up stopped). The slot is reused for a new club.
+  await assertSucceeds(createK('alice', 'alice_1'));
+  await assertFails(getDoc(doc(verified('bob'), KDET('alice_1'))));
+  await assertFails(getDocs(collection(verified('bob'), 'clubs/alice_1/messages')));
+  await assertFails(setDoc(doc(verified('bob'), 'clubs/alice_1/messages/m1'), { from: 'bob', text: 'hi', at: serverTimestamp() }));
+  await assertFails(leaveK('bob', 'alice_1', 0));                           // a stale membership cannot lower the count
+  await assertSucceeds(deleteDoc(doc(verified('bob'), KMEM('alice_1', 'bob')))); // but bob can clear it
+  await assertSucceeds(joinK('bob', 'alice_1', 2));                           // and join the new club properly
+  await assertSucceeds(getDoc(doc(verified('bob'), KDET('alice_1'))));
+});
+test('E7: a join may clear its own request or invite in the same write; a member document must carry the club generation', async () => {
+  await seedK('alice_1', { mode: 'ask' });
+  await seed('clubs/alice_1/asks/carol', { name: 'Carol', at: 1, ok: true });
+  const db = verified('carol'), b = writeBatch(db);
+  b.set(doc(db, KMEM('alice_1', 'carol')), { name: 'Carol', role: 'member', at: serverTimestamp(), kg: 1 }); b.update(doc(db, 'clubs/alice_1'), { n: 2 }); b.delete(doc(db, 'clubs/alice_1/asks/carol'));
+  await assertSucceeds(b.commit());
+  await seedK('alice_2');
+  const d2 = verified('dave'), b2 = writeBatch(d2);
+  b2.set(doc(d2, KMEM('alice_2', 'dave')), { name: 'Dave', role: 'member', at: serverTimestamp(), kg: 7 }); b2.update(doc(d2, 'clubs/alice_2'), { n: 2 }); // wrong generation
+  await assertFails(b2.commit());
+});
+test('E7: a club event list holds only id, title and time', async () => {
+  await seedK('alice_1');
+  const adb = verified('alice'), when = new Date(Date.now() + 864e5);
+  await assertSucceeds(updateDoc(doc(adb, 'clubs/alice_1'), { evs: [{ id: 'h1', title: 'Sunday run', when }] }));
+  await assertFails(updateDoc(doc(adb, 'clubs/alice_1'), { evs: [{ id: 'h1', title: 'Sunday run', when, place: 'Gate 2' }] }));
+  await assertFails(updateDoc(doc(adb, 'clubs/alice_1'), { evs: [{ id: 'h1', title: 'Sunday run', when }, 'x'] }));
+  await assertFails(updateDoc(doc(adb, 'clubs/alice_1'), { evs: [{ id: 'h1', title: 'x'.repeat(61), when }] }));
+});
+test('E7: a club invite notice can only point at your own club', async () => {
+  await friends('alice', 'dave');
+  const n = (ref) => setDoc(doc(verified('alice'), 'notifs/dave/items/kcinv_x_alice'), { from: 'alice', fromName: 'Alice', kind: 'kcinvite', text: 'Runners', ref, at: serverTimestamp() });
+  await assertFails(n('kclub:bob_1'));
+  await assertFails(n('chat:abc'));
+  await assertSucceeds(n('kclub:alice_2'));
+});
+test('E7: a Discover copy needs your matching crew post, and the city key must match its city', async () => {
+  const db = verified('alice');
+  await assertFails(setDoc(doc(db, 'city/bengaluru/posts/alice_e1'), cp()));            // no such post
+  await seed('public/alice/events/e1', { kind: 'win', text: 'went for a run', at: 1, aud: 'crew' });
+  await seed('public/alice/events/e2', { kind: 'win', text: 'went for a run', at: 1, aud: 'close' });
+  await seed('public/alice/events/e_3', { kind: 'win', text: 'went for a run', at: 1 });
+  await assertFails(setDoc(doc(db, 'city/bengaluru/posts/alice_e2'), cp()));            // close friends only
+  await assertFails(setDoc(doc(db, 'city/mumbai/posts/alice_e1'), cp()));               // the key is not the post's city
+  await assertSucceeds(setDoc(doc(db, 'city/bengaluru/posts/alice_e1'), cp()));
+  await assertSucceeds(setDoc(doc(db, 'city/new-delhi/posts/alice_e_3'), cp({ city: 'New Delhi' })));
 });

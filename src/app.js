@@ -1174,7 +1174,10 @@ async function exportData(){
   }
   if((S.acts||[]).length){ H('Activities'); S.acts.slice().sort((a,b)=>a.date<b.date?-1:1).forEach(a=>L.push(dk(a.date)+': '+a.kind+' · '+a.min+' min')); }
 
-  if(myHuddles.length){ H('Clubs ('+myHuddles.length+')'); myHuddles.forEach(h=>L.push('• '+h.title+'  ['+h.role+']  '+dt(h.when)+(h.place?'  @ '+h.place:''))); }
+  try{const kl=await P5.exportKClubs(); if(kl.length){H('Clubs');kl.forEach(x=>L.push(x));}}catch(e){} // v2 E5
+  try{const cl=await P2.exportCity(); if(cl.length){H('Posts public in your city (Discover)');cl.forEach(x=>L.push(x));}}catch(e){} // v2 E6
+  if(S.xp&&S.xp.best){H('Level');L.push('XP: '+S.xp.best);} // v2 E4
+  if(myHuddles.length){ H('Events ('+myHuddles.length+')'); myHuddles.forEach(h=>L.push('• '+h.title+'  ['+h.role+']  '+dt(h.when)+(h.place?'  @ '+h.place:''))); }
 
   if((S.wins||[]).length){ H('Achievements'); (S.wins||[]).forEach(w=>{try{const s=winSummary(w); L.push('• '+s.title+(s.stat?'  '+s.stat:''));}catch(e){L.push('• '+(w.title||w.type||'achievement'));}}); }
 

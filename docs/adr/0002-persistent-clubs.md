@@ -42,3 +42,6 @@ on the club document. Strangers may only ever see a rough area (product decision
 - Firestore rules change: "Rules publish needed: yes".
 - Approvals do not send a notice (notices are friends only); an approved person sees "Join now" on the club page.
 - Cover photos, ratings and push notices for approvals are not in this version.
+- Club ids are reused ({uid}_1 to _3), so each member document carries kg, the club generation (the club's "at"). A member
+  document from an older club in the same slot no longer counts as a membership, cannot lower the count, and its owner can clear it.
+- The event list on a club holds id, title and time only (checked per entry by the rules).

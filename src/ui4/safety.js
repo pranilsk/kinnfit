@@ -164,7 +164,11 @@ export function reportPath(r) {
   if (c === 'challenge' && ID.test(m)) return 'challenges/' + m;
   if (c === 'profile' && ID.test(m)) return 'public/' + m;
   if (c.startsWith('hud:') && ID.test(c.slice(4)) && ID.test(m)) return 'huddles/' + c.slice(4) + '/messages/' + m;
-  if (!['profile', 'nearby', 'post', 'comment', 'huddle', 'club', 'group', 'challenge'].includes(c) && ID.test(c) && ID.test(m)) return 'chats/' + c + '/messages/' + m;
+  // v2 E5/E6: persistent clubs, their chat messages, and Discover city posts.
+  if (c === 'kclub' && ID.test(m)) return 'clubs/' + m;
+  if (c.startsWith('kclub:') && ID.test(c.slice(6)) && ID.test(m)) return 'clubs/' + c.slice(6) + '/messages/' + m;
+  if (c === 'city' && /^city\/[a-z]+(-[a-z]+)*\/posts\/[A-Za-z0-9_-]+$/.test(m)) return m;
+  if (!['profile', 'nearby', 'post', 'comment', 'huddle', 'club', 'group', 'challenge', 'kclub', 'city'].includes(c) && ID.test(c) && ID.test(m)) return 'chats/' + c + '/messages/' + m;
   return null;
 }
 // Paths the owner may remove with one tap (a post, comment, message or Club). A person, a group or a challenge is handled with suspension, not deleted here.

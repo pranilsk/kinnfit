@@ -372,16 +372,18 @@ async function publishCity(id,evd){
   const city=CT.cityOf(S().homeArea); if(!CT.canPublic(evd.aud,city)) return;
   const now=Date.now(), p=CT.cityPost({uid:U().uid,name:A.myName(),city,text:evd.text,now}), path=CT.pathOf(city,U().uid,id);
   if(!p.text) return;
-  try{ await A.fb.set(path,Object.assign(p,{at:A.fb.now()})); const l=(S().cposts||[]).filter(x=>x.p!==path).concat([{p:path,id,exp:p.exp.getTime()}]).slice(-50); S().cposts=l; A.saveUser({cposts:l}); CS.at=0; }
+  try{ await A.fb.set(path,Object.assign(p,{at:A.fb.now()})); const l=(S().cposts||[]).filter(x=>x.p!==path).concat([{p:path,id,exp:p.exp.getTime()}]).slice(-200); S().cposts=l; A.saveUser({cposts:l}); CS.at=0; }
   catch(e){ A.toast('Posted to your crew. Couldn’t add it to Discover.'); }
 }
 // The Discover copy goes when the post is deleted, when its time is up, and on account deletion.
 async function unpublishCity(id){ const l=S().cposts||[], hit=l.filter(x=>x.id===id); if(!hit.length) return; for(const x of hit) await A.fb.del(x.p).catch(()=>{}); S().cposts=l.filter(x=>x.id!==id); A.saveUser({cposts:S().cposts}); }
 export async function cleanCity(all){
   const l=S().cposts||[], gone=all?l:CT.expired(l,Date.now()); if(!gone.length) return;
-  for(const x of gone) await A.fb.del(x.p).catch(()=>{});
-  S().cposts=l.filter(x=>!gone.includes(x)); if(!all) A.saveUser({cposts:S().cposts});
+  const done=[]; for(const x of gone){ try{ await A.fb.del(x.p); done.push(x); }catch(e){ /* kept on the list for the next try */ } }
+  S().cposts=l.filter(x=>!done.includes(x)); if(!all) A.saveUser({cposts:S().cposts});
 }
+// Data export: my Discover copies that are still stored.
+export async function exportCity(){ const L=[]; for(const x of (S().cposts||[])){ const p=await A.fb.get(x.p).catch(()=>null); if(p) L.push('• '+p.city+': '+p.text+'  (until '+new Date(x.exp).toLocaleDateString('en-IN')+')'); } return L; }
 const CS={list:[],loaded:'',loading:false,err:false,at:0};
 async function loadCity(force){
   const city=CT.cityOf(S().homeArea); if(!city||!online()||CS.loading) return;
@@ -459,8 +461,8 @@ export async function click(name,b,e){
     case 'cityretry': loadCity(true); A.render(); return;
     case 'citymenu': view().sheet={type:'k2city',id:d.id}; A.renderLayer(); return;
     case 'cityhide': { const id=sh&&sh.id; if(id){ A.ls.set('kinn-cityhide-'+U().uid,JSON.stringify(hiddenCity().concat([id]).slice(-200))); } view().sheet=null; A.renderLayer(); A.render(); A.toast('Hidden.'); return; }
-    case 'cityreport': { const p=sh&&CS.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(p) A.openCityReport(`city/${CT.cityKey(p.city)}/posts/${p.id}`,p.by,p.name+': '+p.text); return; }
-    case 'cityremove': { const p=sh&&CS.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(!p) return; try{ await A.fb.del(`city/${CT.cityKey(p.city)}/posts/${p.id}`); CS.list=CS.list.filter(x=>x.id!==p.id); S().cposts=(S().cposts||[]).filter(x=>!x.p.endsWith('/'+p.id)); A.saveUser({cposts:S().cposts}); A.toast('Removed from Discover.'); }catch(e){ A.toast('Couldn’t remove it. Try again.'); } A.render(); return; }
+    case 'cityreport': { const p=sh&&CS.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(p) A.openCityReport(`city/${CT.cityKey(CS.loaded)}/posts/${p.id}`,p.by,p.name+': '+p.text); return; }
+    case 'cityremove': { const p=sh&&CS.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(!p) return; try{ await A.fb.del(`city/${CT.cityKey(CS.loaded)}/posts/${p.id}`); CS.list=CS.list.filter(x=>x.id!==p.id); S().cposts=(S().cposts||[]).filter(x=>!x.p.endsWith('/'+p.id)); A.saveUser({cposts:S().cposts}); A.toast('Removed from Discover.'); }catch(e){ A.toast('Couldn’t remove it. Try again.'); } A.render(); return; }
     case 'nums': { if(sh&&sh.type==='achieve'){A.readWinForm();sh.showNums=!sh.showNums;A.renderLayer();} return; }
     case 'sharepic': { const id=d.id||(sh&&sh.id); if(st) closeStory(true); view().sheet=null; A.renderLayer(); A.shareWinEvent(id); return; }
     case 'delete': deletePost(d.uid,d.id); return;

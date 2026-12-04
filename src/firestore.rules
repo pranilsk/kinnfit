@@ -209,6 +209,7 @@ service cloud.firestore {
           && (!('text' in newData()) || str(newData().text, 140))
           && (!('emoji' in newData()) || str(newData().emoji, 8))
           && (!('ref' in newData()) || str(newData().ref, 80))
+          && (newData().kind != 'kcinvite' || ('ref' in newData() && newData().ref.matches('^kclub:' + me() + '_[123]$')))
           && newData().at == request.time
           && (newData().kind != 'nudge' || (
                nid == 'nudge_' + string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day()) + '_' + me()
@@ -893,7 +894,9 @@ service cloud.firestore {
     function kMem(cid, uid) { return /databases/$(database)/documents/clubs/$(cid)/members/$(uid); }
     function kOf(cid) { return get(kPath(cid)).data; }
     function kAfter(cid) { return getAfter(kPath(cid)).data; }
-    function kMember(cid) { return exists(kMem(cid, me())); }
+    // kg: the club generation (its "at"). A member document from an older club in the same slot no longer counts.
+    function kCur(cid, uid) { return exists(kMem(cid, uid)) && get(kMem(cid, uid)).data.get('kg', null) == kOf(cid).at; }
+    function kMember(cid) { return exists(kPath(cid)) && kCur(cid, me()); }
     function kOwner(cid) { return exists(kPath(cid)) && kOf(cid).by == me(); }
     function kSeeInside(cid) { return kMember(cid) || kOwner(cid); }
     function clubOk(d) {
@@ -903,7 +906,14 @@ service cloud.firestore {
         && d.lat is number && d.lng is number && d.lat > -90 && d.lat < 90 && d.lng > -180 && d.lng < 180 && round2(d.lat) && round2(d.lng)
         && d.cell == string(int(math.floor(d.lat * 4))) + '_' + string(int(math.floor(d.lng * 4)))
         && d.mode in ['open', 'ask', 'invite'] && d.n is int && d.n >= 1 && d.status == 'on'
-        && (!('evs' in d) || (d.evs is list && d.evs.size() <= 10));
+        && (!('evs' in d) || (d.evs is list && d.evs.size() <= 10 && evsOk(d.evs)));
+    }
+    // Each listed event: its id, title and time only.
+    function evOk(e) { return e is map && e.keys().hasOnly(['id', 'title', 'when']) && str(e.id, 60) && e.id.size() > 0 && str(e.title, 60) && e.when is timestamp; }
+    function evsOk(l) {
+      return (l.size() <= 0 || evOk(l[0])) && (l.size() <= 1 || evOk(l[1])) && (l.size() <= 2 || evOk(l[2])) && (l.size() <= 3 || evOk(l[3]))
+        && (l.size() <= 4 || evOk(l[4])) && (l.size() <= 5 || evOk(l[5])) && (l.size() <= 6 || evOk(l[6])) && (l.size() <= 7 || evOk(l[7]))
+        && (l.size() <= 8 || evOk(l[8])) && (l.size() <= 9 || evOk(l[9]));
     }
     match /clubs/{cid} {
       allow get: if verified();
@@ -923,31 +933,34 @@ service cloud.firestore {
       // Anyone else: only the count, by one, together with their own membership.
       allow update: if verified() && resource.data.by != me() && changed().hasOnly(['n'])
         && ((newData().n == resource.data.n + 1 && !exists(kMem(cid, me())) && existsAfter(kMem(cid, me())))
-          || (newData().n == resource.data.n - 1 && exists(kMem(cid, me())) && !existsAfter(kMem(cid, me()))));
+          || (newData().n == resource.data.n - 1 && kCur(cid, me()) && !existsAfter(kMem(cid, me()))));
       allow delete: if (verified() && resource.data.by == me()) || isAdmin();
 
       match /private/detail {
-        allow get: if verified() && kSeeInside(cid);
+        allow get: if (verified() && kSeeInside(cid)) || isAdmin();
+        allow delete: if (verified() && kOwner(cid)) || isAdmin();
         allow create, update: if verified() && (kOwner(cid) || (!exists(kPath(cid)) && existsAfter(kPath(cid)) && kAfter(cid).by == me()))
           && newData().keys().hasOnly(['place', 'plat', 'plng']) && str(newData().place, 80) && newData().place.size() > 0
           && closeTo(newData().plat, kAfter(cid).lat) && closeTo(newData().plng, kAfter(cid).lng);
       }
       match /members/{uid} {
-        allow get: if verified() && (uid == me() || kSeeInside(cid));
-        allow list: if verified() && kSeeInside(cid);
+        allow get: if (verified() && (uid == me() || kSeeInside(cid))) || isAdmin();
+        allow list: if (verified() && kSeeInside(cid)) || isAdmin();
         // The owner, when the club is created; anyone else by the club's join mode, raising the count by one.
         allow create: if verified() && notSusp() && uid == me()
-          && newData().keys().hasOnly(['name', 'role', 'at']) && str(newData().name, 20) && newData().name.size() > 0 && newData().at == request.time
-          && ((newData().role == 'owner' && !exists(kPath(cid)) && kAfter(cid).by == me())
-            || (newData().role == 'member' && exists(kPath(cid)) && kOf(cid).by != me()
+          && newData().keys().hasOnly(['name', 'role', 'at', 'kg']) && str(newData().name, 20) && okName(newData().name) && newData().at == request.time
+          && ((newData().role == 'owner' && !exists(kPath(cid)) && kAfter(cid).by == me() && newData().kg == request.time)
+            || (newData().role == 'member' && exists(kPath(cid)) && kOf(cid).by != me() && newData().kg == kOf(cid).at
               && kAfter(cid).n == kOf(cid).n + 1
               && !exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(me())) && !blockedEither(kOf(cid).by)
               && (kOf(cid).mode == 'open'
                 || (kOf(cid).mode == 'ask' && get(/databases/$(database)/documents/clubs/$(cid)/asks/$(me())).data.get('ok', false) == true)
                 || (kOf(cid).mode == 'invite' && exists(/databases/$(database)/documents/clubs/$(cid)/invites/$(me()))))));
-        // Leave (not the owner), or the owner removes someone.
-        allow delete: if (verified() && uid == me() && resource.data.role != 'owner' && kAfter(cid).n == kOf(cid).n - 1)
-          || (verified() && kOwner(cid) && uid != me()) || isAdmin();
+        // Leave (not the owner), or the owner removes someone, or the owner clears their own when deleting the club.
+        // Anyone clears their own document left over from a deleted club (no count change).
+        allow delete: if (verified() && uid == me() && resource.data.role != 'owner' && kCur(cid, me()) && kAfter(cid).n == kOf(cid).n - 1)
+          || (verified() && kOwner(cid)) || isAdmin()
+          || (verified() && uid == me() && (!exists(kPath(cid)) || resource.data.get('kg', null) != kOf(cid).at));
       }
       // Join requests (ask clubs): you ask; the owner marks it ok; then you join yourself.
       match /asks/{uid} {
@@ -955,7 +968,7 @@ service cloud.firestore {
         allow list: if verified() && kOwner(cid);
         allow create: if verified() && notSusp() && uid == me() && kOf(cid).mode == 'ask' && kOf(cid).by != me() && !kMember(cid)
           && !exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(me())) && !blockedEither(kOf(cid).by)
-          && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && newData().name.size() > 0 && newData().at == request.time;
+          && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && okName(newData().name) && newData().at == request.time;
         allow update: if verified() && kOwner(cid) && changed().hasOnly(['ok']) && newData().ok == true;
         allow delete: if verified() && (uid == me() || kOwner(cid));
       }
@@ -964,7 +977,7 @@ service cloud.firestore {
         allow get: if verified() && (uid == me() || kOwner(cid));
         allow list: if verified() && kOwner(cid);
         allow create: if verified() && notSusp() && kOwner(cid) && isFriend(uid) && !blockedEither(uid)
-          && newData().keys().hasOnly(['byName', 'at']) && str(newData().byName, 20) && newData().at == request.time;
+          && newData().keys().hasOnly(['byName', 'at']) && str(newData().byName, 20) && okName(newData().byName) && newData().at == request.time;
         allow delete: if verified() && (uid == me() || kOwner(cid));
       }
       // People the owner removed: they cannot rejoin. Only the owner sees the list.
@@ -988,10 +1001,12 @@ service cloud.firestore {
     // city/{cityKey}/posts/{uid}_{postId}: a copy of one post its author chose to make public in their city. First name, city and
     // the post's words only (no photo, numbers or place). Expires after 30 days; the author or the admin deletes. No edits.
     match /city/{ck}/posts/{pid} {
-      allow get: if verified();
+      allow get: if verified() && (resource.data.exp > request.time || resource.data.by == me() || isAdmin());
       allow list: if verified() && request.query.limit <= 30;
       allow create: if verified() && notSusp() && ck.matches('^[a-z]+(-[a-z]+)*$') && ck.size() <= 40
         && pid.matches('^' + me() + '_[A-Za-z0-9_-]{1,60}$')
+        && get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.get('aud', 'crew') == 'crew'
+        && ck == newData().city.lower().replace('[^a-z]+', '-').replace('^-+|-+$', '')
         && newData().keys().hasOnly(['by', 'name', 'city', 'text', 'at', 'exp']) && newData().by == me()
         && okName(newData().name) && str(newData().name, 20) && str(newData().city, 60) && newData().city.size() > 0
         && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 140

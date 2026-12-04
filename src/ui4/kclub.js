@@ -49,6 +49,8 @@ export const ACTION = {
 const ms = w => (w && typeof w.toMillis === 'function' ? w.toMillis() : w instanceof Date ? w.getTime() : +w || 0);
 export const upcoming = (c, now) => (c.evs || []).filter(e => ms(e.when) > now).sort((a, b) => ms(a.when) - ms(b.when));
 export const pastEvs = (c, now) => (c.evs || []).filter(e => ms(e.when) <= now).sort((a, b) => ms(b.when) - ms(a.when));
+// One entry on the club list: the rules accept only these three fields, with the time as a date.
+export const evOf = ev => ({ id: String(ev.id).slice(0, 60), title: String(ev.title || '').slice(0, 60), when: new Date(ms(ev.when)) });
 // Adding an event keeps at most 10: every upcoming one first, then the most recent past ones.
 export function addEvent(evs, ev, now) {
   const all = (evs || []).filter(e => e.id !== ev.id).concat([ev]), up = upcoming({ evs: all }, now).slice(0, MAX_EVS);
@@ -67,8 +69,12 @@ export function dashStats(o) {
 // The writes for each action, as batch operations (f = the fb helpers: now, inc). The rules check these exact shapes.
 const P = cid => 'clubs/' + cid;
 export const createOps = (cid, b, uid, f) => [{ op: 'set', path: P(cid), data: Object.assign({}, b.pub, { at: f.now() }) },
-  { op: 'set', path: P(cid) + '/private/detail', data: b.det }, { op: 'set', path: P(cid) + '/members/' + uid, data: Object.assign({}, b.mem, { at: f.now() }) }];
-export const joinOps = (cid, uid, name, f) => [{ op: 'set', path: P(cid) + '/members/' + uid, data: { name: first(name), role: 'member', at: f.now() } }, { op: 'update', path: P(cid), data: { n: f.inc(1) } }];
+  { op: 'set', path: P(cid) + '/private/detail', data: b.det }, { op: 'set', path: P(cid) + '/members/' + uid, data: Object.assign({}, b.mem, { at: f.now(), kg: f.now() }) }];
+// kg is the club generation (the club's "at", as read): a member document left from an older club in the same slot does not count.
+// An approved request or an invite is cleared in the same write.
+export const joinOps = (cid, uid, name, f, o) => [{ op: 'set', path: P(cid) + '/members/' + uid, data: { name: first(name), role: 'member', at: f.now(), kg: o.kg } }, { op: 'update', path: P(cid), data: { n: f.inc(1) } }]
+  .concat(o.ask ? [{ op: 'delete', path: P(cid) + '/asks/' + uid }] : [], o.invite ? [{ op: 'delete', path: P(cid) + '/invites/' + uid }] : []);
+export const staleMember = (m, c) => !!m && (!c || !m.kg || ms(m.kg) !== ms(c.at));
 export const leaveOps = (cid, uid, f) => [{ op: 'delete', path: P(cid) + '/members/' + uid }, { op: 'update', path: P(cid), data: { n: f.inc(-1) } }];
 // The owner removes someone: they leave, and a "nope" note stops them joining again.
 export const removeOps = (cid, uid, f) => leaveOps(cid, uid, f).concat([{ op: 'set', path: P(cid) + '/nope/' + uid, data: { at: f.now() } }]);

@@ -25,6 +25,7 @@ export const leaveSilently = h => X.leaveClub(h, true);
 export const purgeMine = X.purgeMine;
 export const purgeKClubs = P8.purgeMine;
 export const openKClub = P8.openKClub;
+export const exportKClubs = P8.exportLines;
 export const hostNow = () => H.startHosting();
 export const onTab = () => { cs.seg = cs.seg || 'discover'; X.loadNearby(false); X.loadMine(false); P8.loadNear(false); P8.loadMine(); };
 const kindBlock = h => 'k-block--' + K.kindOf(h.kind)[3];
@@ -264,10 +265,10 @@ REG.views.clcheckin = t => {
   const now = Date.now(), open = K.checkinOpen(h, now), live = now >= h.when && now <= K.endsAt(h), names = det.names || {}, going = det.going || [], done = K.checkedOf(det), off = !online();
   const hero = `<section class="kf-hero kf-tint--peach" aria-label="Checked in"><p class="kf-card-eyebrow">${esc(h.title.toUpperCase())} · ${live ? 'LIVE NOW' : open ? 'CHECK-IN OPEN' : 'CHECK-IN CLOSED'}</p><p><span class="t-metric-l">${done.length}</span> <span class="t-callout">of ${going.length} checked in</span></p></section>`;
   const row = u => { const on = done.includes(u);
-    return `<div class="k-row k-row--static kf-checkrow">${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}<small>${[u === h.by ? 'Host' : isFriend(u) ? 'In your crew' : 'Going', K.paceOf(det, u) ? K.paceOf(det, u) + ' group' : ''].filter(Boolean).join(' · ')}</small></span>${on
+    return `<div class="k-row k-row--static kf-checkrow">${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}<small>${[u === h.by ? 'Host' : isFriend(u) ? 'In your crew' : 'Going', K.paceOf(det, u) ? K.paceOf(det, u) + ' group' : ''].filter(Boolean).map(esc).join(' · ')}</small></span>${on
       ? `<button type="button" class="kf-checkdone kf-press" ${act('clcheck', { id: h.id, uid: u })} aria-pressed="true" aria-label="${esc(names[u] || 'Member')} is checked in. Tap to undo."${!open || off ? ' disabled' : ''}>${icon('check', 18)}</button>`
       : small('Check in', 'clcheck', { d: { id: h.id, uid: u }, dis: !open || off, cls: 'k-btn--primary k-btn--small' })}</div>`; };
-  return page('Check-in', `${hero}${!open ? banner('', 'clock', 'Check-in opens an hour before the start and closes three hours after the end.') : off ? '<p class="k-help">Needs internet to check people in.</p>' : ''}<section aria-label="People going"><h3 class="k-group-title">Who’s going</h3><div class="k-list">${going.map(row).join('')}</div></section><p class="k-help">Only you, the host, see who checked in.</p>`);
+  return page('Check-in', `${hero}${!open ? banner('', 'clock', 'Check-in opens an hour before the start and closes three hours after the end.') : off ? '<p class="k-help">Needs internet to check people in.</p>' : ''}<section aria-label="People going"><h3 class="k-group-title">Who’s going</h3><div class="k-list">${going.map(row).join('')}</div></section><p class="k-help">You and the people going can see who checked in.</p>`);
 };
 REG.clicks.clcheck = async b => {
   const h = cs.byId[b.dataset.id], det = h && cs.det[h.id]; if (!det || !online()) return;

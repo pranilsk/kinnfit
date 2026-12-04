@@ -6,7 +6,7 @@ import {field,withError,banner,btn,navRow,page} from './core/forms.js';
 import {pwStrength} from './auth.js';
 
 // What deleting removes. The list is the single source for the step-1 copy (LC-08: group messages ARE deleted).
-export const DELETE_GONE='your profile, logs, posts, comments, messages you sent (including in group chats), plans, events you host, friends and partner link';
+export const DELETE_GONE='your profile, logs, posts, comments, messages you sent (including in group chats), plans, events you host, clubs you own, your place and messages in clubs you joined, posts you made public in your city, friends and partner link';
 export const DELETE_KEPT='Reports other people made about you are kept for up to 12 months, so we can act on them.';
 export const DELETE_STEPS=['Your logs','Chats and messages','Friends and requests','Posts and comments','Events, alerts and reports','Profile and sign-in'];
 

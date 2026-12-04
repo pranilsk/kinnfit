@@ -64,10 +64,27 @@ test('writes: create, join, leave and remove use the shapes the rules check', ()
   const f = { now: () => 'NOW', inc: n => 'inc' + n }, b = KC.build(form(), { me: 'alice', name: 'Alice Kumar' });
   const c = KC.createOps('alice_1', b, 'alice', f);
   assert.deepEqual(c.map(o => o.op + ' ' + o.path), ['set clubs/alice_1', 'set clubs/alice_1/private/detail', 'set clubs/alice_1/members/alice']);
-  assert.equal(c[0].data.at, 'NOW'); assert.equal(c[2].data.role, 'owner'); assert.ok(!('evs' in c[0].data), 'a new club has no event list');
-  const j = KC.joinOps('alice_1', 'bob', 'Bob Roy', f);
-  assert.deepEqual(j[0].data, { name: 'Bob', role: 'member', at: 'NOW' }); assert.deepEqual(j[1].data, { n: 'inc1' });
+  assert.equal(c[0].data.at, 'NOW'); assert.equal(c[2].data.role, 'owner'); assert.equal(c[2].data.kg, 'NOW', 'the owner carries the club generation'); assert.ok(!('evs' in c[0].data), 'a new club has no event list');
+  const j = KC.joinOps('alice_1', 'bob', 'Bob Roy', f, { kg: 'AT' });
+  assert.deepEqual(j[0].data, { name: 'Bob', role: 'member', at: 'NOW', kg: 'AT' }); assert.deepEqual(j[1].data, { n: 'inc1' }); assert.equal(j.length, 2);
+  // An approved request or an invite is cleared in the same write.
+  assert.deepEqual(KC.joinOps('alice_1', 'bob', 'Bob', f, { kg: 'AT', ask: true, invite: true }).slice(2).map(o => o.op + ' ' + o.path), ['delete clubs/alice_1/asks/bob', 'delete clubs/alice_1/invites/bob']);
   assert.deepEqual(KC.leaveOps('alice_1', 'bob', f).map(o => o.op + ' ' + o.path + ' ' + JSON.stringify(o.data || {})), ['delete clubs/alice_1/members/bob {}', 'update clubs/alice_1 {"n":"inc-1"}']);
   const r = KC.removeOps('alice_1', 'bob', f); assert.equal(r.length, 3); assert.equal(r[2].path, 'clubs/alice_1/nope/bob');
   assert.equal(KC.SUBS[KC.SUBS.length - 1], 'members', 'member documents are cleared on delete');
+});
+
+test('a member document from an older club in the same slot is stale', () => {
+  const at = { toMillis: () => 5000 };
+  assert.ok(!KC.staleMember({ kg: { toMillis: () => 5000 } }, { at }));
+  assert.ok(KC.staleMember({ kg: { toMillis: () => 4000 } }, { at }));
+  assert.ok(KC.staleMember({}, { at }), 'no generation: stale');
+  assert.ok(KC.staleMember({ kg: at }, null), 'the club is gone');
+  assert.ok(!KC.staleMember(null, { at }), 'no document: nothing to clear');
+});
+
+test('a club event entry is id, title (60 characters) and the time as a date', () => {
+  const e = KC.evOf({ id: 'h1', title: 'x'.repeat(80), when: 1767225600000, place: 'Gate 2' });
+  assert.deepEqual(Object.keys(e).sort(), ['id', 'title', 'when']);
+  assert.equal(e.title.length, 60); assert.ok(e.when instanceof Date); assert.equal(e.when.getTime(), 1767225600000);
 });
