@@ -46,13 +46,18 @@ const pendingReq = () => SO().reqIn.filter(r => C.reqInVisible(r, Date.now())).l
 const groupInviteCount = () => st.ginv.filter(g => C.ginvState(g, Date.now(), blocked()) === 'live').length;
 export const unreadChats = () => M.unreadCount();
 export function crewPage(force, club) {
-  if (force) st.seg = force; else if (club && st.seg === 'chats') st.seg = 'friends';
+  // v2 reskin (C5): Club · Crew shows Friends | Requests; the Chats tab shows Chats | Groups. Same bodies and routes.
+  const onChats = !club && (force === 'chats' || force === 'groups');
+  if (onChats) { if (st.seg !== 'chats' && st.seg !== 'groups') st.seg = force; }
+  else if (force) st.seg = force;
+  else if (club && (st.seg === 'chats' || st.seg === 'groups')) st.seg = 'friends';
+  const segs = SEGS.filter(s => (s[0] === 'chats' || s[0] === 'groups') === onChats);
   const n = { requests: pendingReq(), chats: M.unreadCount(), groups: groupInviteCount() };
-  const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Crew">${SEGS.map(s => `<button type="button" role="tab" aria-selected="${st.seg === s[0]}" ${act('seg', { v: s[0] })}>${s[1]}${n[s[0]] ? ` <span class="k-badge" aria-label="${n[s[0]]} new">${n[s[0]] > 9 ? '9+' : n[s[0]]}</span>` : ''}</button>`).join('')}</div>`;
+  const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="${onChats ? 'Chats' : 'Crew'}">${segs.map(s => `<button type="button" role="tab" aria-selected="${st.seg === s[0]}" ${act('seg', { v: s[0] })}>${s[1]}${n[s[0]] ? ` <span class="k-badge" aria-label="${n[s[0]]} new">${n[s[0]] > 9 ? '9+' : n[s[0]]}</span>` : ''}</button>`).join('')}</div>`;
   const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
   // v2 reskin (C1): Crew sits under the Club tab header; on the Chats tab the header reads Chats.
   const add = ibtn('plus', 'Add a friend', 'add');
-  const head = club ? A().clubHead(add) : A().tabHead(force === 'chats' ? 'Chats' : 'Crew', '', add);
+  const head = club ? A().clubHead(add) : A().tabHead(onChats ? 'Chats' : 'Crew', '', onChats ? '' : add);
   return head + seg + `<div class="k4-body" role="tabpanel">${offlineNote()}${body}</div>`;
 }
 function friendRowHTML(x) {
@@ -124,7 +129,7 @@ REG.clicks.cancelreq = async b => {
 };
 REG.clicks.reqmore = b => openSheet({ t: 'reqmore', uid: b.dataset.uid });
 REG.sheets.reqmore = s => { const r = SO().reqIn.find(x => x.from === s.uid) || {}; return sheet(r.fromName || 'Request', `<div class="k-list">${navRow('user', 'Preview profile', '', 'person', { uid: s.uid })}${navRow('flag', 'Report', '', 'reportperson', { uid: s.uid })}${navRow('ban', 'Block', 'They aren’t told', 'block', { uid: s.uid })}</div>`); };
-REG.clicks.seg = b => { st.seg = b.dataset.v; A().view.tab = st.seg === 'chats' ? 'chats' : 'people'; if (st.seg !== 'chats') A().view.clubSeg = 'crew'; A().render(); window.scrollTo(0, 0); A().announce(({ friends: 'Friends', requests: 'Requests', chats: 'Chats', groups: 'Groups' })[st.seg]); };
+REG.clicks.seg = b => { st.seg = b.dataset.v; const ch = st.seg === 'chats' || st.seg === 'groups'; A().view.tab = ch ? 'chats' : 'people'; if (!ch) A().view.clubSeg = 'crew'; A().render(); window.scrollTo(0, 0); A().announce(({ friends: 'Friends', requests: 'Requests', chats: 'Chats', groups: 'Groups' })[st.seg]); };
 
 // ---------------- add a friend (F7-02) and the person preview (F7-03) ----------------
 REG.clicks.add = () => { st.f.uname = ''; st.lk = { state: 'idle' }; push({ p: 'add' }); };

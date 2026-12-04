@@ -2161,6 +2161,10 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-crewhero .kf-nudge{min-height:56px;padding:6px 6px 6px 8px}
 .kf-crewhero .kf-nudge .k-av,.kf-crewhero .kf-nudge img{flex:none}
 .k-home>.kf-section{margin-top:var(--kf-s8)}
+/* ===================== Reskin C5: Chats and Inbox (31, 25) ===================== */
+.k-group-title{margin:var(--kf-s8) 0 0;font:600 .8125rem/1.2 var(--kf-font-body);letter-spacing:.04em;text-transform:uppercase;color:var(--kf-label-2)}
+.kf-link{border:0;background:none;cursor:pointer}
+.kf-inboxhead .kf-tabhead-act{align-self:center}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}

@@ -29,7 +29,7 @@ function needsYou() {
   Object.keys(cs.asks || {}).forEach(id => { const n = (cs.asks[id] || []).length, h = cs.byId && cs.byId[id]; if (n && h && h.by === me()) items.push(`<div class="k-row k-row--static k6-need">${icon('map-pin', 24)}<span class="k-row-main">${n} ${n === 1 ? 'person' : 'people'} asked to join ${esc(h.title)}<small>Club request</small></span><span class="k6-needbtns">${small('Review', 'alclub', {d: {id}})}</span></div>`); });
   return items;
 }
-REG.clicks.algroups = () => { closeAll(); st.seg = 'groups'; A().view.tab = 'friends'; A().render(); window.scrollTo(0, 0); };
+REG.clicks.algroups = () => { closeAll(); st.seg = 'groups'; A().view.tab = 'chats'; A().render(); window.scrollTo(0, 0); };
 REG.clicks.alclub = b => { A().openClub(b.dataset.id); };
 function row(n, seen) {
   const unread = AL.isUnread(n, seen), p = AL.phrase(n), nm = senderName(n), ic = kindIcon(n), muted = AL.mutedNow(X.prefs(), n.from, Date.now());
@@ -42,7 +42,8 @@ function row(n, seen) {
 export function alertsPage() {
   const so = SO(), seen = S().notifSeenAt || 0, list = X.notifs(), bk = AL.buckets(list, {seenAt: seen, blocked: S().blocked || []}), needs = needsYou();
   const info = A().pushInfo(), nothing = !needs.length && !bk.fresh.length && !bk.earlier.length;
-  const head = `<div class="top"><h1 class="ptitle">Alerts</h1><span class="k-topbtns">${ibtn('check', 'Mark all read', 'almarkall')}${ibtn('settings', 'Notification settings', 'alsettings')}</span></div>`;
+  // v2 reskin (C5, spec 25): Inbox, Large Title with a Mark all read link. Same actions (almarkall, alsettings).
+  const head = `<header class="kf-tabhead kf-inboxhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Inbox</h1></div><div class="kf-tabhead-act"><button type="button" class="kf-link" ${act('almarkall')}>Mark all read</button>${ibtn('settings', 'Notification settings', 'alsettings')}</div></header>`;
   let body = offlineNote();
   if (info.state === 'off' && !ls.get('kinn-alpush-dismiss')) body += banner('', 'bell', 'Phone notifications are off. Turn them on to hear about messages and plans.', `<button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="push">Turn on</button>${small('Not now', 'alpushno')}`);
   else if (info.state === 'install' && !ls.get('kinn-alpush-dismiss')) body += banner('', 'bell', 'On iPhone, add KinnFit to your Home Screen to get phone notifications.', `<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="sheet" data-sheet="install">Show me</button>${small('Not now', 'alpushno')}`);
