@@ -69,3 +69,14 @@ test('art: the service worker caches the helper and the above-the-fold art', () 
   assert.ok(sw.includes("'ui4/art.js'"));
   for (const f of ['assets/kinni/kinni-wave.webp', 'assets/3d/fire.webp']) assert.ok(sw.includes(`'${f}'`), f);
 });
+
+// ---------------- hard-coded colours (A5) ----------------
+test('colours: no per-element dark-theme colour overrides are left; dark comes from the tokens', () => {
+  const over = css.match(/:root\[data-theme="dark"\] [^{]+\{/g) || [];
+  assert.deepEqual(over, [':root[data-theme="dark"] .kinni::after{'], 'only the Kinni shadow differs by theme');
+  for (const old of ['#1E2A36', '#C2341A', '#FF8A6E', '#2A2320', '#A8370C', '#1F9E73', '#7A5CF0', '#D98A2B', '#7B6CFF', '#8B5CF6']) assert.ok(!css.includes(old), old);
+});
+test('colours: tab page colours and avatar tiles use the Ocean tokens', () => {
+  for (const [tab, page] of [['home', 'kin'], ['track', 'track'], ['chats', 'chats'], ['me', 'profile']]) assert.ok(css.includes(`#app[data-tab="${tab}"]{--pa:var(--kf-page-${page})}`), tab);
+  assert.ok(read('app.js').includes("const COLORS = ['var(--kf-tint-mint)','var(--kf-tint-peach)','var(--kf-tint-lavender)','var(--kf-tint-butter)','var(--kf-tint-sky)','var(--kf-tint-rose)'];"));
+});

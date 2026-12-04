@@ -233,7 +233,7 @@ const bmiOf = (kg,cm)=>kg/((cm/100)*(cm/100));
 const minHealthyKg = cm=>Math.ceil(18.5*(cm/100)*(cm/100)*10)/10;
 const pairId = (a,b)=>a<b?a+'_'+b:b+'_'+a;
 const rid = ()=>{const c='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';let s='';const a=crypto.getRandomValues(new Uint8Array(20));a.forEach(x=>s+=c[x%62]);return s;};
-const COLORS = ['var(--lime)','var(--peach)','var(--lav)','#FFD66B','#9EE6D0','#FFB3D9'];
+const COLORS = ['var(--kf-tint-mint)','var(--kf-tint-peach)','var(--kf-tint-lavender)','var(--kf-tint-butter)','var(--kf-tint-sky)','var(--kf-tint-rose)'];
 const colorFor = uid=>{let h=0;for(const c of String(uid))h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length];};
 function timeLabel(ms){if(!ms)return '';const d=new Date(ms);if(dayKey(d)===today())return d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});if(dayKey(d)===addDays(today(),-1))return 'Yesterday';return d.getDate()+' '+MON[d.getMonth()];}
 function authError(e){
@@ -1460,10 +1460,10 @@ let styleCache={};
 async function mapStyle(){
   const dark=isDark(); if(styleCache[dark]) return styleCache[dark];
   const url=CFG.mapStyle||'https://tiles.openfreemap.org/styles/positron';
-  if(url==='blank') return styleCache[dark]={version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':dark?'#0F0F14':'#F6F4EF'}}]};
+  if(url==='blank') return styleCache[dark]={version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':dark?'#0D111B':'#F3F6FB'}}]};
   const st=await (await fetch(url)).json();
-  const P=dark?{bg:'#0F0F14',water:'#1B2040',park:'#15241B',build:'#191921',road:'#2A2A38',minor:'#20202B',casing:'#0F0F14',text:'#A3A3B8',halo:'#0F0F14',rail:'#2C2C3A',border:'#3B3B4E'}
-              :{bg:'#F6F4EF',water:'#D6DBF6',park:'#E2ECC6',build:'#ECE5D8',road:'#FFFFFF',minor:'#FCFAF5',casing:'#E3DBCC',text:'#6E6A7C',halo:'#F6F4EF',rail:'#DCD4C4',border:'#C8C0DA'};
+  const P=dark?{bg:'#0D111B',water:'#1B2040',park:'#15241B',build:'#191921',road:'#2A2A38',minor:'#20202B',casing:'#0D111B',text:'#A3A3B8',halo:'#0D111B',rail:'#2C2C3A',border:'#3B3B4E'}
+              :{bg:'#F3F6FB',water:'#D6DBF6',park:'#E2ECC6',build:'#ECE5D8',road:'#FFFFFF',minor:'#FCFAF5',casing:'#E3DBCC',text:'#6E6A7C',halo:'#F3F6FB',rail:'#DCD4C4',border:'#C8C0DA'};
   (st.layers||[]).forEach(l=>{const id=l.id||'',p=l.paint=l.paint||{};
     if(l.type==='background') p['background-color']=P.bg;
     else if(l.type==='fill'){ if(/water/.test(id)) p['fill-color']=P.water; else if(/park|grass|wood|forest|green|landcover|pitch|cemetery|golf/.test(id)) p['fill-color']=P.park; else if(/building/.test(id)){p['fill-color']=P.build;delete p['fill-outline-color'];} else p['fill-color']=P.bg; }
