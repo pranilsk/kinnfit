@@ -369,7 +369,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[];S.kclubs=Array.isArray(u.kclubs)?u.kclubs:[];S.kasks=Array.isArray(u.kasks)?u.kasks:[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[];S.kclubs=Array.isArray(u.kclubs)?u.kclubs:[];S.cposts=Array.isArray(u.cposts)?u.cposts.filter(x=>x&&typeof x.p==='string'):[];S.kasks=Array.isArray(u.kasks)?u.kasks:[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -466,6 +466,7 @@ function startListeners(){
   unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();render();},err));
   watchNotifs();
   unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
+  setTimeout(()=>{try{P2.cleanCity(false);}catch(e){}},4000); // v2 E6: delete my Discover copies whose 30 days are up
   unsubs.push(P5.start()); // v4.0.0-alpha.6: my Clubs (hosting, going, requests) load in ui4/p5x.js
   unsubs.push(P7.start()); // v4.0.0-alpha.8: checks suspended/{me} again at most every 20 minutes while the app is open
   unsubs.push(P6.start()); // v4.0.0-alpha.7: challenges (invites), alert reminders, and the Alerts settings live in ui4/p6*.js
@@ -1067,7 +1068,8 @@ async function deleteAccount(pw,onStep){
     step(4);
     // Clubs: delete the ones you host, leave the ones you joined, and withdraw your requests (new-shape Clubs first, then any old-shape ones).
     try{await P5.purgeMine();}catch(e){}
-    try{await P5.purgeKClubs();}catch(e){} // v2 E5: delete clubs I own, leave the ones I joined, withdraw requests
+    try{await P5.purgeKClubs();}catch(e){}
+    try{await P2.cleanCity(true);}catch(e){} // v2 E6: my Discover copies // v2 E5: delete clubs I own, leave the ones I joined, withdraw requests
     try{await P6.purgeMine();}catch(e){} // v4.0.0-alpha.7: leave or end challenges, remove my scores and slots
     try{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:100});
       for(const h of hs){
@@ -2135,7 +2137,7 @@ function bindLayerForms(){
       else {const ti=(s.title||'').trim().slice(0,80);if(!ti){err.textContent='Say what you did.';busy.delete('win');return;}w.title=ti;}
       // Post first: if it fails the form and text are kept (Retry), and nothing is saved twice.
       const aud=P2.chosenAud(s), posting=s.post!==false;
-      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}));if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
+      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),{city:!!s.pubCity});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
@@ -2146,7 +2148,7 @@ function bindLayerForms(){
       // "Save without posting" on a photo keeps it on your profile with the audience Only me.
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
       if(saveOnly&&!online){err.textContent='A photo needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
-      const r=await P2.publishEvent('win-'+id,P2.photoEvent(note,s.photo,aud));if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
+      const r=await P2.publishEvent('win-'+id,P2.photoEvent(note,s.photo,aud),{city:!!s.pubCity});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
       busy.delete('win');view.sheet=null;renderLayer();render();
       if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
     }});}
@@ -2483,6 +2485,7 @@ P2.init({fb,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()
   openCompose:()=>openStoryCompose(),
   shareMyLink:async()=>{const t='Add me on KinnFit: my username is @'+(S.username||'')+'.';try{if(navigator.share){await navigator.share({text:t});}else{await navigator.clipboard.writeText(t);toast('Copied. Paste it in a message.');}}catch(e){}},
   shareWinEvent:id=>{const w=(S.wins||[]).find(x=>'win-'+x.id===id);if(w)shareWin(w);else toast('You can share a picture of your achievements.');},
+  openCityReport:(path,uid,text)=>{P7.openReport({title:'Report post',chat:'city',msg:path,about:uid,text:String(text||'').slice(0,200)});},
   openReport:(kind,uid,id,text)=>{P7.openReport({title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))});},
   openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;P7.openReport({title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')});},
   openBlock:uid=>{P4.click('block',{dataset:{uid}});},

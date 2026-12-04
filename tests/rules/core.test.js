@@ -4,7 +4,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, Timestamp, serverTimestamp, deleteField, where, writeBatch, collectionGroup, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, query, collection, limit, orderBy, Timestamp, serverTimestamp, deleteField, where, writeBatch, collectionGroup, arrayUnion, arrayRemove } from 'firebase/firestore';
 
 let env;
 const verified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: true }).firestore();
@@ -1837,4 +1837,28 @@ test('E5: club chat is for members only; the sender or the owner deletes', async
   await assertSucceeds(getDocs(collection(verified('bob'), 'clubs/alice_1/messages')));
   await assertFails(getDocs(collection(verified('carol'), 'clubs/alice_1/messages')));
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'clubs/alice_1/messages/m1')));
+});
+
+// ===== E6: Discover city feed (spec 62) =====
+const cp = (o = {}) => ({ by: 'alice', name: 'Alice', city: 'Bengaluru', text: 'went for a run 🏃', at: serverTimestamp(), exp: new Date(Date.now() + 29 * 864e5), ...o });
+test('E6: a city post is your own, first name and words only, and expires within 30 days', async () => {
+  const db = verified('alice');
+  await assertSucceeds(setDoc(doc(db, 'city/bengaluru/posts/alice_win-p1'), cp()));
+  await assertFails(setDoc(doc(db, 'city/bengaluru/posts/bob_win-p1'), cp())); // the id must start with your uid
+  await assertFails(setDoc(doc(db, 'city/bengaluru/posts/alice_win-p2'), cp({ by: 'bob' })));
+  await assertFails(setDoc(doc(db, 'city/bengaluru/posts/alice_win-p3'), cp({ photo: 'data:image/png;base64,x' }))); // no photo
+  await assertFails(setDoc(doc(db, 'city/bengaluru/posts/alice_win-p4'), cp({ area: 'Koramangala' }))); // no area
+  await assertFails(setDoc(doc(db, 'city/bengaluru/posts/alice_win-p5'), cp({ exp: new Date(Date.now() + 40 * 864e5) }))); // at most 30 days
+  await assertFails(setDoc(doc(db, 'city/bengaluru/posts/alice_win-p6'), cp({ text: 'x'.repeat(141) })));
+  await assertFails(setDoc(doc(db, 'city/Bengaluru!/posts/alice_win-p7'), cp()));
+  await assertFails(setDoc(doc(unverified('alice'), 'city/bengaluru/posts/alice_win-p8'), cp()));
+  await assertFails(updateDoc(doc(db, 'city/bengaluru/posts/alice_win-p1'), { text: 'changed' })); // no edits
+});
+test('E6: signed-in people read city posts in pages of 30; only the author or the admin deletes', async () => {
+  await seed('city/bengaluru/posts/alice_win-p1', { by: 'alice', name: 'Alice', city: 'Bengaluru', text: 'hi', at: 1, exp: new Date(Date.now() + 864e5) });
+  await assertSucceeds(getDocs(query(collection(verified('bob'), 'city/bengaluru/posts'), orderBy('at', 'desc'), limit(30))));
+  await assertFails(getDocs(query(collection(verified('bob'), 'city/bengaluru/posts'), limit(31))));
+  await assertFails(getDocs(query(collection(unverified('bob'), 'city/bengaluru/posts'), limit(30))));
+  await assertFails(deleteDoc(doc(verified('bob'), 'city/bengaluru/posts/alice_win-p1')));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'city/bengaluru/posts/alice_win-p1')));
 });

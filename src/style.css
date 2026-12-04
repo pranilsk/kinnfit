@@ -2269,6 +2269,15 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kc-stat b{font:700 1.75rem/1.1 var(--kf-font-display);color:var(--kf-label)}
 .kc-stat span{font:600 .9375rem/1.3 var(--kf-font-body);color:var(--kf-label)}
 .kc-stat small{font:400 .8125rem/1.3 var(--kf-font-body);color:var(--kf-label-2)}
+/* v2 E6: Kin segments and the Discover city feed (ui4/p2.js, feed.js) */
+.kc-kinseg{margin:var(--kf-s8) 0 var(--kf-s16)}
+.kc-cityhelp{display:flex;gap:var(--kf-s8);align-items:flex-start;margin:0 0 var(--kf-s12)}
+.kc-cityhelp svg{flex:none;margin-top:3px}
+.kc-citycard{display:flex;flex-direction:column;gap:var(--kf-s8)}
+.kc-cityhead{display:flex;align-items:center;gap:var(--kf-s12)}
+.kc-cityhead .k-row-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.kc-cityhead small{font:400 .8125rem/1.3 var(--kf-font-body);color:var(--kf-label-2)}
+.kc-citytext{margin:0;font:400 1rem/1.5 var(--kf-font-body);color:var(--kf-label);overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}

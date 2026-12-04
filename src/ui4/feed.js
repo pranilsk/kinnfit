@@ -269,7 +269,32 @@ export function composeExtrasHTML(s,o){
   const aud=AUD[s.aud]?s.aud:o.defaultAud;
   return `${audiencePickerHTML(aud,o)}
     <div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2nums">Show numbers</span><small>Distance, time, weight and reps appear on the post. Off by default.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!s.showNums}" aria-labelledby="k2nums" data-act="k2" data-k2="nums"><i></i></button></div>
+    ${o.city&&aud==='crew'?`<div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2city">Public in ${esc(o.city)}</span><small>Also show this post’s words and your first name to people in ${esc(o.city)} on Discover for 30 days. No photo, numbers or area. Off by default.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!s.pubCity}" aria-labelledby="k2city" data-act="k2" data-k2="pubcity"><i></i></button></div>`:''}
     <details class="k-details"><summary>Camera or photos blocked? How to allow</summary><p class="k-help">iPhone: Settings, then your browser or KinnFit, then Camera and Photos, then Allow. Android: tap the lock icon by the address, then Permissions, then allow Camera and Photos. You can still post without a photo.</p></details>
     <p class="k-help">Photos are shared with the audience you pick. Food, weight, water and sleep are never shared.</p>`;
 }
 export const compositeLabel=a=>AUD[a]?AUD[a].label:'Crew';
+
+// ---------- v2 E6 (spec 62): Kin segments and the Discover city feed ----------
+export function kinSegHTML(cur){
+  return `<div class="k-seg k4-seg kc-kinseg" role="tablist" aria-label="Kin">${[['crew','My crew'],['discover','Discover']].map(s=>`<button type="button" role="tab" aria-selected="${cur===s[0]}" data-act="k2" data-k2="kinseg" data-v="${s[0]}">${s[1]}</button>`).join('')}</div>`;
+}
+// p = {id, by, name, city, text, at}; o = {myUid, face(uid,name), when(ms), left(p) = days left}
+export function cityCardHTML(p,o){
+  const mine=p.by===o.myUid;
+  return `<article class="k-card kc-citycard"><header class="kc-cityhead">${o.face(p.by,p.name)}<span class="k-row-main"><b>${esc(p.name)}</b><small>${esc(p.city)} · ${esc(o.when(p.at))}${mine?' · yours, '+o.left(p)+(o.left(p)===1?' day':' days')+' left':''}</small></span><button type="button" class="k-iconbtn" data-act="k2" data-k2="citymenu" data-id="${esc(p.id)}" aria-label="Options for ${esc(p.name)}’s post">${icon('more',22)}</button></header><p class="kc-citytext">${esc(p.text)}</p></article>`;
+}
+export function cityFeedHTML(o){
+  if(!o.city) return `<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('map-pin',32)}</span><h2>Pick your area first</h2><p>Discover shows posts people in your city chose to make public. Set your area in Settings to see them.</p></section>`;
+  const head=`<p class="k-help kc-cityhelp">${icon('eye',14)}<span>Posts people in <b>${esc(o.city)}</b> chose to share with the city. Only their first name and words, for 30 days.</span></p>`;
+  if(o.offline&&!o.list.length) return head+`<section class="k-card k-quiet"><h2>Needs internet</h2><p>Connect to see Discover.</p></section>`;
+  if(o.loading&&!o.list.length) return head+'<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
+  if(o.err&&!o.list.length) return head+`<section class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>Couldn’t load Discover.</b><span>Try again.</span></span><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cityretry">Try again</button></section>`;
+  if(!o.list.length) return head+`<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('users',32)}</span><h2>Nothing in ${esc(o.city)} yet</h2><p>When you share a win, switch on “Public in ${esc(o.city)}” and it shows here.</p></section>`;
+  return head+`<div class="k-feed">${o.list.map(p=>cityCardHTML(p,o)).join('')}</div>`;
+}
+export function cityMenuHTML(p,o){
+  const mine=p.by===o.myUid;
+  return sheet(mine?'Your Discover post':p.name+'’s post',`<div class="k-list">${mine?rowBtn('cityremove','trash','Remove from Discover','Your post stays with your crew','','k-row--danger')
+    :rowBtn('cityhide','eye','Hide this post','Only for you','')+rowBtn('cityreport','flag','Report','','')+`<button type="button" class="k-row k-row--danger is-link" data-act="kc" data-kc="block" data-uid="${esc(p.by)}">${icon('ban',22)}<span class="k-row-main">Block ${esc(p.name)}</span></button>`}</div>`);
+}

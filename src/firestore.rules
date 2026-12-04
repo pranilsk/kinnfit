@@ -984,6 +984,22 @@ service cloud.firestore {
       }
     }
 
+    // ===== Discover city feed (v2 E6, spec 62) =====
+    // city/{cityKey}/posts/{uid}_{postId}: a copy of one post its author chose to make public in their city. First name, city and
+    // the post's words only (no photo, numbers or place). Expires after 30 days; the author or the admin deletes. No edits.
+    match /city/{ck}/posts/{pid} {
+      allow get: if verified();
+      allow list: if verified() && request.query.limit <= 30;
+      allow create: if verified() && notSusp() && ck.matches('^[a-z]+(-[a-z]+)*$') && ck.size() <= 40
+        && pid.matches('^' + me() + '_[A-Za-z0-9_-]{1,60}$')
+        && newData().keys().hasOnly(['by', 'name', 'city', 'text', 'at', 'exp']) && newData().by == me()
+        && okName(newData().name) && str(newData().name, 20) && str(newData().city, 60) && newData().city.size() > 0
+        && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 140
+        && newData().at == request.time && newData().exp is timestamp && newData().exp > request.time
+        && newData().exp <= request.time + duration.value(30, 'd') + duration.value(1, 'h');
+      allow delete: if (verified() && resource.data.by == me()) || isAdmin();
+    }
+
     match /chalslots/{uid} {
       allow read: if verified() && uid == me();
       allow create: if verified() && uid == me() && newData().keys().size() == 1 && newData().keys().hasOnly(['a', 'b', 'c'])
