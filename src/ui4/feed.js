@@ -133,7 +133,7 @@ export const quietDayHTML=()=>`<section class="k-card k-quiet"><span class="k-em
 export const feedErrorHTML=()=>`<section class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>Couldn’t load your feed.</b><span>Try again.</span><span class="k-banner-actions"><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="k2" data-k2="feedretry">Retry</button></span></span></section>`;
 export const caughtUpHTML=()=>`<div class="k-caughtup" role="status">${icon('check',20)}<b>You’re all caught up</b><span>That’s everything from the last 7 days.</span></div>`;
 export function offlineFeedBanner(updatedLabel){
-  return `<div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main"><b>Offline. Showing what was here earlier.</b><span>${updatedLabel?'Feed last updated '+esc(updatedLabel)+'. ':''}Reacting, commenting and posting need internet.</span></span></div>`;
+  return `<div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main"><b>Showing your feed from earlier.</b><span>${updatedLabel?'Feed last updated '+esc(updatedLabel)+'. ':''}Reacting, commenting and posting need internet.</span></span></div>`;
 }
 
 // ---------- feed card ----------

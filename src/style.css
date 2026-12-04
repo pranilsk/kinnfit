@@ -2184,6 +2184,12 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .profhead .cta.small.ghost{height:44px}
 /* Remaining v4 page titles (Partner, Couple) take the display type */
 .top .ptitle{font:800 1.75rem/1.2 var(--kf-font-display);letter-spacing:-.02em}
+/* ===================== Phase D1: offline banner (46); banner tints win over the base banner ===================== */
+.kf-banner.kf-tint--butter{background:var(--kf-tint-butter)} .kf-banner.kf-tint--rose{background:var(--kf-tint-rose)}
+.kf-banner.kf-tint--sky{background:var(--kf-tint-sky)} .kf-banner.kf-tint--mint{background:var(--kf-tint-mint)}
+.kf-banner p{margin:0;font:400 .9375rem/1.33 var(--kf-font-body)}
+.kf-offline{margin-bottom:var(--kf-s12)}
+.kf-offline p{color:var(--kf-label)} .kf-offline b{color:var(--ink);font-weight:700}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}

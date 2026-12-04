@@ -685,9 +685,11 @@ function tabHead(title,eyebrow,extra){return K.tabHeadHTML({page:pageOf(),eyebro
 // Club eyebrow: your own area (only you see it), else today's date.
 function clubEyebrow(){if(S.homeArea)return S.homeArea;const d=new Date();return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()];}
 function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='crew'?'crew':'clubs');}
+// Phase D (spec 46): offline banner under the tab header, butter tint, with the number of logs Firestore still holds.
+function offlineBanner(){return online?'':K.offlineBannerHTML(pendingWrites);}
 function header(title, sub, eyebrow){
   const st=syncText();
-  return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title:title||'KinnFit',actionsHTML:headIcons()})+(st?`<span class="syncpill" style="align-self:center;margin-top:-8px">${esc(st)}</span>`:'')+(title&&sub?`<p class="sub" style="margin-top:-6px">${sub}</p>`:'');
+  return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title:title||'KinnFit',actionsHTML:headIcons()})+offlineBanner()+(st?`<span class="syncpill" style="align-self:center;margin-top:-8px">${esc(st)}</span>`:'')+(title&&sub?`<p class="sub" style="margin-top:-6px">${sub}</p>`:'');
 }
 function vToday(){
   const T=targets(), d=dayTotals(today()), mins=weekMinutes(), pct=Math.min(100,Math.round(mins/150*100));
@@ -2482,7 +2484,7 @@ P2.init({fb,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()
   openReport:(kind,uid,id,text)=>{P7.openReport({title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))});},
   openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;P7.openReport({title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')});},
   openBlock:uid=>{P4.click('block',{dataset:{uid}});},
-  headerIcons:()=>headIcons(),extraBanners:()=>homeBanners()});
+  headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners()});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
 P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,

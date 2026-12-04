@@ -173,7 +173,7 @@ export function homeHTML(){
   let recap=''; const dow=d.getDay();
   if((dow===0||dow===6||dow===1)&&!A.ls.get('kinn-recap-'+weekKey())){ const r=recapData(); recap=F.recapCardHTML(r,{canShare:!!navigator.share,weightOn:s.recapWeight===true,hasWeight:r.weightChange!=null||Object.keys(s.weights||{}).length>1}); }
   const updated=Number(A.ls.get('kinn-feedat-'+u.uid))||0;
-  const off=!online()?F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
+  const off=!online()?A.offlineBanner()+F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
   return `<div class="k-home">${F.homeHeaderHTML({date:F.dateLine(d),greeting:F.greeting(d,A.myName()),icons:A.headerIcons()})}${off}
     ${F.storiesBarHTML({eyebrow:so.friends.length?'Your crew is moving':'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
     ${crew}${recap}${hasCrew&&!k.err?F.crewWinsHead():''}${body}${A.extraBanners()}</div>`;

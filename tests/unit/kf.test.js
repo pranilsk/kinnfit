@@ -137,3 +137,36 @@ test('empty and error states: Kinni curious and rest, Try again', () => {
   const e = K.kfErrorState({ retryAct: 'data-act="retry"', code: 'E12' });
   assert.ok(e.includes('kinni-rest.webp') && e.includes('Your data is safe') && e.includes('>Try again<') && e.includes('Code E12'));
 });
+
+// ---- Shell (Reskin C1) and offline banner (Phase D1): ui4/shell.js ----
+import * as SH from '../../src/ui4/shell.js';
+test('shell: tabs map to the existing routes and the right tab is active', () => {
+  assert.equal(SH.activeTabId({ tab: 'home' }), 'kin');
+  assert.equal(SH.activeTabId({ tab: 'people', clubSeg: 'crew' }), 'club');
+  assert.equal(SH.activeTabId({ tab: 'track' }), 'track');
+  assert.equal(SH.activeTabId({ tab: 'chats' }), 'chats');
+  assert.equal(SH.activeTabId({ tab: 'alerts' }), '');
+  assert.equal(SH.activeTabId({ tab: 'me' }), '');
+  const bar = SH.tabBarHTML({ tab: 'track' }, { club: 2, chats: 12 });
+  for (const r of ['data-tab="home"', 'data-tab="people"', 'data-tab="track"', 'data-tab="chats"', 'data-act="quick"']) assert.ok(bar.includes(r), r);
+  assert.ok(!bar.startsWith('<nav'), 'inner markup only: the nav lives in index.html');
+  assert.ok(/kf-tab--track"? aria-current="page"|kf-tab--track kf-press" aria-current="page"/.test(bar), 'Track is current');
+  assert.ok(bar.includes('9+') && bar.includes('Chats, more than 9 new'), 'badge caps at 9+');
+});
+test('shell: Plus sheet keeps every v4 log route', () => {
+  const s = SH.logSheetHTML({ online: true });
+  for (const q of ['food', 'gym', 'weight', 'water', 'sleep', 'run', 'activity', 'win']) assert.ok(s.includes(`data-q="${q}"`), q);
+  assert.ok(s.includes('data-act="opentimer"') && s.includes('data-act="openchallenges"'));
+  assert.ok(SH.logSheetHTML({ online: false }).includes('aria-disabled="true"'), 'sharing a win needs internet');
+  assert.ok(SH.logSheetHTML({ run: true }).includes('Back to your run'));
+});
+test('shell: Club segments route through friends / clubs', () => {
+  const c = SH.clubSegHTML('crew');
+  assert.ok(c.includes('data-tab="friends"') && c.includes('data-tab="clubs"') && /aria-selected="true"[^>]*data-tab="friends"/.test(c));
+});
+test('offline banner (spec 46): queued count, singular, and no count', () => {
+  assert.match(SH.offlineBannerHTML(2), /You’re offline[\s\S]*2 logs will sync when you’re back/);
+  assert.match(SH.offlineBannerHTML(1), /1 log will sync/);
+  const none = SH.offlineBannerHTML(0);
+  assert.ok(!/\d log/.test(none) && none.includes('saved on this phone') && none.includes('role="status"'));
+});

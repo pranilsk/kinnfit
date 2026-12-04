@@ -4,6 +4,7 @@
 // Routes are unchanged: Kin = view.tab 'home', Club = 'people' (Crew | Clubs), Track = 'track', Chats = 'chats',
 // Inbox = 'alerts', Profile = 'me'.
 import {icon} from './icons.js';
+import {i3d} from './art.js';
 import {esc} from './core/format.js';
 import {kfTabBar, kfSeg, kfIconBtn, kfAvatar, kfChip, kfChipRow, kfGrabber, kfSection, kfRow, kfList, kfTile} from './kf.js';
 
@@ -39,6 +40,11 @@ export function tabHeadHTML(o){
 // Club tab: Crew | Clubs. Routes through the existing friends / clubs tab aliases (normTab sets view.clubSeg).
 export function clubSegHTML(current){
   return kfSeg({options:[['crew','Crew'],['clubs','Clubs']],selected:current,label:'Club',act:v=>`data-act="tab" data-tab="${v==='crew'?'friends':'clubs'}"`});
+}
+// Offline banner (spec 46). pending = writes Firestore has queued on this phone.
+export function offlineBannerHTML(pending){
+  const n=pending|0;
+  return `<div class="kf-banner kf-tint--butter kf-offline" role="status">${i3d('signal',24)}<p><b>You’re offline</b><br>${n?`${n} ${n===1?'log':'logs'} will sync when you’re back.`:'Anything you log is saved on this phone and syncs when you’re back.'}</p></div>`;
 }
 // Track chips: Today · Food · Gym · Progress. Food and Gym open the existing P3 logging screens.
 export function trackSegHTML(current){
