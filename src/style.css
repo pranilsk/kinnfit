@@ -2248,6 +2248,12 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-reportcard h2,.kf-reportcard p{margin:0}
 .kf-replines{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:4px;color:var(--kf-label)}
 .kf-reportcard .kf-lockline svg{flex:none}
+/* ===================== Phase E4: levels and XP (51) ===================== */
+.kf-card.kf-streakcard.kf-levelcard{background:var(--kf-tint-mint)}
+.kf-levelcard .kf-card-eyebrow{color:var(--kf-ink-mint,var(--ink))}
+.kf-xp{display:flex;flex-direction:column;gap:6px}
+.kf-xp p,.kf-levelrow h2,.kf-levelrow p{margin:0}
+.kf-levelrow{gap:var(--kf-s8)}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}

@@ -365,6 +365,7 @@ async function loadAll(){
 function applyUserDoc(u){
   if(!u) return;
   S.closeFriends=Array.isArray(u.closeFriends)?u.closeFriends:[]; S.muted=Array.isArray(u.muted)?u.muted:[]; S.recapWeight=u.recapWeight===true; // v4.0.0-alpha.3
+  S.xp=u.xp&&typeof u.xp==='object'?{best:+u.xp.best||0,seen:+u.xp.seen||0}:{best:0,seen:0}; // v2 E4: best XP seen and the last level announced (owner-only)
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
@@ -699,7 +700,7 @@ function vToday(){
   const activeN=fr.filter(x=>statusOf(x.p).on).length;
   // v2 reskin (C2, spec 65/65b): week strip, Calories hero, Protein / Move / Water tiles, Up next. One top card at a time
   // (comeback before starter; both still run so the starter completion check is unchanged). Same numbers and routes as before.
-  const stk=P6.streakMilestoneCard(), cb=comebackCard(), sc=starterCard(), top=stk||cb||sc;
+  const stk=P6.streakMilestoneCard()||P6.levelUpCard(), cb=comebackCard(), sc=starterCard(), top=stk||cb||sc;
   return trackHead()+weekStrip()+caloriesHero(T,d)+todayTiles(T,d,mins)+upNextCard(T,d,needP)+top+runLauncher()+dailyCard()+`
   ${todayActsCard()}
   <div class="grid2">

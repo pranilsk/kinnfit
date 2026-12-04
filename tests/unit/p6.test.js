@@ -287,3 +287,16 @@ test('inbox sections (Phase D6, spec 25/25b): For you vs Updates by kind, newest
   assert.equal(s.unread, 3); // the reaction group (9), the club cancel (7) and the report update (6) are after seenAt 5
   assert.deepEqual(A.sections([], { seenAt: 0 }), { forYou: [], updates: [], unread: 0 });
 });
+test('levels and XP (Phase E4, spec 51): XP from logged days, workouts and full weeks; levels never go down', () => {
+  const keys = G.dayKeys('2026-12-14', 14);
+  const logged = new Set(keys); // 14 logged days in a row
+  const xp = G.xpFrom({ keys, logged: k => logged.has(k), workoutsOn: k => (k === '2026-12-10' ? 2 : 0) });
+  assert.equal(xp, 14 * 10 + 2 * 20 + 2 * 50); // two full 7-day runs
+  assert.equal(G.xpFrom({ keys, logged: () => false, workoutsOn: () => 0 }), 0);
+  assert.equal(G.levelOf(0).n, 1); assert.equal(G.levelOf(0).name, 'Starter');
+  const l = G.levelOf(1020); assert.equal(l.n, 5); assert.equal(l.name, 'Steady'); assert.equal(l.nextName, 'Unstoppable'); assert.equal(l.nextAt, 1500);
+  assert.ok(l.pct > 0 && l.pct < 1);
+  const top = G.levelOf(1e7); assert.ok(top.n >= 12 && top.nextAt > 1e7);
+  assert.equal(G.bestXp(800, 1020), 1020); assert.equal(G.bestXp(1500, 1020), 1500); assert.equal(G.bestXp(undefined, 30), 30);
+  assert.equal(G.levelUpTo(1020, 4), 5); assert.equal(G.levelUpTo(1020, 5), 0); assert.equal(G.levelUpTo(50, 0), 0); // level 1 is never announced
+});

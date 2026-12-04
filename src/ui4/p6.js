@@ -56,6 +56,30 @@ export function streakMilestoneCard() {
     return `<section class="kf-card kf-tint--peach kf-streakcard" aria-labelledby="k6stk">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LOGGING STREAK</p><h2 class="t-title2" id="k6stk">${m.n} days in a row!</h2><p class="t-callout">${m.isBest ? 'That’s your best streak yet.' : 'Your best is ' + m.best + ' days.'} Every day you log keeps it going.</p><div class="kf-streak" aria-label="Last 7 days, all logged">${days}</div><div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" data-act="k3" data-k3="log" data-q="win">Share with my crew</button><button type="button" class="kf-btn kf-btn--gray kf-btn--medium kf-press" ${act('streakok', { n: m.n })}>Keep going</button></div></section>`;
   } catch (e) { return ''; }
 }
+// ---------------- levels and XP (v2 E4, spec 51) ----------------
+// XP is worked out from the logs on this phone; the best total is kept on your own profile so levels never go down.
+function myXp() {
+  const Sx = S(), keys = G.dayKeys(today(), 180), w = G.workoutSeries(keys, Sx.sessions || [], Sx.acts || []), wOn = {};
+  w.forEach(p => { wOn[p.k] = p.v; });
+  const now = G.xpFrom({ keys, logged: k => A().activeOn(k), workoutsOn: k => wOn[k] || 0 }), st0 = Sx.xp || (Sx.xp = { best: 0, seen: 0 }), best = G.bestXp(st0.best, now);
+  if (best > st0.best && Sx.olderDone) { st0.best = best; A().saveUser({ xp: { best, seen: st0.seen } }); }
+  return best;
+}
+export function levelUpCard() {
+  try {
+    if (!S().olderDone) return '';
+    const xp = myXp(), n = G.levelUpTo(xp, (S().xp || {}).seen); if (!n) return '';
+    const L = G.levelOf(xp);
+    return `<section class="kf-card kf-tint--mint kf-streakcard kf-levelcard" aria-labelledby="k6lvl">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LEVEL UP</p><h2 class="t-title2" id="k6lvl">Level ${L.n} · ${esc(L.name)}</h2><p class="t-callout">You’ve earned ${fmt(L.xp)} XP by logging and moving. Next: Level ${L.n + 1} · ${esc(L.nextName)}.</p>${xpBar(L)}<div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" ${act('lvlok', { n })}>Keep going</button></div></section>`;
+  } catch (e) { return ''; }
+}
+const xpBar = L => `<div class="kf-xp"><div class="kf-bar" role="progressbar" aria-label="XP to the next level" aria-valuemin="${L.at}" aria-valuemax="${L.nextAt}" aria-valuenow="${L.xp}"><span style="width:${Math.round(L.pct * 100)}%"></span></div><p class="t-footnote kf-muted">${fmt(L.xp)} XP · Level ${L.n + 1} at ${fmt(L.nextAt)} XP</p></div>`;
+function levelCard() {
+  if (!S().olderDone) return '';
+  const L = G.levelOf(myXp());
+  return `<section class="kf-card kf-levelrow" aria-labelledby="k6lv"><p class="kf-card-eyebrow">YOUR LEVEL</p><h2 class="t-title3" id="k6lv">Level ${L.n} · ${esc(L.name)}</h2>${xpBar(L)}<p class="t-footnote kf-muted">You earn ${G.XP_DAY} XP for each day you log, ${G.XP_WORKOUT} for each workout or activity and ${G.XP_WEEK} for every 7 days in a row. Only you see your level.</p></section>`;
+}
+REG.clicks.lvlok = b => { const x = S().xp || (S().xp = { best: 0, seen: 0 }); x.seen = +b.dataset.n; A().saveUser({ xp: { best: x.best, seen: x.seen } }); A().render(); };
 REG.clicks.streakok = b => { ls.set('kinn-streak-seen-' + me(), String(b.dataset.n)); A().render(); };
 REG.clicks.passok = b => { ls.set('kinn-pass-seen-' + me(), b.dataset.day); A().render(); };
 REG.clicks.remskip = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().render(); };
@@ -140,7 +164,7 @@ function challengeEntry() {
 }
 export function progressHTML() {
   const chips = G.RANGES.map(r => chip(r[1], 'pgrange', ps.range === r[0], {v: r[0]})).join(''), mchips = G.METRICS.map(m => chip(m[1], 'pgmetric', ps.metric === m[0], {v: m[0]})).join('');
-  return `<div class="k4-body">${streakCard()}${challengeEntry()}
+  return `<div class="k4-body">${streakCard()}${levelCard()}${challengeEntry()}
     <section class="k-card" aria-label="Trends"><h2 class="k6-h2">Trends</h2>
       <div class="k-chips k5-scroll" role="group" aria-label="Range">${chips}</div><div class="k-chips k5-scroll" role="group" aria-label="What to chart">${mchips}</div>
       ${progressChart()}</section>${prCard()}${reportCard()}</div>`;
