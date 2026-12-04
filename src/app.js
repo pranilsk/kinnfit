@@ -1648,8 +1648,8 @@ function readWinForm(){
 }
 async function winImage(w){
   const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),sm=winSummary(w),ink='#16161D';
-  try{await document.fonts.load('800 80px Manrope');await document.fonts.load('600 40px Manrope');}catch(e){}
-  const F=(wt,px)=>`${wt} ${px}px Manrope, system-ui, sans-serif`;
+  try{await document.fonts.load('800 80px "Bricolage Grotesque"');await document.fonts.load('600 40px Figtree');}catch(e){}
+  const F=(wt,px)=>`${wt} ${px}px ${wt>=700?'"Bricolage Grotesque"':'Figtree'}, system-ui, sans-serif`;
   x.fillStyle=WIN_BG[w.type]||'#CDF56A';x.fillRect(0,0,W,H);
   x.fillStyle='rgba(255,255,255,.35)';x.beginPath();x.arc(W-120,260,320,0,Math.PI*2);x.fill();
   x.fillStyle=ink;x.font=F(800,72);x.textBaseline='alphabetic';x.fillText('kinnfit',80,140);

@@ -362,11 +362,11 @@ try { window.addEventListener('pagehide', () => Object.keys(pendingDel).forEach(
 // ---------------- share (F5-09) ----------------
 function cardSVG(a, spts) {
   const d = L.routePath(spts, 520, 300, 24), gps = a.dist > 0;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><rect width="600" height="600" fill="#101014"/><text x="40" y="70" fill="#C8F53C" font-family="Manrope,Arial,sans-serif" font-size="30" font-weight="800">kinnfit</text>
-    <text x="560" y="70" fill="#F5F3EF" font-family="Manrope,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="end">${esc(kindName(String(a.kind).toLowerCase()))}</text>
-    ${d ? `<g transform="translate(40,100)"><polyline points="${d}" fill="none" stroke="#C8F53C" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>` : `<text x="300" y="260" fill="#9494A0" font-family="Manrope,Arial,sans-serif" font-size="22" text-anchor="middle">Route hidden</text>`}
-    <text x="40" y="470" fill="#F5F3EF" font-family="Manrope,Arial,sans-serif" font-size="84" font-weight="800">${esc(gps ? L.kmStr(a.dist) : L.mmss(a.dur || a.min * 60))}</text>
-    <text x="40" y="540" fill="#B6B6C2" font-family="Manrope,Arial,sans-serif" font-size="30" font-weight="600">${esc(gps ? L.mmss(a.dur) + '  ·  ' + L.paceStr(a.dur, a.dist) + ' /km' : (a.kcal != null ? a.kcal + ' kcal' : ''))}</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><rect width="600" height="600" fill="#101014"/><text x="40" y="70" fill="#C8F53C" font-family="'Bricolage Grotesque',Arial,sans-serif" font-size="30" font-weight="800">kinnfit</text>
+    <text x="560" y="70" fill="#F5F3EF" font-family="Figtree,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="end">${esc(kindName(String(a.kind).toLowerCase()))}</text>
+    ${d ? `<g transform="translate(40,100)"><polyline points="${d}" fill="none" stroke="#C8F53C" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>` : `<text x="300" y="260" fill="#9494A0" font-family="Figtree,Arial,sans-serif" font-size="22" text-anchor="middle">Route hidden</text>`}
+    <text x="40" y="470" fill="#F5F3EF" font-family="'Bricolage Grotesque',Arial,sans-serif" font-size="84" font-weight="800">${esc(gps ? L.kmStr(a.dist) : L.mmss(a.dur || a.min * 60))}</text>
+    <text x="40" y="540" fill="#B6B6C2" font-family="Figtree,Arial,sans-serif" font-size="30" font-weight="600">${esc(gps ? L.mmss(a.dur) + '  ·  ' + L.paceStr(a.dur, a.dist) + ' /km' : (a.kcal != null ? a.kcal + ' kcal' : ''))}</text></svg>`;
 }
 function shareSheet(s) {
   const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(cardSVG(s.a, s.spts));
