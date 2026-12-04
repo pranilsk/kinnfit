@@ -2,6 +2,7 @@
 import * as K from './ui4/kf.js';
 import { i3d, I3D_NAMES, KINNI_POSES } from './ui4/art.js';
 import { icon } from './ui4/icons.js';
+import * as M from './ui4/motion.js';
 
 const sec = (title, html) => `<section class="ds-sec"><h2 class="t-title3">${title}</h2>${html}</section>`;
 const row = html => `<div class="ds-row">${html}</div>`;
@@ -53,6 +54,7 @@ function render() {
     sec('33 Tip · banner', K.kfTip('Log meals as you eat them; it takes a few seconds.') + K.kfBanner('Couldn’t save. Your log is on this phone and will sync when you’re back online.', { art: 'signal' }) + K.kfBanner('Quiet hours are on until 7 am.', { tone: 'butter', art: 'alarm' })),
     sec('34 Kinni', row(Object.keys(KINNI_POSES).map(p => K.kfKinni({ pose: p, size: 96 })).join(''))),
     sec('35 Icons', `<p class="t-foot kf-muted">Line icons (UI chrome)</p>${row(['users', 'pin', 'plus', 'pulse', 'chat', 'bell', 'search', 'back', 'chevron', 'check', 'close', 'fire', 'settings', 'lock', 'camera'].map(n => `<span title="${n}" style="color:var(--kf-label)">${icon(n, 24)}</span>`).join(''))}<p class="t-foot kf-muted">3D clay icons (meaning)</p><div class="ds-icons">${I3D_NAMES.map(n => `<span title="${n}">${i3d(n, 40, n)}</span>`).join('')}</div>`),
+    sec('Motion', `<p class="t-foot kf-muted">Tap Kinni to hop. Play a win for the burst. Reduced motion: ${M.reduced() ? 'on' : 'off'}.</p><div class="ds-win" id="ds-win">${K.kfKinni({ pose: 'celebrate', size: 120 })}</div>` + row(K.kfBtn({ label: 'Play a win', size: 'medium', act: 'data-ds="win"' }) + K.kfBtn({ label: 'Replay list', size: 'medium', style: 'tinted', act: 'data-ds="list"' }) + K.kfBtn({ label: 'Open a sheet', size: 'medium', style: 'gray', act: 'data-ds="sheet"' })) + `<div id="ds-list" class="kf-list">${['Breakfast', 'Lunch', 'Snacks', 'Dinner'].map(t => K.kfRow({ title: t, leading: { art: 'curry', tone: 'peach' }, act: 'data-x' })).join('')}</div>`),
     sec('Recipes', K.kfEmpty({ title: 'No chats yet', text: 'Join a Club or add a friend to start a chat.', actionsHTML: K.kfBtn({ label: 'Find a Club' }) + K.kfBtn({ label: 'Add a friend', style: 'surface' }) })
       + K.kfErrorState({ code: 'E-204', reportAct: 'data-x' }) + K.kfSkelList(3) + `<div style="text-align:center">${K.kfToast('Meal deleted', { action: 'Undo' })}</div>`
       + `<div class="ds-sheet">${K.kfConfirm({ title: 'Remove Rohan from your friends?', text: 'They won’t see your logs and you won’t see theirs.', confirm: 'Remove' })}</div>`),
@@ -61,6 +63,15 @@ function render() {
 }
 
 document.addEventListener('click', e => {
+  const d = e.target.closest('[data-ds]');
+  if (d) {
+    const what = d.getAttribute('data-ds');
+    if (what === 'win') { const w = document.getElementById('ds-win'); const k = w.querySelector('.kinni'); k.classList.remove('pop'); void k.offsetWidth; k.classList.add('pop'); M.winBurst(w); M.haptic(); }
+    if (what === 'list') { const l = document.getElementById('ds-list'); l.innerHTML = l.innerHTML; M.stagger(l); }
+    if (what === 'sheet') { const h = document.createElement('div'); h.id = 'ds-layer'; h.innerHTML = K.kfSheet('Log something', K.kfList(K.kfRow({ title: 'Food', leading: { art: 'curry', tone: 'peach' }, act: 'data-x' }) + K.kfRow({ title: 'Workout', leading: { art: 'dumbbell', tone: 'rose' }, act: 'data-x' })), { closeAct: 'data-ds="close"' }); document.body.appendChild(h); }
+    if (what === 'close') document.getElementById('ds-layer')?.remove();
+    return;
+  }
   const p = e.target.closest('[data-theme-pick]');
   if (p) { const v = p.getAttribute('data-theme-pick'); if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); render(); return; }
   const tab = e.target.closest('[data-ds-tab]');
@@ -71,3 +82,5 @@ document.addEventListener('click', e => {
   if (ch) ch.setAttribute('aria-pressed', ch.getAttribute('aria-pressed') !== 'true');
 });
 render();
+M.installMotion(document);
+M.stagger(document.getElementById('ds-list'));

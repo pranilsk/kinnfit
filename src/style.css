@@ -1987,3 +1987,50 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .ds-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}
 .ds-sheet{position:relative;height:300px;overflow:hidden;border-radius:24px;transform:translateZ(0)}
 .ds-sheet .kf-scrim,.ds-sheet .kf-sheet{position:absolute}
+.ds-win{position:relative;display:flex;justify-content:center;padding:24px 0}
+
+/* ===== Reskin B5: motion (01-foundations section 9). Tap = Soft squish, app = Soft spring. Transform and opacity only. ===== */
+:root{--kf-ease-spring:cubic-bezier(.34,1.56,.64,1);--kf-ease-out:cubic-bezier(.22,1,.36,1);--kf-dur-tap:320ms;--kf-dur-move:360ms;--kf-dur-fast:150ms;--kf-stagger:45ms;--kf-press-scale:.94}
+/* Soft squish on every tappable thing; rows squish less */
+.kf-press{transition:transform var(--kf-dur-tap) var(--kf-ease-spring)}
+.kf-press:active{transform:scale(var(--kf-press-scale));transition-duration:90ms}
+.k-btn,.k-chip,.k-tab,.k-iconbtn,.k-row.is-link,.chip,.k-react{transition:transform var(--kf-dur-tap) var(--kf-ease-spring),background var(--kf-dur-fast) ease,color var(--kf-dur-fast) ease,border-color var(--kf-dur-fast) ease}
+.k-btn:active,.k-chip:active,.k-tab:active,.k-iconbtn:active,.chip:active,.k-react:active{transform:scale(var(--kf-press-scale));transition-duration:90ms}
+.k-row.is-link:active{transform:scale(.98);transition-duration:90ms}
+/* Soft spring entrances, staggered 45 ms (style="--i:N", capped at 8) */
+.kf-enter{animation:kf-in var(--kf-dur-move) var(--kf-ease-spring) both;animation-delay:calc(var(--i,0) * var(--kf-stagger))}
+@keyframes kf-in{from{opacity:0;transform:translateY(12px) scale(.98)}}
+/* Sheets slide up 360 ms on a spring; the scrim fades in 200 ms */
+.kf-sheet,.k-sheet{animation:kf-sheet-in var(--kf-dur-move) var(--kf-ease-spring) both}
+.kf-scrim,.k-scrim{animation:kf-fade 200ms ease both}
+@keyframes kf-sheet-in{from{transform:translateY(100%)}}
+@keyframes kf-fade{from{opacity:0}}
+/* Toasts rise 12 px and fade in */
+.kf-toast,#toast>*{animation:kf-rise var(--kf-dur-move) var(--kf-ease-spring) both}
+@keyframes kf-rise{from{opacity:0;transform:translateY(12px)}}
+/* Kinni breathes, hops when tapped, and pops in for wins */
+@keyframes kinni-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.015)}}
+@keyframes kinni-hop{0%{transform:translateY(0)}40%{transform:translateY(-14px) scale(1.04)}100%{transform:none}}
+@keyframes kinni-pop{from{opacity:0;transform:scale(.85)}}
+.kinni img{animation:kinni-breathe 3.6s ease-in-out infinite;transform-origin:50% 90%}
+.kinni.hop img{animation:kinni-hop .5s var(--kf-ease-spring)}
+.kinni.pop{animation:kinni-pop 320ms var(--kf-ease-spring) both}
+.kf-kinni-tap{cursor:pointer}
+/* Win burst: icons fly out of the anchor (positioned by ui4/motion.js) */
+.kf-burst{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:5}
+.kf-burst img{position:absolute;left:0;top:0;opacity:0}
+/* Tab and screen changes: cross-fade + 12 px slide where View Transitions are supported */
+::view-transition-old(root){animation:kf-vt-out 200ms var(--kf-ease-out) both}
+::view-transition-new(root){animation:kf-vt-in var(--kf-dur-move) var(--kf-ease-spring) both}
+@keyframes kf-vt-out{to{opacity:0;transform:translateX(-12px)}}
+@keyframes kf-vt-in{from{opacity:0;transform:translateX(12px)}}
+/* Reduced motion: simple 150 ms fades, no bounce, no squish, Kinni still */
+@media (prefers-reduced-motion:reduce){
+  .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
+  .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}
+  .kf-sheet,.k-sheet{animation:kf-fade var(--kf-dur-fast) ease both}
+  .kf-scrim,.k-scrim{animation:kf-fade var(--kf-dur-fast) ease both}
+  .kinni img,.kinni.hop img{animation:none}
+  .kf-toggle,.kf-toggle i{transition:none}
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
+}

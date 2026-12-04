@@ -80,3 +80,37 @@ test('colours: tab page colours and avatar tiles use the Ocean tokens', () => {
   for (const [tab, page] of [['home', 'kin'], ['track', 'track'], ['chats', 'chats'], ['me', 'profile']]) assert.ok(css.includes(`#app[data-tab="${tab}"]{--pa:var(--kf-page-${page})}`), tab);
   assert.ok(read('app.js').includes("const COLORS = ['var(--kf-tint-mint)','var(--kf-tint-peach)','var(--kf-tint-lavender)','var(--kf-tint-butter)','var(--kf-tint-sky)','var(--kf-tint-rose)'];"));
 });
+
+// ---------------- motion (B5) ----------------
+test('motion: spring and timing tokens, squish, stagger, sheet slide, Kinni breathe', () => {
+  for (const t of ['--kf-ease-spring:cubic-bezier(.34,1.56,.64,1)', '--kf-dur-tap:320ms', '--kf-dur-move:360ms', '--kf-stagger:45ms', '--kf-press-scale:.94']) assert.ok(css.includes(t), t);
+  assert.ok(css.includes('.kf-press:active{transform:scale(var(--kf-press-scale))'));
+  assert.ok(css.includes('animation-delay:calc(var(--i,0) * var(--kf-stagger))'));
+  assert.ok(css.includes('@keyframes kf-sheet-in{from{transform:translateY(100%)}}'));
+  assert.ok(css.includes('.kinni img{animation:kinni-breathe 3.6s ease-in-out infinite'));
+});
+test('motion: reduced motion turns off squish, bounce and Kinni, keeping short fades', () => {
+  const blocks = css.split('@media (prefers-reduced-motion:reduce){');
+  const last = blocks[blocks.length - 1];
+  assert.match(last, /\.kf-press,\.kf-press:active[^{]*\{transform:none;transition:none\}/);
+  assert.match(last, /\.kinni img,\.kinni\.hop img\{animation:none\}/);
+  assert.match(last, /\.kf-enter[^{]*\{animation:kf-fade var\(--kf-dur-fast\) ease both\}/);
+});
+test('motion: only transform and opacity are animated by the new keyframes', () => {
+  for (const k of ['kf-in', 'kf-sheet-in', 'kf-rise', 'kinni-breathe', 'kinni-hop', 'kinni-pop', 'kf-vt-in', 'kf-vt-out']) {
+    const m = css.match(new RegExp('@keyframes ' + k + '\{([^@]*?)\}\}'));
+    assert.ok(m, k);
+    const props = [...m[1].matchAll(/([a-z-]+):/g)].map(x => x[1]);
+    for (const p of props) assert.ok(['transform', 'opacity'].includes(p), `${k} animates ${p}`);
+  }
+});
+test('motion helpers: no-ops without a page, so they are safe everywhere', async () => {
+  const M = await import('../../src/ui4/motion.js');
+  let ran = 0;
+  assert.equal(M.withTransition(() => { ran++; }), null);
+  assert.equal(ran, 1, 'the change still happens');
+  assert.equal(M.winBurst(null), 0);
+  assert.doesNotThrow(() => { M.stagger(null); M.kinniHop(null); M.haptic(); });
+  assert.equal(M.BURST_ICONS.length, 8);
+  for (const n of M.BURST_ICONS) assert.ok(A.I3D_NAMES.includes(n), n);
+});
