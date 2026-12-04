@@ -29,8 +29,8 @@ const kindBlock = h => 'k-block--' + K.kindOf(h.kind)[3];
 // ---------------- the Clubs tab ----------------
 export function clubsPage() {
   if (!cs.center) cs.center = X.defaultCenter();
-  const head = A().clubHead(ibtn('plus', 'Host a Club', 'clhost')); // v2 reskin (C1): Club tab header + Crew | Clubs
-  const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Clubs">${[['discover', 'Discover'], ['mine', 'My Clubs']].map(s => `<button type="button" role="tab" aria-selected="${cs.seg === s[0]}" ${act('clseg', { v: s[0] })}>${s[1]}</button>`).join('')}</div>`;
+  const head = A().clubHead(ibtn('plus', 'Host an event', 'clhost')); // v2 reskin (C1): Club tab header + Crew | Clubs
+  const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Events">${[['discover', 'Discover'], ['mine', 'Mine']].map(s => `<button type="button" role="tab" aria-selected="${cs.seg === s[0]}" ${act('clseg', { v: s[0] })}>${s[1]}</button>`).join('')}</div>`;
   return head + seg + `<div class="k4-body" role="tabpanel">${offlineNote()}${afterBanner()}${cs.seg === 'mine' ? mineBody() : discoverBody()}</div>`;
 }
 function afterBanner() {
@@ -58,32 +58,32 @@ function discoverBody() {
   const view = `<div class="k-seg k5-view" role="tablist" aria-label="View">${[['list', 'List'], ['map', 'Map']].map(s => `<button type="button" role="tab" aria-selected="${cs.mode === s[0]}" ${act('clmode', { v: s[0] })}>${s[1]}</button>`).join('')}</div>`;
   const dist = `<div class="k-chips k5-scroll" role="group" aria-label="Distance">${K.DISTANCES.map(d => chip('Within ' + d + ' km', 'cldist', f.maxKm === d, { v: d })).join('')}</div>`;
   const when = `<div class="k-chips k5-scroll" role="group" aria-label="When">${K.WHENS.map(w => chip(w[1], 'clwhen', f.when === w[0], { v: w[0] })).join('')}</div>`;
-  const kinds = `<div class="k-chips k5-scroll" role="group" aria-label="Kind of Club">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>`;
+  const kinds = `<div class="k-chips k5-scroll" role="group" aria-label="Kind of event">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>`;
   let body;
-  if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for Clubs. Clubs you joined are still in My Clubs.');
+  if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for events. Events you joined are still in Mine.');
   else if (cs.loading && !cs.rows.length) body = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
-  else if (cs.err && !cs.rows.length) body = empty('alert', 'Couldn’t load Clubs', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
-  else if (!list.length) body = empty('map-pin', 'No Clubs within ' + f.maxKm + ' km yet', 'Be the first. Start a run, a walk or a gym session and people nearby can join.', `<div class="k4-stack">${btn('Host a Club', 'clhost', { icon: 'plus' })}${f.maxKm < 50 ? ghost('Widen the search', 'clwiden') : ''}</div>`);
+  else if (cs.err && !cs.rows.length) body = empty('alert', 'Couldn’t load events', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
+  else if (!list.length) body = empty('map-pin', 'No events within ' + f.maxKm + ' km yet', 'Be the first. Start a run, a walk or a gym session and people nearby can join.', `<div class="k4-stack">${btn('Host an event', 'clhost', { icon: 'plus' })}${f.maxKm < 50 ? ghost('Widen the search', 'clwiden') : ''}</div>`);
   else body = cs.mode === 'map' ? mapBody(list) : `<div class="k5-list">${list.map(cardHTML).join('')}</div>`;
-  const count = list.length ? `<p class="k-help" role="status">${list.length} ${list.length === 1 ? 'Club' : 'Clubs'} within ${f.maxKm} km</p>` : '';
+  const count = list.length ? `<p class="k-help" role="status">${list.length} ${list.length === 1 ? 'Event' : 'Events'} within ${f.maxKm} km</p>` : '';
   return `<div class="k5-bar">${area}${view}</div>${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${dist}${when}${kinds}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${count}${body}
-    <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Clubs are always free.</p>`;
+    <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Events are always free.</p>`;
 }
 function mapBody(list) {
   const sel = cs.byId[cs.sel] && list.includes(cs.byId[cs.sel]) ? cs.byId[cs.sel] : list[0], i = list.indexOf(sel);
   cs.sel = sel.id;
-  return `<div class="k5-mapwrap"><div class="k5-map" id="k5map" tabindex="0" role="application" aria-label="Map of Clubs. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
+  return `<div class="k5-mapwrap"><div class="k5-map" id="k5map" tabindex="0" role="application" aria-label="Map of events. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
     <div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clzoom', { v: -1 })}${ibtn('target', 'Centre on the search area', 'clrecenter')}</div></div>
-    <div class="k5-car" aria-label="Clubs on the map"><div class="k5-carnav">${ibtn('back', 'Previous Club', 'clcar', { v: -1 })}<span class="k-help" role="status" aria-live="polite">Club ${i + 1} of ${list.length}</span>${ibtn('chevron', 'Next Club', 'clcar', { v: 1 })}</div>${cardHTML(sel)}</div>`;
+    <div class="k5-car" aria-label="Events on the map"><div class="k5-carnav">${ibtn('back', 'Previous event', 'clcar', { v: -1 })}<span class="k-help" role="status" aria-live="polite">Event ${i + 1} of ${list.length}</span>${ibtn('chevron', 'Next event', 'clcar', { v: 1 })}</div>${cardHTML(sel)}</div>`;
 }
 function mineBody() {
   const b = K.myBuckets(Object.values(cs.byId).filter(Boolean), X.ctx()), tabs = [['going', 'Going'], ['hosting', 'Hosting'], ['requested', 'Requested'], ['past', 'Past']];
-  const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="My Clubs">${tabs.map(t => `<button type="button" role="tab" aria-selected="${cs.mseg === t[0]}" ${act('clmseg', { v: t[0] })}>${t[1]}${b[t[0]].length ? ` <span class="k-badge" aria-label="${b[t[0]].length}">${b[t[0]].length}</span>` : ''}</button>`).join('')}</div>`;
-  const l = b[cs.mseg], msg = { going: 'No Clubs yet. Find one near you or host your own.', hosting: 'You aren’t hosting a Club. Host one and people nearby can join.', requested: 'No requests or waiting lists right now.', past: 'Clubs you went to or hosted show up here for 90 days.' }[cs.mseg];
-  const body = cs.mineLoading && !Object.keys(cs.byId).length ? '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>' : l.length ? `<div class="k5-list">${l.map(cardHTML).join('')}</div>` : empty('map-pin', 'Nothing here', msg, `<div class="k4-stack">${cs.mseg === 'hosting' || cs.mseg === 'going' ? btn('Host a Club', 'clhost', { icon: 'plus' }) : ''}${cs.mseg === 'going' ? ghost('Find Clubs', 'clseg', { d: { v: 'discover' } }) : ''}</div>`);
+  const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Mine">${tabs.map(t => `<button type="button" role="tab" aria-selected="${cs.mseg === t[0]}" ${act('clmseg', { v: t[0] })}>${t[1]}${b[t[0]].length ? ` <span class="k-badge" aria-label="${b[t[0]].length}">${b[t[0]].length}</span>` : ''}</button>`).join('')}</div>`;
+  const l = b[cs.mseg], msg = { going: 'No events yet. Find one near you or host your own.', hosting: 'You aren’t hosting an event. Host one and people nearby can join.', requested: 'No requests or waiting lists right now.', past: 'Events you went to or hosted show up here for 90 days.' }[cs.mseg];
+  const body = cs.mineLoading && !Object.keys(cs.byId).length ? '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>' : l.length ? `<div class="k5-list">${l.map(cardHTML).join('')}</div>` : empty('map-pin', 'Nothing here', msg, `<div class="k4-stack">${cs.mseg === 'hosting' || cs.mseg === 'going' ? btn('Host an event', 'clhost', { icon: 'plus' }) : ''}${cs.mseg === 'going' ? ghost('Find events', 'clseg', { d: { v: 'discover' } }) : ''}</div>`);
   return seg + body;
 }
-REG.clicks.clseg = b => { cs.seg = b.dataset.v; if (cs.seg === 'discover') X.loadNearby(false); else X.loadMine(true); redraw(); A().announce(cs.seg === 'mine' ? 'My Clubs' : 'Discover'); };
+REG.clicks.clseg = b => { cs.seg = b.dataset.v; if (cs.seg === 'discover') X.loadNearby(false); else X.loadMine(true); redraw(); A().announce(cs.seg === 'mine' ? 'Mine' : 'Discover'); };
 REG.clicks.clmseg = b => { cs.mseg = b.dataset.v; redraw(); };
 REG.clicks.clmode = b => { cs.mode = b.dataset.v; cs.mapMsg = ''; if (cs.mode === 'list') destroyMap(); redraw(); };
 REG.clicks.cldist = b => { cs.f.maxKm = +b.dataset.v; redraw(); };
@@ -181,9 +181,9 @@ function detOf(h) {
 const invitedBy = h => { const n = (SO().notifs || []).find(x => x.kind === 'hudinvite' && x.ref === 'hud:' + h.id); return n ? n.fromName || nm(n.from) : ''; };
 const closed = s => ['cancelled', 'ended', 'started', 'removed'].includes(s);
 REG.views.club = t => {
-  if (t.load && !cs.byId[t.id]) return page('Club', '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>');
+  if (t.load && !cs.byId[t.id]) return page('Event', '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>');
   const h = cs.byId[t.id];
-  if (!h || blocked().includes(h.by) || (h.by !== me() && X.away(h.by))) return page('Club', empty('map-pin', 'This Club isn’t available', 'It may have ended, been removed or be hidden because you blocked the host.', `<div class="k4-stack">${ghost('Back to Clubs', 'back')}</div>`));
+  if (!h || blocked().includes(h.by) || (h.by !== me() && X.away(h.by))) return page('Event', empty('map-pin', 'This event isn’t available', 'It may have ended, been removed or be hidden because you blocked the host.', `<div class="k4-stack">${ghost('Back to events', 'back')}</div>`));
   const s = stateOf(h), host = h.by === me(), member = s === 'in' || host || (['ended', 'cancelled'].includes(s) && (S().hMine || []).includes(h.id)), det = member ? detOf(h) || cs.det[h.id] || null : detOf(h), k = K.kindOf(h.kind), left = K.spotsLeft(h);
   const inv = !member && s === 'open' || s === 'ask' ? invitedBy(h) : '';
   let tchg = '';
@@ -192,16 +192,16 @@ REG.views.club = t => {
   const hero = `<div class="k-block ${kindBlock(h)} k5-hero"><span class="k5-herotop"><span class="k5-kind k5-kind--big" aria-hidden="true">${icon(k[2], 30)}</span>${tag ? `<span class="k-tag k5-herotag">${esc(tag)}</span>` : ''}</span><h2 class="k5-title">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><span>${esc(k[1])} · ${esc(A().planTime(h.when))} · ${h.dur} min</span></div>`;
   let notes = '';
   if (h.status === 'off') notes += banner('warn', 'alert', `<b>Cancelled by host.</b>${h.cx ? ' ' + esc(K.causeLabel(h.cx)) + '.' : ''}${h.cxm ? ' “' + esc(h.cxm) + '”' : ''}`);
-  else if (s === 'ended') notes += banner('', 'check', 'This Club has ended.');
-  else if (s === 'started' && !member) notes += banner('', 'clock', 'This Club has already started, so joining is closed.');
-  if (s === 'removed') notes += banner('warn', 'ban', 'You can’t join this Club.');
+  else if (s === 'ended') notes += banner('', 'check', 'This event has ended.');
+  else if (s === 'started' && !member) notes += banner('', 'clock', 'This event has already started, so joining is closed.');
+  if (s === 'removed') notes += banner('warn', 'ban', 'You can’t join this event.');
   if (s === 'asked' && cs.askDoc[h.id] === null && (S().hAsks || []).includes(h.id)) notes += banner('warn', 'alert', `Your request for ${esc(h.title)} wasn’t accepted.`);
   const facts = `<div class="k-list">
     <div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes${member && h.status !== 'off' ? '' : ''}</small></span>${member && h.status !== 'off' ? small('Add to calendar', 'clcal', { d: { id: h.id } }) : ''}</div>
     <div class="k-row k-row--static">${icon('map-pin', 22)}<span class="k-row-main">${esc(K.areaOf(h))}<small>${h.km != null ? esc(K.kmAbout(h.km)) + ' · ' : ''}${member ? 'Your exact spot is below' : 'Exact spot shared after you join'}</small></span></div>
     <div class="k-row k-row--static">${icon('users', 22)}<span class="k-row-main">${K.countOf(h)} of ${K.capOf(h)} going<small>${left ? left + (left === 1 ? ' spot' : ' spots') + ' left' : 'Full'}${K.waitOf(h) ? ' · ' + K.waitOf(h) + ' waiting' : ''}</small></span></div>
     ${(h.paces || []).length ? `<div class="k-row k-row--static">${icon('run', 22)}<span class="k-row-main">Pace groups<small>${esc(h.paces.join(' · '))} min/km. You pick one after you join.</small></span></div>` : ''}
-    <div class="k-row k-row--static">${icon(h.mode === 'ask' ? 'shield' : 'check', 22)}<span class="k-row-main">${h.mode === 'ask' ? 'Host approves each person' : 'Anyone can join'}<small>Clubs are always free.</small></span></div></div>`;
+    <div class="k-row k-row--static">${icon(h.mode === 'ask' ? 'shield' : 'check', 22)}<span class="k-row-main">${h.mode === 'ask' ? 'Host approves each person' : 'Anyone can join'}<small>Events are always free.</small></span></div></div>`;
   const hostCard = `<div class="k-list"><button type="button" class="k-row is-link" ${act('clhostcard', { id: h.id })}>${face(h.by, 44, h.byName)}<span class="k-row-main">Hosted by ${esc(K.hostFirst(h))}<small>${host ? 'That’s you' : 'Tap for options'}</small></span><span class="k-row-end">${icon('more', 22)}</span></button></div>`;
   const safe = !member && h.status !== 'off' && s !== 'ended' ? `<button type="button" class="k-row is-link k5-safe" ${act('clsafe', { id: h.id })}>${icon('shield', 22)}<span class="k-row-main">Meet in public places, tell a friend<small>Read the safety tips before you go</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>` : '';
   return page(h.title, `${inv ? banner('', 'users', `<b>${esc(first(inv))}</b> invited you.`) : ''}${notes}${tchg}${hero}${actionBlock(h, s, det)}${member && det ? memberBlock(h, det, s) : facts}${!member ? hostCard + safe : ''}${h.status === 'off' ? similarBlock(h) : ''}${s === 'ended' && member ? afterCard(h) : ''}`, { right: ibtn('more', 'More options', 'clmore', { id: h.id }), cls: 'k5-page' });
@@ -224,7 +224,7 @@ const waitPosOf = h => { const s = +ls.get('kinn-hwpos-' + me() + '-' + h.id) ||
 function hostBar(h) {
   const asks = (cs.asks[h.id] || []).length;
   return `${h.mode === 'ask' && asks ? banner('', 'users', `<b>${asks} ${asks === 1 ? 'person is' : 'people are'} waiting</b> to join.`, small('See requests', 'clreqs', { d: { id: h.id } })) : ''}
-    <div class="k4-actions">${small('Edit', 'cledit', { icon: 'edit', d: { id: h.id } })}${small('Cancel Club', 'clcancel', { icon: 'close', d: { id: h.id }, dis: !online() })}${h.mode === 'ask' ? small('Requests' + (asks ? ' (' + asks + ')' : ''), 'clreqs', { d: { id: h.id } }) : ''}</div>${!online() ? '<p class="k-help">Needs internet to edit or cancel.</p>' : ''}`;
+    <div class="k4-actions">${small('Edit', 'cledit', { icon: 'edit', d: { id: h.id } })}${small('Cancel event', 'clcancel', { icon: 'close', d: { id: h.id }, dis: !online() })}${h.mode === 'ask' ? small('Requests' + (asks ? ' (' + asks + ')' : ''), 'clreqs', { d: { id: h.id } }) : ''}</div>${!online() ? '<p class="k-help">Needs internet to edit or cancel.</p>' : ''}`;
 }
 function memberBlock(h, det, s) {
   const host = s === 'host', names = det.names || {}, going = det.going || [];
@@ -233,8 +233,8 @@ function memberBlock(h, det, s) {
     <div class="k4-actions"><a class="k-btn k-btn--ghost k-btn--small is-auto" href="${esc(K.mapsUrl(det.plat, det.plng))}" target="_blank" rel="noopener noreferrer">${icon('map-pin', 18)}Open in Maps</a>${small('Copy', 'clcopy', { icon: 'copy', d: { id: h.id } })}</div></div>`;
   const when = `<div class="k-list"><div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes · ${esc(K.areaOf(h))}</small></span>${h.status !== 'off' ? small('Add to calendar', 'clcal', { d: { id: h.id } }) : ''}</div></div>`;
   const people = `<section aria-label="Who’s going"><h3 class="k-group-title">Who’s going <span class="k-help">${going.length} of ${K.capOf(h)}</span></h3><div class="k-list">${going.map(u => `<button type="button" class="k-row is-link" ${act('clperson', { id: h.id, uid: u })}>${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}${(t => t ? `<small>${esc(t)}</small>` : '')([u === h.by ? 'Host' : u === me() ? 'You' : '', K.paceOf(det, u) ? K.paceOf(det, u) + ' group' : ''].filter(Boolean).join(' · '))}</span><span class="k-row-end">${u === me() ? '' : icon('more', 22)}</span></button>`).join('')}</div>${(det.waitlist || []).length && host ? `<p class="k-help">${det.waitlist.length} waiting for a spot.</p>` : ''}</section>`;
-  const chat = h.status === 'off' ? '' : `<div class="k4-stack">${btn(K.chatState(h, Date.now()) === 'closed' ? 'Club chat (closed)' : 'Club chat', 'clchat', { icon: 'chat', d: { id: h.id } })}${small('Invite friends', 'clinvite', { icon: 'share', d: { id: h.id } })}</div>`;
-  const leave = !host && h.status !== 'off' && K.endsAt(h) > Date.now() ? `<div class="k4-stack">${ghost('Leave Club', 'clleave', { d: { id: h.id }, dis: !online() })}</div>` : '';
+  const chat = h.status === 'off' ? '' : `<div class="k4-stack">${btn(K.chatState(h, Date.now()) === 'closed' ? 'Event chat (closed)' : 'Event chat', 'clchat', { icon: 'chat', d: { id: h.id } })}${small('Invite friends', 'clinvite', { icon: 'share', d: { id: h.id } })}</div>`;
+  const leave = !host && h.status !== 'off' && K.endsAt(h) > Date.now() ? `<div class="k4-stack">${ghost('Leave event', 'clleave', { d: { id: h.id }, dis: !online() })}</div>` : '';
   return spot + when + paceBlock(h, det) + (host && K.checkinOpen(h, Date.now()) ? checkinCard(h, det) : '') + people + chat + leave;
 }
 // ---------------- pace groups (v2 E2, spec 30): each member picks one; counts per group ----------------
@@ -278,14 +278,14 @@ REG.views.club.after = t => {
 };REG.leaves.club = t => { X.unwatchClub(t); try { if (cs.pinMap) cs.pinMap.remove(); } catch (e) { /* gone */ } cs.pinMap = null; };
 function similarBlock(h) {
   const l = X.discoverRows().filter(x => x.id !== h.id && x.kind === h.kind).slice(0, 3); if (!l.length) return '';
-  return `<section aria-label="Similar Clubs"><h3 class="k-group-title">Similar Clubs</h3><div class="k5-list">${l.map(cardHTML).join('')}</div></section>`;
+  return `<section aria-label="Similar events"><h3 class="k-group-title">Similar events</h3><div class="k5-list">${l.map(cardHTML).join('')}</div></section>`;
 }
 function afterCard(h) {
   if (cs.answered[h.id] === true) return banner('ok', 'check', 'Thanks. Your answer is private.');
   return `<div class="k-card"><h3 class="k-group-title">How was ${esc(h.title)}?</h3><p class="k-help">Only you see your answer. The host never does.</p>${btn('Answer in 10 seconds', 'clafter', { d: { id: h.id } })}</div>`;
 }
 REG.clicks.clack = b => { const h = cs.byId[b.dataset.id]; if (h) { ls.set('kinn-hack-' + h.id, String(h.tchg || Date.now())); draw(); } };
-REG.clicks.clcal = b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (!h || !d) return; const ev = K.calEvent(h, d); if (download(C.icsName(ev), C.icsText({ id: ev.id, title: ev.title, place: ev.place, when: ev.when }, { reminder: 60, durMin: ev.durMin }), 'text/calendar')) toast('Calendar file saved. Open it to add the Club.'); else toast('Couldn’t make the calendar file.'); };
+REG.clicks.clcal = b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (!h || !d) return; const ev = K.calEvent(h, d); if (download(C.icsName(ev), C.icsText({ id: ev.id, title: ev.title, place: ev.place, when: ev.when }, { reminder: 60, durMin: ev.durMin }), 'text/calendar')) toast('Calendar file saved. Open it to add the event.'); else toast('Couldn’t make the calendar file.'); };
 REG.clicks.clcopy = async b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (d) toast(await copyText(d.place + ' (' + d.plat + ', ' + d.plng + ')') ? 'Copied the meeting point.' : 'Couldn’t copy.'); };
 
 // ---------------- join, ask, wait, leave ----------------
@@ -307,7 +307,7 @@ REG.clicks.clleave = async b => { const h = cs.byId[b.dataset.id]; if (!h) retur
 
 // The safety card (F9-05): once per account, before the first join; re-readable from the Club page.
 REG.views.clsafe = t => {
-  const tips = ['Meet only in busy public places.', 'Tell a friend where you’re going and when.', 'Never pay anyone or share bank details. Clubs are free.', 'Leave any time. Report or block anyone from the Club page.'];
+  const tips = ['Meet only in busy public places.', 'Tell a friend where you’re going and when.', 'Never pay anyone or share bank details. Events are free.', 'Leave any time. Report or block anyone from the event page.'];
   return page('Before you meet', `<div class="k-block k-block--lav k5-safehero"><span class="k-empty-ic" aria-hidden="true" style="background:var(--k-surface)">${icon('shield', 32)}</span><h2 class="k5-title">Meet safely</h2></div>
     <ol class="k4-list k5-tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}<li>In an emergency in India, call <a href="tel:112"><b>112</b></a>.</li></ol>
     <p class="k-help">Read the <a href="guidelines.html" target="_blank" rel="noopener">community guidelines</a>.</p>
@@ -324,14 +324,14 @@ REG.sheets.clmore = s => {
   if (member && d && h.status !== 'off') rows.push(navRow('calendar', 'Add to calendar', '', 'clcal', { id: h.id }));
   if (member && d) rows.push(`<a class="k-row is-link" href="${esc(K.mapsUrl(d.plat, d.plng))}" target="_blank" rel="noopener noreferrer">${icon('map-pin', 22)}<span class="k-row-main">Open in Maps</span><span class="k-row-end">${icon('chevron', 20)}</span></a>`);
   if (member && h.status !== 'off') rows.push(navRow('share', 'Invite friends', '', 'clinvite', { id: h.id }));
-  if (!host) rows.push(navRow('flag', 'Report this Club', 'Wrong place, fees, or anything unsafe', 'clreport', { id: h.id }), navRow('flag', 'Report ' + K.hostFirst(h), '', 'clreporthost', { id: h.id }),
+  if (!host) rows.push(navRow('flag', 'Report this event', 'Wrong place, fees, or anything unsafe', 'clreport', { id: h.id }), navRow('flag', 'Report ' + K.hostFirst(h), '', 'clreporthost', { id: h.id }),
     `<button type="button" class="k-row k-row--danger is-link" ${act('clblockhost', { id: h.id })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(K.hostFirst(h))}</span></button>`);
-  if (member && !host && h.status !== 'off' && K.endsAt(h) > Date.now()) rows.push(`<button type="button" class="k-row k-row--danger is-link" ${act('clleave', { id: h.id })}>${icon('close', 22)}<span class="k-row-main">Leave Club</span></button>`);
+  if (member && !host && h.status !== 'off' && K.endsAt(h) > Date.now()) rows.push(`<button type="button" class="k-row k-row--danger is-link" ${act('clleave', { id: h.id })}>${icon('close', 22)}<span class="k-row-main">Leave event</span></button>`);
   if (host) rows.push(navRow('info', 'About hosting', 'Rules for hosts', 'clrules', {}));
-  return sheet('Club options', `<div class="k-list">${rows.join('')}</div>`);
+  return sheet('Event options', `<div class="k-list">${rows.join('')}</div>`);
 };
-REG.clicks.clreport = b => { const h = cs.byId[b.dataset.id]; if (h) { st.sheet = null; openReport({ title: 'Report Club', chat: 'club', msg: h.id, about: h.by, text: 'Club: ' + h.title + ' (' + K.areaOf(h) + ')' }); } };
-REG.clicks.clreporthost = b => { const h = cs.byId[b.dataset.id]; if (h) { st.sheet = null; openReport({ title: 'Report ' + K.hostFirst(h), chat: 'club', msg: h.id, about: h.by, text: 'Club host of ' + h.title }); } };
+REG.clicks.clreport = b => { const h = cs.byId[b.dataset.id]; if (h) { st.sheet = null; openReport({ title: 'Report event', chat: 'club', msg: h.id, about: h.by, text: 'Event: ' + h.title + ' (' + K.areaOf(h) + ')' }); } };
+REG.clicks.clreporthost = b => { const h = cs.byId[b.dataset.id]; if (h) { st.sheet = null; openReport({ title: 'Report ' + K.hostFirst(h), chat: 'club', msg: h.id, about: h.by, text: 'Event host of ' + h.title }); } };
 REG.clicks.clblockhost = b => { const h = cs.byId[b.dataset.id]; if (h) REG.clicks.block({ dataset: { uid: h.by } }); };
 REG.clicks.clhostcard = b => openSheet({ t: 'clhostcard', id: b.dataset.id });
 REG.sheets.clhostcard = s => { const h = cs.byId[s.id]; if (!h) return ''; const host = h.by === me(); return sheet('Hosted by ' + K.hostFirst(h), `<div class="k-list">${host ? navRow('info', 'About hosting', 'Rules for hosts', 'clrules', {}) : navRow('flag', 'Report ' + K.hostFirst(h), '', 'clreporthost', { id: h.id }) + `<button type="button" class="k-row k-row--danger is-link" ${act('clblockhost', { id: h.id })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(K.hostFirst(h))}</span></button>`}</div>`); };
@@ -339,13 +339,13 @@ REG.clicks.clperson = b => { const h = cs.byId[b.dataset.id], u = b.dataset.uid;
 REG.sheets.clperson = s => {
   const h = cs.byId[s.id], d = h && detOf(h); if (!h || !d) return ''; const n = (d.names || {})[s.uid] || 'Member', host = h.by === me();
   return sheet(n, `<div class="k-list">${navRow('flag', 'Report ' + n, '', 'clreportp', { id: h.id, uid: s.uid })}<button type="button" class="k-row k-row--danger is-link" ${act('clblockp', { id: h.id, uid: s.uid })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(n)}</span></button>
-    ${host && s.uid !== h.by ? `<button type="button" class="k-row k-row--danger is-link" ${act('clremove', { id: h.id, uid: s.uid })}>${icon('trash', 22)}<span class="k-row-main">Remove from Club</span></button>` : ''}</div>`);
+    ${host && s.uid !== h.by ? `<button type="button" class="k-row k-row--danger is-link" ${act('clremove', { id: h.id, uid: s.uid })}>${icon('trash', 22)}<span class="k-row-main">Remove from event</span></button>` : ''}</div>`);
 };
-REG.clicks.clreportp = b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (!d) return; st.sheet = null; openReport({ title: 'Report ' + (d.names || {})[b.dataset.uid], chat: 'club', msg: h.id, about: b.dataset.uid, text: 'Club attendee of ' + h.title }); };
+REG.clicks.clreportp = b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (!d) return; st.sheet = null; openReport({ title: 'Report ' + (d.names || {})[b.dataset.uid], chat: 'club', msg: h.id, about: b.dataset.uid, text: 'Event attendee of ' + h.title }); };
 REG.clicks.clblockp = async b => { const h = cs.byId[b.dataset.id], u = b.dataset.uid; if (!h) return; st.sheet = null; REG.clicks.block({ dataset: { uid: u } }); };
 REG.clicks.clremove = async b => {
   const h = cs.byId[b.dataset.id], d = h && detOf(h), u = b.dataset.uid; if (!h || !d) return; const n = (d.names || {})[u] || 'This person'; st.sheet = null; draw();
-  const ok = await confirmDialog({ title: 'Remove ' + n + '?', body: 'They’ll be told and can’t rejoin this Club.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true }); if (!ok) return;
+  const ok = await confirmDialog({ title: 'Remove ' + n + '?', body: 'They’ll be told and can’t rejoin this event.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true }); if (!ok) return;
   if (await X.removePerson(h, u)) toast(n + ' was removed.'); else toast('Couldn’t remove. Try again.'); draw();
 };
 REG.clicks.clinvite = b => openSheet({ t: 'clinvite', id: b.dataset.id });
@@ -379,14 +379,14 @@ function chatBody(t) {
 }
 function patchChat(t) { const el = document.getElementById('kcmsgs'); if (!el || top() !== t) return; const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; el.innerHTML = chatBody(t); if (stick) el.scrollTop = el.scrollHeight; }
 REG.views.clubchat = t => {
-  const h = cs.byId[t.id]; if (!h) return page('Club chat', '<p class="k-help">This chat isn’t available.</p>');
+  const h = cs.byId[t.id]; if (!h) return page('Event chat', '<p class="k-help">This chat isn’t available.</p>');
   const cstate = K.chatState(h, Date.now()), d = detOf(h);
-  const foot = cstate !== 'open' ? `<div class="k4-foot">${banner('', 'lock', cstate === 'cancelled' ? 'This Club was cancelled, so the chat is closed.' : K.CHAT_CLOSED)}</div>`
-    : `<div class="k4-foot"><form data-kcform="clsend" class="k4-composer" novalidate><label class="k-sr" for="kcin">Message</label><textarea id="kcin" rows="1" maxlength="1000" placeholder="Message the Club" class="k4-ta" data-kcin="clmsgdraft"></textarea><button type="submit" class="k-iconbtn k4-send" aria-label="Send">${icon('send', 24)}</button></form><div id="kcerr" class="k-error" role="alert" hidden></div></div>`;
+  const foot = cstate !== 'open' ? `<div class="k4-foot">${banner('', 'lock', cstate === 'cancelled' ? 'This event was cancelled, so the chat is closed.' : K.CHAT_CLOSED)}</div>`
+    : `<div class="k4-foot"><form data-kcform="clsend" class="k4-composer" novalidate><label class="k-sr" for="kcin">Message</label><textarea id="kcin" rows="1" maxlength="1000" placeholder="Message the event" class="k4-ta" data-kcin="clmsgdraft"></textarea><button type="submit" class="k-iconbtn k4-send" aria-label="Send">${icon('send', 24)}</button></form><div id="kcerr" class="k-error" role="alert" hidden></div></div>`;
   return `<div class="k-page k3-page k4-chatpage" role="dialog" aria-modal="true" aria-labelledby="kct">
-    <header class="k-page-head">${ibtn('back', 'Back', 'back')}<span class="k4-headbtn"><span class="k-row-main"><h1 id="kct" tabindex="-1">${esc(h.title)}</h1><small>${d ? (d.going || []).length : K.countOf(h)} going · Club chat</small></span></span></header>
+    <header class="k-page-head">${ibtn('back', 'Back', 'back')}<span class="k4-headbtn"><span class="k-row-main"><h1 id="kct" tabindex="-1">${esc(h.title)}</h1><small>${d ? (d.going || []).length : K.countOf(h)} going · event chat</small></span></span></header>
     ${!online() ? `<div class="k4-offline">${icon('wifi-off', 16)} Offline. Messages send when you’re back online.</div>` : ''}
-    <div id="kcmsgs" class="k4-msgs" role="log" aria-label="Club chat messages" tabindex="0">${chatBody(t)}</div>${foot}</div>`;
+    <div id="kcmsgs" class="k4-msgs" role="log" aria-label="Event chat messages" tabindex="0">${chatBody(t)}</div>${foot}</div>`;
 };
 REG.views.clubchat.after = t => { const m = document.getElementById('kcmsgs'); if (m) m.scrollTop = m.scrollHeight; };
 REG.inputs.clmsgdraft = v => { const t = top(); if (t && t.p === 'clubchat') t.draft = v; };
@@ -417,9 +417,9 @@ REG.clicks.clmsgdel = async b => { const t = top(), m = t && msgOf(t, b.dataset.
 // ---------------- after the Club (F9-17): one private answer per person ----------------
 export function openAfter(id) { const h = cs.byId[id]; if (!h) return; X.answered(id).then(a => { if (a) { toast('You already answered. Thanks.'); return; } push({ p: 'clafter', id, how: '', host: '', rep: false }); }); }
 REG.views.clafter = t => {
-  const h = cs.byId[t.id]; if (!h) return page('After the Club', '<p class="k-help">This Club isn’t available.</p>'); const host = h.by === me();
+  const h = cs.byId[t.id]; if (!h) return page('After the event', '<p class="k-help">This event isn’t available.</p>'); const host = h.by === me();
   const opt = (name, val, label, cur) => `<label class="k-opt"><input type="radio" name="${name}" value="${val}" data-kcin="${name}"${cur === val ? ' checked' : ''}><span class="k-opt-main"><b>${esc(label)}</b></span></label>`;
-  return page('After the Club', `<div class="k-block k-block--peach"><h2 class="k5-title">How was ${esc(h.title)}?</h2><span>Only you see your answer.</span></div>
+  return page('After the event', `<div class="k-block k-block--peach"><h2 class="k5-title">How was ${esc(h.title)}?</h2><span>Only you see your answer.</span></div>
     <fieldset class="k3-fs"><legend class="k-label">How did it go?</legend>${K.HOW.map(x => opt('claft', x[0], x[1], t.how)).join('')}</fieldset>
     ${t.how && t.how !== 'skip' && !host ? `<fieldset class="k3-fs"><legend class="k-label">Did ${esc(K.hostFirst(h))} show up?</legend>${opt('clhost', 'yes', 'Yes', t.host)}${opt('clhost', 'no', 'No', t.host)}</fieldset>` : ''}
     <div class="k4-stack">${btn('Send', 'clsendafter', { dis: !t.how || (t.how !== 'skip' && !host && !t.host) || t.busy || !online() })}${!host && isFriend(h.by) && t.how && t.how !== 'skip' ? ghost('Thank ' + K.hostFirst(h), 'clthank', { icon: 'heart', dis: t.thanked }) : ''}${ghost('Report a problem', 'clafterreport', { icon: 'flag' })}${host ? ghost('Host again', 'clagain', { d: { id: h.id }, icon: 'refresh' }) : ''}</div>${t.err ? err(t.err) : ''}${!online() ? '<p class="k-help">Needs internet.</p>' : ''}`);
@@ -433,5 +433,5 @@ REG.clicks.clsendafter = async () => {
   toast(r === 'ok' ? 'Thanks. Your answer is private.' : 'You already answered. Thanks.'); pop(); redraw();
 };
 REG.clicks.clthank = async () => { const t = top(), h = t && cs.byId[t.id]; if (!h) return; try { await A().sendNotifStrict(h.by, 'shout_' + h.id.slice(0, 20) + '_' + me(), { kind: 'shoutout', text: 'Thanks for hosting ' + h.title + '!' }); t.thanked = true; toast('Thank you sent.'); draw(); } catch (e) { toast('Couldn’t send the thank you.'); } };
-REG.clicks.clafterreport = () => { const t = top(), h = t && cs.byId[t.id]; if (!h) return; t.rep = true; openReport({ title: 'Report a problem', chat: 'club', msg: h.id, about: h.by, text: 'After Club: ' + h.title }); };
+REG.clicks.clafterreport = () => { const t = top(), h = t && cs.byId[t.id]; if (!h) return; t.rep = true; openReport({ title: 'Report a problem', chat: 'club', msg: h.id, about: h.by, text: 'After event: ' + h.title }); };
 REG.clicks.clagain = b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (!h || !d) return; pop(); H.startHosting({ copyOf: { h, d } }); };

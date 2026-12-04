@@ -880,7 +880,7 @@ function sheetHTML(){
       <button class="linkbtn" data-act="avphoto">Choose a different photo</button>`;
   } else if(s.type==='pushask'){
     inner=`<div class="pushask"><span class="pushbell" aria-hidden="true">🔔</span><h2>You’re all set! Want a nudge?</h2>
-      <ul class="pushlist"><li><b>Friends</b> — messages, comments, friend requests and Clubs</li><li><b>Gentle reminders</b> — breakfast, water and a walk, only when you haven’t logged them</li><li><b>Never spammy</b> — max 2 reminders a day, nothing after 10 pm. Change it any time in Settings.</li></ul>
+      <ul class="pushlist"><li><b>Friends</b> — messages, comments, friend requests and events</li><li><b>Gentle reminders</b> — breakfast, water and a walk, only when you haven’t logged them</li><li><b>Never spammy</b> — max 2 reminders a day, nothing after 10 pm. Change it any time in Settings.</li></ul>
       <button class="cta" data-act="pushyes">Turn on notifications ${ICON.arrow}</button></div>`;
   } else if(s.type==='install'){
     inner=installSheet();
@@ -931,7 +931,7 @@ function sheetHTML(){
       ${S.homeArea?'<button class="linkbtn" data-act="homearea" data-v="">Don’t count my workouts</button>':''}`;
   } else if(s.type==='blocked'){
     const list=S.blocked||[];
-    inner=`<h2>Blocked people</h2><span class="sub">They can’t message you, and you won’t see their posts or Clubs. Unblocking doesn’t make you friends again.</span>
+    inner=`<h2>Blocked people</h2><span class="sub">They can’t message you, and you won’t see their posts or events. Unblocking doesn’t make you friends again.</span>
       ${list.length?`<div class="list">${list.map(id=>{const n=(social.pubs[id]||{}).name||(view.blockNames||{})[id]||'Someone';return `<div class="item">${av(id,n,34)}<span class="grow name">${esc(n)}</span><button class="chip" data-act="unblock" data-uid="${esc(id)}">Unblock</button></div>`;}).join('')}</div>`:'<span class="small-note">You haven’t blocked anyone.</span>'}`;
   } else if(s.type==='settings'){
     inner=settingsSheet(s);
@@ -1351,7 +1351,7 @@ const STARTER=[
   ['story','social','Watch a friend’s story','home','Open stories'],
   ['fav','social','Star a favourite friend','friends','Pick friends'],
   ['plan','explore','Join or make a plan in a group','chats','Open chats'],
-  ['nearby','explore','Look through the Clubs (on 3 days)','nearby','Find a Club'],
+  ['nearby','explore','Look through events (on 3 days)','nearby','Find an event'],
   ['alerts','explore','Check notifications (on 3 days)','alerts','Open'],
   ['feedback','explore','Send feedback, an idea or a bug','feedback','Send feedback'],
   ['streak','explore','Log something 3 days in a row','today','Log today']

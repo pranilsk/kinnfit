@@ -5,7 +5,7 @@
 export const GROUPS = [
   {id: 'crew', label: 'Crew', help: 'Reactions, comments, shout-outs, friend requests', legacy: ['cmt', 'req']},
   {id: 'chats', label: 'Chats', help: 'Messages and groups', legacy: ['msg']},
-  {id: 'plans', label: 'Plans and Clubs', help: 'Plan changes, Club invites and changes', legacy: ['hud']},
+  {id: 'plans', label: 'Plans and events', help: 'Plan changes, event invites and changes', legacy: ['hud']},
   {id: 'partner', label: 'Partner', help: 'Link requests and changes', legacy: []},
   {id: 'chal', label: 'Challenges', help: 'Invites, joins and results', legacy: []},
   {id: 'rem', label: 'Reminders', help: 'Gentle nudges to log food or move', legacy: ['rem']},
@@ -90,7 +90,7 @@ export function phrase(n) {
   if (k === 'partner') return 'wants to link as your partner';
   if (k === 'partnered') return 'is now your partner on KinnFit';
   if (k === 'partner_end') return 'ended partner sharing';
-  if (k === 'hudinvite') return 'invited you to a Club';
+  if (k === 'hudinvite') return 'invited you to an event';
   if (k === 'group_invite') return n.text || 'invited you to a group';
   if (k === 'report' || k === 'report_update') return n.text || 'There is an update on your report';
   return n.text || '';

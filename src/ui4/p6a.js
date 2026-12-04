@@ -27,7 +27,7 @@ function needsYou() {
   if (so.partnerReq) items.push(`<div class="k-row k-row--static k6-need">${icon('heart', 24)}<span class="k-row-main">${esc(first(A().personName(so.partnerReq.from)))} wants to link as your partner<small>You choose what you share.</small></span><span class="k6-needbtns">${small('Review', 'cpin', {auto: true})}</span></div>`);
   (st.ginv || []).slice(0, 5).forEach(g => items.push(`<div class="k-row k-row--static k6-need">${icon('users', 24)}<span class="k-row-main">${esc(g.byName || 'Someone')} invited you to ${esc(g.gname || 'a group')}<small>Group invite</small></span><span class="k6-needbtns">${small('Review', 'algroups')}</span></div>`));
   CH.invitesFor(ps.inv, me(), now).forEach(c => items.push(`<div class="k-row k-row--static k6-need">${icon('trophy', 24)}<span class="k-row-main">${esc(c.title)}<small>${esc(first(A().personName(c.invby && c.invby[me()] || c.by)))} invited you · ${esc(CH.metricOf(c).label)}, ${c.target} ${esc(CH.metricOf(c).unit)}</small></span><span class="k6-needbtns">${btn('Accept', 'chaccept', {cls: 'k-btn--primary k-btn--small', auto: true, d: {id: c.id}, dis: !online() || ps.busy === 'acc' + c.id})}${small('Decline', 'chdecline', {d: {id: c.id}, dis: !online()})}</span></div>`));
-  Object.keys(cs.asks || {}).forEach(id => { const n = (cs.asks[id] || []).length, h = cs.byId && cs.byId[id]; if (n && h && h.by === me()) items.push(`<div class="k-row k-row--static k6-need">${icon('map-pin', 24)}<span class="k-row-main">${n} ${n === 1 ? 'person' : 'people'} asked to join ${esc(h.title)}<small>Club request</small></span><span class="k6-needbtns">${small('Review', 'alclub', {d: {id}})}</span></div>`); });
+  Object.keys(cs.asks || {}).forEach(id => { const n = (cs.asks[id] || []).length, h = cs.byId && cs.byId[id]; if (n && h && h.by === me()) items.push(`<div class="k-row k-row--static k6-need">${icon('map-pin', 24)}<span class="k-row-main">${n} ${n === 1 ? 'person' : 'people'} asked to join ${esc(h.title)}<small>Event request</small></span><span class="k6-needbtns">${small('Review', 'alclub', {d: {id}})}</span></div>`); });
   return items;
 }
 REG.clicks.algroups = () => { closeAll(); st.seg = 'groups'; A().view.tab = 'chats'; A().render(); window.scrollTo(0, 0); };
@@ -70,7 +70,7 @@ export function openNotice(n) {
   if (n.rd !== true && AL.isUnread(n, S().notifSeenAt || 0)) X.markRead(n, true);
   const k = String(n.kind || ''), ref = String(n.ref || '');
   if (k.startsWith('chal_')) { if (!ref.startsWith('chal:')) return false; REG.clicks.chlist(); return true; }
-  if (k.startsWith('club_')) { const id = ref.startsWith('hud:') ? ref.slice(4) : ''; if (id) A().openClub(id); else toast('That Club isn’t available any more.'); return true; }
+  if (k.startsWith('club_')) { const id = ref.startsWith('hud:') ? ref.slice(4) : ''; if (id) A().openClub(id); else toast('That event isn’t available any more.'); return true; }
   if (k === 'partner_end') { A().view.tab = 'couple'; A().render(); return true; }
   if (k === 'group_invite') { REG.clicks.algroups(); return true; }
   if (k.startsWith('report')) { const rid = ref.startsWith('rep:') ? ref.slice(4) : ''; if (rid && REG.clicks.myrep) REG.clicks.myrep({dataset: {id: rid}}); return true; } // v4.0.0-alpha.8: open the report's status page
