@@ -63,7 +63,7 @@ export function setupHTML(s,steps,ctx){
   if(k==='targets'){
     const T=ctx.T; if(!T) return wrap(s,steps,`<p>Loading…</p>`,back);
     return wrap(s,steps,`<h1 class="k-h1">Your daily target</h1>
-      <section class="k-block k-block--hero" aria-label="Daily target"><span class="k-help" style="color:#B6B6C2">Calories</span><span class="k-hero-num" style="font-size:34px;font-weight:800;letter-spacing:-.03em">${fmt(T.kLo)}–${fmt(T.kHi)} kcal</span><span class="k-help" style="color:#B6B6C2">Protein</span><span class="k-hero-num" style="font-size:28px;font-weight:800">${fmt(T.p)} g</span></section>
+      <section class="k-block k-block--hero" aria-label="Daily target"><span class="k-help" style="color:var(--kf-label-2)">Calories</span><span class="k-hero-num" style="font-size:34px;font-weight:800;letter-spacing:-.03em">${fmt(T.kLo)}–${fmt(T.kHi)} kcal</span><span class="k-help" style="color:var(--kf-label-2)">Protein</span><span class="k-hero-num" style="font-size:28px;font-weight:800">${fmt(T.p)} g</span></section>
       <p class="k-help">These are estimates, not medical advice. If you have a health condition, are pregnant, or are under a doctor’s care, ask them before changing how you eat.</p>
       ${T.capped?banner('warn','We kept your target above a safe minimum.'):''}
       ${nav('Looks right','setnext',{skip:['setback','Change my details']})}`,back);

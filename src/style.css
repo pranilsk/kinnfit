@@ -2081,6 +2081,76 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-btnrow>*{flex:1 1 auto}
 .kf-trackweek{margin:0 0 var(--kf-s4,4px)}
 @media (max-width:359px){.kf-ttile{padding:10px}.kf-ttile-v.t-metric-m{font-size:1.375rem}}
+/* ===================== Reskin C3: the v4 (k-*) and v3 components take the v2 look =====================
+   Same markup and routes; only the look changes, so every Track, Crew, Clubs, settings and safety screen follows. */
+/* Buttons: pill, Figtree 600, accent primary, gray secondary (no outlines) */
+.k-btn{min-height:52px;padding:0 20px;border:0;border-radius:var(--kf-r-full);font:600 .9375rem/1.33 var(--kf-font-body);letter-spacing:-.23px}
+.k-btn--small{min-height:44px;padding:0 16px;font-size:.9375rem}
+.k-btn--primary,.k-btn--volt{background:var(--kf-accent);color:var(--kf-on-accent)}
+.k-btn--ink{background:var(--kf-label);color:var(--kf-bg)}
+.k-btn--ghost{background:var(--kf-fill-3);color:var(--kf-label);border:0}
+.k-btn--danger{background:var(--kf-danger-text);color:#FFFFFF}
+.k-btn--ghost.k3-danger{background:color-mix(in srgb,var(--kf-danger-text) 12%,transparent);color:var(--kf-danger-text)}
+.k-btn:disabled,.k-btn[aria-disabled="true"]{background:var(--kf-fill-3);color:var(--kf-label-3);border:0;opacity:.6}
+.cta{height:52px;border-radius:var(--kf-r-full);background:var(--kf-accent);color:var(--kf-on-accent);font:600 .9375rem/1.33 var(--kf-font-body);padding:0 20px}
+.linkbtn{color:var(--kf-accent-text,var(--kf-accent));font-weight:600;text-decoration:none}
+/* Chips: filled pills, selected = inverse */
+.k-chip,.chip{border:0;background:var(--kf-fill-3);color:var(--kf-label);font:600 .9375rem/1.2 var(--kf-font-body);letter-spacing:-.23px;border-radius:var(--kf-r-full);padding:0 16px}
+.k-chip[aria-pressed="true"],.k-chip.is-on,.chip[aria-pressed="true"]{background:var(--kf-label);color:var(--kf-bg)}
+.k-chip[aria-pressed="true"]::before{display:none}
+/* Segmented control */
+.k-seg{gap:4px;padding:4px;border-radius:var(--kf-r-full);background:var(--kf-fill-3)}
+.k-seg button{min-height:38px;border-radius:var(--kf-r-full);font:600 .9375rem/1.2 var(--kf-font-body);letter-spacing:-.23px;color:var(--kf-label-2)}
+.k-seg button[aria-selected="true"],.k-seg button[aria-current="true"],.k-seg button[aria-pressed="true"],.k-seg button.is-on{background:var(--kf-surface);color:var(--kf-label);font-weight:600;box-shadow:var(--kf-shadow-float)}
+.k-seg.is-scroll button{font-size:.875rem}
+/* Fields */
+.k-label{font:400 .8125rem/1.38 var(--kf-font-body);color:var(--kf-label-2)}
+.k-input{min-height:50px;border:0;border-radius:var(--kf-r-md);background:var(--kf-surface);box-shadow:inset 0 0 0 1px var(--kf-separator);color:var(--kf-label);font:400 1rem/1.3 var(--kf-font-body)}
+.k-input::placeholder{color:var(--kf-label-3)}
+.k-input:focus{outline:none;box-shadow:0 0 0 2px var(--kf-accent)}
+.k-input[aria-invalid="true"]{box-shadow:0 0 0 2px var(--kf-danger-text)}
+.k-help{font:400 .8125rem/1.38 var(--kf-font-body);color:var(--kf-label-2)}
+/* Cards, lists and rows */
+.k-card,.card{background:var(--kf-surface);color:var(--kf-label);border:0;border-radius:var(--kf-r-lg);padding:var(--kf-s20)}
+.block,.k-block{border-radius:32px}
+.k-list{background:var(--kf-surface);border:0;border-radius:var(--kf-r-lg)}
+.k-row{position:relative;min-height:52px;padding:10px 16px;border-bottom:0;color:var(--kf-label);font:400 1.0625rem/1.29 var(--kf-font-body);letter-spacing:-.43px}
+.k-row+.k-row::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--kf-separator)}
+.k-row small{font:400 .9375rem/1.33 var(--kf-font-body);color:var(--kf-label-2);letter-spacing:0}
+.k-row .k-row-end,.k-row-val{color:var(--kf-label-3)}
+.k-row--danger,.k-row--danger .k-row-main{color:var(--kf-danger-text)}
+.k-switchrow{border:0;border-radius:var(--kf-r-lg);background:var(--kf-surface)}
+/* Switch = v2 toggle (51 x 31, green when on) */
+.k-switch{width:51px}
+.k-switch::before{left:0;right:0;height:31px;margin-top:-15.5px;border:0;border-radius:16px;background:var(--kf-fill-3)}
+.k-switch i{left:2px;width:27px;height:27px;margin-top:-13.5px;background:#FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.k-switch[aria-checked="true"]::before{background:var(--kf-success)}
+.k-switch[aria-checked="true"] i{left:22px;background:#FFFFFF}
+/* Banners: soft tint, no stripe */
+.k-banner{border-left:0;border-radius:var(--kf-r-lg);background:var(--kf-tint-sky);color:var(--kf-label);font:400 .9375rem/1.33 var(--kf-font-body)}
+.k-banner>svg{color:var(--kf-ink-sky)}
+.k-banner--ok{background:var(--kf-tint-mint)} .k-banner--ok>svg{color:var(--kf-ink-mint)}
+.k-banner--warn{background:var(--kf-tint-butter)} .k-banner--warn>svg{color:var(--kf-ink-butter)}
+.k-banner--error{background:var(--kf-tint-rose)} .k-banner--error>svg{color:var(--kf-ink-rose)}
+.tip{border-radius:var(--kf-r-lg);background:var(--kf-tint-peach);color:var(--kf-label);font:400 .9375rem/1.4 var(--kf-font-body)}
+/* Empty states and headings */
+.k-empty-ic{background:var(--kf-tint-lavender);color:var(--kf-ink-lavender)}
+.k-empty h1,.k-empty h2{font:800 1.375rem/1.27 var(--kf-font-display);letter-spacing:-.02em}
+.k-empty p{font:400 .9375rem/1.4 var(--kf-font-body);color:var(--kf-label-2)}
+.k-h2{font:700 1.25rem/1.25 var(--kf-font-display);letter-spacing:-.02em;color:var(--kf-label)}
+/* Pushed screens: the v2 nav bar (translucent, display title) */
+.k-page:not(.k3-dark){background:var(--kf-bg)}
+.k-page-head{background:var(--kf-bar);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);padding:var(--kf-s8) var(--kf-s12)}
+.k-page-head h1{font:700 1.25rem/1.2 var(--kf-font-display);letter-spacing:-.02em}
+.k-page-head .k-iconbtn{border-radius:50%}
+.k-page-body p{font:400 1rem/1.45 var(--kf-font-body)}
+.k-page-body a{color:var(--kf-accent-text,var(--kf-accent))}
+/* Hero blocks: the v4 black "immersive" hero becomes the v2 peach tint card (spec 22, 57, 65). The immersive tokens are
+   re-pointed inside the hero so its text, numbers and bars follow. Live run/workout screens (.k3-dark) stay dark. */
+.k-block--hero,.k-hero{--kf-imm-bg:var(--kf-tint-peach);--kf-imm-label:var(--kf-label);--kf-imm-label-2:var(--kf-label-2);--kf-imm-highlight:var(--kf-ink-peach);--k-volt-on-dark:var(--kf-ink-peach);background:var(--kf-tint-peach);color:var(--kf-label);border:0;border-radius:32px}
+.k3-page .k-block--hero{border:0}
+.k3-hero .k-progress{background:color-mix(in srgb,var(--kf-label) 10%,transparent)}
+.k-hero-title{font:800 1.25rem/1.25 var(--kf-font-display)}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}
