@@ -29,6 +29,7 @@ export async function startHosting(o) {
   if (!online()) { toast('Needs internet to host an event.'); return; }
   const lim = await X.hostLimit().catch(() => ({ key: 'a', live: 0 }));
   if (!lim.key) { toast('You can host up to ' + K.MAX_HOST + ' upcoming events. Cancel or finish one to host another.'); return; }
+  cs.forClub = (o && o.forClub) || ''; // v2 E5: an event started from a club goes on the club's list
   cs.hf = blankForm(o); cs.hedit = null; cs.herr = {}; cs.hshow = false; cs.hdirty = !!(o && o.copyOf);
   if (!X.rulesSeen()) push({ p: 'clrules', first: true }); else push({ p: 'clh1' });
 }
@@ -159,6 +160,7 @@ REG.clicks.clpublish = async () => {
   const r = await X.createClub(asForm(cs.hf)); t.busy = false;
   if (r.error === 'limit') { t.full = true; draw(); return; }
   if (r.error) { t.err = r.error === 'denied' ? 'That couldn’t be published. Check the details and try again. Your event is kept here.' : 'Couldn’t publish. Check your connection and try again. Your event is kept here.'; draw(); return; }
+  const fc = cs.forClub, made = asForm(cs.hf); cs.forClub = ''; if (fc && REG.linkKClubEvent) await REG.linkKClubEvent(fc, { id: r.id, title: made.title, when: made.when });
   cs.hdirty = false; const id = r.id; leaveHost(); toast('Your event is live. People nearby can find it now.'); A().announce('Your event is live.'); cs.sel = ''; X.loadNearby(true); const P5 = REG.clicks.clopen; P5({ dataset: { id } });
 };
 

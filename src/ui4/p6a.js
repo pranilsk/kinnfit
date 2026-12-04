@@ -71,6 +71,7 @@ export function openNotice(n) {
   const k = String(n.kind || ''), ref = String(n.ref || '');
   if (k.startsWith('chal_')) { if (!ref.startsWith('chal:')) return false; REG.clicks.chlist(); return true; }
   if (k.startsWith('club_')) { const id = ref.startsWith('hud:') ? ref.slice(4) : ''; if (id) A().openClub(id); else toast('That event isn’t available any more.'); return true; }
+  if (k === 'kcinvite') { const id = ref.startsWith('kclub:') ? ref.slice(6) : ''; if (id) A().openKClub(id); else toast('That club isn’t available any more.'); return true; }
   if (k === 'partner_end') { A().view.tab = 'couple'; A().render(); return true; }
   if (k === 'group_invite') { REG.clicks.algroups(); return true; }
   if (k.startsWith('report')) { const rid = ref.startsWith('rep:') ? ref.slice(4) : ''; if (rid && REG.clicks.myrep) REG.clicks.myrep({dataset: {id: rid}}); return true; } // v4.0.0-alpha.8: open the report's status page

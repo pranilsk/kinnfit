@@ -12,7 +12,7 @@ export const GROUPS = [
   {id: 'safety', label: 'Safety updates', help: 'Updates on reports you sent', legacy: []}
 ];
 const GROUP_OF = {reaction: 'crew', comment: 'crew', shoutout: 'crew', nudge: 'crew', accepted: 'crew', msg: 'chats', group_invite: 'chats', plan: 'plans', plan_new: 'plans', plan_change: 'plans', plan_cancel: 'plans',
-  hudinvite: 'plans', partner: 'partner', partnered: 'partner', partner_end: 'partner', report: 'safety', report_update: 'safety', rem: 'rem'};
+  hudinvite: 'plans', kcinvite: 'plans', partner: 'partner', partnered: 'partner', partner_end: 'partner', report: 'safety', report_update: 'safety', rem: 'rem'};
 export function groupOf(kind) {
   const k = String(kind || ''); if (GROUP_OF[k]) return GROUP_OF[k];
   if (k.startsWith('club_')) return 'plans'; if (k.startsWith('chal_')) return 'chal'; if (k.startsWith('report')) return 'safety';
@@ -91,11 +91,12 @@ export function phrase(n) {
   if (k === 'partnered') return 'is now your partner on KinnFit';
   if (k === 'partner_end') return 'ended partner sharing';
   if (k === 'hudinvite') return 'invited you to an event';
+  if (k === 'kcinvite') return `invited you to join ${String(n.text || 'a club').slice(0, 80)}`;
   if (k === 'group_invite') return n.text || 'invited you to a group';
   if (k === 'report' || k === 'report_update') return n.text || 'There is an update on your report';
   return n.text || '';
 }
-export const needsYouKinds = ['hudinvite', 'chal_invite', 'partner', 'group_invite'];
+export const needsYouKinds = ['hudinvite', 'kcinvite', 'chal_invite', 'partner', 'group_invite'];
 export function isNeeds(n) { return needsYouKinds.includes(n.kind) && n.rd !== true; }
 // Splits notices into New (unread) and Earlier (read). Needs-you items come from live data (requests, invites), so they are listed by the screen, not here.
 export function buckets(list, o) {

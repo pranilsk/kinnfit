@@ -11,19 +11,22 @@ import {REG, st, U, S, SO, online, nm, first, face, blocked, isFriend, ls, act, 
 import * as X from './p5x.js';
 import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 import * as H from './p5h.js';
+import * as P8 from './p8.js'; // v2 E5: persistent clubs
 
 export function init(api) { X.X5.A = api; H.setup(); }
-export const isOpen = () => st.stack.some(t => PAGES.includes(t.p));
+export const isOpen = () => st.stack.some(t => PAGES.includes(t.p) || P8.PAGES.includes(t.p));
 const PAGES = ['club', 'clubchat', 'clsafe', 'clafter', 'clreqs', 'clrules', 'clh1', 'clh2', 'clh3', 'clreview', 'cledit', 'clcancel', 'clcancelled'];
 export function start() { try { X.bootLists(); X.loadMine(true); } catch (e) { /* signed out */ } return () => {}; }
-export function reset() { Object.assign(cs, { rows: [], byId: {}, det: {}, askDoc: {}, asks: {}, slots: undefined, mineAt: 0, answered: {}, loadedAt: 0, cellsKey: '', hf: null, sel: '' }); destroyMap(); }
+export function reset() { Object.assign(cs, { rows: [], byId: {}, det: {}, askDoc: {}, asks: {}, slots: undefined, mineAt: 0, answered: {}, loadedAt: 0, cellsKey: '', hf: null, sel: '' }); destroyMap(); P8.reset(); }
 export const myClubs = X.myClubsForChats;
 export const clubsForBlock = X.clubsForBlock;
 export const removeBlocked = X.removeBlocked;
 export const leaveSilently = h => X.leaveClub(h, true);
 export const purgeMine = X.purgeMine;
+export const purgeKClubs = P8.purgeMine;
+export const openKClub = P8.openKClub;
 export const hostNow = () => H.startHosting();
-export const onTab = () => { cs.seg = cs.seg || 'discover'; X.loadNearby(false); X.loadMine(false); };
+export const onTab = () => { cs.seg = cs.seg || 'discover'; X.loadNearby(false); X.loadMine(false); P8.loadNear(false); P8.loadMine(); };
 const kindBlock = h => 'k-block--' + K.kindOf(h.kind)[3];
 
 // ---------------- the Clubs tab ----------------
@@ -31,7 +34,7 @@ export function clubsPage() {
   if (!cs.center) cs.center = X.defaultCenter();
   const head = A().clubHead(ibtn('plus', 'Host an event', 'clhost')); // v2 reskin (C1): Club tab header + Crew | Clubs
   const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Events">${[['discover', 'Discover'], ['mine', 'Mine']].map(s => `<button type="button" role="tab" aria-selected="${cs.seg === s[0]}" ${act('clseg', { v: s[0] })}>${s[1]}</button>`).join('')}</div>`;
-  return head + seg + `<div class="k4-body" role="tabpanel">${offlineNote()}${afterBanner()}${cs.seg === 'mine' ? mineBody() : discoverBody()}</div>`;
+  return head + seg + `<div class="k4-body" role="tabpanel">${offlineNote()}${afterBanner()}${cs.seg === 'mine' ? P8.mineHTML() + mineBody() : P8.discoverHTML() + discoverBody()}</div>`;
 }
 function afterBanner() {
   const l = X.afterList(); if (!l.length) return '';
@@ -83,7 +86,7 @@ function mineBody() {
   const body = cs.mineLoading && !Object.keys(cs.byId).length ? '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>' : l.length ? `<div class="k5-list">${l.map(cardHTML).join('')}</div>` : empty('map-pin', 'Nothing here', msg, `<div class="k4-stack">${cs.mseg === 'hosting' || cs.mseg === 'going' ? btn('Host an event', 'clhost', { icon: 'plus' }) : ''}${cs.mseg === 'going' ? ghost('Find events', 'clseg', { d: { v: 'discover' } }) : ''}</div>`);
   return seg + body;
 }
-REG.clicks.clseg = b => { cs.seg = b.dataset.v; if (cs.seg === 'discover') X.loadNearby(false); else X.loadMine(true); redraw(); A().announce(cs.seg === 'mine' ? 'Mine' : 'Discover'); };
+REG.clicks.clseg = b => { cs.seg = b.dataset.v; if (cs.seg === 'discover') { X.loadNearby(false); P8.loadNear(false); } else { X.loadMine(true); P8.loadMine(); } redraw(); A().announce(cs.seg === 'mine' ? 'Mine' : 'Discover'); };
 REG.clicks.clmseg = b => { cs.mseg = b.dataset.v; redraw(); };
 REG.clicks.clmode = b => { cs.mode = b.dataset.v; cs.mapMsg = ''; if (cs.mode === 'list') destroyMap(); redraw(); };
 REG.clicks.cldist = b => { cs.f.maxKm = +b.dataset.v; redraw(); };
@@ -107,8 +110,8 @@ REG.sheets.clarea = () => {
     <h3 class="k-group-title">${q ? 'Results' : 'Areas'}</h3>${list.length ? `<div class="k-list">${list.map(a => `<button type="button" class="k-row is-link" ${act('clpick', { lat: a[2], lng: a[3], label: a[0] + ', ' + a[1] })}>${icon('map-pin', 20)}<span class="k-row-main">${esc(a[0])}<small>${esc(a[1])}</small></span></button>`).join('')}</div>` : '<p class="k-help">No area matches. Try a nearby city.</p>'}`);
 };
 REG.inputs.clq = v => { cs.areaQ = v; const el = document.getElementById('clq'); draw(); const n = document.getElementById('clq'); if (n && el !== n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
-REG.clicks.clpick = b => { X.setCenter({ lat: +b.dataset.lat, lng: +b.dataset.lng, label: b.dataset.label, gps: false }); cs.locState = 'idle'; closeSheet(); X.loadNearby(true); recenterMap(); redraw(); };
-REG.clicks.cluseloc = async () => { if (await X.useMyLocation()) { closeSheet(); X.loadNearby(true); recenterMap(); redraw(); } };
+REG.clicks.clpick = b => { X.setCenter({ lat: +b.dataset.lat, lng: +b.dataset.lng, label: b.dataset.label, gps: false }); cs.locState = 'idle'; closeSheet(); X.loadNearby(true); P8.loadNear(true); recenterMap(); redraw(); };
+REG.clicks.cluseloc = async () => { if (await X.useMyLocation()) { closeSheet(); X.loadNearby(true); P8.loadNear(true); recenterMap(); redraw(); } };
 
 // ---------------- the map (F9-02): approximate circles only ----------------
 const circleGeo = (lat, lng, km) => { const pts = []; for (let i = 0; i <= 48; i++) { const t = i / 48 * 2 * Math.PI; pts.push([lng + km / (111.32 * Math.cos(lat * Math.PI / 180)) * Math.cos(t), lat + km / 110.57 * Math.sin(t)]); } return pts; };

@@ -54,7 +54,7 @@ export async function useMyLocation() {
 
 // ---------------- reading Clubs ----------------
 const keep = h => { cs.byId[h.id] = h; return h; };
-async function registerCells(cells) {
+export async function registerCells(cells) {
   const key = cells.join(','); if (cs.cellsKey === key) return;
   await fb().set('users/' + me(), { hcells: cells }, true); cs.cellsKey = key; // the rules only list Clubs in cells I registered (at most 9)
 }
