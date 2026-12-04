@@ -4,6 +4,7 @@
 import {icon} from './icons.js';
 import {esc, today, short} from './core/format.js';
 import * as AL from './alerts.js';
+import * as K2 from './kf.js';
 import * as CH from './challenges.js';
 import {cs} from './p5x.js';
 import {REG, st, U, S, SO, online, ls, push, pop, draw, closeAll, act, btn, ghost, small, ibtn, chip, banner, empty, swRow, page, sheet, offlineNote, face, openReport} from './p4x.js';
@@ -26,10 +27,10 @@ function needsYou() {
   if (so.partnerReq) items.push(`<div class="k-row k-row--static k6-need">${icon('heart', 24)}<span class="k-row-main">${esc(first(A().personName(so.partnerReq.from)))} wants to link as your partner<small>You choose what you share.</small></span><span class="k6-needbtns">${small('Review', 'cpin', {auto: true})}</span></div>`);
   (st.ginv || []).slice(0, 5).forEach(g => items.push(`<div class="k-row k-row--static k6-need">${icon('users', 24)}<span class="k-row-main">${esc(g.byName || 'Someone')} invited you to ${esc(g.gname || 'a group')}<small>Group invite</small></span><span class="k6-needbtns">${small('Review', 'algroups')}</span></div>`));
   CH.invitesFor(ps.inv, me(), now).forEach(c => items.push(`<div class="k-row k-row--static k6-need">${icon('trophy', 24)}<span class="k-row-main">${esc(c.title)}<small>${esc(first(A().personName(c.invby && c.invby[me()] || c.by)))} invited you · ${esc(CH.metricOf(c).label)}, ${c.target} ${esc(CH.metricOf(c).unit)}</small></span><span class="k6-needbtns">${btn('Accept', 'chaccept', {cls: 'k-btn--primary k-btn--small', auto: true, d: {id: c.id}, dis: !online() || ps.busy === 'acc' + c.id})}${small('Decline', 'chdecline', {d: {id: c.id}, dis: !online()})}</span></div>`));
-  Object.keys(cs.asks || {}).forEach(id => { const n = (cs.asks[id] || []).length, h = cs.byId && cs.byId[id]; if (n && h && h.by === me()) items.push(`<div class="k-row k-row--static k6-need">${icon('map-pin', 24)}<span class="k-row-main">${n} ${n === 1 ? 'person' : 'people'} asked to join ${esc(h.title)}<small>Club request</small></span><span class="k6-needbtns">${small('Review', 'alclub', {d: {id}})}</span></div>`); });
+  Object.keys(cs.asks || {}).forEach(id => { const n = (cs.asks[id] || []).length, h = cs.byId && cs.byId[id]; if (n && h && h.by === me()) items.push(`<div class="k-row k-row--static k6-need">${icon('map-pin', 24)}<span class="k-row-main">${n} ${n === 1 ? 'person' : 'people'} asked to join ${esc(h.title)}<small>Event request</small></span><span class="k6-needbtns">${small('Review', 'alclub', {d: {id}})}</span></div>`); });
   return items;
 }
-REG.clicks.algroups = () => { closeAll(); st.seg = 'groups'; A().view.tab = 'friends'; A().render(); window.scrollTo(0, 0); };
+REG.clicks.algroups = () => { closeAll(); st.seg = 'groups'; A().view.tab = 'chats'; A().render(); window.scrollTo(0, 0); };
 REG.clicks.alclub = b => { A().openClub(b.dataset.id); };
 function row(n, seen) {
   const unread = AL.isUnread(n, seen), p = AL.phrase(n), nm = senderName(n), ic = kindIcon(n), muted = AL.mutedNow(X.prefs(), n.from, Date.now());
@@ -40,18 +41,23 @@ function row(n, seen) {
     <button type="button" class="k-iconbtn" ${act('almore', {id: n.id})} aria-label="More for this alert from ${esc(nm)}" aria-haspopup="dialog">${icon('more', 24)}</button></div>`;
 }
 export function alertsPage() {
-  const so = SO(), seen = S().notifSeenAt || 0, list = X.notifs(), bk = AL.buckets(list, {seenAt: seen, blocked: S().blocked || []}), needs = needsYou();
-  const info = A().pushInfo(), nothing = !needs.length && !bk.fresh.length && !bk.earlier.length;
-  const head = `<div class="top"><h1 class="ptitle">Alerts</h1><span class="k-topbtns">${ibtn('check', 'Mark all read', 'almarkall')}${ibtn('settings', 'Notification settings', 'alsettings')}</span></div>`;
+  const so = SO(), seen = S().notifSeenAt || 0, list = X.notifs(), sec = AL.sections(list, {seenAt: seen, blocked: S().blocked || []}), needs = needsYou();
+  const info = A().pushInfo(), nothing = !needs.length && !sec.forYou.length && !sec.updates.length;
+  // v2 reskin (C5, spec 25): Inbox, Large Title with a Mark all read link. Same actions (almarkall, alsettings).
+  const head = `<header class="kf-tabhead kf-inboxhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Inbox</h1></div><div class="kf-tabhead-act"><button type="button" class="kf-link" ${act('almarkall')}>Mark all read</button>${ibtn('settings', 'Notification settings', 'alsettings')}</div></header>`;
   let body = offlineNote();
   if (info.state === 'off' && !ls.get('kinn-alpush-dismiss')) body += banner('', 'bell', 'Phone notifications are off. Turn them on to hear about messages and plans.', `<button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="push">Turn on</button>${small('Not now', 'alpushno')}`);
   else if (info.state === 'install' && !ls.get('kinn-alpush-dismiss')) body += banner('', 'bell', 'On iPhone, add KinnFit to your Home Screen to get phone notifications.', `<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="sheet" data-sheet="install">Show me</button>${small('Not now', 'alpushno')}`);
   try { body += A().bdayCard() || ''; } catch (e) { /* optional */ }
-  if (needs.length) body += `<h2 class="k-group-title">Needs you</h2><div class="k-list">${needs.join('')}</div>`;
-  if (bk.fresh.length) body += `<h2 class="k-group-title">New</h2><div class="k-list k6-allist">${bk.fresh.map(n => row(n, seen)).join('')}</div>`;
-  if (bk.earlier.length) body += `<h2 class="k-group-title">Earlier</h2><div class="k-list k6-allist">${bk.earlier.map(n => row(n, seen)).join('')}</div>${list.length >= 60 ? `<div class="k4-stack">${ghost('Show older alerts', 'almoreold')}</div>` : ''}`;
-  if (nothing) body += !so.friends.length ? empty('bell', 'Alerts show up here', 'When friends react, comment or invite you, you will see it here.', `<div class="k4-stack">${btn('Find friends', 'alfind', {icon: 'search'})}</div>`) : empty('check', 'You’re all caught up', 'Nothing needs you right now.');
-  else if (!bk.fresh.length && !needs.length) body += `<p class="k-help k6-caught" role="status">${icon('check', 14)} You’re all caught up.</p>`;
+  // v2 grouped Inbox (D6, spec 25/25b/44): Requests (pinned, actionable), For you, Updates. Unread rows keep the dot and get a tint.
+  const sect = (label, n, inner) => `<h2 class="k-group-title kf-inboxsec">${esc(label)}${n ? ` <span class="kf-inboxsec-n">${n}</span>` : ''}</h2>${inner}`;
+  if (needs.length) body += sect('Requests', needs.length, `<div class="k-list">${needs.join('')}</div>`);
+  if (sec.forYou.length) body += sect('For you', 0, `<div class="k-list k6-allist">${sec.forYou.map(n => row(n, seen)).join('')}</div>`);
+  if (sec.updates.length) body += sect('Updates', 0, `<div class="k-list k6-allist">${sec.updates.map(n => row(n, seen)).join('')}</div>`);
+  if (!nothing && list.length >= 60) body += `<div class="k4-stack">${ghost('Show older alerts', 'almoreold')}</div>`;
+  if (nothing) body += !so.friends.length ? empty('bell', 'Alerts show up here', 'When friends react, comment or invite you, you will see it here.', `<div class="k4-stack">${btn('Find friends', 'alfind', {icon: 'search'})}</div>`)
+    : `<div class="kf-empty kf-caughtup" role="status">${K2.kfKinni({ pose: 'curious', size: 120, alt: '' })}<h2 class="t-title2">You’re all caught up</h2><p class="t-callout">No requests or new activity. We’ll let you know when your crew moves.</p><div class="k4-stack">${ghost('Notification settings', 'alsettings')}</div></div>`;
+  else if (!sec.unread && !needs.length) body = body.replace('<h2 class="k-group-title kf-inboxsec">', `<p class="k-help k6-caught" role="status">${icon('check', 14)} You’re all caught up.</p><h2 class="k-group-title kf-inboxsec">`);
   return head + `<div class="k4-body">${body}</div>`;
 }
 REG.clicks.alfind = () => { A().view.tab = 'friends'; A().render(); window.scrollTo(0, 0); };
@@ -64,7 +70,8 @@ export function openNotice(n) {
   if (n.rd !== true && AL.isUnread(n, S().notifSeenAt || 0)) X.markRead(n, true);
   const k = String(n.kind || ''), ref = String(n.ref || '');
   if (k.startsWith('chal_')) { if (!ref.startsWith('chal:')) return false; REG.clicks.chlist(); return true; }
-  if (k.startsWith('club_')) { const id = ref.startsWith('hud:') ? ref.slice(4) : ''; if (id) A().openClub(id); else toast('That Club isn’t available any more.'); return true; }
+  if (k.startsWith('club_')) { const id = ref.startsWith('hud:') ? ref.slice(4) : ''; if (id) A().openClub(id); else toast('That event isn’t available any more.'); return true; }
+  if (k === 'kcinvite') { const id = ref.startsWith('kclub:') ? ref.slice(6) : ''; if (id) A().openKClub(id); else toast('That club isn’t available any more.'); return true; }
   if (k === 'partner_end') { A().view.tab = 'couple'; A().render(); return true; }
   if (k === 'group_invite') { REG.clicks.algroups(); return true; }
   if (k.startsWith('report')) { const rid = ref.startsWith('rep:') ? ref.slice(4) : ''; if (rid && REG.clicks.myrep) REG.clicks.myrep({dataset: {id: rid}}); return true; } // v4.0.0-alpha.8: open the report's status page

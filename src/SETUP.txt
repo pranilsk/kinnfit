@@ -1,3 +1,15 @@
+UPDATING TO v4.1.0 (the v2 look, clubs, Discover) - do these in order
+Rules publish: yes. No new indexes. The deploy workflow publishes the rules first, then the site.
+1. Merge the pull request "Release v4.1.0" on GitHub once the "checks" workflow is green. It already holds everything from pull request #11, so close #11 after (or merge #11 first, then this one).
+2. GitHub > Actions > deploy > Run workflow (branch main) > type deploy > Run.
+3. Open https://kinnfit.com, close and reopen the app. Check You > Settings > About and legal shows v4.1.0.
+4. Firestore console > TTL policies: add a policy on field "exp" for collection group "posts", so Discover copies from people who never come back are removed (bugs/BUGS.md E-01).
+What people will notice:
+- The v2 look and a new tab bar (Kin, Club, +, Track, Chats), in light and dark.
+- Everyone sees "We've updated our terms" once and must agree to carry on.
+- Clubs that last, a Discover feed for their city (only posts they switch on), levels and XP, a monthly PDF report, event check-in and pace groups. Meetups are now called events.
+If something goes wrong: revert the release merge on a branch, open a pull request, merge it and run deploy again. That republishes the v4.0.0 rules and site together.
+
 UPDATING TO v4.0.0 (the redesign) - do these in order
 Rules publish: yes, and two new indexes. Nothing goes live until you run the steps below. The rules and the site belong together: publish the rules first, then the zip, a few minutes apart at most.
 1. One-time, before the first deploy: in the Google Cloud console > IAM, give github-deploy@kinn-d90ff the role "Cloud Datastore Index Admin" (the deploy now also publishes firestore.indexes.json).

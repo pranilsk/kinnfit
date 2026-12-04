@@ -6,9 +6,9 @@ import {field,withError,banner,btn,navRow,page} from './core/forms.js';
 import {pwStrength} from './auth.js';
 
 // What deleting removes. The list is the single source for the step-1 copy (LC-08: group messages ARE deleted).
-export const DELETE_GONE='your profile, logs, posts, comments, messages you sent (including in group chats), plans, Clubs you host, friends and partner link';
+export const DELETE_GONE='your profile, logs, posts, comments, messages you sent (including in group chats), plans, events you host, clubs you own, your place and messages in clubs you joined, posts you made public in your city, friends and partner link';
 export const DELETE_KEPT='Reports other people made about you are kept for up to 12 months, so we can act on them.';
-export const DELETE_STEPS=['Your logs','Chats and messages','Friends and requests','Posts and comments','Clubs, alerts and reports','Profile and sign-in'];
+export const DELETE_STEPS=['Your logs','Chats and messages','Friends and requests','Posts and comments','Events, alerts and reports','Profile and sign-in'];
 
 const offLine=off=>off?'<p class="k-help" role="status">Needs internet.</p>':'';
 
@@ -60,7 +60,7 @@ export function passwordPage(c,st){
 // ---- F12-12 Your data ----
 export function dataPage(c,st){
   return page('Your data',`
-    <p>Download a copy of what KinnFit holds about you: your logs, posts, comments, messages you sent, plans, Clubs and reports you filed. You get a readable text file.</p>
+    <p>Download a copy of what KinnFit holds about you: your logs, posts, comments, messages you sent, plans, events and reports you filed. You get a readable text file.</p>
     ${st.msg?banner(st.ok?'ok':'error',st.msg):''}
     ${offLine(c.offline)}
     ${btn(st.busy?'Preparing…':'Download my data','export',{icon:'download',disabled:st.busy||c.offline})}
@@ -73,7 +73,7 @@ export function breakPage(c,st){
   return page('Take a break',`
     ${c.away?banner('ok','You’re on a break. Your profile is hidden.'):''}
     <p>Pause KinnFit without deleting anything.</p>
-    <ul class="k-changes"><li>Your profile is hidden from search, crew lists, friend requests and Clubs.</li><li>Your reminders pause.</li><li>Your data stays safe. Log in any time to come back.</li></ul>
+    <ul class="k-changes"><li>Your profile is hidden from search, crew lists, friend requests and events.</li><li>Your reminders pause.</li><li>Your data stays safe. Log in any time to come back.</li></ul>
     ${st.msg?banner(st.ok?'ok':'error',st.msg):''}
     ${offLine(c.offline)}
     ${c.away?btn('End my break','breakend',{disabled:c.offline}):btn('Start my break','breakstart',{disabled:c.offline})}`,'back');

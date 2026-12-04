@@ -54,7 +54,7 @@ export async function useMyLocation() {
 
 // ---------------- reading Clubs ----------------
 const keep = h => { cs.byId[h.id] = h; return h; };
-async function registerCells(cells) {
+export async function registerCells(cells) {
   const key = cells.join(','); if (cs.cellsKey === key) return;
   await fb().set('users/' + me(), { hcells: cells }, true); cs.cellsKey = key; // the rules only list Clubs in cells I registered (at most 9)
 }
@@ -71,7 +71,7 @@ export async function loadNearby(force) {
     cs.rows = rows.map(h => keep(Object.assign(h, { km: K.kmBetween(c.lat, c.lng, h.lat, h.lng) })));
     cs.loadedAt = Date.now(); cs.loadedKey = key;
     A().ensurePubs(cs.rows.map(h => h.by)).then(() => { if (cs.seg === 'discover') redraw(); }).catch(() => {});
-  } catch (e) { console.warn('clubs', e); cs.err = 'Couldn’t load Clubs. Check your connection and try again.'; }
+  } catch (e) { console.warn('clubs', e); cs.err = 'Couldn’t load events. Check your connection and try again.'; }
   cs.loading = false; redraw();
 }
 export const hiddenBy = uid => (S().blocked || []).includes(uid);
@@ -103,6 +103,10 @@ export async function loadMine(force) {
   cs.mineLoading = false; redraw();
 }
 export async function getClub(id) { const d = await fb().get('huddles/' + id); if (!d) { cs.byId[id] = null; return null; } return keep(Object.assign(d, { id })); }
+// Pace groups (E2): a member sets or clears only their own pace.
+export async function setPace(h, p) { try { await fb().update(detPath(h.id), { ['pace.' + me()]: p || fb().delField() }); return true; } catch (e) { return false; } }
+// Check-in (E1): the host writes the whole "checked" list (rules: host only, people going, inside the check-in window).
+export async function setChecked(h, list) { try { await fb().update(detPath(h.id), { checked: list }); return true; } catch (e) { return false; } }
 export async function getDet(id) { try { const d = await fb().get(detPath(id)); cs.det[id] = d; return d; } catch (e) { return null; } }
 export const clubsMine = () => Object.values(cs.byId).filter(h => h && (stateOf(h) === 'host' || stateOf(h) === 'in')).sort((a, b) => a.when - b.when);
 // The shape the old Chats list and "Coming up" read: id, title, when, place, going (only its length is used).
@@ -143,7 +147,7 @@ const denied = e => e && (e.code === 'permission-denied' || /permission/i.test(S
 export const askJoin = async h => {
   if (!online()) { toast('Needs internet.'); return false; }
   try { await fb().set(`huddles/${h.id}/asks/${me()}`, { name: myFirst(), at: fb().now() }); cs.askDoc[h.id] = { name: myFirst() }; listAdd('hAsks', h.id); A().pushSend({ t: 'hask', h: h.id }); toast('Request sent. You’ll hear back from ' + K.hostFirst(h) + '.'); return true; }
-  catch (e) { toast(denied(e) ? 'You can’t ask to join this Club.' : 'Couldn’t send the request. Try again.'); return false; }
+  catch (e) { toast(denied(e) ? 'You can’t ask to join this event.' : 'Couldn’t send the request. Try again.'); return false; }
 };
 export const cancelAsk = async h => { try { await fb().del(`huddles/${h.id}/asks/${me()}`); } catch (e) { toast('Couldn’t cancel. Try again.'); return false; } listDel('hAsks', h.id); cs.askDoc[h.id] = null; toast('Request cancelled.'); return true; };
 export async function joinOpen(h) {
@@ -153,7 +157,7 @@ export async function joinOpen(h) {
     else await fb().update('huddles/' + h.id, { going: fb().arrAdd(me()), ['names.' + me()]: myFirst() });
   } catch (e) {
     const f = await getClub(h.id).catch(() => null);
-    toast(!f || f.status === 'off' ? 'This Club was cancelled.' : (f.when || 0) <= Date.now() ? 'This Club has already started, so joining is closed.' : K.isFull(f) ? 'Sorry, it just filled up.' : denied(e) ? 'You can’t join this Club.' : 'Couldn’t join. Check your connection and try again.');
+    toast(!f || f.status === 'off' ? 'This event was cancelled.' : (f.when || 0) <= Date.now() ? 'This event has already started, so joining is closed.' : K.isFull(f) ? 'Sorry, it just filled up.' : denied(e) ? 'You can’t join this event.' : 'Couldn’t join. Check your connection and try again.');
     if (denied(e) && f && !K.isFull(f) && f.status !== 'off') listAdd('hNope', h.id);
     return false;
   }
@@ -194,7 +198,7 @@ export async function leaveClub(h, quiet) {
 }
 // Leaving shows a confirm first, then an Undo for 8 seconds while the spot is still free.
 export async function leaveFlow(h, done) {
-  const ok = await confirmDialog({ title: 'Leave ' + h.title + '?', body: 'Spots may fill up.', confirmLabel: 'Leave Club', cancelLabel: 'Stay', danger: true }); if (!ok) return;
+  const ok = await confirmDialog({ title: 'Leave ' + h.title + '?', body: 'Spots may fill up.', confirmLabel: 'Leave event', cancelLabel: 'Stay', danger: true }); if (!ok) return;
   const r = await leaveClub(h); if (!r) return;
   if (done) done();
   if (r.promoted || K.isFull(cs.byId[h.id] || h)) toast('You left ' + h.title + '.');

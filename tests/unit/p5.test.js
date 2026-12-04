@@ -126,3 +126,33 @@ test('areas: an India-wide list, the nearest area names the public circle', () =
 test('calendar event for a Club uses its length and, for members, the exact place', () => {
   const ev = K.calEvent(pub({ dur: 90 }), det()); assert.equal(ev.durMin, 90); assert.equal(ev.place, 'Cubbon Park, main gate'); assert.equal(K.calEvent(pub(), null).place, 'Near Cubbon Park, Bengaluru');
 });
+test('check-in (Phase E1, spec 41): open from an hour before to three hours after the end; only people going count; toggling', () => {
+  const MIN = 60000, when = 1e12, h = { v: 2, when, dur: 60, status: 'on' };
+  assert.equal(K.checkinOpen(h, when - 61 * MIN), false);
+  assert.equal(K.checkinOpen(h, when - 59 * MIN), true);
+  assert.equal(K.checkinOpen(h, when + (60 + 179) * MIN), true);
+  assert.equal(K.checkinOpen(h, when + (60 + 181) * MIN), false);
+  assert.equal(K.checkinOpen({ ...h, status: 'off' }, when), false);
+  assert.equal(K.checkinOpen({ when, dur: 60 }, when), false); // old-shape Clubs have no private detail
+  const det = { going: ['a', 'b', 'c'], checked: ['b', 'x'] };
+  assert.deepEqual(K.checkedOf(det), ['b']);
+  assert.deepEqual(K.toggleChecked(det, 'a'), ['b', 'a']);
+  assert.deepEqual(K.toggleChecked(det, 'b'), []);
+  assert.deepEqual(K.toggleChecked(det, 'zz'), ['b']); // not going: no change
+  assert.deepEqual(K.checkedOf({ going: ['a'] }), []);
+});
+test('pace groups (Phase E2, spec 30/39): runs and walks only, up to 4 from the fixed list, sorted; members pick one', () => {
+  const o = { me: 'alice', name: 'Alice' };
+  assert.ok(K.PACES.includes('6:00') && K.PACES.length <= 12);
+  assert.equal(K.hasPaces('run'), true); assert.equal(K.hasPaces('walk'), true); assert.equal(K.hasPaces('gym'), false);
+  assert.deepEqual(K.buildPub({ ...form(), kind: 'run', paces: ['6:30', '5:30', '6:00'] }, o).paces, ['5:30', '6:00', '6:30']);
+  assert.ok(!('paces' in K.buildPub({ ...form(), kind: 'run', paces: [] }, o)));
+  assert.ok(!('paces' in K.buildPub({ ...form(), kind: 'gym', paces: ['6:00'] }, o)));
+  assert.deepEqual(K.buildPub({ ...form(), kind: 'run', paces: ['4:30', '5:00', '5:30', '6:00', '6:30', 'x'] }, o).paces, ['4:30', '5:00', '5:30', '6:00']);
+  assert.deepEqual(K.togglePace(['5:30'], '6:00'), ['5:30', '6:00']);
+  assert.deepEqual(K.togglePace(['5:30'], '5:30'), []);
+  assert.deepEqual(K.togglePace(['4:30', '5:00', '5:30', '6:00'], '6:30'), ['4:30', '5:00', '5:30', '6:00']); // at most 4
+  const det = { going: ['a', 'b', 'c'], pace: { a: '6:00', b: '6:00', c: '5:30', gone: '6:00' } };
+  assert.deepEqual(K.paceCounts({ paces: ['5:30', '6:00', '6:30'] }, det), [['5:30', 1], ['6:00', 2], ['6:30', 0]]);
+  assert.equal(K.paceOf(det, 'c'), '5:30'); assert.equal(K.paceOf(det, 'gone'), ''); assert.equal(K.paceOf({ going: ['a'] }, 'a'), '');
+});

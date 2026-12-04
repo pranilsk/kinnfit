@@ -26,16 +26,17 @@ function errorsOf(f, extra) { return K.validateHost(asForm(f), Object.assign({ n
 
 // ---------------- start: host rules (first time), then step 1 ----------------
 export async function startHosting(o) {
-  if (!online()) { toast('Needs internet to host a Club.'); return; }
+  if (!online()) { toast('Needs internet to host an event.'); return; }
   const lim = await X.hostLimit().catch(() => ({ key: 'a', live: 0 }));
-  if (!lim.key) { toast('You can host up to ' + K.MAX_HOST + ' upcoming Clubs. Cancel or finish one to host another.'); return; }
+  if (!lim.key) { toast('You can host up to ' + K.MAX_HOST + ' upcoming events. Cancel or finish one to host another.'); return; }
+  cs.forClub = (o && o.forClub) || ''; // v2 E5: an event started from a club goes on the club's list
   cs.hf = blankForm(o); cs.hedit = null; cs.herr = {}; cs.hshow = false; cs.hdirty = !!(o && o.copyOf);
   if (!X.rulesSeen()) push({ p: 'clrules', first: true }); else push({ p: 'clh1' });
 }
 REG.clicks.clrules = () => push({ p: 'clrules', first: false });
 REG.views.clrules = t => {
-  const rules = ['Clubs are free, public meetups. Asking for money or selling isn’t allowed.', 'Meet at a public place such as a park gate, gym or cafe. Never at a home.', 'Be respectful. Everyone is here to move.', 'You can remove someone from your Club. They’re told and can’t rejoin.', 'People can report you or your Club. We review reports and remove Clubs that break these rules.'];
-  return page('Before you host', `<div class="k-block k-block--lav"><h2 class="k5-title">Clubs are free, public meetups</h2><span>Asking for money, selling or meeting at a home isn’t allowed.</span></div>
+  const rules = ['Events are free, public meetups. Asking for money or selling isn’t allowed.', 'Meet at a public place such as a park gate, gym or cafe. Never at a home.', 'Be respectful. Everyone is here to move.', 'You can remove someone from your event. They’re told and can’t rejoin.', 'People can report you or your event. We review reports and remove events that break these rules.'];
+  return page('Before you host', `<div class="k-block k-block--lav"><h2 class="k5-title">Events are free, public meetups</h2><span>Asking for money, selling or meeting at a home isn’t allowed.</span></div>
     <ul class="k4-list k5-tips">${rules.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     ${t.first ? `<label class="k-check-item"><input type="checkbox" id="clrulesok" data-kcin="clrulesok"${t.ok ? ' checked' : ''}><span>I’ll follow these rules.</span></label><div class="k4-stack">${btn('Continue', 'clrulesgo', { dis: !t.ok })}</div>` : `<div class="k4-stack">${ghost('Close', 'back')}</div>`}`);
 };
@@ -59,16 +60,16 @@ REG.inputs.hf_pub = v => { if (cs.hf) { cs.hf.publicOk = !!v; if (cs.herr) delet
 const grab = () => { ['title', 'place', 'note', 'day', 'time'].forEach(k => { const v = val('hf_' + k); if (v !== undefined && cs.hf) cs.hf[k] = v; }); const c = val('hf_cap'); if (c !== undefined && cs.hf) cs.hf.cap = parseInt(c, 10) || 0; };
 REG.clicks.clhback = async () => {
   const t = top(); if (!t) return;
-  if (t.p === 'clh1' || t.p === 'cledit') { if (cs.hdirty && t.p === 'clh1' && !(await confirmDialog({ title: 'Discard this Club?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; leaveHost(); return; }
+  if (t.p === 'clh1' || t.p === 'cledit') { if (cs.hdirty && t.p === 'clh1' && !(await confirmDialog({ title: 'Discard this event?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; leaveHost(); return; }
   grab(); pop();
 };
-REG.clicks.clhclose = async () => { const t = top(); grab(); if (cs.hdirty && !(await confirmDialog({ title: 'Discard this Club?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; leaveHost(); };
+REG.clicks.clhclose = async () => { const t = top(); grab(); if (cs.hdirty && !(await confirmDialog({ title: 'Discard this event?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; leaveHost(); };
 function leaveHost() { destroyPin(); cs.hf = null; cs.hedit = null; cs.hdirty = false; while (st.stack.length && ['clh1', 'clh2', 'clh3', 'clreview', 'cledit', 'clrules'].includes(top().p)) pop(); }
 
 // ---------------- step 1: what ----------------
 REG.views.clh1 = () => {
   const f = cs.hf, e = cs.hshow ? errorsOf(f) : {};
-  return frame(1, 'What are you hosting?', `${inp('hf_title', 'Name of your Club', f.title, { max: 60, ph: 'Sunday 5k', err: e.title, errs: e, errKey: 'title' })}
+  return frame(1, 'What are you hosting?', `${inp('hf_title', 'Name of your event', f.title, { max: 60, ph: 'Sunday 5k', err: e.title, errs: e, errKey: 'title' })}
     <fieldset class="k3-fs k5-kinds"><legend class="k-label">What will you do?</legend><div class="k5-tiles">${K.KINDS.map(k => `<label class="k5-tile k-block--${k[3]}${f.kind === k[0] ? ' is-on' : ''}"><input type="radio" name="hfk" value="${k[0]}" data-kcin="hf_kind"${f.kind === k[0] ? ' checked' : ''}><span class="k5-tilei" aria-hidden="true">${icon(k[2], 26)}</span><span>${esc(k[1])}</span></label>`).join('')}</div></fieldset>
     <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips">${K.DURS.map(d => `<label class="k-chip${f.dur === d[0] ? ' is-on' : ''}"><input type="radio" name="hfd" value="${d[0]}" data-kcin="hf_dur" class="k-sr"${f.dur === d[0] ? ' checked' : ''}>${esc(d[1])}</label>`).join('')}</div></fieldset>`, 'Continue', 'clh1go');
 };
@@ -127,22 +128,29 @@ REG.views.clh3 = () => {
   const f = cs.hf, e = cs.hshow ? errorsOf(f) : {}, opt = (v, label, help) => `<label class="k-opt"><input type="radio" name="hfm" value="${v}" data-kcin="hf_mode"${f.mode === v ? ' checked' : ''}><span class="k-opt-main"><b>${esc(label)}</b><small>${esc(help)}</small></span></label>`;
   return frame(3, 'Who can join?', `<fieldset class="k3-fs"><legend class="k-label">How do people join?</legend>${opt('open', 'Anyone, instantly', 'People are in as soon as they tap I’m in.')}${opt('ask', 'I approve each person', 'People ask, and you let them in.')}</fieldset>
     <div class="k-field"><label class="k-label" for="hf_cap">Max people (2 to 50)</label><div class="k5-step-in"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: -1 })} aria-label="Fewer people">${icon('minus', 20)}</button><input class="k-input k5-capin" id="hf_cap" type="number" inputmode="numeric" min="2" max="50" value="${f.cap}" data-kcin="hf_cap"${e.cap ? ' aria-invalid="true" aria-describedby="hf_cap-e"' : ''}><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: 1 })} aria-label="More people">${icon('plus', 20)}</button></div>${fieldErr(e, 'cap', 'hf_cap')}</div>
+    ${K.hasPaces(f.kind) ? pacePicker(f) : ''}
     ${inp('hf_note', 'Note for people who join (optional)', f.note, { area: true, max: 200, ph: 'Bring water. We start at the east gate.', err: e.note, errs: e, errKey: 'note', help: 'Only people who join see this note. Don’t ask for payments.' })}`, 'Review', 'clh3go');
 };
+// Pace groups (v2 E2, spec 39): optional, runs and walks only, up to 4.
+function pacePicker(f) {
+  const on = f.paces || [];
+  return `<fieldset class="k3-fs"><legend class="k-label">Pace groups, min/km (optional)</legend><div class="kf-chiprow kf-pacechips" role="group" aria-label="Pace groups">${K.PACES.map(p => `<button type="button" class="kf-chip kf-press${on.includes(p) ? ' is-selected' : ''}" aria-pressed="${on.includes(p)}" ${act('clhpace', { v: p })}${!on.includes(p) && on.length >= K.MAX_PACES ? ' disabled' : ''}>${esc(p)}</button>`).join('')}</div><p class="k-help">Pick up to ${K.MAX_PACES}. People choose one when they join.</p></fieldset>`;
+}
+REG.clicks.clhpace = b => { grab(); cs.hf.paces = K.togglePace(cs.hf.paces, b.dataset.v); cs.hdirty = true; draw(); };
 REG.clicks.clhcap = b => { grab(); cs.hf.cap = Math.max(2, Math.min(50, (cs.hf.cap || 2) + (+b.dataset.v))); cs.hdirty = true; draw(); };
 REG.clicks.clh3go = () => { grab(); cs.hshow = true; const e = errorsOf(cs.hf); if (e.cap || e.note) { draw(); return; } cs.hshow = false; push({ p: 'clreview' }); };
 
 // ---------------- review and publish (F9-11) ----------------
 REG.views.clreview = t => {
   const f = cs.hf, k = K.kindOf(f.kind), when = whenOf(f), off = !online(), card = (title, step, rows) => `<div class="k-card"><div class="k5-cardhead"><h3 class="k-group-title">${esc(title)}</h3>${small('Edit', 'clhedit', { d: { step } })}</div>${rows}</div>`;
-  return page('Review your Club', `<p class="k-help k5-step">Step 3 of 3 · Check everything</p>${off ? banner('warn', 'wifi-off', 'Needs internet to publish.') : ''}${t.full ? banner('warn', 'alert', 'You can host up to ' + K.MAX_HOST + ' upcoming Clubs. Cancel or finish one first.') : ''}${t.err ? err(t.err) : ''}
+  return page('Review your event', `<p class="k-help k5-step">Step 3 of 3 · Check everything</p>${off ? banner('warn', 'wifi-off', 'Needs internet to publish.') : ''}${t.full ? banner('warn', 'alert', 'You can host up to ' + K.MAX_HOST + ' upcoming events. Cancel or finish one first.') : ''}${t.err ? err(t.err) : ''}
     ${card('What', 1, `<p><b>${esc(f.title)}</b><br>${esc(k[1])} · ${esc(String(f.dur))} min</p>`)}
     ${card('Where and when', 2, `<p>${esc(A().planTime(when))}<br>${esc(f.areaName)}</p><p class="k-help">Exact spot (members only): ${esc(f.place)}</p>`)}
-    ${card('Who can join', 3, `<p>${f.mode === 'ask' ? 'You approve each person' : 'Anyone, instantly'} · up to ${f.cap} people</p>${f.note ? `<p class="k-help">Note (members only): ${esc(f.note)}</p>` : ''}`)}
+    ${card('Who can join', 3, `<p>${f.mode === 'ask' ? 'You approve each person' : 'Anyone, instantly'} · up to ${f.cap} people</p>${K.hasPaces(f.kind) && (f.paces || []).length ? `<p class="k-help">Pace groups: ${esc(K.togglePace(f.paces, '').join(' · '))} min/km</p>` : ''}${f.note ? `<p class="k-help">Note (members only): ${esc(f.note)}</p>` : ''}`)}
     <div class="k-card"><h3 class="k-group-title">${icon('eye', 16)} What people see before they join</h3><ul class="k4-list"><li>Name, kind, day and time, length</li><li>${esc(f.areaName)} (a rough area, not a pin)</li><li>How many are going and spots left</li><li>Your first name: <b>${esc(K.first(A().myName()))}</b></li></ul>
       <h3 class="k-group-title">${icon('lock', 16)} Only people who join see</h3><ul class="k4-list"><li>The exact spot and your note</li><li>Who else is going</li></ul></div>
-    <p class="k-help">You’re promising to host a free, public Club. <button type="button" class="k-linkbtn" ${act('clrules')}>Read the host rules</button></p>
-    <div class="k4-stack">${btn(t.busy ? 'Publishing…' : 'Publish Club', 'clpublish', { dis: off || t.busy || t.full })}${ghost('Back', 'back')}</div>`, { right: ibtn('close', 'Close', 'clhclose') });
+    <p class="k-help">You’re promising to host a free, public event. <button type="button" class="k-linkbtn" ${act('clrules')}>Read the host rules</button></p>
+    <div class="k4-stack">${btn(t.busy ? 'Publishing…' : 'Publish event', 'clpublish', { dis: off || t.busy || t.full })}${ghost('Back', 'back')}</div>`, { right: ibtn('close', 'Close', 'clhclose') });
 };
 REG.clicks.clhedit = b => { const n = +b.dataset.step; grab(); const name = 'clh' + n, i = st.stack.map(x => x.p).lastIndexOf(name); if (i < 0) { push({ p: name }); return; } while (top() && top().p !== name) pop(); draw(); };
 REG.clicks.clpublish = async () => {
@@ -151,25 +159,26 @@ REG.clicks.clpublish = async () => {
   t.busy = true; t.err = ''; t.full = false; draw();
   const r = await X.createClub(asForm(cs.hf)); t.busy = false;
   if (r.error === 'limit') { t.full = true; draw(); return; }
-  if (r.error) { t.err = r.error === 'denied' ? 'That couldn’t be published. Check the details and try again. Your Club is kept here.' : 'Couldn’t publish. Check your connection and try again. Your Club is kept here.'; draw(); return; }
-  cs.hdirty = false; const id = r.id; leaveHost(); toast('Your Club is live. People nearby can find it now.'); A().announce('Your Club is live.'); cs.sel = ''; X.loadNearby(true); const P5 = REG.clicks.clopen; P5({ dataset: { id } });
+  if (r.error) { t.err = r.error === 'denied' ? 'That couldn’t be published. Check the details and try again. Your event is kept here.' : 'Couldn’t publish. Check your connection and try again. Your event is kept here.'; draw(); return; }
+  const fc = cs.forClub, made = asForm(cs.hf); cs.forClub = ''; if (fc && REG.linkKClubEvent) await REG.linkKClubEvent(fc, { id: r.id, title: made.title, when: made.when });
+  cs.hdirty = false; const id = r.id; leaveHost(); toast('Your event is live. People nearby can find it now.'); A().announce('Your event is live.'); cs.sel = ''; X.loadNearby(true); const P5 = REG.clicks.clopen; P5({ dataset: { id } });
 };
 
 // ---------------- edit (F9-14) ----------------
 REG.clicks.cledit = async b => {
-  const h = cs.byId[b.dataset.id]; if (!h || !online()) { toast('Needs internet.'); return; } const d = await X.getDet(h.id); if (!d) { toast('Couldn’t open the Club. Try again.'); return; }
+  const h = cs.byId[b.dataset.id]; if (!h || !online()) { toast('Needs internet.'); return; } const d = await X.getDet(h.id); if (!d) { toast('Couldn’t open the event. Try again.'); return; }
   const f = K.formOf(h, d); Object.assign(f, { day: C.dayInput(h.when), time: C.timeInput(h.when), publicOk: true, nearMe: false, gps: null });
   cs.hf = f; cs.hedit = { id: h.id, h, d }; cs.hshow = false; cs.hdirty = false; push({ p: 'cledit', id: h.id });
 };
 REG.views.cledit = t => {
-  const f = cs.hf, ed = cs.hedit; if (!f || !ed) return page('Edit Club', '<p class="k-help">Nothing to edit.</p>');
+  const f = cs.hf, ed = cs.hedit; if (!f || !ed) return page('Edit event', '<p class="k-help">Nothing to edit.</p>');
   const h = cs.byId[ed.id] || ed.h, locked = (ed.d.going || []).length > 1, e = cs.hshow ? errorsOf(f, { editing: true, minGoing: (ed.d.going || []).length }) : {}, off = !online();
-  return page('Edit Club', `${off ? banner('warn', 'wifi-off', 'Needs internet to save changes.') : ''}${t.err ? err(t.err) : ''}
-    ${inp('hf_title', 'Name of your Club', f.title, { max: 60, err: e.title, errs: e, errKey: 'title' })}
+  return page('Edit event', `${off ? banner('warn', 'wifi-off', 'Needs internet to save changes.') : ''}${t.err ? err(t.err) : ''}
+    ${inp('hf_title', 'Name of your event', f.title, { max: 60, err: e.title, errs: e, errKey: 'title' })}
     <fieldset class="k3-fs"><legend class="k-label">What will you do?</legend><div class="k-chips">${K.KINDS.map(k => `<label class="k-chip${f.kind === k[0] ? ' is-on' : ''}"><input type="radio" name="hfk" value="${k[0]}" data-kcin="hf_kind" class="k-sr"${f.kind === k[0] ? ' checked' : ''}>${esc(k[1])}</label>`).join('')}</div></fieldset>
     <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips">${K.DURS.map(d => `<label class="k-chip${f.dur === d[0] ? ' is-on' : ''}"><input type="radio" name="hfd" value="${d[0]}" data-kcin="hf_dur" class="k-sr"${f.dur === d[0] ? ' checked' : ''}>${esc(d[1])}</label>`).join('')}</div></fieldset>
     <div class="k5-two">${inp('hf_day', 'Day', f.day, { type: 'date', min: C.dayInput(Date.now()), maxv: C.dayInput(Date.now() + DAYS60), err: e.when, errs: e, errKey: 'when' })}${inp('hf_time', 'Start time', f.time, { type: 'time' })}</div>
-    ${locked ? `<div class="k-card k5-locked">${icon('lock', 20)}<div><b>Meeting point is locked</b><p>${esc(f.place)} · ${esc(f.areaName)}</p><p class="k-help">The meeting point can’t change once people have joined. Cancel and create a new Club instead.</p></div></div>`
+    ${locked ? `<div class="k-card k5-locked">${icon('lock', 20)}<div><b>Meeting point is locked</b><p>${esc(f.place)} · ${esc(f.areaName)}</p><p class="k-help">The meeting point can’t change once people have joined. Cancel and create a new event instead.</p></div></div>`
       : `<div class="k4-actions">${small('Pick an area', 'clharea', { icon: 'search' })}</div>${cs.hpinFail ? '' : `<div class="k5-pinwrap"><div class="k5-hpin" id="k5hpin" tabindex="0" role="application" aria-label="Meeting point map. The pin is at the centre."><span class="k-help k5-maploading">Loading the map…</span></div><span class="k5-cross" aria-hidden="true">${icon('map-pin', 36)}</span><div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clhzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clhzoom', { v: -1 })}</div></div>
       <div class="k5-dpad" role="group" aria-label="Move the pin">${ibtn('chevron', 'Move pin north', 'clhpan', { x: 0, y: 1 })}<span><button type="button" class="k-iconbtn k5-w" ${act('clhpan', { x: -1, y: 0 })} aria-label="Move pin west">${icon('back', 24)}</button><button type="button" class="k-iconbtn" ${act('clhpan', { x: 0, y: -1 })} aria-label="Move pin south">${icon('chevron', 24)}</button><button type="button" class="k-iconbtn" ${act('clhpan', { x: 1, y: 0 })} aria-label="Move pin east">${icon('chevron', 24)}</button></span></div>`}<p class="k5-chip" id="k5chip">${icon('eye', 16)} ${esc(previewText(f))}</p>${inp('hf_place', 'Where exactly?', f.place, { max: 80, err: e.place, errs: e, errKey: 'place' })}`}
     <fieldset class="k3-fs"><legend class="k-label">How do people join?</legend>${[['open', 'Anyone, instantly'], ['ask', 'I approve each person']].map(m => `<label class="k-opt"><input type="radio" name="hfm" value="${m[0]}" data-kcin="hf_mode"${f.mode === m[0] ? ' checked' : ''}><span class="k-opt-main"><b>${esc(m[1])}</b></span></label>`).join('')}</fieldset>
@@ -189,14 +198,14 @@ REG.clicks.clsave = () => {
 const FIELD_LABEL = { title: 'Name', kind: 'Kind', dur: 'Length', mode: 'Who can join', cap: 'Max people', when: 'Day and time', area: 'Area', place: 'Meeting point', note: 'Note' };
 REG.sheets.clsum = s => {
   const p = s.plan, keys = [...Object.keys(p.pub).filter(k => !['edited', 'lat', 'lng', 'cell'].includes(k)), ...Object.keys(p.det).filter(k => k === 'note' || k === 'place')], labels = [...new Set(keys.map(k => FIELD_LABEL[k]).filter(Boolean))];
-  return sheet('Save these changes?', `<ul class="k4-list">${labels.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${p.timeChanged ? banner('warn', 'clock', p.count ? `<b>${p.count} ${p.count === 1 ? 'person' : 'people'} will be asked to confirm the new time.</b>` : 'The new time will show on your Club.') : ''}
+  return sheet('Save these changes?', `<ul class="k4-list">${labels.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${p.timeChanged ? banner('warn', 'clock', p.count ? `<b>${p.count} ${p.count === 1 ? 'person' : 'people'} will be asked to confirm the new time.</b>` : 'The new time will show on your event.') : ''}
     ${s.err ? err(s.err) : ''}<div class="k4-stack">${btn(s.busy ? 'Saving…' : 'Save changes', 'clsavego', { dis: s.busy || !online() })}${ghost('Keep editing', 'sheetclose')}</div>`);
 };
 REG.clicks.clsavego = async () => {
   const s = st.sheet, ed = cs.hedit; if (!s || s.busy || !ed) return; s.busy = true; s.err = ''; draw();
   const h = cs.byId[ed.id] || ed.h, r = await X.saveEdit(h, ed.d, asForm(cs.hf)); s.busy = false;
   if (r.error) { s.err = r.error; draw(); return; }
-  closeSheet(); leaveHost(); toast(r.told ? 'Club updated. ' + r.told + (r.told === 1 ? ' person was' : ' people were') + ' asked to confirm the new time.' : 'Club updated.'); redraw();
+  closeSheet(); leaveHost(); toast(r.told ? 'Event updated. ' + r.told + (r.told === 1 ? ' person was' : ' people were') + ' asked to confirm the new time.' : 'Event updated.'); redraw();
 };
 
 // ---------------- cancel with a reason (F9-15) ----------------
@@ -205,27 +214,27 @@ REG.clicks.clcancel = async b => {
   const d = await X.getDet(h.id) || {}, asks = await X.loadAsks(h); push({ p: 'clcancel', id: h.id, cause: '', msg: '', told: new Set([...(d.going || []), ...(d.waitlist || []), ...asks.map(a => a.id)].filter(u => u !== me())).size });
 };
 REG.views.clcancel = t => {
-  const h = cs.byId[t.id]; if (!h) return page('Cancel Club', '<p class="k-help">This Club isn’t available.</p>');
+  const h = cs.byId[t.id]; if (!h) return page('Cancel event', '<p class="k-help">This event isn’t available.</p>');
   return page('Cancel ' + h.title, `<p>Everyone going and everyone who asked will get a notification.</p>
     <p class="k-help" role="status">${t.told ? t.told + (t.told === 1 ? ' person will be told.' : ' people will be told.') : 'No one else has joined yet.'}</p>
     <fieldset class="k3-fs"><legend class="k-label">Why are you cancelling?</legend>${K.CAUSES.map(c => `<label class="k-opt"><input type="radio" name="clcx" value="${c[0]}" data-kcin="clcx"${t.cause === c[0] ? ' checked' : ''}><span class="k-opt-main"><b>${esc(c[1])}</b></span></label>`).join('')}</fieldset>
     <div class="k-field"><label class="k-label" for="clcxm">Add a message (optional)</label><textarea class="k-input" id="clcxm" rows="3" maxlength="140" data-kcin="clcxm">${esc(t.msg)}</textarea><span class="k-help" id="clcxn">${t.msg.length} of 140</span></div>
-    ${t.err ? err(t.err) : ''}<div class="k4-stack">${btn(t.busy ? 'Cancelling…' : 'Cancel Club', 'clcancelgo', { cls: 'k-btn--danger', dis: !t.cause || t.busy || !online() })}${ghost('Keep Club', 'back')}</div>${!online() ? '<p class="k-help">Needs internet.</p>' : ''}`);
+    ${t.err ? err(t.err) : ''}<div class="k4-stack">${btn(t.busy ? 'Cancelling…' : 'Cancel event', 'clcancelgo', { cls: 'k-btn--danger', dis: !t.cause || t.busy || !online() })}${ghost('Keep event', 'back')}</div>${!online() ? '<p class="k-help">Needs internet.</p>' : ''}`);
 };
 REG.inputs.clcx = v => { const t = top(); if (t && t.p === 'clcancel') { t.cause = v; draw(); } };
 REG.inputs.clcxm = v => { const t = top(); if (t && t.p === 'clcancel') { t.msg = v.slice(0, 140); const n = document.getElementById('clcxn'); if (n) n.textContent = t.msg.length + ' of 140'; } };
 REG.clicks.clcancelgo = async () => {
   const t = top(), h = t && cs.byId[t.id]; if (!h || t.busy || !t.cause) return;
-  const ok = await confirmDialog({ title: 'Cancel ' + h.title + '?', body: 'Everyone going and everyone who asked will get a notification. This can’t be undone.', confirmLabel: 'Cancel Club', cancelLabel: 'Keep Club', danger: true }); if (!ok) return;
+  const ok = await confirmDialog({ title: 'Cancel ' + h.title + '?', body: 'Everyone going and everyone who asked will get a notification. This can’t be undone.', confirmLabel: 'Cancel event', cancelLabel: 'Keep event', danger: true }); if (!ok) return;
   t.busy = true; t.err = ''; draw(); const r = await X.cancelClub(h, t.cause, t.msg.trim()); t.busy = false;
   if (r.error) { t.err = r.error; draw(); return; }
-  pop(); toast('Club cancelled. ' + (r.told ? r.told + (r.told === 1 ? ' person was told.' : ' people were told.') : '')); redraw();
+  pop(); toast('Event cancelled. ' + (r.told ? r.told + (r.told === 1 ? ' person was told.' : ' people were told.') : '')); redraw();
 };
 
 // ---------------- join requests (F9-13) ----------------
 REG.clicks.clreqs = async b => { const h = cs.byId[b.dataset.id]; if (!h) return; push({ p: 'clreqs', id: h.id, load: true }); await X.loadAsks(h); const t = top(); if (t && t.p === 'clreqs') { t.load = false; draw(); } };
 REG.views.clreqs = t => {
-  const h = cs.byId[t.id]; if (!h) return page('Requests', '<p class="k-help">This Club isn’t available.</p>'); const l = cs.asks[h.id] || [], d = cs.det[h.id], full = d ? (d.going || []).length >= h.cap : K.isFull(h);
+  const h = cs.byId[t.id]; if (!h) return page('Requests', '<p class="k-help">This event isn’t available.</p>'); const l = cs.asks[h.id] || [], d = cs.det[h.id], full = d ? (d.going || []).length >= h.cap : K.isFull(h);
   const row = a => `<div class="k-row k-row--static k4-req">${face(a.id, 40, a.name)}<span class="k-row-main">${esc(K.first(a.name))}<small>${A().getSocial().friends.includes(a.id) ? 'In your crew' : 'Asked to join'}</small></span><span class="k4-reqbtns">${small('Let in', 'clletin', { d: { id: h.id, uid: a.id }, dis: !online() || full })}${small('Decline', 'cldecline', { d: { id: h.id, uid: a.id }, dis: !online() })}<button type="button" class="k-iconbtn" ${act('clreqmore', { id: h.id, uid: a.id })} aria-label="More for ${esc(K.first(a.name))}">${icon('more', 22)}</button></span></div>`;
   return page('Join requests', `${full ? banner('warn', 'users', 'It’s full. Raise max people to let more in.') : ''}${t.load ? '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>' : l.length ? `<div class="k-list">${l.map(row).join('')}</div>` : empty('users', 'No requests', 'When someone asks to join, they show up here.')}`);
 };
@@ -233,5 +242,5 @@ REG.clicks.clletin = async b => { const h = cs.byId[b.dataset.id], a = (cs.asks[
 REG.clicks.cldecline = async b => { const h = cs.byId[b.dataset.id], a = (cs.asks[b.dataset.id] || []).find(x => x.id === b.dataset.uid); if (!h || !a) return; toast(await X.declineAsk(h, a) ? 'Request declined. They were told.' : 'Couldn’t decline. Try again.'); draw(); };
 REG.clicks.clreqmore = b => openSheet({ t: 'clreqmore', id: b.dataset.id, uid: b.dataset.uid });
 REG.sheets.clreqmore = s => { const a = (cs.asks[s.id] || []).find(x => x.id === s.uid), n = a ? K.first(a.name) : 'this person'; return sheet(n, `<div class="k-list">${`<button type="button" class="k-row is-link" ${act('clreqreport', { uid: s.uid, id: s.id })}>${icon('flag', 22)}<span class="k-row-main">Report ${esc(n)}</span></button>`}<button type="button" class="k-row k-row--danger is-link" ${act('clblockreq', { uid: s.uid })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(n)}</span></button></div>`); };
-REG.clicks.clreqreport = b => { const h = cs.byId[b.dataset.id]; st.sheet = null; openReport({ title: 'Report this person', chat: 'club', msg: b.dataset.id, about: b.dataset.uid, text: 'Join request for ' + (h ? h.title : 'a Club') }); };
+REG.clicks.clreqreport = b => { const h = cs.byId[b.dataset.id]; st.sheet = null; openReport({ title: 'Report this person', chat: 'club', msg: b.dataset.id, about: b.dataset.uid, text: 'Join request for ' + (h ? h.title : 'an event') }); };
 REG.clicks.clblockreq = b => { st.sheet = null; REG.clicks.block({ dataset: { uid: b.dataset.uid } }); };

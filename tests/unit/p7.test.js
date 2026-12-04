@@ -145,6 +145,11 @@ test('reportPath: known shapes map to one document; anything else is refused', (
   assert.equal(p('chat123', 'm9'), 'chats/chat123/messages/m9');
   assert.equal(p('post', 'users/u1'), null); assert.equal(p('post', 'public/u1/events/e1/../../x'), null);
   assert.equal(p('comment', 'public/u1/events/e1'), null); assert.equal(p('club', '../users/u1'), null); assert.equal(p('hud:../x', 'm'), null);
+  // v2 E5/E6: persistent clubs, club chat messages and Discover city posts reach the owner's queue.
+  assert.equal(p('kclub', 'alice_1'), 'clubs/alice_1'); assert.equal(p('kclub:alice_1', 'm1'), 'clubs/alice_1/messages/m1');
+  assert.equal(p('city', 'city/bengaluru/posts/alice_win-p1'), 'city/bengaluru/posts/alice_win-p1');
+  assert.equal(p('kclub', '../x'), null); assert.equal(p('kclub:../x', 'm1'), null); assert.equal(p('city', 'users/alice'), null); assert.equal(p('city', 'city/x/posts/a/../../b'), null);
+  assert.ok(S.removable('clubs/alice_1/messages/m1') && S.removable('city/bengaluru/posts/alice_win-p1'));
   assert.equal(p('', ''), null); assert.equal(p('nearby', 'x'), null); assert.equal(p('chat/../x', 'm'), null); assert.equal(S.reportPath(null), null);
 });
 test('removable: posts, comments, messages and Clubs yes; a profile, group or challenge no (those are for suspension)', () => {

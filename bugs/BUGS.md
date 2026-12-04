@@ -184,3 +184,17 @@ Blockers and the high and medium items from the review were fixed in the same co
 | REV-22 | low | F9 | ui4/p5x.js | Blocking removes the person from a Club you host without a notice (by design: the block screen says they are not told, and the notice rule refuses a notice to someone you blocked) | Accept |
 | REV-23 | low | Privacy | sw.js, config | The release candidate keeps the version 4.0.0, so a browser that already cached the earlier 4.0.0 files would keep them until the version changes | Not an issue before the first public release |
 | REV-24 | low | F9 | app.js (export, deleteAccount), firestore.rules | The old-shape "Clubs I am going to" query uses limit 100 but the rules allow 50, so it is refused (and caught silently): old-shape Clubs are missing from the data download, and are not left on account deletion. New Clubs are handled through my Clubs list, so this only affects old-shape Clubs, which expire within 60 days | Use limit 50 there, or drop with the old shapes in 4.0.1 |
+
+## Phase E review (v2 reskin, 4 Dec 2026): findings not fixed in the E7 commit
+Blockers and most high items were fixed in commit "Phase E7: review fixes". These were left on purpose.
+| ID | Sev | Area | Where | What | Plan |
+|---|---|---|---|---|---|
+| E-01 | high | Privacy | Firestore console | Discover copies expire after 30 days by rule and are deleted by the author's app on start, but a copy from someone who never opens the app again stays stored (hidden from others) | Owner: add a Firestore TTL policy on field `exp` for collection group `posts` |
+| E-02 | high | DPDP | app.js (legalUpdated), privacy.html, terms.html | Clubs, Discover, XP and the monthly report are new uses of data. The drafts describe them, but people are not asked to agree again | Owner decision with counsel: bump legalUpdated when the drafts are final |
+| E-03 | medium | Trust and safety | firestore.rules (city posts) | Discover has no rate limit beyond one copy per crew post; a person can still post many crew posts and share each | Watch reports; add a daily cap if needed |
+| E-04 | medium | Age | firestore.rules (clubs, city) | The new club and Discover writes do not repeat the 18+ check (myDobAdult) that the public card has | Add myDobAdult() to club create, join and city create |
+| E-05 | medium | Location | ui4/p8.js (kcloc) | "Use my location" for a club rounds the public spot to about 1 km, but it still sits near where the owner was standing | Suggest picking a named area; consider coarser rounding |
+| E-06 | medium | F9 | firestore.rules (club messages) | Blocking inside a club is hidden by the app only; a blocked member can still write in the club chat | Same fix as REV-03 for clubs |
+| E-07 | low | Push | push Worker | Push texts for meetups still use the old wording | Update the Worker copy with the next Worker change |
+| E-08 | low | F13 | ui4/p7x.js (admin queue) | The owner queue opens club, club message and Discover reports by path, but has no remove button for them yet | Add remove actions to the queue |
+| E-09 | low | rules | firestore.rules (clubs) | The owner may lower the member count by one without removing anyone | Tie the count change to a member delete in the same write |

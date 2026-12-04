@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>KinnFit</title>
 <meta name="description" content="Track food, lifts and weight, and keep moving with your friends.">
-<meta name="theme-color" content="#F6F4EF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F0F14" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F6FB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0D111B" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.png" sizes="48x48">
 <link rel="icon" href="icon-192.png" sizes="192x192">
@@ -15,19 +15,19 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="KinnFit">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=4.0.0">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=4.1.0">
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=4.0.0">
-<script src="config.js?v=4.0.0"></script>
-<script type="module" src="app.js?v=4.0.0"></script>
+<link rel="modulepreload" href="app.js?v=4.1.0">
+<script src="config.js?v=4.1.0"></script>
+<script type="module" src="app.js?v=4.1.0"></script>
 </head>
 <body>
 <div id="splash" role="status" aria-label="Loading KinnFit"><div class="sw" aria-hidden="true"><span>k</span><span>i</span><span>n</span><span>n</span><span>f</span><span>i</span><span>t</span></div><svg viewBox="0 0 180 44" aria-hidden="true"><path class="beat" d="M2 26h52l8-14 10 28 10-36 9 22h87"/></svg><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><p>Getting your crew ready…</p></div>
 <script>setTimeout(function(){var s=document.getElementById('splash');if(s)s.remove();},9000);</script>
 <button type="button" class="k-skip" data-act="skip">Skip to content</button>
 <main class="app" id="app" tabindex="-1"><div class="authwrap"><span class="wordmark" style="font-size:40px">kinnfit</span><noscript>KinnFit needs JavaScript turned on.</noscript></div></main>
-<div class="k-tabbar" hidden><nav aria-label="Main" id="tabs"></nav></div>
+<div class="k-tabbar" hidden><nav aria-label="Main" id="tabs" class="kf-tabbar"></nav></div>
 <div id="status" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="chatlayer"></div>
 <div id="runlayer"></div>

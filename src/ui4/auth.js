@@ -7,9 +7,9 @@ import {grievanceContact,GRIEVANCE_ACK,GRIEVANCE_RESOLVE} from './safety.js';
 
 // ---- the three lines shown on the "We've updated our terms" screen (LC-10). Edit when TERMS_VERSION changes. ----
 export const TERMS_CHANGES=[
-  'Clubs show only a rough area publicly. The exact place, the host’s note and who is going are for the host and people going. We save up to nine coarse map areas (about 80 km each) from where you search for Clubs, privately, until you search again or delete your account.',
-  'New: challenges with friends (title, goal, dates and your score are visible to its members), couple sharing by category that you can pause or end at any time, a close-friends list for posts, and alert settings (quiet hours, muted people, reminder times).',
-  'Reports are tracked, with a status and an outcome, and accounts can be suspended. If you are suspended you can still ask to download your data or have it deleted, and appeal to the Grievance Officer.'
+  'New: clubs that last. Anyone signed in sees a club’s name, activity and rough area; members see the meeting point, the other members’ first names and the club chat. The owner can approve, invite or remove people.',
+  'New: Discover. Only when you switch on “Public in {your city}” for a post, other members in your city see your first name, your city and the post’s words for 30 days. Never your area, photo or numbers.',
+  'New: levels and XP worked out from what you log (private to you), a monthly report made as a PDF on your phone, and event check-in and pace groups that the host and the people going can see.'
 ];
 
 export const mmss=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');

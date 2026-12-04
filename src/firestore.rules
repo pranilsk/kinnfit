@@ -1,5 +1,7 @@
 rules_version = '2';
-// KinnFit security rules (v4.0.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.1.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.1.0 (v2 reskin): persistent clubs (clubs/{owner}_{1|2|3} with private/detail, members carrying kg = the club generation, asks, invites, nope, messages);
+//          the Discover city feed (city/{key}/posts/{uid}_{postId}, tied to your own crew post, 30 days); event check-in and pace groups; kcinvite notices.
 // v4.0.0 pre-release review: challenge invites add exactly one new uid (not invited, a member, recorded in invby or on nope) and a chal_invite notice needs invby[uid] == me;
 //          a users document needs an adult dob on create (a legacy one without a dob can still update other fields) and a public card needs users/{me} with an adult dob;
 //          fromName and comment names pass okName; a DM preview needs friendship, no block and (for new text) good standing; the owner can delete a public card;
@@ -205,10 +207,11 @@ service cloud.firestore {
           && nid.matches('.*_' + me())
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
           && newData().from == me() && okName(newData().fromName)
-          && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel', 'partner_end']
+          && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'kcinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel', 'partner_end']
           && (!('text' in newData()) || str(newData().text, 140))
           && (!('emoji' in newData()) || str(newData().emoji, 8))
           && (!('ref' in newData()) || str(newData().ref, 80))
+          && (newData().kind != 'kcinvite' || ('ref' in newData() && newData().ref.matches('^kclub:' + me() + '_[123]$')))
           && newData().at == request.time
           && (newData().kind != 'nudge' || (
                nid == 'nudge_' + string(request.time.year()) + '-' + string(request.time.month()) + '-' + string(request.time.day()) + '_' + me()
@@ -631,7 +634,9 @@ service cloud.firestore {
     function okCause(c) { return c in ['weather', 'people', 'personal', 'other']; }
     // The public summary of a new-shape Club.
     function hudOk2(d) {
-      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat'])
+      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'paces'])
+        // Pace groups (v2 E2): at most 4 from the fixed list (ui4/clubs.js PACES).
+        && (!('paces' in d) || (d.paces is list && d.paces.size() <= 4 && d.paces.hasOnly(['4:30', '5:00', '5:30', '6:00', '6:30', '7:00', '7:30', '8:00', '9:00', '10:00', '11:00', '12:00'])))
         && d.v == 2 && okName(d.byName) && str(d.byName, 20) && str(d.title, 60) && d.title.size() > 0 && okKind(d.kind)
         && d.when is timestamp && d.when < request.time + duration.value(61, 'd')
         && d.dur is int && d.dur >= 15 && d.dur <= 600
@@ -747,6 +752,17 @@ service cloud.firestore {
           && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
           && newData().plat is number && newData().plng is number && newData().plat > -90 && newData().plat < 90 && newData().plng > -180 && newData().plng < 180
           && closeTo(newData().plat, mainA().lat) && closeTo(newData().plng, mainA().lng);
+        // Pace groups (v2 E2): a member sets or clears only their own pace, only to one the Club lists.
+        allow update: if verified() && me() in resource.data.going && changed().hasOnly(['pace'])
+          && newData().pace.diff(resource.data.get('pace', {})).affectedKeys().hasOnly([me()])
+          && (!(me() in newData().pace) || newData().pace[me()] in mainA().get('paces', []));
+        // Check-in (v2 E1, spec 41): only the host, only the "checked" list, only people going, from an hour before the start to three hours after the end.
+        // Its own rule (the host rule below is near the expression limit). People removed later may stay on it; the app shows checked ∩ going.
+        allow update: if verified() && resource.data.by == me() && changed().hasOnly(['checked'])
+          && newData().checked is list && newData().checked.size() <= 50
+          && newData().checked.toSet().difference(resource.data.going.toSet()).size() == 0
+          && request.time > mainA().when - duration.value(60, 'm')
+          && request.time < mainA().when + duration.value(mainA().dur + 180, 'm');
         // The host: edit the note, lock-aware place changes, let people in (only people who asked or who were waiting), remove people.
         allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me()
           && changed().hasOnly(['place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
@@ -873,6 +889,134 @@ service cloud.firestore {
       || get(chalPath(c)).data.endAt < request.time.toMillis() || !(me() in get(chalPath(c)).data.members); }
     function chalSlotHeld(c) { let s = getAfter(/databases/$(database)/documents/chalslots/$(me())).data; return s.get('a', '') == c || s.get('b', '') == c || s.get('c', '') == c; }
     function chalLiveSlot(c) { return c != '' && !chalFree(c); }
+    // ===== Persistent clubs (v2 E5, spec 27-40, docs/adr/0002-persistent-clubs.md) =====
+    // clubs/{owner}_{1|2|3}: public summary (rough area only). private/detail: the meeting point, members only.
+    // members/{uid}: one per member, written by that member; the count n moves only with your own membership.
+    function kPath(cid) { return /databases/$(database)/documents/clubs/$(cid); }
+    function kMem(cid, uid) { return /databases/$(database)/documents/clubs/$(cid)/members/$(uid); }
+    function kOf(cid) { return get(kPath(cid)).data; }
+    function kAfter(cid) { return getAfter(kPath(cid)).data; }
+    // kg: the club generation (its "at"). A member document from an older club in the same slot no longer counts.
+    function kCur(cid, uid) { return exists(kMem(cid, uid)) && get(kMem(cid, uid)).data.get('kg', null) == kOf(cid).at; }
+    function kMember(cid) { return exists(kPath(cid)) && kCur(cid, me()); }
+    function kOwner(cid) { return exists(kPath(cid)) && kOf(cid).by == me(); }
+    function kSeeInside(cid) { return kMember(cid) || kOwner(cid); }
+    function clubOk(d) {
+      return d.keys().hasOnly(['by', 'byName', 'name', 'kind', 'about', 'area', 'lat', 'lng', 'cell', 'mode', 'n', 'at', 'evs', 'status'])
+        && okName(d.byName) && str(d.byName, 20) && okName(d.name) && okKind(d.kind) && str(d.about, 200)
+        && str(d.area, 60) && d.area.size() > 0
+        && d.lat is number && d.lng is number && d.lat > -90 && d.lat < 90 && d.lng > -180 && d.lng < 180 && round2(d.lat) && round2(d.lng)
+        && d.cell == string(int(math.floor(d.lat * 4))) + '_' + string(int(math.floor(d.lng * 4)))
+        && d.mode in ['open', 'ask', 'invite'] && d.n is int && d.n >= 1 && d.status == 'on'
+        && (!('evs' in d) || (d.evs is list && d.evs.size() <= 10 && evsOk(d.evs)));
+    }
+    // Each listed event: its id, title and time only.
+    function evOk(e) { return e is map && e.keys().hasOnly(['id', 'title', 'when']) && str(e.id, 60) && e.id.size() > 0 && str(e.title, 60) && e.when is timestamp; }
+    function evsOk(l) {
+      return (l.size() <= 0 || evOk(l[0])) && (l.size() <= 1 || evOk(l[1])) && (l.size() <= 2 || evOk(l[2])) && (l.size() <= 3 || evOk(l[3]))
+        && (l.size() <= 4 || evOk(l[4])) && (l.size() <= 5 || evOk(l[5])) && (l.size() <= 6 || evOk(l[6])) && (l.size() <= 7 || evOk(l[7]))
+        && (l.size() <= 8 || evOk(l[8])) && (l.size() <= 9 || evOk(l[9]));
+    }
+    match /clubs/{cid} {
+      allow get: if verified();
+      allow list: if verified() && request.query.limit <= 30
+        && get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []).size() <= 9
+        && resource.data.cell in get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []);
+      allow create: if verified() && notSusp() && cid in [me() + '_1', me() + '_2', me() + '_3']
+        && clubOk(newData()) && newData().by == me() && newData().n == 1 && newData().at == request.time && !('evs' in newData())
+        && existsAfter(kMem(cid, me())) && getAfter(kMem(cid, me())).data.role == 'owner'
+        && existsAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail)
+        && closeTo(getAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail).data.plat, newData().lat)
+        && closeTo(getAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail).data.plng, newData().lng);
+      // The owner edits the words, the join mode and the event list, and may lower the count by one when removing someone.
+      allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me() && clubOk(newData())
+        && changed().hasOnly(['name', 'kind', 'about', 'mode', 'evs', 'n'])
+        && (!('n' in changed()) || newData().n == resource.data.n - 1);
+      // Anyone else: only the count, by one, together with their own membership.
+      allow update: if verified() && resource.data.by != me() && changed().hasOnly(['n'])
+        && ((newData().n == resource.data.n + 1 && !exists(kMem(cid, me())) && existsAfter(kMem(cid, me())))
+          || (newData().n == resource.data.n - 1 && kCur(cid, me()) && !existsAfter(kMem(cid, me()))));
+      allow delete: if (verified() && resource.data.by == me()) || isAdmin();
+
+      match /private/detail {
+        allow get: if (verified() && kSeeInside(cid)) || isAdmin();
+        allow delete: if (verified() && kOwner(cid)) || isAdmin();
+        allow create, update: if verified() && (kOwner(cid) || (!exists(kPath(cid)) && existsAfter(kPath(cid)) && kAfter(cid).by == me()))
+          && newData().keys().hasOnly(['place', 'plat', 'plng']) && str(newData().place, 80) && newData().place.size() > 0
+          && closeTo(newData().plat, kAfter(cid).lat) && closeTo(newData().plng, kAfter(cid).lng);
+      }
+      match /members/{uid} {
+        allow get: if (verified() && (uid == me() || kSeeInside(cid))) || isAdmin();
+        allow list: if (verified() && kSeeInside(cid)) || isAdmin();
+        // The owner, when the club is created; anyone else by the club's join mode, raising the count by one.
+        allow create: if verified() && notSusp() && uid == me()
+          && newData().keys().hasOnly(['name', 'role', 'at', 'kg']) && str(newData().name, 20) && okName(newData().name) && newData().at == request.time
+          && ((newData().role == 'owner' && !exists(kPath(cid)) && kAfter(cid).by == me() && newData().kg == request.time)
+            || (newData().role == 'member' && exists(kPath(cid)) && kOf(cid).by != me() && newData().kg == kOf(cid).at
+              && kAfter(cid).n == kOf(cid).n + 1
+              && !exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(me())) && !blockedEither(kOf(cid).by)
+              && (kOf(cid).mode == 'open'
+                || (kOf(cid).mode == 'ask' && get(/databases/$(database)/documents/clubs/$(cid)/asks/$(me())).data.get('ok', false) == true)
+                || (kOf(cid).mode == 'invite' && exists(/databases/$(database)/documents/clubs/$(cid)/invites/$(me()))))));
+        // Leave (not the owner), or the owner removes someone, or the owner clears their own when deleting the club.
+        // Anyone clears their own document left over from a deleted club (no count change).
+        allow delete: if (verified() && uid == me() && resource.data.role != 'owner' && kCur(cid, me()) && kAfter(cid).n == kOf(cid).n - 1)
+          || (verified() && kOwner(cid)) || isAdmin()
+          || (verified() && uid == me() && (!exists(kPath(cid)) || resource.data.get('kg', null) != kOf(cid).at));
+      }
+      // Join requests (ask clubs): you ask; the owner marks it ok; then you join yourself.
+      match /asks/{uid} {
+        allow get: if verified() && (uid == me() || kOwner(cid));
+        allow list: if verified() && kOwner(cid);
+        allow create: if verified() && notSusp() && uid == me() && kOf(cid).mode == 'ask' && kOf(cid).by != me() && !kMember(cid)
+          && !exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(me())) && !blockedEither(kOf(cid).by)
+          && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && okName(newData().name) && newData().at == request.time;
+        allow update: if verified() && kOwner(cid) && changed().hasOnly(['ok']) && newData().ok == true;
+        allow delete: if verified() && (uid == me() || kOwner(cid));
+      }
+      // Invites (invite-only clubs): the owner invites a friend.
+      match /invites/{uid} {
+        allow get: if verified() && (uid == me() || kOwner(cid));
+        allow list: if verified() && kOwner(cid);
+        allow create: if verified() && notSusp() && kOwner(cid) && isFriend(uid) && !blockedEither(uid)
+          && newData().keys().hasOnly(['byName', 'at']) && str(newData().byName, 20) && okName(newData().byName) && newData().at == request.time;
+        allow delete: if verified() && (uid == me() || kOwner(cid));
+      }
+      // People the owner removed: they cannot rejoin. Only the owner sees the list.
+      match /nope/{uid} {
+        allow get, list: if verified() && kOwner(cid);
+        allow create: if verified() && kOwner(cid) && uid != me() && newData().keys().hasOnly(['at']) && newData().at == request.time;
+        allow delete: if verified() && kOwner(cid);
+      }
+      // Club chat: text only, members and the owner.
+      match /messages/{msgId} {
+        allow read: if verified() && kSeeInside(cid);
+        allow get: if isAdmin();
+        allow create: if verified() && notSusp() && kSeeInside(cid)
+          && newData().keys().hasOnly(['from', 'text', 'at']) && newData().from == me()
+          && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 1000 && newData().at == request.time;
+        allow delete: if (verified() && (resource.data.from == me() || kOwner(cid))) || isAdmin();
+      }
+    }
+
+    // ===== Discover city feed (v2 E6, spec 62) =====
+    // city/{cityKey}/posts/{uid}_{postId}: a copy of one post its author chose to make public in their city. First name, city and
+    // the post's words only (no photo, numbers or place). Expires after 30 days; the author or the admin deletes. No edits.
+    match /city/{ck}/posts/{pid} {
+      allow get: if verified() && (resource.data.exp > request.time || resource.data.by == me() || isAdmin());
+      allow list: if verified() && request.query.limit <= 30;
+      allow create: if verified() && notSusp() && ck.matches('^[a-z]+(-[a-z]+)*$') && ck.size() <= 40
+        && pid.matches('^' + me() + '_[A-Za-z0-9_-]{1,60}$')
+        && get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.get('aud', 'crew') == 'crew'
+        && ck == newData().city.lower().replace('[^a-z]+', '-').replace('^-+|-+$', '')
+        && newData().keys().hasOnly(['by', 'name', 'city', 'text', 'at', 'exp']) && newData().by == me()
+        && okName(newData().name) && str(newData().name, 20) && str(newData().city, 60) && newData().city.size() > 0
+        && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 140
+        && newData().at == request.time && newData().exp is timestamp && newData().exp > request.time
+        && newData().exp <= request.time + duration.value(30, 'd') + duration.value(1, 'h');
+      allow delete: if (verified() && resource.data.by == me()) || isAdmin();
+    }
+
     match /chalslots/{uid} {
       allow read: if verified() && uid == me();
       allow create: if verified() && uid == me() && newData().keys().size() == 1 && newData().keys().hasOnly(['a', 'b', 'c'])

@@ -364,7 +364,9 @@ function warmSheet(s) {
 }
 function intervalSheet(s) {
   const v = s.v || (s.v = { work: 30, rest: 15, rounds: 8 });
-  return K.sheet('Interval timer', `<form data-k3form="w.interval" class="k-stack" novalidate><div class="k3-grid3">${K.field('k3iw', 'Work (sec)', { name: 'work', inputmode: 'numeric', value: v.work })}${K.field('k3ir', 'Rest (sec)', { name: 'rest', inputmode: 'numeric', value: v.rest })}${K.field('k3in', 'Rounds', { name: 'rounds', inputmode: 'numeric', value: v.rounds })}</div>
+  const cur = s.custom ? 'custom' : L.presetOf(v);
+  const presets = `<div class="k-chips" role="group" aria-label="Presets">${L.INTERVAL_PRESETS.map(p => K.chip(p[1], 'w.ivpreset', cur === p[0], { p: p[0] })).join('')}${K.chip('Custom', 'w.ivpreset', cur === 'custom', { p: 'custom' })}</div>`;
+  return K.sheet('Interval timer', `${presets}<form data-k3form="w.interval" class="k-stack" novalidate><div class="k3-grid3">${K.field('k3iw', 'Work (sec)', { name: 'work', inputmode: 'numeric', value: v.work })}${K.field('k3ir', 'Rest (sec)', { name: 'rest', inputmode: 'numeric', value: v.rest })}${K.field('k3in', 'Rounds', { name: 'rounds', inputmode: 'numeric', value: v.rounds })}</div>
     ${s.err ? K.err(s.err) : ''}<button class="k-btn k-btn--primary" type="submit">${icon('play', 20)}Start</button></form>`);
 }
 function ivRunSheet() {
@@ -375,14 +377,17 @@ function ivRunSheet() {
 }
 function startIv(v) {
   const p = L.intervalProblem(v.work, v.rest, v.rounds); if (p) { g.sheet.err = p; draw(); return; }
-  stopIv(); iv = { plan: L.intervalPlan(v.work, v.rest, v.rounds), i: 0, end: Date.now() + 5000, paused: false }; g.sheet = { type: 'ivrun' }; startTick(); draw();
+  stopIv(); iv = { plan: L.intervalPlan(v.work, v.rest, v.rounds), i: 0, end: Date.now() + 5000, paused: false }; g.sheet = { type: 'ivrun' }; ivWakeOn(); startTick(); draw();
 }
-function stopIv() { iv = null; if (!w) stopTick(); }
+let ivWake = null;
+async function ivWakeOn() { try { if (navigator.wakeLock && !ivWake) { ivWake = await navigator.wakeLock.request('screen'); ivWake.addEventListener('release', () => { ivWake = null; }); } } catch (e) { ivWake = null; } }
+function ivWakeOff() { try { if (ivWake) ivWake.release(); } catch (e) { /* already released */ } ivWake = null; }
+function stopIv() { iv = null; ivWakeOff(); if (!w) stopTick(); }
 function ivTick() {
   if (iv.paused) return;
   const left = Math.ceil((iv.end - Date.now()) / 1000);
   if (left <= 0) {
-    iv.i++; if (iv.i >= iv.plan.length) { buzz(); beep(); A().announce('Intervals finished.'); iv = null; if (g && g.sheet) { g.sheet = null; draw(); } A().toast('Intervals finished. Nicely done.'); if (!w) stopTick(); return; }
+    iv.i++; if (iv.i >= iv.plan.length) { buzz(); beep(); A().announce('Intervals finished.'); iv = null; ivWakeOff(); if (g && g.sheet) { g.sheet = null; draw(); } A().toast('Intervals finished. Nicely done.'); if (!w) stopTick(); return; }
     iv.end = Date.now() + iv.plan[iv.i].sec * 1000; buzz(); beep(); if (g && g.sheet && g.sheet.type === 'ivrun') draw(); return;
   }
   PG.setText('k3ivt', L.mmss(left));
@@ -471,6 +476,7 @@ export function click(name, b) {
     case 'w.interval': g.sheet = { type: 'interval', v: { work: 30, rest: 15, rounds: 8 } }; draw(); return;
     case 'w.ivpause': if (iv) { if (iv.paused) { iv.end = Date.now() + iv.left * 1000; iv.paused = false; } else { iv.left = Math.max(0, Math.ceil((iv.end - Date.now()) / 1000)); iv.paused = true; } draw(); } return;
     case 'w.ivstop': stopIv(); g.sheet = null; draw(); return;
+    case 'w.ivpreset': { const v = L.presetValues(b.dataset.p); if (v && g.sheet && g.sheet.type === 'interval') { g.sheet.v = v; g.sheet.err = ''; g.sheet.custom = false; draw(); } else if (g.sheet && g.sheet.type === 'interval') { g.sheet.custom = true; draw(); const el = document.getElementById('k3iw'); if (el) el.focus(); } return; }
     case 'w.restset': g.sheet = { type: 'restset' }; draw(); return;
     case 'w.restlen': S().restSec = +d.v; A().saveUser({ restSec: S().restSec }); draw(); return;
     case 'w.restsound': lsSet('kinn-rest-sound', lsGet('kinn-rest-sound') === '0' ? '1' : '0'); draw(); return;

@@ -5,14 +5,14 @@
 export const GROUPS = [
   {id: 'crew', label: 'Crew', help: 'Reactions, comments, shout-outs, friend requests', legacy: ['cmt', 'req']},
   {id: 'chats', label: 'Chats', help: 'Messages and groups', legacy: ['msg']},
-  {id: 'plans', label: 'Plans and Clubs', help: 'Plan changes, Club invites and changes', legacy: ['hud']},
+  {id: 'plans', label: 'Plans and events', help: 'Plan changes, event invites and changes', legacy: ['hud']},
   {id: 'partner', label: 'Partner', help: 'Link requests and changes', legacy: []},
   {id: 'chal', label: 'Challenges', help: 'Invites, joins and results', legacy: []},
   {id: 'rem', label: 'Reminders', help: 'Gentle nudges to log food or move', legacy: ['rem']},
   {id: 'safety', label: 'Safety updates', help: 'Updates on reports you sent', legacy: []}
 ];
 const GROUP_OF = {reaction: 'crew', comment: 'crew', shoutout: 'crew', nudge: 'crew', accepted: 'crew', msg: 'chats', group_invite: 'chats', plan: 'plans', plan_new: 'plans', plan_change: 'plans', plan_cancel: 'plans',
-  hudinvite: 'plans', partner: 'partner', partnered: 'partner', partner_end: 'partner', report: 'safety', report_update: 'safety', rem: 'rem'};
+  hudinvite: 'plans', kcinvite: 'plans', partner: 'partner', partnered: 'partner', partner_end: 'partner', report: 'safety', report_update: 'safety', rem: 'rem'};
 export function groupOf(kind) {
   const k = String(kind || ''); if (GROUP_OF[k]) return GROUP_OF[k];
   if (k.startsWith('club_')) return 'plans'; if (k.startsWith('chal_')) return 'chal'; if (k.startsWith('report')) return 'safety';
@@ -90,12 +90,13 @@ export function phrase(n) {
   if (k === 'partner') return 'wants to link as your partner';
   if (k === 'partnered') return 'is now your partner on KinnFit';
   if (k === 'partner_end') return 'ended partner sharing';
-  if (k === 'hudinvite') return 'invited you to a Club';
+  if (k === 'hudinvite') return 'invited you to an event';
+  if (k === 'kcinvite') return `invited you to join ${String(n.text || 'a club').slice(0, 80)}`;
   if (k === 'group_invite') return n.text || 'invited you to a group';
   if (k === 'report' || k === 'report_update') return n.text || 'There is an update on your report';
   return n.text || '';
 }
-export const needsYouKinds = ['hudinvite', 'chal_invite', 'partner', 'group_invite'];
+export const needsYouKinds = ['hudinvite', 'kcinvite', 'chal_invite', 'partner', 'group_invite'];
 export function isNeeds(n) { return needsYouKinds.includes(n.kind) && n.rd !== true; }
 // Splits notices into New (unread) and Earlier (read). Needs-you items come from live data (requests, invites), so they are listed by the screen, not here.
 export function buckets(list, o) {
@@ -103,6 +104,15 @@ export function buckets(list, o) {
   const fresh = [], earlier = [];
   collapse(rows).forEach(n => { const unread = n.all ? n.all.some(x => isUnread(x, seen)) : isUnread(n, seen); (unread ? fresh : earlier).push(n); });
   return {fresh, earlier};
+}
+// v2 Inbox sections (spec 25/25b): "For you" is about you and your crew; "Updates" are Club, plan and report changes.
+// Newest first. Requests and invites come from live data, so the screen lists them above these.
+const UPDATE_GROUPS = ['plans', 'safety'];
+export function sections(list, o) {
+  const seen = o.seenAt || 0, rows = collapse((list || []).filter(n => !(o.blocked || []).includes(n.from))).sort((a, b) => (b.at || 0) - (a.at || 0));
+  const forYou = [], updates = []; let unread = 0;
+  rows.forEach(n => { if (n.all ? n.all.some(x => isUnread(x, seen)) : isUnread(n, seen)) unread++; (UPDATE_GROUPS.includes(groupOf(n.kind)) ? updates : forYou).push(n); });
+  return {forYou, updates, unread};
 }
 export const kindLabel = k => ({reaction: 'reactions', comment: 'comments', shoutout: 'shout-outs', nudge: 'nudges', accepted: 'friend accepts'}[k] || groupLabel(groupOf(k)).toLowerCase());
 

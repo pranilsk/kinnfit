@@ -4,10 +4,12 @@ import {icon} from './icons.js';
 import {esc, today, addDays, short, fmt, r1} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
 import * as G from './progress.js';
+import * as K2 from './kf.js';
+import * as RP from './report.js';
 import * as CH from './challenges.js';
 import * as AL from './alerts.js';
 import * as CO from './couples.js';
-import {REG, st, U, S, SO, online, ls, act, btn, ghost, small, ibtn, chip, banner, empty, field, page, sheet, face, nm, push, pop, replace, draw, openSheet, closeSheet, closeAll, offlineNote, isFriend, openReport} from './p4x.js';
+import {REG, st, U, S, SO, online, ls, act, btn, ghost, small, ibtn, chip, banner, empty, field, page, sheet, face, nm, push, pop, replace, draw, openSheet, closeSheet, closeAll, offlineNote, isFriend, openReport, download} from './p4x.js';
 import * as X from './p6x.js';
 import {A, ps, me, toast, redraw} from './p6x.js';
 import * as PC from './p6c.js';
@@ -43,6 +45,42 @@ export function banners() {
   } catch (e) { /* never block Home */ }
   return out;
 }
+// Phase D4 (spec 50): streak milestone card on Track · Today. Shown once per milestone (kinn-streak-seen-{uid}).
+const WDN = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+export function streakMilestoneCard() {
+  try {
+    if (!S().olderDone) return '';
+    const info = X.passInfo(), m = G.streakMilestone(info, A().activeOn(today()), ls.get('kinn-streak-seen-' + me()));
+    if (!m) return '';
+    let days = ''; for (let i = 6; i >= 0; i--) { const k = addDays(today(), -i), d = new Date(k + 'T12:00:00'); days += K2.kfStreakDay({ day: WDN[d.getDay()], label: short(k), active: true }); }
+    return `<section class="kf-card kf-tint--peach kf-streakcard" aria-labelledby="k6stk">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LOGGING STREAK</p><h2 class="t-title2" id="k6stk">${m.n} days in a row!</h2><p class="t-callout">${m.isBest ? 'That’s your best streak yet.' : 'Your best is ' + m.best + ' days.'} Every day you log keeps it going.</p><div class="kf-streak" aria-label="Last 7 days, all logged">${days}</div><div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" data-act="k3" data-k3="log" data-q="win">Share with my crew</button><button type="button" class="kf-btn kf-btn--gray kf-btn--medium kf-press" ${act('streakok', { n: m.n })}>Keep going</button></div></section>`;
+  } catch (e) { return ''; }
+}
+// ---------------- levels and XP (v2 E4, spec 51) ----------------
+// XP is worked out from the logs on this phone; the best total is kept on your own profile so levels never go down.
+function myXp() {
+  const Sx = S(), keys = G.dayKeys(today(), 180), w = G.workoutSeries(keys, Sx.sessions || [], Sx.acts || []), wOn = {};
+  w.forEach(p => { wOn[p.k] = p.v; });
+  const now = G.xpFrom({ keys, logged: k => A().activeOn(k), workoutsOn: k => wOn[k] || 0 }), st0 = Sx.xp || (Sx.xp = { best: 0, seen: 0 }), best = G.bestXp(st0.best, now);
+  if (best > st0.best && Sx.olderDone) { st0.best = best; A().saveUser({ xp: { best, seen: st0.seen } }); }
+  return best;
+}
+export function levelUpCard() {
+  try {
+    if (!S().olderDone) return '';
+    const xp = myXp(), n = G.levelUpTo(xp, (S().xp || {}).seen); if (!n) return '';
+    const L = G.levelOf(xp);
+    return `<section class="kf-card kf-tint--mint kf-streakcard kf-levelcard" aria-labelledby="k6lvl">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LEVEL UP</p><h2 class="t-title2" id="k6lvl">Level ${L.n} · ${esc(L.name)}</h2><p class="t-callout">You’ve earned ${fmt(L.xp)} XP by logging and moving. Next: Level ${L.n + 1} · ${esc(L.nextName)}.</p>${xpBar(L)}<div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" ${act('lvlok', { n })}>Keep going</button></div></section>`;
+  } catch (e) { return ''; }
+}
+const xpBar = L => `<div class="kf-xp"><div class="kf-bar" role="progressbar" aria-label="XP to the next level" aria-valuemin="${L.at}" aria-valuemax="${L.nextAt}" aria-valuenow="${L.xp}"><span style="width:${Math.round(L.pct * 100)}%"></span></div><p class="t-footnote kf-muted">${fmt(L.xp)} XP · Level ${L.n + 1} at ${fmt(L.nextAt)} XP</p></div>`;
+function levelCard() {
+  if (!S().olderDone) return '';
+  const L = G.levelOf(myXp());
+  return `<section class="kf-card kf-levelrow" aria-labelledby="k6lv"><p class="kf-card-eyebrow">YOUR LEVEL</p><h2 class="t-title3" id="k6lv">Level ${L.n} · ${esc(L.name)}</h2>${xpBar(L)}<p class="t-footnote kf-muted">You earn ${G.XP_DAY} XP for each day you log, ${G.XP_WORKOUT} for each workout or activity and ${G.XP_WEEK} for every 7 days in a row. Only you see your level.</p></section>`;
+}
+REG.clicks.lvlok = b => { const x = S().xp || (S().xp = { best: 0, seen: 0 }); x.seen = +b.dataset.n; A().saveUser({ xp: { best: x.best, seen: x.seen } }); A().render(); };
+REG.clicks.streakok = b => { ls.set('kinn-streak-seen-' + me(), String(b.dataset.n)); A().render(); };
 REG.clicks.passok = b => { ls.set('kinn-pass-seen-' + me(), b.dataset.day); A().render(); };
 REG.clicks.remskip = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().render(); };
 REG.clicks.remgo = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().openQuick(b.dataset.go); };
@@ -92,6 +130,25 @@ function streakCard() {
     ${info.atRisk && info.streak ? banner('warn', 'alert', 'Log something today to keep your streak. You have no pass left.') : ''}
     <p class="k-help">A day counts when you log food, weight, a workout or an activity. Earn a streak pass for every 7 days in a row (you can hold 2). One is used on its own when you miss a day.${info.nextIn != null && info.streak ? ' Next pass in ' + info.nextIn + (info.nextIn === 1 ? ' day.' : ' days.') : ''}${lastUsed}</p></section>`;
 }
+// ---------------- monthly report (v2 E3, spec 67): a PDF made on this phone ----------------
+function reportSummary(ym) {
+  const Sx = S();
+  return RP.monthSummary({ keys: RP.monthKeys(ym), weights: Sx.weights || {}, hasFood: k => ((Sx.food || {})[k] || []).length > 0, totalsOf: k => A().dayTotals(k),
+    T: X.targetsOrNull(), sessions: Sx.sessions || [], acts: Sx.acts || [], logged: k => A().activeOn(k) });
+}
+function reportCard() {
+  const t = today(), ym = ps.repMonth || RP.prevMonth(t), s = reportSummary(ym), keys = RP.monthKeys(ym);
+  const cur = ym === RP.thisMonth(t), range = `1–${cur ? +t.slice(8) : keys.length} ${RP.monthTitle(ym).slice(0, 3)}`;
+  const lines = [`Logged on ${s.logged} of ${cur ? 'the days so far' : s.days + ' days'}`, s.wChange != null ? `Weight ${s.wChange > 0 ? '+' : ''}${s.wChange} kg` : s.wStart != null ? `One weigh-in: ${s.wStart} kg` : 'No weight logged', `${s.workouts} workouts and activities${s.runs ? ' · ' + s.runKm + ' km run' : ''}`];
+  const seg = K2.kfChipRow(K2.kfChip({ label: RP.monthTitle(RP.prevMonth(t)), selected: !cur, act: act('repmonth', { v: RP.prevMonth(t) }) }) + K2.kfChip({ label: 'This month so far', selected: cur, act: act('repmonth', { v: RP.thisMonth(t) }) }), 'Report month');
+  return `<section class="kf-card kf-reportcard" aria-labelledby="k6rep"><p class="kf-card-eyebrow">MONTHLY REPORT</p><h2 class="t-title3" id="k6rep">${esc(RP.monthTitle(ym))} · PDF</h2>${seg}<p class="t-footnote kf-muted">${esc(range)} · weight, calories, protein, workouts, runs</p><ul class="kf-replines">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${btn('Download PDF', 'repdl', { icon: 'download', d: { v: ym } })}<p class="kf-lockline">${icon('lock', 16)}<span>Only you can see this. Your crew never sees weight or food.</span></p></section>`;
+}
+REG.clicks.repmonth = b => { ps.repMonth = b.dataset.v; redraw(); };
+REG.clicks.repdl = b => {
+  const ym = b.dataset.v, s = reportSummary(ym), T = X.targetsOrNull();
+  const doc = RP.pdf(RP.reportLines(ym, s, { T: T ? { kLo: Math.round(T.kLo), kHi: Math.round(T.kHi) } : null, made: short(today()) }));
+  toast(download(RP.fileName(ym), doc, 'application/pdf') ? 'Report saved. Find it in your downloads.' : 'Couldn’t save the report.');
+};
 function prCard() {
   const gym = G.gymPRs(S().sessions, id => { const e = A().exOf(id); return e ? e.name : ''; }), runs = G.runPRs(S().acts);
   if (!gym.length && !runs.longest) return `<section class="k-card"><h2 class="k6-h2">Personal records</h2><p class="k-help">Your best lifts and runs show up here once you log them.</p></section>`;
@@ -107,10 +164,10 @@ function challengeEntry() {
 }
 export function progressHTML() {
   const chips = G.RANGES.map(r => chip(r[1], 'pgrange', ps.range === r[0], {v: r[0]})).join(''), mchips = G.METRICS.map(m => chip(m[1], 'pgmetric', ps.metric === m[0], {v: m[0]})).join('');
-  return `<div class="k4-body">${streakCard()}${challengeEntry()}
+  return `<div class="k4-body">${streakCard()}${levelCard()}${challengeEntry()}
     <section class="k-card" aria-label="Trends"><h2 class="k6-h2">Trends</h2>
       <div class="k-chips k5-scroll" role="group" aria-label="Range">${chips}</div><div class="k-chips k5-scroll" role="group" aria-label="What to chart">${mchips}</div>
-      ${progressChart()}</section>${prCard()}</div>`;
+      ${progressChart()}</section>${prCard()}${reportCard()}</div>`;
 }
 REG.clicks.pgrange = b => { ps.range = +b.dataset.v; ps.table = false; if (ps.range === 365) X.loadYear(); redraw(); A().announce(b.textContent + ' range'); };
 REG.clicks.pgmetric = b => { ps.metric = b.dataset.v; ps.table = false; redraw(); };

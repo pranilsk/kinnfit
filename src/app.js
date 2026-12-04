@@ -3,6 +3,7 @@ import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago
 import {$,ls,announce} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
+import * as KF from './ui4/kf.js';
 import * as ST from './ui4/states.js';
 import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS} from './ui4/core/toast.js';
 import * as P1 from './ui4/p1.js';
@@ -18,11 +19,12 @@ import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.0.0';
+const VERSION = '4.1.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
-const TERMS_VERSION = '2026-12-03';
+// v4.1.0: bumped so everyone agrees once to the clubs, Discover, levels and monthly report text (owner decision, 4 Dec 2026).
+const TERMS_VERSION = '2026-12-04';
 
 // ---------------- food list (approximate values per typical serving; check against the Indian Food Composition Tables) ----------------
 const FOODS = [
@@ -233,7 +235,7 @@ const bmiOf = (kg,cm)=>kg/((cm/100)*(cm/100));
 const minHealthyKg = cm=>Math.ceil(18.5*(cm/100)*(cm/100)*10)/10;
 const pairId = (a,b)=>a<b?a+'_'+b:b+'_'+a;
 const rid = ()=>{const c='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';let s='';const a=crypto.getRandomValues(new Uint8Array(20));a.forEach(x=>s+=c[x%62]);return s;};
-const COLORS = ['var(--lime)','var(--peach)','var(--lav)','#FFD66B','#9EE6D0','#FFB3D9'];
+const COLORS = ['var(--kf-tint-mint)','var(--kf-tint-peach)','var(--kf-tint-lavender)','var(--kf-tint-butter)','var(--kf-tint-sky)','var(--kf-tint-rose)'];
 const colorFor = uid=>{let h=0;for(const c of String(uid))h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length];};
 function timeLabel(ms){if(!ms)return '';const d=new Date(ms);if(dayKey(d)===today())return d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});if(dayKey(d)===addDays(today(),-1))return 'Yesterday';return d.getDate()+' '+MON[d.getMonth()];}
 function authError(e){
@@ -261,7 +263,8 @@ let unsubs = [], msgUnsub = null, pendingWrites = 0, online = navigator.onLine;
 let importOffer = false;
 
 function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, sleepd:{}, wnote:{}, wmeta:{}, wins:[], favFriends:[], chatMute:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
-function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);}
+function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{const dark=S.theme==='auto'?/dark/.test(m.media):S.theme==='dark';m.content=dark?'#0D111B':'#F3F6FB';});}
 let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(msg):'';clearTimeout(toastT);if(msg)toastT=setTimeout(()=>toast(''),TOAST_MS);}
 
 // ---------------- saving ----------------
@@ -363,10 +366,11 @@ async function loadAll(){
 function applyUserDoc(u){
   if(!u) return;
   S.closeFriends=Array.isArray(u.closeFriends)?u.closeFriends:[]; S.muted=Array.isArray(u.muted)?u.muted:[]; S.recapWeight=u.recapWeight===true; // v4.0.0-alpha.3
+  S.xp=u.xp&&typeof u.xp==='object'?{best:+u.xp.best||0,seen:+u.xp.seen||0}:{best:0,seen:0}; // v2 E4: best XP seen and the last level announced (owner-only)
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
+  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[];S.kclubs=Array.isArray(u.kclubs)?u.kclubs:[];S.cposts=Array.isArray(u.cposts)?u.cposts.filter(x=>x&&typeof x.p==='string'):[];S.kasks=Array.isArray(u.kasks)?u.kasks:[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -463,6 +467,7 @@ function startListeners(){
   unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();render();},err));
   watchNotifs();
   unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
+  setTimeout(()=>{try{P2.cleanCity(false);}catch(e){}},4000); // v2 E6: delete my Discover copies whose 30 days are up
   unsubs.push(P5.start()); // v4.0.0-alpha.6: my Clubs (hosting, going, requests) load in ui4/p5x.js
   unsubs.push(P7.start()); // v4.0.0-alpha.8: checks suspended/{me} again at most every 20 minutes while the app is open
   unsubs.push(P6.start()); // v4.0.0-alpha.7: challenges (invites), alert reminders, and the Alerts settings live in ui4/p6*.js
@@ -674,10 +679,20 @@ function vSetup(){
 
 // ---------------- app views ----------------
 function syncText(){if(!online)return '';if(pendingWrites>0)return 'Saving…';return '';}
-function header(title, sub){
-  const st=syncText(), n=unreadNotifs();
-  const mid=title?`<h1 class="ptitle">${title}</h1>`:`<span class="wordmark">kinnfit</span>`;
-  return `<div class="top ${title?'':'home'}">${mid}<span class="topright">${K.headerIconsHTML(view,unreadCount(),n)}</span></div>`+(st?`<span class="syncpill" style="align-self:center;margin-top:-8px">${esc(st)}</span>`:'')+(title&&sub?`<p class="sub" style="margin-top:-6px">${sub}</p>`:'');
+// v2 reskin (C1): every tab root gets the tab header: eyebrow + Large Title, bell (Inbox) and avatar (Profile).
+function meInfo(){return {uid:U&&U.uid,name:myName(),photo:S.photo||null};}
+function headIcons(){return K.headerIconsHTML(view,unreadNotifs(),meInfo());}
+function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t==='track'?'track':t==='chats'?'chats':'profile';}
+// Tab header for the ui4 tab roots (Club, Chats). extra = icon buttons placed before the bell.
+function tabHead(title,eyebrow,extra){return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title,actionsHTML:headIcons().replace('<div class="kf-tabhead-act">','<div class="kf-tabhead-act">'+(extra||''))});}
+// Club eyebrow: your own area (only you see it), else today's date.
+function clubEyebrow(){if(S.homeArea)return S.homeArea;const d=new Date();return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()];}
+function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='crew'?'crew':'clubs');}
+// Phase D (spec 46): offline banner under the tab header, butter tint, with the number of logs Firestore still holds.
+function offlineBanner(){return online?'':K.offlineBannerHTML(pendingWrites);}
+function header(title, sub, eyebrow){
+  const st=syncText();
+  return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title:title||'KinnFit',actionsHTML:headIcons()})+offlineBanner()+(st?`<span class="syncpill" style="align-self:center;margin-top:-8px">${esc(st)}</span>`:'')+(title&&sub?`<p class="sub" style="margin-top:-6px">${sub}</p>`:'');
 }
 function vToday(){
   const T=targets(), d=dayTotals(today()), mins=weekMinutes(), pct=Math.min(100,Math.round(mins/150*100));
@@ -685,28 +700,40 @@ function vToday(){
   const nextEx=myGym().map(e=>({e:e,n:nextFor(e)})).filter(x=>x.n)[0];
   const fr=social.friends.map(id=>({id, p:social.pubs[id]})).filter(x=>x.p).sort((a,b)=>(b.p.lastActive||'')>(a.p.lastActive||'')?1:-1);
   const activeN=fr.filter(x=>statusOf(x.p).on).length;
-  return trackHead()+comebackCard()+runLauncher()+`
-  <section class="block lime" aria-label="Weekly movement goal">
-    <div class="row" style="align-items:flex-start;margin-top:6px"><span class="big num">${pct}</span><span style="font-size:24px;font-weight:800;margin-top:6px">%</span></div>
-    <span style="font-size:18px;font-weight:700;letter-spacing:-.02em;margin-top:8px">weekly movement goal</span>
-    <span class="row" style="gap:6px;font-size:12.5px;font-weight:600;opacity:.75">${fmt(mins)} of 150 active minutes in the last 7 days</span>
-    <button class="cta" data-act="sheet" data-sheet="activity" style="margin-top:8px">Log activity ${ICON.arrow}</button>
-  </section>
+  // v2 reskin (C2, spec 65/65b): week strip, Calories hero, Protein / Move / Water tiles, Up next. One top card at a time
+  // (comeback before starter; both still run so the starter completion check is unchanged). Same numbers and routes as before.
+  const stk=P6.streakMilestoneCard()||P6.levelUpCard(), cb=comebackCard(), sc=starterCard(), top=stk||cb||sc;
+  return trackHead()+weekStrip()+caloriesHero(T,d)+todayTiles(T,d,mins)+upNextCard(T,d,needP)+top+runLauncher()+dailyCard()+`
   ${todayActsCard()}
-  ${starterCard()}
-  ${dailyCard()}
-  <section class="card" aria-label="Today’s food">
-    <div class="row between"><span class="label">Eaten today</span><button class="label" data-act="k3" data-k3="log" data-q="food" style="color:var(--accent)">Log food</button></div>
-    <div class="row" style="align-items:baseline;gap:6px"><span class="num" style="font-size:40px;font-weight:800;letter-spacing:-.05em;line-height:1">${fmt(d.kcal)}</span><span class="label">/ ${fmt(T.kLo)}–${fmt(T.kHi)} kcal</span></div>
-    ${kcalBar(T,d)}
-    <span class="small-note">${kcalLeft(T,d)}</span>
-    ${macroRow(d,T)}
-  </section>
-  ${needP>40&&d.kcal>0?`<div class="tip">Protein is at ${fmt(d.p)} g of ${T.p} g. Paneer bhurji, 3 eggs or a bowl of soya chunks later today closes most of the gap.</div>`:''}
   <div class="grid2">
     <button class="card" data-act="k3" data-k3="log" data-q="gym" style="text-align:left;gap:6px"><span class="label">Next lift</span><span style="font-weight:800;font-size:15px">${nextEx?esc(nextEx.e.name):'Log your first set'}</span><span class="small-note" style="color:var(--accent)">${nextEx?esc(nextEx.n.text.replace('Next time: ','')):'Log workout'}</span></button>
     <button class="card" data-act="tab" data-tab="progress" style="text-align:left;gap:6px"><span class="label">Weight, 7-day avg</span><span class="num" style="font-weight:800;font-size:15px">${w7?r1(w7)+' kg':'Not logged'}</span><span class="small-note" style="color:${w7&&w7prev&&w7<w7prev?'var(--good)':'var(--muted)'}">${w7&&w7prev?kgDiff(w7,w7prev,'last week'):'Log a few days to see a trend'}</span></button>
   </div>`;
+}
+// ---- Track · Today (v2 reskin) ----
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function weekStrip(){
+  const t=today(); let h='';
+  for(let i=6;i>=0;i--){const k=addDays(t,-i), dt=new Date(k+'T12:00:00'), on=activeOn(k);
+    h+=KF.kfWeekDay({weekday:WD[dt.getDay()],date:String(dt.getDate()),state:i===0?'today':on?'logged':'missed',logged:on,selected:i===0,label:(i===0?'Today':WD[dt.getDay()]+' '+dt.getDate())+(on?', logged':', not logged')});}
+  return `<div class="kf-week kf-trackweek" role="group" aria-label="Last 7 days">${h}</div>`;
+}
+function caloriesHero(T,d){
+  const over=d.kcal>T.kHi, left=Math.max(0,T.kcal-d.kcal), pct=T.kcal?Math.round(d.kcal/T.kcal*100):0;
+  return `<section class="kf-hero kf-tint--peach" aria-label="Calories today"><p class="kf-hero-eyebrow">${over?'OVER TODAY':d.kcal>=T.kLo?'IN YOUR RANGE':'CALORIES LEFT'}</p>
+    <div class="kf-hero-row"><span class="t-metric-xl">${over?'+'+fmt(d.kcal-T.kcal):fmt(left)}</span><span class="kf-hero-pct">${pct}%</span></div>
+    <div class="kf-bar" role="img" aria-label="${fmt(d.kcal)} of ${fmt(T.kcal)} kcal eaten"><span style="width:${Math.min(100,pct)}%"></span></div>
+    <p class="kf-hero-foot">${fmt(d.kcal)} of ${fmt(T.kcal)} kcal eaten · your range ${fmt(T.kLo)}–${fmt(T.kHi)}</p></section>`;
+}
+function todayTiles(T,d,mins){
+  const wat=S.water[today()]||0;
+  const tile=(tone,label,val,unit,of,pct,act,done)=>`<button type="button" class="kf-ttile kf-tint--${tone} kf-press" ${act}><span class="kf-ttile-l">${label}</span><span class="kf-ttile-v t-metric-m">${val}<small> ${unit}</small></span><span class="kf-ttile-of${done?' is-done':''}">${done?'goal hit ✓':of}</span><span class="kf-bar is-thin" aria-hidden="true"><span style="width:${Math.min(100,Math.round(pct*100))}%"></span></span></button>`;
+  return `<div class="kf-ttiles">${tile('peach','Protein',fmt(d.p),'g','of '+T.p+' g',T.p?d.p/T.p:0,'data-act="k3" data-k3="log" data-q="food" aria-label="Protein: '+fmt(d.p)+' of '+T.p+' grams. Log food."',d.p>=T.p&&T.p>0)}${tile('sky','Move',fmt(mins),'min','of 150 min',mins/150,'data-act="sheet" data-sheet="activity" aria-label="Move: '+fmt(mins)+' of 150 active minutes in the last 7 days. Log activity."',mins>=150)}${tile('sky','Water',wat,'','of 8 glasses',wat/8,'data-act="k3" data-k3="log" data-q="water" aria-label="Water: '+wat+' of 8 glasses. Log water."',wat>=8)}</div>`;
+}
+function upNextCard(T,d,needP){
+  if(d.kcal>T.kHi) return `<section class="kf-card"><p class="kf-card-eyebrow">DONE FOR TODAY</p><p class="t-callout">You’re over by ${fmt(d.kcal-T.kHi)} kcal. A 30-min walk covers some of it. No pressure, tomorrow is a new day.</p></section>`;
+  const txt=d.kcal===0?'Nothing logged yet today. Start with what you ate last.':needP>0?`${fmt(needP)} g protein to go. Paneer bhurji, 3 eggs or a bowl of soya chunks closes most of it.`:kcalLeft(T,d)+'.';
+  return `<section class="kf-card"><p class="kf-card-eyebrow">UP NEXT</p><p class="t-callout">${esc(txt)}</p><div class="kf-btnrow">${KF.kfBtn({label:'Log food',size:'medium',act:'data-act="k3" data-k3="log" data-q="food"'})}${KF.kfBtn({label:'Log activity',style:'gray',size:'medium',act:'data-act="sheet" data-sheet="activity"'})}</div></section>`;
 }
 function kgDiff(a,b,what){const d=r1(a-b);return Math.abs(d)<0.05?'Same as '+what:(d<0?'−':'+')+Math.abs(d)+' kg vs '+what;}
 function todayActsCard(){
@@ -742,9 +769,9 @@ const GEAR_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 // Profile = your achievements only. Everything else lives behind the gear (Settings).
 function vMe(){
   const p=S.profile, wins=(S.wins||[]).slice().reverse();
-  return `<div class="top"><h1 class="ptitle">You</h1><span class="topr"><button class="bell" data-act="sheet" data-sheet="settings" aria-label="Settings">${GEAR_SVG}</button></span></div>${K.youSegHTML('profile')}
+  return `<header class="kf-tabhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Profile</h1></div><div class="kf-tabhead-act">${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</div></header>
   <section class="card idcard profhead" aria-label="Your profile">
-    <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),72)}<span class="avedit" aria-hidden="true">✎</span></button>
+    <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),96)}<span class="avedit" aria-hidden="true">✎</span></button>
       <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>
         <span class="pillrow">${S.private?`<span class="pill lock">${ICON.lock} Private</span>`:`<span class="pill pub">Public</span>`}${wins.length?`<span class="pill">${wins.length} win${wins.length>1?'s':''}</span>`:''}</span></div></div>
     <div class="row" style="gap:8px"><button class="cta small ghost" data-act="sheet" data-sheet="profile" style="flex:1;justify-content:center">Edit profile</button><button class="cta small ghost" data-act="shareuser" style="flex:1;justify-content:center">Share @${esc(S.username||'me')}</button></div>
@@ -855,7 +882,7 @@ function sheetHTML(){
       <button class="linkbtn" data-act="avphoto">Choose a different photo</button>`;
   } else if(s.type==='pushask'){
     inner=`<div class="pushask"><span class="pushbell" aria-hidden="true">🔔</span><h2>You’re all set! Want a nudge?</h2>
-      <ul class="pushlist"><li><b>Friends</b> — messages, comments, friend requests and Clubs</li><li><b>Gentle reminders</b> — breakfast, water and a walk, only when you haven’t logged them</li><li><b>Never spammy</b> — max 2 reminders a day, nothing after 10 pm. Change it any time in Settings.</li></ul>
+      <ul class="pushlist"><li><b>Friends</b> — messages, comments, friend requests and events</li><li><b>Gentle reminders</b> — breakfast, water and a walk, only when you haven’t logged them</li><li><b>Never spammy</b> — max 2 reminders a day, nothing after 10 pm. Change it any time in Settings.</li></ul>
       <button class="cta" data-act="pushyes">Turn on notifications ${ICON.arrow}</button></div>`;
   } else if(s.type==='install'){
     inner=installSheet();
@@ -906,7 +933,7 @@ function sheetHTML(){
       ${S.homeArea?'<button class="linkbtn" data-act="homearea" data-v="">Don’t count my workouts</button>':''}`;
   } else if(s.type==='blocked'){
     const list=S.blocked||[];
-    inner=`<h2>Blocked people</h2><span class="sub">They can’t message you, and you won’t see their posts or Clubs. Unblocking doesn’t make you friends again.</span>
+    inner=`<h2>Blocked people</h2><span class="sub">They can’t message you, and you won’t see their posts or events. Unblocking doesn’t make you friends again.</span>
       ${list.length?`<div class="list">${list.map(id=>{const n=(social.pubs[id]||{}).name||(view.blockNames||{})[id]||'Someone';return `<div class="item">${av(id,n,34)}<span class="grow name">${esc(n)}</span><button class="chip" data-act="unblock" data-uid="${esc(id)}">Unblock</button></div>`;}).join('')}</div>`:'<span class="small-note">You haven’t blocked anyone.</span>'}`;
   } else if(s.type==='settings'){
     inner=settingsSheet(s);
@@ -1042,6 +1069,8 @@ async function deleteAccount(pw,onStep){
     step(4);
     // Clubs: delete the ones you host, leave the ones you joined, and withdraw your requests (new-shape Clubs first, then any old-shape ones).
     try{await P5.purgeMine();}catch(e){}
+    try{await P5.purgeKClubs();}catch(e){}
+    try{await P2.cleanCity(true);}catch(e){} // v2 E6: my Discover copies // v2 E5: delete clubs I own, leave the ones I joined, withdraw requests
     try{await P6.purgeMine();}catch(e){} // v4.0.0-alpha.7: leave or end challenges, remove my scores and slots
     try{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:100});
       for(const h of hs){
@@ -1146,7 +1175,10 @@ async function exportData(){
   }
   if((S.acts||[]).length){ H('Activities'); S.acts.slice().sort((a,b)=>a.date<b.date?-1:1).forEach(a=>L.push(dk(a.date)+': '+a.kind+' · '+a.min+' min')); }
 
-  if(myHuddles.length){ H('Clubs ('+myHuddles.length+')'); myHuddles.forEach(h=>L.push('• '+h.title+'  ['+h.role+']  '+dt(h.when)+(h.place?'  @ '+h.place:''))); }
+  try{const kl=await P5.exportKClubs(); if(kl.length){H('Clubs');kl.forEach(x=>L.push(x));}}catch(e){} // v2 E5
+  try{const cl=await P2.exportCity(); if(cl.length){H('Posts public in your city (Discover)');cl.forEach(x=>L.push(x));}}catch(e){} // v2 E6
+  if(S.xp&&S.xp.best){H('Level');L.push('XP: '+S.xp.best);} // v2 E4
+  if(myHuddles.length){ H('Events ('+myHuddles.length+')'); myHuddles.forEach(h=>L.push('• '+h.title+'  ['+h.role+']  '+dt(h.when)+(h.place?'  @ '+h.place:''))); }
 
   if((S.wins||[]).length){ H('Achievements'); (S.wins||[]).forEach(w=>{try{const s=winSummary(w); L.push('• '+s.title+(s.stat?'  '+s.stat:''));}catch(e){L.push('• '+(w.title||w.type||'achievement'));}}); }
 
@@ -1326,7 +1358,7 @@ const STARTER=[
   ['story','social','Watch a friend’s story','home','Open stories'],
   ['fav','social','Star a favourite friend','friends','Pick friends'],
   ['plan','explore','Join or make a plan in a group','chats','Open chats'],
-  ['nearby','explore','Look through the Clubs (on 3 days)','nearby','Find a Club'],
+  ['nearby','explore','Look through events (on 3 days)','nearby','Find an event'],
   ['alerts','explore','Check notifications (on 3 days)','alerts','Open'],
   ['feedback','explore','Send feedback, an idea or a bug','feedback','Send feedback'],
   ['streak','explore','Log something 3 days in a row','today','Log today']
@@ -1459,10 +1491,10 @@ let styleCache={};
 async function mapStyle(){
   const dark=isDark(); if(styleCache[dark]) return styleCache[dark];
   const url=CFG.mapStyle||'https://tiles.openfreemap.org/styles/positron';
-  if(url==='blank') return styleCache[dark]={version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':dark?'#0F0F14':'#F6F4EF'}}]};
+  if(url==='blank') return styleCache[dark]={version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':dark?'#0D111B':'#F3F6FB'}}]};
   const st=await (await fetch(url)).json();
-  const P=dark?{bg:'#0F0F14',water:'#1B2040',park:'#15241B',build:'#191921',road:'#2A2A38',minor:'#20202B',casing:'#0F0F14',text:'#A3A3B8',halo:'#0F0F14',rail:'#2C2C3A',border:'#3B3B4E'}
-              :{bg:'#F6F4EF',water:'#D6DBF6',park:'#E2ECC6',build:'#ECE5D8',road:'#FFFFFF',minor:'#FCFAF5',casing:'#E3DBCC',text:'#6E6A7C',halo:'#F6F4EF',rail:'#DCD4C4',border:'#C8C0DA'};
+  const P=dark?{bg:'#0D111B',water:'#1B2040',park:'#15241B',build:'#191921',road:'#2A2A38',minor:'#20202B',casing:'#0D111B',text:'#A3A3B8',halo:'#0D111B',rail:'#2C2C3A',border:'#3B3B4E'}
+              :{bg:'#F3F6FB',water:'#D6DBF6',park:'#E2ECC6',build:'#ECE5D8',road:'#FFFFFF',minor:'#FCFAF5',casing:'#E3DBCC',text:'#6E6A7C',halo:'#F3F6FB',rail:'#DCD4C4',border:'#C8C0DA'};
   (st.layers||[]).forEach(l=>{const id=l.id||'',p=l.paint=l.paint||{};
     if(l.type==='background') p['background-color']=P.bg;
     else if(l.type==='fill'){ if(/water/.test(id)) p['fill-color']=P.water; else if(/park|grass|wood|forest|green|landcover|pitch|cemetery|golf/.test(id)) p['fill-color']=P.park; else if(/building/.test(id)){p['fill-color']=P.build;delete p['fill-outline-color'];} else p['fill-color']=P.bg; }
@@ -1647,8 +1679,8 @@ function readWinForm(){
 }
 async function winImage(w){
   const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),sm=winSummary(w),ink='#16161D';
-  try{await document.fonts.load('800 80px Manrope');await document.fonts.load('600 40px Manrope');}catch(e){}
-  const F=(wt,px)=>`${wt} ${px}px Manrope, system-ui, sans-serif`;
+  try{await document.fonts.load('800 80px "Bricolage Grotesque"');await document.fonts.load('600 40px Figtree');}catch(e){}
+  const F=(wt,px)=>`${wt} ${px}px ${wt>=700?'"Bricolage Grotesque"':'Figtree'}, system-ui, sans-serif`;
   x.fillStyle=WIN_BG[w.type]||'#CDF56A';x.fillRect(0,0,W,H);
   x.fillStyle='rgba(255,255,255,.35)';x.beginPath();x.arc(W-120,260,320,0,Math.PI*2);x.fill();
   x.fillStyle=ink;x.font=F(800,72);x.textBaseline='alphabetic';x.fillText('kinnfit',80,140);
@@ -1898,7 +1930,8 @@ function friendRows(){return social.friends.filter(id=>!S.blocked.includes(id)&&
 function vHome(){ return P2.homeHTML(); }
 function homeBanners(){ return P3.banners()+P4.banners()+P6.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
 function trackHead(){
-  return header('You')+K.youSegHTML(view.trackSeg||'today');
+  const d=new Date(), dn=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  return header('Track','',dn[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()])+K.trackSegHTML(view.trackSeg||'today');
 }
 function normTab(){
   const t=view.tab;
@@ -2052,7 +2085,7 @@ function render(){
     const gate=view.reconsent?P1.reconsentHTML():view.breakPrompt?P1.breakPromptHTML():view.setup?P1.setupHTML():null;
     app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?(view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
     tabs.parentElement.hidden=gate!=null;
-    tabs.innerHTML=K.tabBarHTML(view,{crew:social.reqIn.length+unreadCount()});
+    tabs.innerHTML=K.tabBarHTML(view,{club:social.reqIn.length,chats:unreadCount()});
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
     try{P5.onRender();}catch(e){console.warn('p5',e);}
     const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
@@ -2108,7 +2141,7 @@ function bindLayerForms(){
       else {const ti=(s.title||'').trim().slice(0,80);if(!ti){err.textContent='Say what you did.';busy.delete('win');return;}w.title=ti;}
       // Post first: if it fails the form and text are kept (Retry), and nothing is saved twice.
       const aud=P2.chosenAud(s), posting=s.post!==false;
-      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}));if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
+      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),{city:!!s.pubCity});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
@@ -2119,7 +2152,7 @@ function bindLayerForms(){
       // "Save without posting" on a photo keeps it on your profile with the audience Only me.
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
       if(saveOnly&&!online){err.textContent='A photo needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
-      const r=await P2.publishEvent('win-'+id,P2.photoEvent(note,s.photo,aud));if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
+      const r=await P2.publishEvent('win-'+id,P2.photoEvent(note,s.photo,aud),{city:!!s.pubCity});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
       busy.delete('win');view.sheet=null;renderLayer();render();
       if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
     }});}
@@ -2456,10 +2489,11 @@ P2.init({fb,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()
   openCompose:()=>openStoryCompose(),
   shareMyLink:async()=>{const t='Add me on KinnFit: my username is @'+(S.username||'')+'.';try{if(navigator.share){await navigator.share({text:t});}else{await navigator.clipboard.writeText(t);toast('Copied. Paste it in a message.');}}catch(e){}},
   shareWinEvent:id=>{const w=(S.wins||[]).find(x=>'win-'+x.id===id);if(w)shareWin(w);else toast('You can share a picture of your achievements.');},
+  openCityReport:(path,uid,text)=>{P7.openReport({title:'Report post',chat:'city',msg:path,about:uid,text:String(text||'').slice(0,200)});},
   openReport:(kind,uid,id,text)=>{P7.openReport({title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))});},
   openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;P7.openReport({title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')});},
   openBlock:uid=>{P4.click('block',{dataset:{uid}});},
-  headerIcons:()=>K.headerIconsHTML(view,unreadCount(),unreadNotifs()),extraBanners:()=>homeBanners()});
+  headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners()});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
 P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
@@ -2467,15 +2501,15 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
 // ---- P3 (v4.0.0-alpha.4): logging. Food, water, sleep, weight, workouts, runs and activities live in ui4/p3*.js. ----
-P4.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
+P4.init({tabHead,clubHead,fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
   myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),clubLeft:id=>{}});
-P5.init({fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
+P5.init({tabHead,clubHead,fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
 P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,
   dayTotals,activeOn,movedOn,targets,exOf,loadDaysRange,loadPartner,shareApply,clearShare,coupleSummaries,requestPartner,acceptPartner,bdayCard:bdayAlertCard,pushInfo,pushRefresh,
-  openClub:id=>openHudById(id),openQuick:q=>P3.click('log',{dataset:{q}},null),moreNotifs:()=>{notifLimit=Math.min(500,notifLimit+100);watchNotifs();}});
+  openClub:id=>openHudById(id),openKClub:id=>P5.openKClub(id),openQuick:q=>P3.click('log',{dataset:{q}},null),moreNotifs:()=>{notifLimit=Math.min(500,notifLimit+100);watchNotifs();}});
 // ---- P7 (v4.0.0-alpha.8): safety centre, report status, privacy checkup, owner queue and suspension live in ui4/p7*.js and ui4/safety.js. ----
 P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,VERSION,pushOn,setPrivate,setBirthday,setNudge,clearArea,suspendedNow,
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});

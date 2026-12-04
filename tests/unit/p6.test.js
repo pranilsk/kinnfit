@@ -265,3 +265,38 @@ test('reminders: due inside a three-hour window, skipped when you have already l
   assert.equal(A.dueReminder({ ...base, now: at(13, 45), prefs: A.normPrefs({ remN: 1 }) }), null); // one a day means the evening one only
   assert.equal(A.dueReminder({ ...base, now: at(19, 30), prefs: A.normPrefs({ remN: 1 }) }).need, 'food');
 });
+
+test('streak milestone (Phase D4, spec 50): every 7 days, once, only once today is logged', () => {
+  const info = n => ({ streak: n, best: n });
+  assert.equal(G.streakMilestone(info(6), true, ''), null);
+  assert.deepEqual(G.streakMilestone(info(7), true, ''), { n: 7, best: 7, isBest: true });
+  assert.equal(G.streakMilestone(info(7), false, ''), null, 'not before today is logged');
+  assert.equal(G.streakMilestone(info(7), true, '7'), null, 'shown once');
+  assert.equal(G.streakMilestone(info(8), true, '7'), null);
+  assert.equal(G.streakMilestone(info(14), true, '7').n, 14);
+  assert.equal(G.streakMilestone({ streak: 14, best: 31 }, true, '').isBest, false);
+});
+test('inbox sections (Phase D6, spec 25/25b): For you vs Updates by kind, newest first, unread counted, blocked hidden', () => {
+  const list = [
+    { id: '1', kind: 'reaction', from: 'a', ref: 'w1', at: 9 }, { id: '2', kind: 'reaction', from: 'b', ref: 'w1', at: 8 },
+    { id: '3', kind: 'club_cancel', from: 'h', text: 'cancelled Sunday 5K', at: 7 }, { id: '4', kind: 'comment', from: 'c', text: 'nice', at: 3 },
+    { id: '5', kind: 'report_update', from: 'sys', at: 6 }, { id: '6', kind: 'plan_change', from: 'd', at: 1 }, { id: '7', kind: 'nudge', from: 'x', at: 10 }];
+  const s = A.sections(list, { seenAt: 5, blocked: ['x'] });
+  assert.deepEqual(s.forYou.map(n => n.id), ['1', '4']);
+  assert.deepEqual(s.updates.map(n => n.id), ['3', '5', '6']);
+  assert.equal(s.unread, 3); // the reaction group (9), the club cancel (7) and the report update (6) are after seenAt 5
+  assert.deepEqual(A.sections([], { seenAt: 0 }), { forYou: [], updates: [], unread: 0 });
+});
+test('levels and XP (Phase E4, spec 51): XP from logged days, workouts and full weeks; levels never go down', () => {
+  const keys = G.dayKeys('2026-12-14', 14);
+  const logged = new Set(keys); // 14 logged days in a row
+  const xp = G.xpFrom({ keys, logged: k => logged.has(k), workoutsOn: k => (k === '2026-12-10' ? 2 : 0) });
+  assert.equal(xp, 14 * 10 + 2 * 20 + 2 * 50); // two full 7-day runs
+  assert.equal(G.xpFrom({ keys, logged: () => false, workoutsOn: () => 0 }), 0);
+  assert.equal(G.levelOf(0).n, 1); assert.equal(G.levelOf(0).name, 'Starter');
+  const l = G.levelOf(1020); assert.equal(l.n, 5); assert.equal(l.name, 'Steady'); assert.equal(l.nextName, 'Unstoppable'); assert.equal(l.nextAt, 1500);
+  assert.ok(l.pct > 0 && l.pct < 1);
+  const top = G.levelOf(1e7); assert.ok(top.n >= 12 && top.nextAt > 1e7);
+  assert.equal(G.bestXp(800, 1020), 1020); assert.equal(G.bestXp(1500, 1020), 1500); assert.equal(G.bestXp(undefined, 30), 30);
+  assert.equal(G.levelUpTo(1020, 4), 5); assert.equal(G.levelUpTo(1020, 5), 0); assert.equal(G.levelUpTo(50, 0), 0); // level 1 is never announced
+});

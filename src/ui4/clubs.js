@@ -3,12 +3,12 @@
 // An old-shape Club (no v) is one document with going and names inside; it is only read here until it expires (60 days at most).
 import {nearestArea} from './areas.js';
 export const DAY = 864e5, MIN = 60000;
-export const MAX_HOST = 3;                // upcoming Clubs one host can hold (rules: hostslots)
-export const MIN_AHEAD = 30;              // a Club starts at least 30 minutes ahead
+export const MAX_HOST = 3;                // upcoming events one host can hold (rules: hostslots)
+export const MIN_AHEAD = 30;              // an event starts at least 30 minutes ahead
 export const MAX_DAYS = 60;               // and at most 60 days ahead
-export const CHAT_AFTER_H = 24;           // the chat closes 24 hours after the Club ends
-export const KEEP_DAYS = 90;              // Past in My Clubs
-export const AFTER_DAYS = 7;              // the after-Club check is offered for a week
+export const CHAT_AFTER_H = 24;           // the chat closes 24 hours after the event ends
+export const KEEP_DAYS = 90;              // Past in Mine
+export const AFTER_DAYS = 7;              // the after-event check is offered for a week
 export const UNDO_MS = 8000;
 export const MAX_CELLS = 9;
 export const DISTANCES = [2, 5, 10, 20, 50];
@@ -17,6 +17,15 @@ export const WHENS = [['today', 'Today'], ['week', 'This week'], ['all', 'Any ti
 export const KINDS = [['run', 'Run', 'run', 'volt'], ['walk', 'Walk', 'map-pin', 'sky'], ['gym', 'Gym', 'dumbbell', 'lav'], ['yoga', 'Yoga', 'heart', 'peach'], ['cycle', 'Cycle', 'refresh', 'sky'],
   ['sport', 'Sport', 'trophy', 'volt'], ['hike', 'Hike', 'target', 'peach'], ['dance', 'Dance', 'star', 'lav'], ['other', 'Other', 'fire', 'peach']];
 export const kindOf = k => KINDS.find(x => x[0] === k) || KINDS[KINDS.length - 1];
+// Pace groups (v2 E2, spec 30/39): min/km, runs and walks only, at most 4 per Club. Same list as firestore.rules (PACES).
+export const PACES = ['4:30', '5:00', '5:30', '6:00', '6:30', '7:00', '7:30', '8:00', '9:00', '10:00', '11:00', '12:00'];
+export const MAX_PACES = 4;
+export const hasPaces = kind => kind === 'run' || kind === 'walk';
+const paceMin = p => { const [m, s] = String(p).split(':'); return +m * 60 + +s; };
+const cleanPaces = l => PACES.filter(p => (l || []).includes(p)).slice(0, MAX_PACES);
+export function togglePace(list, p) { const l = cleanPaces(list); return l.includes(p) ? l.filter(x => x !== p) : l.length >= MAX_PACES ? l : cleanPaces(l.concat(p)); }
+export const paceOf = (det, uid) => (det && (det.going || []).includes(uid) && det.pace && det.pace[uid]) || '';
+export const paceCounts = (h, det) => (h.paces || []).map(p => [p, ((det && det.going) || []).filter(u => paceOf(det, u) === p).length]);
 export const DURS = [[30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1.5 hours'], [120, '2 hours'], [180, '3 hours']];
 export const CAUSES = [['weather', 'Weather'], ['people', 'Not enough people'], ['personal', 'Something came up'], ['other', 'Other']];
 export const causeLabel = c => (CAUSES.find(x => x[0] === c) || ['', ''])[1];
@@ -42,6 +51,14 @@ export const capOf = h => (h && h.cap) || 2;
 export const spotsLeft = h => Math.max(0, capOf(h) - countOf(h));
 export const isFull = h => countOf(h) >= capOf(h);
 export const endsAt = h => (h.when || 0) + (h.dur || 60) * MIN;
+// Check-in (v2 E1, spec 41). The host keeps "checked" on the private detail; the rules allow it from an hour before the start
+// to three hours after the end, only for people going. People removed later may stay on the stored list, so it is read as checked ∩ going.
+export const checkinOpen = (h, now) => shape(h) === 2 && h.status === 'on' && now > (h.when || 0) - 60 * MIN && now < endsAt(h) + 180 * MIN;
+export const checkedOf = det => { const g = (det && det.going) || []; return ((det && det.checked) || []).filter(u => g.includes(u)); };
+export function toggleChecked(det, uid) {
+  const l = checkedOf(det); if (!((det && det.going) || []).includes(uid)) return l;
+  return l.includes(uid) ? l.filter(u => u !== uid) : l.concat(uid);
+}
 export const first = n => String(n || '').trim().split(/\s+/)[0].slice(0, 20) || 'Host';
 export const hostFirst = h => first(h && h.byName);
 export const areaOf = h => shape(h) === 2 ? (h.area || 'Nearby') : 'Nearby'; // old Clubs never show their exact place in lists
@@ -67,12 +84,12 @@ export function stateOf(h, ctx) {
 // What the action button says and whether it is on, for each state.
 export function actionFor(state, h) {
   const t = { open: ['I’m in', true], ask: ['Ask to join', true], asked: ['Cancel request', true], waitlisted: ['Leave the waiting list', true], in: ['', false], host: ['', false],
-    full: h && h.mode === 'open' ? ['Join the waiting list', true] : ['Full right now', false], started: ['Already started', false], cancelled: ['Cancelled', false], ended: ['Ended', false], removed: ['You can’t join this Club', false] };
+    full: h && h.mode === 'open' ? ['Join the waiting list', true] : ['Full right now', false], started: ['Already started', false], cancelled: ['Cancelled', false], ended: ['Ended', false], removed: ['You can’t join this event', false] };
   const r = t[state] || ['', false]; return { label: r[0], on: r[1] };
 }
 export const STATE_NOTE = {
-  full: 'Full right now. You’ll see it here if a spot opens.', started: 'This Club has already started, so joining is closed.', cancelled: 'The host cancelled this Club.',
-  ended: 'This Club has ended.', removed: 'You can’t join this Club.', asked: '', waitlisted: ''
+  full: 'Full right now. You’ll see it here if a spot opens.', started: 'This event has already started, so joining is closed.', cancelled: 'The host cancelled this event.',
+  ended: 'This event has ended.', removed: 'You can’t join this event.', asked: '', waitlisted: ''
 };
 
 // ---------------- Discover ----------------
@@ -102,13 +119,13 @@ export const afterDue = (h, now, answered) => !answered && h.status !== 'off' &&
 // ---------------- hosting: checking the form ----------------
 const PAY_RE = /(₹|\brs\.?\s*\d|\binr\b|\bfees?\b|\bpay(s|ing|ment|ments|ed)?\b|\bpaid\b|\bupi\b|\bcash\b|\bprice\b|\bcharge[sd]?\b|\btickets?\b|\bcost[s]?\b|\bpaytm\b|\bgpay\b|\bphonepe\b|\bvenmo\b|\bpaypal\b|\bdonat\w*|\bentry\b)/i;
 export const payWords = t => PAY_RE.test(String(t || ''));
-export const PAY_MSG = 'Clubs are free. Don’t ask for payments.';
+export const PAY_MSG = 'Events are free. Don’t ask for payments.';
 export const NAME_MSG = 'That name isn’t allowed. Please pick another.';
 // f = {title, kind, dur, areaName, lat, lng, place, when (ms), mode, cap, note, publicOk, nearMe}
 // o = {now, bad(text) -> bool, minGoing: people already going (edit), editing: bool, lockedPin: bool}
 export function validateHost(f, o) {
   const e = {}, now = o.now || Date.now(), title = String(f.title || '').trim(), place = String(f.place || '').trim(), note = String(f.note || '').trim();
-  if (!title) e.title = 'Give your Club a name, like “Sunday 5k”.';
+  if (!title) e.title = 'Give your event a name, like “Sunday 5k”.';
   else if (title.length > 60) e.title = 'Keep the name to 60 characters.';
   else if (payWords(title)) e.title = PAY_MSG;
   else if (o.bad && o.bad(title)) e.title = NAME_MSG;
@@ -117,7 +134,7 @@ export function validateHost(f, o) {
   if (!(f.when > 0)) e.when = 'Pick a day and time.';
   else if (!o.editing && f.when < now + MIN_AHEAD * MIN) e.when = 'Pick a start at least 30 minutes from now.';
   else if (o.editing && f.when < now + 25 * MIN) e.when = 'Pick a start at least 30 minutes from now.';
-  else if (f.when > now + MAX_DAYS * DAY) e.when = 'Clubs can be up to 60 days ahead.';
+  else if (f.when > now + MAX_DAYS * DAY) e.when = 'Events can be up to 60 days ahead.';
   if (!f.areaName) e.area = 'Pick the area people will see.';
   if (!(Number.isFinite(f.lat) && Number.isFinite(f.lng))) e.pin = 'Set the meeting point on the map or pick an area.';
   if (!place) e.place = 'Say where exactly to meet, like “Cubbon Park, main gate”.';
@@ -130,7 +147,7 @@ export function validateHost(f, o) {
   if (note.length > 200) e.note = 'Keep the note to 200 characters.';
   else if (note && payWords(note)) e.note = PAY_MSG;
   else if (note && o.bad && o.bad(note)) e.note = 'That has words that aren’t allowed on KinnFit. Please reword it.';
-  if (o.lockedPin && f.pinMoved) e.pin = 'The meeting point can’t change once people have joined. Cancel and create a new Club instead.';
+  if (o.lockedPin && f.pinMoved) e.pin = 'The meeting point can’t change once people have joined. Cancel and create a new event instead.';
   return e;
 }
 export const stepOfError = e => (e.title || e.kind || e.dur) ? 1 : (e.when || e.area || e.pin || e.place || e.publicOk) ? 2 : 3;
@@ -140,7 +157,7 @@ export const previewChip = f => f.areaName ? 'People see: ' + f.areaName : 'Peop
 export function buildPub(f, o) {
   const lat = round2(f.lat), lng = round2(f.lng);
   return { v: 2, by: o.me, byName: first(o.name), title: String(f.title).trim().slice(0, 60), kind: f.kind, when: new Date(f.when), dur: f.dur, area: f.areaName, lat, lng, cell: cellOf(lat, lng),
-    mode: f.mode === 'ask' ? 'ask' : 'open', cap: f.cap, n: 1, wn: 0, status: 'on', edited: false };
+    mode: f.mode === 'ask' ? 'ask' : 'open', cap: f.cap, n: 1, wn: 0, status: 'on', edited: false, ...(hasPaces(f.kind) && cleanPaces(f.paces).length ? { paces: cleanPaces(f.paces) } : {}) };
 }
 export function buildDet(f, o) {
   return { by: o.me, place: String(f.place).trim().slice(0, 80), plat: round5(f.lat), plng: round5(f.lng), note: String(f.note || '').trim().slice(0, 200), going: [o.me], names: { [o.me]: first(o.name) }, nope: [], waitlist: [], wnames: {} };
@@ -152,7 +169,7 @@ export function formOf(h, det) {
 // Edit: what to write for the summary and the detail, and who must be told (time change). Never moves the spot when others have joined.
 export function planEdit(h, det, f, now) {
   const goingN = (det.going || []).length, moved = round5(f.lat) !== det.plat || round5(f.lng) !== det.plng || String(f.place).trim() !== det.place || f.areaName !== h.area;
-  if (goingN > 1 && moved) return { error: 'The meeting point can’t change once people have joined. Cancel and create a new Club instead.' };
+  if (goingN > 1 && moved) return { error: 'The meeting point can’t change once people have joined. Cancel and create a new event instead.' };
   const pub = {}, dt = {}; const changes = [];
   const set = (k, v, old) => { if (v !== old) { pub[k] = v; changes.push(k); } };
   set('title', String(f.title).trim().slice(0, 60), h.title); set('kind', f.kind, h.kind); set('dur', f.dur, h.dur); set('mode', f.mode, h.mode); set('cap', f.cap, h.cap);
@@ -207,7 +224,7 @@ export function chatState(h, now) {
   if (shape(h) === 2 && now > endsAt(h) + CHAT_AFTER_H * 3600e3) return 'closed';
   return 'open';
 }
-export const CHAT_CLOSED = 'This chat closed 24 hours after the Club.';
+export const CHAT_CLOSED = 'This chat closed 24 hours after the event.';
 export function feedback(how, host, rep) { return { how, host: how === 'skip' ? 'na' : host, rep: !!rep }; }
 // A calendar file for the Club (reuses the plan file maker in crew.js, passed in so this stays dependency-free).
 export function calEvent(h, det) { return { id: h.id, title: h.title, place: det ? det.place : areaOf(h), when: h.when, durMin: h.dur }; }

@@ -81,24 +81,35 @@ export function skeletonHome(){
     ${[0,1].map(()=>`<div class="k-card"><div style="display:flex;gap:12px;align-items:center"><span class="k-skel" style="width:44px;height:44px;border-radius:50%"></span><span style="flex:1;display:flex;flex-direction:column;gap:8px"><span class="k-skel k-skel--line" style="width:55%"></span><span class="k-skel k-skel--line" style="width:30%"></span></span></div><span class="k-skel k-skel--line"></span><span class="k-skel k-skel--line" style="width:80%"></span></div>`).join('')}</div>`;
 }
 export function homeHeaderHTML(o){
-  return `<header class="k-homehead"><div class="k-homehead-text"><span class="k-date">${esc(o.date)}</span><h1 class="k-greet">${esc(o.greeting)}</h1></div>${o.icons}</header>`;
+  // v2 reskin (C1): the Kin tab header, eyebrow date + greeting as the Large Title.
+  return `<header class="kf-tabhead" data-page="kin"><div class="kf-tabhead-text"><p class="kf-eyebrow">${esc(o.date)}</p><h1 class="t-large kf-greet" tabindex="-1">${esc(o.greeting)}</h1></div>${o.icons}</header>`;
 }
 // Stories row: your story first (with +), then friends with an unseen (coloured) or seen (grey) ring.
 export function storiesBarHTML(o){
   const mine=o.mine, ring=(cls,face)=>`<span class="k-ring ${cls}">${face}</span>`;
   const you=`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="${mine?'storyopen':'compose'}" data-uid="${esc(o.myUid)}" aria-label="${mine?'Your story':'Share a win'}">${ring(mine?'is-seen is-mine':'is-add',o.face(o.myUid,o.myName,true))}</button><button type="button" class="k-story-plus" data-act="k2" data-k2="compose" aria-label="Share a win">${icon('plus',16)}</button><span class="k-story-name">You</span></div>`;
   const rest=o.items.map(x=>`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="storyopen" data-uid="${esc(x.uid)}" aria-label="${esc(x.name)}’s story, ${x.unseen?'new':'seen'}">${ring(x.unseen?'is-new':'is-seen',o.face(x.uid,x.name,false))}</button><span class="k-story-name">${esc(String(x.name).split(' ')[0])}</span></div>`).join('');
-  return `<section class="k-stories" aria-label="Stories">${you}${rest}</section>`;
+  return `${o.eyebrow?`<p class="kf-eyebrow kf-kin-eyebrow">${esc(o.eyebrow)}</p>`:''}<section class="k-stories" aria-label="Stories">${you}${rest}</section>`;
 }
 // "Today" hero: Eat, Move, Protein, Water rings with the numbers also in text, and the streak.
 export function ring(pct,color,label,val,sub){
   const p=Math.max(0,Math.min(1,pct||0)), r=26, c=2*Math.PI*r, off=c*(1-p);
-  return `<div class="k-hring"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(245,243,239,.22)" stroke-width="6"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 32 32)"/></svg><b class="k-hring-num">${esc(val)}</b><span class="k-hring-label">${esc(label)}</span>${sub?`<span class="k-hring-sub">${esc(sub)}</span>`:''}</div>`;
+  return `<div class="k-hring"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="6"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 32 32)"/></svg><b class="k-hring-num">${esc(val)}</b><span class="k-hring-label">${esc(label)}</span>${sub?`<span class="k-hring-sub">${esc(sub)}</span>`:''}</div>`;
 }
 export function todayHeroHTML(t){
   const eatPct=t.kcalGoal?t.kcal/t.kcalGoal:0, protPct=t.protGoal?t.prot/t.protGoal:0, wPct=t.waterGoal?t.water/t.waterGoal:0, mPct=t.minsGoal?t.mins/t.minsGoal:0;
   return `<button type="button" class="k-block k-block--hero k-hero" data-act="tab" data-tab="today" aria-label="Today: ${fmt(t.kcal)} of ${fmt(t.kcalGoal)} calories, ${fmt(t.prot)} of ${fmt(t.protGoal)} grams protein, ${t.water} of ${t.waterGoal} glasses of water${t.streak>1?', '+t.streak+' day streak':''}. Open today."><span class="k-hero-top"><span class="k-hero-title">Today</span>${t.streak>1?`<span class="k-streak">${icon('fire',16)}${t.streak} day streak</span>`:''}</span>
-    <span class="k-hero-rings">${ring(eatPct,'var(--k-volt)','Eat',fmt(t.kcal),'of '+fmt(t.kcalGoal))}${ring(mPct,'#BFE3FF','Move',fmt(t.mins),'of '+t.minsGoal+' min')}${ring(protPct,'#FFC9B5','Protein',fmt(t.prot)+' g','of '+fmt(t.protGoal)+' g')}${ring(wPct,'#DCD7FF','Water',t.water+'','of '+t.waterGoal)}</span></button>`;
+    <span class="k-hero-rings">${ring(eatPct,'var(--kf-ink-peach)','Eat',fmt(t.kcal),'of '+fmt(t.kcalGoal))}${ring(mPct,'var(--kf-ink-sky)','Move',fmt(t.mins),'of '+t.minsGoal+' min')}${ring(protPct,'var(--kf-ink-rose)','Protein',fmt(t.prot)+' g','of '+fmt(t.protGoal)+' g')}${ring(wPct,'var(--kf-ink-lavender)','Water',t.water+'','of '+t.waterGoal)}</span></button>`;
+}
+// v2 reskin (C4, spec 57): Crew hero card, lavender. TODAY · {moved} /{total} moved today, the faces of who moved,
+// and a Nudge chip for one friend who has been quiet 3+ days (the existing nudge flow). Tap the card → Club · Crew.
+export function crewHeroHTML(c){
+  if(!c||!c.total) return '';
+  const names=c.moved.slice(0,2).map(x=>String(x.name).split(' ')[0]);
+  const foot=c.moved.length?(names.join(' and ')+(c.moved.length>2?' and '+(c.moved.length-2)+' more':'')+(c.moved.length===1?' has':' have')+' moved today'):'No one has moved yet today';
+  const q=c.quiet;
+  const nudge=q?`<div class="kf-nudge">${c.face(q.uid,q.name)}<span class="kf-nudge-t">${esc(String(q.name).split(' ')[0])} is quiet · ${q.days} days</span><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="k2" data-k2="nudgeopen" data-uid="${esc(q.uid)}" aria-label="Nudge ${esc(q.name)}">Nudge</button></div>`:'';
+  return `<section class="kf-hero kf-tint--lavender kf-crewhero" aria-label="Your crew today"><button type="button" class="kf-crewhero-main" data-act="tab" data-tab="friends" aria-label="${c.moved.length} of ${c.total} in your crew moved today. Open your crew."><p class="kf-hero-eyebrow">TODAY</p><span class="kf-crewhero-row"><span><span class="t-metric-l">${c.moved.length}</span><span class="kf-crewhero-of"> /${c.total} moved today</span></span><span class="k-avstack" aria-hidden="true">${c.moved.slice(0,3).map(x=>c.face(x.id,x.name)).join('')}</span></span><span class="kf-hero-foot">${esc(foot)}</span></button>${nudge}</section>`;
 }
 export function crewStripHTML(c){
   if(!c||!c.total) return '';
@@ -106,6 +117,7 @@ export function crewStripHTML(c){
   const text=c.moved.length?(names.join(' and ')+(c.moved.length>2?' and '+(c.moved.length-2)+' more':'')+(c.moved.length===1?' has':' have')+' moved today'):'No one in your crew has moved yet today';
   return `<button type="button" class="k-row k-crewstrip" data-act="tab" data-tab="friends"><span class="k-avstack" aria-hidden="true">${c.moved.slice(0,3).map(x=>c.face(x.id,x.name)).join('')}</span><span class="k-row-main">${esc(text)}<small>${c.moved.length} of ${c.total} in your crew</small></span><span class="k-row-end">${icon('chevron',20)}</span></button>`;
 }
+export const crewWinsHead=()=>'<div class="kf-section kf-section--title"><h2 class="t-title3">Crew wins</h2></div>';
 export function filterChipsHTML(cur){
   const f=[['all','All'],['wins','Wins'],['workouts','Workouts']];
   return `<div class="k-chips k-feedfilter" role="group" aria-label="Filter the feed">${f.map(x=>`<button type="button" class="k-chip" data-act="k2" data-k2="filter" data-v="${x[0]}" aria-pressed="${cur===x[0]}">${x[1]}</button>`).join('')}</div>`;
@@ -121,7 +133,7 @@ export const quietDayHTML=()=>`<section class="k-card k-quiet"><span class="k-em
 export const feedErrorHTML=()=>`<section class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>Couldn’t load your feed.</b><span>Try again.</span><span class="k-banner-actions"><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="k2" data-k2="feedretry">Retry</button></span></span></section>`;
 export const caughtUpHTML=()=>`<div class="k-caughtup" role="status">${icon('check',20)}<b>You’re all caught up</b><span>That’s everything from the last 7 days.</span></div>`;
 export function offlineFeedBanner(updatedLabel){
-  return `<div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main"><b>Offline. Showing what was here earlier.</b><span>${updatedLabel?'Feed last updated '+esc(updatedLabel)+'. ':''}Reacting, commenting and posting need internet.</span></span></div>`;
+  return `<div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main"><b>Showing your feed from earlier.</b><span>${updatedLabel?'Feed last updated '+esc(updatedLabel)+'. ':''}Reacting, commenting and posting need internet.</span></span></div>`;
 }
 
 // ---------- feed card ----------
@@ -257,7 +269,32 @@ export function composeExtrasHTML(s,o){
   const aud=AUD[s.aud]?s.aud:o.defaultAud;
   return `${audiencePickerHTML(aud,o)}
     <div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2nums">Show numbers</span><small>Distance, time, weight and reps appear on the post. Off by default.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!s.showNums}" aria-labelledby="k2nums" data-act="k2" data-k2="nums"><i></i></button></div>
+    ${o.city&&aud==='crew'?`<div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2city">Public in ${esc(o.city)}</span><small>Also show this post’s words and your first name to people in ${esc(o.city)} on Discover for 30 days. No photo, numbers or area. Off by default.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!s.pubCity}" aria-labelledby="k2city" data-act="k2" data-k2="pubcity"><i></i></button></div>`:''}
     <details class="k-details"><summary>Camera or photos blocked? How to allow</summary><p class="k-help">iPhone: Settings, then your browser or KinnFit, then Camera and Photos, then Allow. Android: tap the lock icon by the address, then Permissions, then allow Camera and Photos. You can still post without a photo.</p></details>
     <p class="k-help">Photos are shared with the audience you pick. Food, weight, water and sleep are never shared.</p>`;
 }
 export const compositeLabel=a=>AUD[a]?AUD[a].label:'Crew';
+
+// ---------- v2 E6 (spec 62): Kin segments and the Discover city feed ----------
+export function kinSegHTML(cur){
+  return `<div class="k-seg k4-seg kc-kinseg" role="tablist" aria-label="Kin">${[['crew','My crew'],['discover','Discover']].map(s=>`<button type="button" role="tab" aria-selected="${cur===s[0]}" data-act="k2" data-k2="kinseg" data-v="${s[0]}">${s[1]}</button>`).join('')}</div>`;
+}
+// p = {id, by, name, city, text, at}; o = {myUid, face(uid,name), when(ms), left(p) = days left}
+export function cityCardHTML(p,o){
+  const mine=p.by===o.myUid;
+  return `<article class="k-card kc-citycard"><header class="kc-cityhead">${o.face(p.by,p.name)}<span class="k-row-main"><b>${esc(p.name)}</b><small>${esc(p.city)} · ${esc(o.when(p.at))}${mine?' · yours, '+o.left(p)+(o.left(p)===1?' day':' days')+' left':''}</small></span><button type="button" class="k-iconbtn" data-act="k2" data-k2="citymenu" data-id="${esc(p.id)}" aria-label="Options for ${esc(p.name)}’s post">${icon('more',22)}</button></header><p class="kc-citytext">${esc(p.text)}</p></article>`;
+}
+export function cityFeedHTML(o){
+  if(!o.city) return `<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('map-pin',32)}</span><h2>Pick your area first</h2><p>Discover shows posts people in your city chose to make public. Set your area in Settings to see them.</p></section>`;
+  const head=`<p class="k-help kc-cityhelp">${icon('eye',14)}<span>Posts people in <b>${esc(o.city)}</b> chose to share with the city. Only their first name and words, for 30 days.</span></p>`;
+  if(o.offline&&!o.list.length) return head+`<section class="k-card k-quiet"><h2>Needs internet</h2><p>Connect to see Discover.</p></section>`;
+  if(o.loading&&!o.list.length) return head+'<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
+  if(o.err&&!o.list.length) return head+`<section class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>Couldn’t load Discover.</b><span>Try again.</span></span><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cityretry">Try again</button></section>`;
+  if(!o.list.length) return head+`<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('users',32)}</span><h2>Nothing in ${esc(o.city)} yet</h2><p>When you share a win, switch on “Public in ${esc(o.city)}” and it shows here.</p></section>`;
+  return head+`<div class="k-feed">${o.list.map(p=>cityCardHTML(p,o)).join('')}</div>`;
+}
+export function cityMenuHTML(p,o){
+  const mine=p.by===o.myUid;
+  return sheet(mine?'Your Discover post':p.name+'’s post',`<div class="k-list">${mine?rowBtn('cityremove','trash','Remove from Discover','Your post stays with your crew','','k-row--danger')
+    :rowBtn('cityhide','eye','Hide this post','Only for you','')+rowBtn('cityreport','flag','Report','','')+`<button type="button" class="k-row k-row--danger is-link" data-act="kc" data-kc="block" data-uid="${esc(p.by)}">${icon('ban',22)}<span class="k-row-main">Block ${esc(p.name)}</span></button>`}</div>`);
+}

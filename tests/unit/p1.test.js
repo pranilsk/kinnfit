@@ -1,7 +1,7 @@
 // Unit tests for the pure P1 helpers (sign-up checks, username rules, password strength, REST error mapping). No browser, no network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkDob, pwStrength, validEmail, lockUnderage, underageLocked, mmss } from '../../src/ui4/auth.js';
+import { checkDob, pwStrength, validEmail, lockUnderage, underageLocked, mmss, TERMS_CHANGES } from '../../src/ui4/auth.js';
 import { usernameProblem, checkBody, slug, stepsFor } from '../../src/ui4/setup.js';
 import { updatePasswordREST, mapIdentityError } from '../../src/ui4/identity.js';
 
@@ -77,4 +77,10 @@ test('updatePasswordREST sends the id token and password, and turns failures int
   await assert.rejects(updatePasswordREST('K', 't', 'x', bad), { code: 'auth/weak-password' });
   const down = async () => { throw new TypeError('fetch failed'); };
   await assert.rejects(updatePasswordREST('K', 't', 'x', down), { code: 'auth/network-request-failed' });
+});
+
+test('v4.1.0: the updated-terms screen lists the new uses of data (clubs, Discover, levels, monthly report)', () => {
+  const t = TERMS_CHANGES.join(' ');
+  for (const w of ['club', 'Discover', 'XP', 'monthly report']) assert.ok(t.includes(w), 'mentions ' + w);
+  assert.ok(TERMS_CHANGES.length <= 4, 'kept short');
 });

@@ -3,6 +3,7 @@
 // reach into app.js internals. Clicks use data-act="k2" data-k2="name"; forms use data-k2form="name".
 import * as F from './feed.js';
 import * as SV from './story.js';
+import * as CT from './city.js'; // v2 E6: Discover city feed
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
@@ -148,14 +149,18 @@ export function homeHTML(){
   }
   const d=new Date(), g=storyGroups();
   const friends=A.friendRows(), items=friends.filter(x=>g[x.id]).sort((a,b)=>hasUnseen(g[b.id])-hasUnseen(g[a.id]));
-  const T=A.targets(), tot=A.dayTotals(today()), st=A.activity();
-  const hero=F.todayHeroHTML({kcal:Math.round(tot.kcal),kcalGoal:Math.round(T.kHi),prot:Math.round(tot.p),protGoal:Math.round(T.p),water:(s.water||{})[today()]||0,waterGoal:8,mins:A.weekMinutes(),minsGoal:150,streak:st.streak||0});
+  // v2 reskin (C4): your own Today numbers moved to Track (spec 57 keeps Kin social). todayHeroHTML stays in feed.js.
   const moved=friends.filter(x=>A.statusOf(x.p).on).map(x=>({id:x.id,name:x.p.name}));
-  const crew=F.crewStripHTML({total:friends.length,moved,face:(id,n)=>A.av(id,n,28)});
+  // Quiet friend for the Nudge chip: the one quiet longest, 3 to 30 days (spec 57).
+  const qd=x=>{const l=x.p&&x.p.lastActive;if(!l)return 0;return Math.round((Date.parse(today()+'T12:00:00')-Date.parse(String(l).slice(0,10)+'T12:00:00'))/864e5)||0;};
+  const quietF=friends.map(x=>({uid:x.id,name:x.p.name,days:qd(x)})).filter(x=>x.days>=3&&x.days<=30).sort((a,b)=>b.days-a.days)[0]||null;
+  const crew=F.crewHeroHTML({total:friends.length,moved,quiet:quietF,face:(id,n)=>A.av(id,n,28)});
   const feed=visibleFeed(), shown=F.filterFeed(feed,k.filter);
   const hasCrew=so.friends.length>0, mineOnly=feed.every(e=>e.uid===u.uid);
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
   let body='';
+  const seg=F.kinSegHTML(k.seg||'crew');
+  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({date:F.dateLine(d),greeting:F.greeting(d,A.myName()),icons:A.headerIcons()})}${seg}${cityHTML()}${A.extraBanners()}</div>`;
   if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')});
   else if(k.err) body=F.feedErrorHTML();
   else {
@@ -171,10 +176,10 @@ export function homeHTML(){
   let recap=''; const dow=d.getDay();
   if((dow===0||dow===6||dow===1)&&!A.ls.get('kinn-recap-'+weekKey())){ const r=recapData(); recap=F.recapCardHTML(r,{canShare:!!navigator.share,weightOn:s.recapWeight===true,hasWeight:r.weightChange!=null||Object.keys(s.weights||{}).length>1}); }
   const updated=Number(A.ls.get('kinn-feedat-'+u.uid))||0;
-  const off=!online()?F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
+  const off=!online()?A.offlineBanner()+F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
   return `<div class="k-home">${F.homeHeaderHTML({date:F.dateLine(d),greeting:F.greeting(d,A.myName()),icons:A.headerIcons()})}${off}
-    ${F.storiesBarHTML({myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
-    ${hero}${crew}${recap}${body}${A.extraBanners()}</div>`;
+    ${F.storiesBarHTML({eyebrow:so.friends.length?'Your crew is moving':'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
+    ${seg}${crew}${recap}${hasCrew&&!k.err?F.crewWinsHead():''}${body}${A.extraBanners()}</div>`;
 }
 export const closeRow=()=>F.closeRowHTML();
 export function afterRender(){ /* seen-by watcher is started by app.js after every render */ }
@@ -267,7 +272,7 @@ async function deletePost(uid,id){
   const k=K(), key=evKey(uid,id);
   view().sheet=null; A.renderLayer();
   k.hide.add(key); A.render();
-  const commit=()=>{ delete k.pending[key]; return A.deleteEvent(`public/${uid}/events/${id}`).then(()=>{ const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; k.hide.delete(key); saveCache(); A.render(); }).catch(()=>{ k.hide.delete(key); A.render(); A.toast('Couldn’t delete the post. Try again.'); }); };
+  const commit=()=>{ delete k.pending[key]; if(uid===U().uid) unpublishCity(id); return A.deleteEvent(`public/${uid}/events/${id}`).then(()=>{ const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; k.hide.delete(key); saveCache(); A.render(); }).catch(()=>{ k.hide.delete(key); A.render(); A.toast('Couldn’t delete the post. Try again.'); }); };
   const t=setTimeout(commit,8000); k.pending[key]={t,commit};
   A.toastAction('Post deleted.','Undo',()=>{ clearTimeout(t); delete k.pending[key]; k.hide.delete(key); A.render(); },8000);
 }
@@ -338,7 +343,7 @@ async function nudgeSend(){
 }
 
 // ---------------- composer additions (the Share a win sheet lives in app.js) ----------------
-export function composeExtras(s){ return F.composeExtrasHTML(s,{defaultAud:defaultAud(),closeCount:closeCount()}); }
+export function composeExtras(s){ return F.composeExtrasHTML(s,{defaultAud:defaultAud(),closeCount:closeCount(),city:CT.cityOf(S().homeArea)}); }
 export function composeDirty(s){ return !!(s&&((s.note||'').trim()||s.photo||s.wtype||s.showAch)); }
 export const confirmDiscard=()=>confirmDialog({title:'Discard this post?',body:'What you wrote will be lost.',confirmLabel:'Discard',cancelLabel:'Keep editing',danger:true});
 // Build the event body. With "Show numbers" off, distances, times, weights and reps are left out.
@@ -355,11 +360,46 @@ export function winEvent(w,o){
 }
 export function photoEvent(note,photo,aud){ return {kind:'win',text:(note||'Shared a moment 📸').slice(0,116),photo,aud:F.AUD[aud]?aud:'crew'}; }
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
-export async function publishEvent(id,evd){
+export async function publishEvent(id,evd,o){
   if(!online()) return {ok:false,msg:'Needs internet to post. You can save it without posting.'};
-  try{ await withTimeout(A.fb.set(`public/${U().uid}/events/${id}`,Object.assign({at:A.fb.now()},evd),true),10000); return {ok:true}; }
+  try{ await withTimeout(A.fb.set(`public/${U().uid}/events/${id}`,Object.assign({at:A.fb.now()},evd),true),10000); }
   catch(e){ return {ok:false,msg:'Couldn’t post. Your text is kept. Try again.'}; }
+  if(o&&o.city) await publishCity(id,evd);
+  return {ok:true};
 }
+// ---------------- v2 E6 (spec 62): the Discover copy of a post, only when the author switched "Public in {city}" on ----------------
+async function publishCity(id,evd){
+  const city=CT.cityOf(S().homeArea); if(!CT.canPublic(evd.aud,city)) return;
+  const now=Date.now(), p=CT.cityPost({uid:U().uid,name:A.myName(),city,text:evd.text,now}), path=CT.pathOf(city,U().uid,id);
+  if(!p.text) return;
+  try{ await A.fb.set(path,Object.assign(p,{at:A.fb.now()})); const l=(S().cposts||[]).filter(x=>x.p!==path).concat([{p:path,id,exp:p.exp.getTime()}]).slice(-200); S().cposts=l; A.saveUser({cposts:l}); CS.at=0; }
+  catch(e){ A.toast('Posted to your crew. Couldn’t add it to Discover.'); }
+}
+// The Discover copy goes when the post is deleted, when its time is up, and on account deletion.
+async function unpublishCity(id){ const l=S().cposts||[], hit=l.filter(x=>x.id===id); if(!hit.length) return; for(const x of hit) await A.fb.del(x.p).catch(()=>{}); S().cposts=l.filter(x=>x.id!==id); A.saveUser({cposts:S().cposts}); }
+export async function cleanCity(all){
+  const l=S().cposts||[], gone=all?l:CT.expired(l,Date.now()); if(!gone.length) return;
+  const done=[]; for(const x of gone){ try{ await A.fb.del(x.p); done.push(x); }catch(e){ /* kept on the list for the next try */ } }
+  S().cposts=l.filter(x=>!done.includes(x)); if(!all) A.saveUser({cposts:S().cposts});
+}
+// Data export: my Discover copies that are still stored.
+export async function exportCity(){ const L=[]; for(const x of (S().cposts||[])){ const p=await A.fb.get(x.p).catch(()=>null); if(p) L.push('• '+p.city+': '+p.text+'  (until '+new Date(x.exp).toLocaleDateString('en-IN')+')'); } return L; }
+const CS={list:[],loaded:'',loading:false,err:false,at:0};
+async function loadCity(force){
+  const city=CT.cityOf(S().homeArea); if(!city||!online()||CS.loading) return;
+  if(!force&&CS.loaded===city&&Date.now()-CS.at<60000) return;
+  CS.loading=true; CS.err=false;
+  try{ const rows=await A.fb.list(`city/${CT.cityKey(city)}/posts`,{orderBy:['at','desc'],limit:CT.MAX_LIST}); CS.list=rows; CS.loaded=city; CS.at=Date.now(); }
+  catch(e){ CS.err=true; }
+  CS.loading=false; A.render();
+}
+const hiddenCity=()=>{ try{ return JSON.parse(A.ls.get('kinn-cityhide-'+U().uid))||[]; }catch(e){ return []; } };
+const cityRows=()=>CT.visible(CS.list,{now:Date.now(),blocked:S().blocked||[],away:uid=>{const p=SO().pubs&&SO().pubs[uid];return !!p&&p.away===true;},hidden:hiddenCity()});
+function cityHTML(){
+  const city=CT.cityOf(S().homeArea); loadCity(false);
+  return F.cityFeedHTML({city,list:cityRows(),loading:CS.loading||CS.loaded!==city,err:CS.err,offline:!online(),myUid:U().uid,face:(id,n)=>A.av(id,n,40),when:v=>ago(CT_ms(v)),left:p=>CT.daysLeft(p,Date.now())});
+}
+const CT_ms=v=>v&&typeof v.toMillis==='function'?v.toMillis():+v||Date.now();
 // After a post lands: remember the audience, refresh, and offer Undo for 5 seconds (Undo removes the post, it stays saved privately).
 export function afterPost(id,aud,saved){
   rememberAud(aud); feedAt=0; setTimeout(()=>{loadFeed(true);A.loadMyEvents(true);},600);
@@ -381,6 +421,7 @@ export function sheetHTML(s){
     case 'shout': return shoutSheetHTML(s);
     case 'k2nudge': return F.nudgeHTML(Object.assign({},s,{offline:!online()}));
     case 'k2close': return closePageHTML();
+    case 'k2city': { const p=CS.list.find(x=>x.id===s.id); return p?F.cityMenuHTML(p,{myUid:U().uid}):''; }
     case 'k2storymenu': return SV.storyMenuHTML({uid:s.uid,id:s.id,name:nm(s.uid)},F.sheet);
   }
   return '';
@@ -415,6 +456,13 @@ export async function click(name,b,e){
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
     case 'audpick': { if(b.getAttribute('aria-disabled')==='true'){A.toast('Add friends to your Close friends list first.');return;} if(sh&&sh.type==='achieve'){A.readWinForm();sh.aud=d.v;A.renderLayer();return;} if(sh&&sh.type==='k2aud'){sh.aud=d.v;A.renderLayer();} return; }
     case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); if(ev) ev.aud=sh.aud; rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
+    case 'kinseg': k.seg=d.v==='discover'?'discover':'crew'; if(k.seg==='discover') loadCity(false); A.render(); A.announce&&A.announce(k.seg==='discover'?'Discover':'My crew'); return;
+    case 'pubcity': { if(sh&&sh.type==='achieve'){A.readWinForm();sh.pubCity=!sh.pubCity;A.renderLayer();} return; }
+    case 'cityretry': loadCity(true); A.render(); return;
+    case 'citymenu': view().sheet={type:'k2city',id:d.id}; A.renderLayer(); return;
+    case 'cityhide': { const id=sh&&sh.id; if(id){ A.ls.set('kinn-cityhide-'+U().uid,JSON.stringify(hiddenCity().concat([id]).slice(-200))); } view().sheet=null; A.renderLayer(); A.render(); A.toast('Hidden.'); return; }
+    case 'cityreport': { const p=sh&&CS.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(p) A.openCityReport(`city/${CT.cityKey(CS.loaded)}/posts/${p.id}`,p.by,p.name+': '+p.text); return; }
+    case 'cityremove': { const p=sh&&CS.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(!p) return; try{ await A.fb.del(`city/${CT.cityKey(CS.loaded)}/posts/${p.id}`); CS.list=CS.list.filter(x=>x.id!==p.id); S().cposts=(S().cposts||[]).filter(x=>!x.p.endsWith('/'+p.id)); A.saveUser({cposts:S().cposts}); A.toast('Removed from Discover.'); }catch(e){ A.toast('Couldn’t remove it. Try again.'); } A.render(); return; }
     case 'nums': { if(sh&&sh.type==='achieve'){A.readWinForm();sh.showNums=!sh.showNums;A.renderLayer();} return; }
     case 'sharepic': { const id=d.id||(sh&&sh.id); if(st) closeStory(true); view().sheet=null; A.renderLayer(); A.shareWinEvent(id); return; }
     case 'delete': deletePost(d.uid,d.id); return;

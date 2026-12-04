@@ -33,6 +33,12 @@ export function streakInfo(logged, today, start) {
   const lastUsed = used.length ? used[used.length - 1] : '';
   return {streak, passes, best, used, lastUsed, earned, nextIn: passes >= PASS_MAX ? null : PASS_EVERY - run, atRisk: streak > 0 && !logged.has(today) && passes === 0};
 }
+// Phase D4 (spec 50): a streak milestone (7, 14, 21 … days) reached today and not yet celebrated. seen = the last milestone shown.
+export function streakMilestone(info, loggedToday, seen) {
+  if (!loggedToday || !info || info.streak < PASS_EVERY || info.streak % PASS_EVERY) return null;
+  if ((+seen || 0) >= info.streak) return null;
+  return { n: info.streak, best: Math.max(info.best || 0, info.streak), isBest: info.streak >= (info.best || 0) };
+}
 // The Home note: a pass was used yesterday or the day before and has not been dismissed yet.
 export function passNotice(info, today, dismissed) {
   if (!info.lastUsed || info.lastUsed < addDays(today, -2)) return null;
@@ -131,3 +137,28 @@ export function runPRs(acts) {
 }
 export function paceText(secPerKm) { const s = Math.round(secPerKm); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' /km'; }
 export function monthLabel(k) { const [y, m] = k.split('-').map(Number); return MON[m - 1] + ' ' + y; }
+
+// ---------------- levels and XP (v2 E4, spec 51) ----------------
+// XP comes only from what you logged: 10 for each day you logged, 20 for each workout or activity, 50 for every full 7 days in a row.
+// The phone only has the last 180 days, so the app keeps the best total it has seen (users/{me}.xp, owner-only) and levels never go down.
+export const XP_DAY = 10, XP_WORKOUT = 20, XP_WEEK = 50;
+export function xpFrom(o) {
+  let xp = 0, run = 0;
+  for (const k of o.keys) {
+    if (o.logged(k)) { xp += XP_DAY; run++; if (run % 7 === 0) xp += XP_WEEK; } else run = 0;
+    xp += (o.workoutsOn(k) || 0) * XP_WORKOUT;
+  }
+  return xp;
+}
+export const LEVELS = [[0, 'Starter'], [100, 'Moving'], [300, 'Regular'], [600, 'Committed'], [1000, 'Steady'], [1500, 'Unstoppable'], [2200, 'Strong'],
+  [3000, 'Fierce'], [4000, 'Relentless'], [5500, 'Trailblazer'], [7500, 'Inspiring'], [10000, 'Legend']];
+export function levelOf(xp) {
+  const x = Math.max(0, xp || 0); let i = 0; while (i + 1 < LEVELS.length && x >= LEVELS[i + 1][0]) i++;
+  let n = i + 1, at = LEVELS[i][0], name = LEVELS[i][1];
+  if (i === LEVELS.length - 1) { const extra = Math.floor((x - at) / 5000); n += extra; at += extra * 5000; }
+  const last = i === LEVELS.length - 1, nextAt = last ? at + 5000 : LEVELS[i + 1][0], nextName = last ? name : LEVELS[i + 1][1];
+  return { n, name, at, nextAt, nextName, xp: x, pct: (x - at) / (nextAt - at) };
+}
+export const bestXp = (stored, now) => Math.max(+stored || 0, now || 0);
+// The level to announce, or 0: only a level above the one already seen, and never level 1.
+export const levelUpTo = (xp, seen) => { const n = levelOf(xp).n; return n > 1 && n > (+seen || 0) ? n : 0; };
