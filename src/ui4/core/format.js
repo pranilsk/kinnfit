@@ -14,3 +14,15 @@ export function validDay(k){const d=new Date(k+'T00:00');return !isNaN(d)&&dayKe
 export function ageOn(dob,ref){const d=new Date(dob+'T00:00'),r=new Date((ref||today())+'T00:00');let a=r.getFullYear()-d.getFullYear();let bm=d.getMonth(),bd=d.getDate();if(bm===1&&bd===29&&!validDay(r.getFullYear()+'-02-29'))bd=28;const m=r.getMonth()-bm;if(m<0||(m===0&&r.getDate()<bd))a--;return a;}
 export function fmtTime(sec){sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0');}
 export function ago(ms){const m=Math.round((Date.now()-ms)/60000);return m<1?'now':m<60?m+'m':Math.floor(m/60)+'h';}
+// Profile link (public card): https only, no spaces, quotes or angle brackets, at most 100 characters (matches firestore.rules).
+export const LINK_RE = /^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\/[!#-;=?-~]*)?$/;
+// '' = no link, null = not a link we can accept, otherwise the cleaned link (https:// added when no scheme was typed).
+export function cleanLink(v){let s=String(v==null?'':v).trim();if(!s)return '';if(!/^[a-z][a-z0-9+.-]*:/i.test(s))s='https://'+s;return s.length<=100&&LINK_RE.test(s)?s:null;}
+export const linkLabel = u=>String(u||'').replace(/^https:\/\//,'').replace(/^www\./,'').replace(/\/$/,'');
+export const cleanBio = v=>String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,150);
+// Bio and link under a name on a profile. The link is checked again here, opens in a new tab and passes no referrer.
+export function bioLinkHTML(bio,link){
+  const b=cleanBio(bio), l=typeof link==='string'&&link.length<=100&&LINK_RE.test(link)?link:'';
+  if(!b&&!l) return '';
+  return `<div class="k-bio">${b?`<p class="k-bio-text">${esc(b)}</p>`:''}${l?`<a class="k-bio-link" href="${esc(l)}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(linkLabel(l))}<span class="k-sr"> (opens another site)</span></a>`:''}</div>`;
+}

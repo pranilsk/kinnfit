@@ -2,6 +2,43 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.0 - UI polish (4 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data, rules or network changes.
+
+### What changes for people
+- **One size smaller everywhere:** text, buttons, chips, rows, icons and spacing are about 10% smaller. Text boxes stay 16 px so phones do not zoom in.
+- **No borders:** cards, rows, fields and chips use soft fills instead of outlines, and rows no longer have divider lines.
+- **Photos reach the screen edge** in the Kin feed on phones.
+- **Friend request ⋯ works:** it opened nothing before. It now opens its menu over the Crew screen. Post ⋯ menus always sit on top.
+- **Crew redesigned (Figma 58):** Add by @username, up to 3 requests, "Missing from the crew" with Nudge, a short friend list with See all, and one tidy list for close friends, code, invite link and blocked people.
+- **Clubs redesigned (Figma 27/64):** search area, List or Map, one filter line (Filters sheet), the next event as a featured card, "Near you" as compact rows with 3D icons, and a calmer empty state with Kinni, a distance slider and "Widen to X km".
+- **Kin header (Figma 57):** your avatar on the left, the greeting as the small line and "Your crew is moving" as the title.
+- Segmented controls follow Figma: the selected option is a dark pill.
+- **Story camera:** the story + opens a full-screen camera straight away. Swipe up (or tap the gallery button) for the gallery. If the camera is blocked, the screen says so and offers the phone's camera app. The photo stays on the phone until you post.
+- **Glass story editor:** the photo fills the screen; the caption and Post button sit on a glass panel, with audience, achievement and the other options under "More options".
+- **Stories fill the screen:** photos cover the whole viewer, with the header and reply bar floating over them.
+- **Glass tab bar** in light and dark.
+- **Page headers** (Food and others) no longer show a box; content fades under them.
+- **Kinni** now appears on empty screens and on the Kin crew card (cheering you on when nobody has moved yet, celebrating when everyone has).
+
+- **Date fields on iPhone** (Edit profile, sign-up) stay inside their column instead of overlapping the next field.
+- **Post footer as words:** "🔥 10 reactions · 5 comments". Tap the reactions to pick one (and see who reacted); tap the comments to open them. Stories keep a single emoji button that opens the reactions.
+- **No "Seen by" anywhere:** removed from posts, your own story and the reactions sheet.
+- **Partner link and Close friends** moved from your profile into Edit profile (a "People" section at the end).
+- **Crew page is cleaner:** Close friends, My code, Invite link and Blocked people sit behind a ⋯ button next to "Add by @username".
+- **Photo posts** show just the photo, plus the caption when you wrote one (no "Shared a moment" line).
+- **Stories vs posts:** what you share from the story camera is a 24-hour story: it shows only in the stories row and is deleted after 24 hours. What you share with Share a win (an achievement or a photo) is a post: it stays on the Kin wall for good (no more 7-day limit) and never appears as a story. Posts shared before this update show as posts.
+- **Your posts on your profile:** a new Posts grid under Achievements; tap one to open it. The empty "Your achievements live here" card goes away once you have posted.
+- **Profile bio and link:** Edit profile has an optional bio (150 characters) and a link (https only; "yoursite.com" becomes "https://yoursite.com"). They show under your name on your profile, on friends' profile pages and on request previews (hidden from non-friends while the account is private). Links open in a new tab with no referrer. Firestore rules: the public card accepts `bio` and `link`. **Rules publish needed: yes.**
+- **Privacy notice updated:** adds the profile bio and link, says stories last 24 hours and posts stay until deleted, and that post "seen" times are kept but not shown. Everyone is asked to agree again (TERMS_VERSION 2026-12-04.2).
+- **Kin header:** the KinnFit name on the left, the bell and your profile on the right. No greeting.
+- **No Crew wins heading or All / Wins / Workouts filter** on Kin.
+- **Tab bar stays readable** over photos (denser glass, stronger icon colours).
+- **Pinch zoom is off** on every page (owner decision, docs/adr/0003). The map and photo crop still pinch.
+- **No page moves sideways:** the page never scrolls or bounces left and right; rows meant to scroll sideways (stories, chips) still do.
+
+Security header change: Permissions-Policy now allows the camera for kinnfit.com itself (`camera=(self)`, was `camera=()`). The microphone stays off. Needed for the in-app story camera; takes effect with the next site deploy.
+
 ## v4.1.0 - 4 Dec 2026 (the v2 look and new features, branch release/v4.1.0, NOT live)
 Rules publish needed: yes. No new indexes and no new network origin. Everyone sees "We've updated our terms" once and must agree to carry on (TERMS_VERSION 2026-12-04).
 

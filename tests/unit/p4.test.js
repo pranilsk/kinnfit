@@ -176,3 +176,20 @@ test('QR: finder patterns and timing are in place; text that is too long returns
   for (let i = 8; i < n - 8; i++) assert.equal(m[6][i], i % 2 === 0);
   assert.equal(qrMatrix('x'.repeat(400)), null);
 });
+
+test('Club · Crew view: who moved today and the friend quiet longest (3 to 30 days)', () => {
+  const rows = [
+    { id: 'a', p: { name: 'Rohan Mehta', on: true, lastActive: '2026-12-04' } },
+    { id: 'b', p: { name: 'Arjun Verma', lastActive: '2026-11-29' } },
+    { id: 'c', p: { name: 'Kabir Singh', lastActive: '2026-12-02' } },
+    { id: 'd', p: { name: 'Old Friend', lastActive: '2026-10-01' } },
+    { id: 'e', p: { name: 'New Friend' } }];
+  const v = C.crewView(rows, p => !!p.on, '2026-12-04');
+  assert.deepEqual(v.active.map(x => x.id), ['a']);
+  assert.equal(v.total, 5);
+  assert.equal(v.quiet.id, 'b');
+  assert.equal(v.quiet.days, 5);
+  assert.equal(v.quiet.lastDay, 'Sun');
+  assert.equal(C.crewView(rows.slice(0, 1), p => !!p.on, '2026-12-04').quiet, null);
+  assert.equal(C.crewView([{ id: 'x', p: { name: 'X', lastActive: '2026-11-20' } }], () => false, '2026-12-04').quiet.lastDay, '20 Nov');
+});

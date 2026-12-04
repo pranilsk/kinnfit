@@ -126,3 +126,69 @@ test('runs: hold to finish (Phase D2) keeps a tap-to-confirm path and respects r
   assert.ok(blocks[blocks.length - 1].includes('.k3-hold.k3-finish.is-held::after{transition:none}'));
   assert.ok(css.includes('.k3-dark{--kf-fill-3:rgba(255,255,255,.12);--kf-surface:var(--kf-imm-surface)'), 'live screens keep dark tokens');
 });
+
+// ---------------- v4.2 owner polish (4 Dec 2026) ----------------
+// Last value a property gets for an exact selector in the file (later rules win at equal specificity).
+const cssNC = css.replace(/\/\*[\s\S]*?\*\//g, ''); // comments out, so they never stick to a selector
+const lastVal = (sel, prop) => { let v = null; const re = /([^{}]+)\{([^{}]*)\}/g; let m; while ((m = re.exec(cssNC))) { if (m[1].split(',').map(s => s.trim()).includes(sel)) { const p = m[2].match(new RegExp('(?:^|;)\s*' + prop + ':([^;]+)')); if (p) v = p[1].trim(); } } return v; };
+test('polish: sheets and menus sit above full-screen pages, so a ⋯ inside a page is never hidden', () => {
+  const page = +lastVal('.k-page', 'z-index');
+  for (const s of ['.sheet-back', '.kf-scrim', '.kf-sheet', '.kf-menu']) assert.ok(+lastVal(s, 'z-index') > page, s + ' above .k-page');
+  assert.ok(+lastVal('.toast', 'z-index') > +lastVal('.kf-sheet', 'z-index'), 'toasts stay above sheets');
+  assert.equal(lastVal('.k-page.k7-repbase', 'background'), 'transparent');
+});
+test('polish: a sheet opened with no page on screen gets the see-through base page (dead ⋯ on friend requests)', () => {
+  const p4x = read('ui4/p4x.js');
+  assert.match(p4x, /export function openSheet\(s\) \{ if \(!st\.stack\.length\) st\.stack\.push\(\{ p: 'repbase' \}\);/);
+  assert.match(p4x, /while \(top\(\) && top\(\)\.p === 'repbase'\) st\.stack\.pop\(\);/);
+});
+test('polish: one size smaller, but text fields stay 16 px so iPhone does not zoom', () => {
+  assert.equal(lastVal('html', 'font-size'), '14.4px');
+  assert.match(css, /input:not\(\[type=checkbox\]\):not\(\[type=radio\]\):not\(\[type=range\]\),textarea,select\{font-size:16px!important\}/);
+  assert.equal(lastVal('.kf-iconbtn', 'width'), '40px');
+});
+test('polish: no borders on cards, chips, fields, reactions or rows; photos run edge to edge', () => {
+  const block = css.slice(css.indexOf('/* No borders anywhere (owner)'));
+  for (const s of ['.k-card', '.k-chip', '.k-input', '.k-react', '.k-list', '.k-row', '.k-postfoot']) assert.ok(new RegExp('[,\n]' + s.replace(/\./g, '\.') + '[,{]').test(block.slice(0, block.indexOf('{border-color:transparent}') + 1)), s + ' has no border');
+  assert.match(css, /\.k-row\+\.k-row::before\{content:none\}/);
+  assert.equal(lastVal('.k-postphoto', 'width'), '100%'); // desktop media rule is last; the phone rule is checked next
+  assert.match(css, /\.k-postphoto\{width:100vw;max-width:none;margin-left:calc\(50% - 50vw\);border-radius:0\}/);
+  assert.equal(lastVal('.app', 'overflow-x'), 'visible');
+});
+
+test('polish: iPhone date fields stay inside their column, and the page never scrolls sideways', () => {
+  assert.match(cssNC, /input\[type="date"\][^{]*\{[^}]*-webkit-appearance:none[^}]*min-width:0[^}]*\}/);
+  assert.match(cssNC, /\.grid2>\*[^{]*\{min-width:0\}/);
+  assert.match(cssNC, /html,body\{overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none\}/);
+});
+
+test('zoom off (ADR 0003): viewport blocks zoom, iPhone pinch is cancelled except on the map and canvases', () => {
+  const html = readFileSync(new URL('../../src/index.html', import.meta.url), 'utf8');
+  assert.match(html, /name="viewport"[^>]*maximum-scale=1, user-scalable=no/);
+  const app = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
+  assert.match(app, /'gesturestart','gesturechange'/);
+  assert.match(app, /ZOOM_OK='\.maplibregl-map,canvas,#cropcv,\[data-pinch\]'/);
+  assert.match(cssNC, /html\{touch-action:pan-y\}/);
+});
+
+test('profile: the empty "Your achievements live here" card only shows when you have no achievements and no posts', () => {
+  const app = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
+  assert.match(app, /showAch=wins\.length>0\|\|!posts;/);
+  assert.match(app, /\$\{!showAch\?'':wins\.length\?/);
+});
+
+test('profile: partner link and close friends live in Edit profile, not on the profile page', () => {
+  const app = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
+  const vMe = app.slice(app.indexOf('function vMe(){'), app.indexOf('function achReelCard'));
+  assert.ok(!vMe.includes('coupleCard') && !vMe.includes('closeRow'));
+  assert.match(app, /s\.type==='profile'\?`<h3 class="sechead k-edpeople">People<\/h3>\$\{P6\.coupleCard\(\)\}\$\{P2\.closeRow\(\)\}`/);
+});
+
+test('crew: Close friends, My code, Invite link and Blocked people sit behind the ⋯ menu, not on the page', () => {
+  const p4 = readFileSync(new URL('../../src/ui4/p4.js', import.meta.url), 'utf8');
+  const body = p4.slice(p4.indexOf('function crewBody()'), p4.indexOf('// Crew ⋯ menu'));
+  assert.ok(!/Blocked people|'mycode'|'Invite link'|closeopen/.test(body));
+  assert.match(body, /act\('crewmore'\)[^>]*aria-label="More crew options"/);
+  const menu = p4.slice(p4.indexOf('REG.sheets.crewmore'), p4.indexOf('REG.clicks.crewclose'));
+  for (const w of ['Close friends', 'My code', 'Invite link', 'Blocked people']) assert.ok(menu.includes(w), w);
+});

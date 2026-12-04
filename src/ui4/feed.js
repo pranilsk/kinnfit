@@ -3,6 +3,7 @@
 // Clicks use data-act="k2" data-k2="name" (handled in p2.js); forms use data-k2form="name".
 import {icon} from './icons.js';
 import {esc,fmt} from './core/format.js';
+import {kinni} from './art.js';
 
 // ---------- audience ----------
 // aud on an event: 'crew' (or missing) = owner, friends or a public profile; 'close' = owner + Close friends list; 'me' = owner only.
@@ -81,13 +82,17 @@ export function skeletonHome(){
     ${[0,1].map(()=>`<div class="k-card"><div style="display:flex;gap:12px;align-items:center"><span class="k-skel" style="width:44px;height:44px;border-radius:50%"></span><span style="flex:1;display:flex;flex-direction:column;gap:8px"><span class="k-skel k-skel--line" style="width:55%"></span><span class="k-skel k-skel--line" style="width:30%"></span></span></div><span class="k-skel k-skel--line"></span><span class="k-skel k-skel--line" style="width:80%"></span></div>`).join('')}</div>`;
 }
 export function homeHeaderHTML(o){
+  // v4.2 (owner): Kin shows no greeting or title, just the bell and your profile at the top right. The heading stays for screen readers.
+  if(o.bare) return `<header class="kf-tabhead kf-tabhead--bare" data-page="kin"><h1 class="kf-wordmark kf-greet" tabindex="-1">KinnFit<span class="k-sr">, Kin</span></h1>${o.icons||''}</header>`;
   // v2 reskin (C1): the Kin tab header, eyebrow date + greeting as the Large Title.
+  // v4.2 (owner, Figma 57): with a crew, your avatar sits left, the greeting is the small line and "Your crew is moving" the title.
+  if(o.title) return `<header class="kf-tabhead kf-tabhead--kin" data-page="kin"><div class="kf-tabhead-text"><p class="kf-eyebrow">${esc(o.greeting)}</p><h1 class="t-title3 kf-greet" tabindex="-1">${esc(o.title)}</h1></div>${o.icons}</header>`;
   return `<header class="kf-tabhead" data-page="kin"><div class="kf-tabhead-text"><p class="kf-eyebrow">${esc(o.date)}</p><h1 class="t-large kf-greet" tabindex="-1">${esc(o.greeting)}</h1></div>${o.icons}</header>`;
 }
 // Stories row: your story first (with +), then friends with an unseen (coloured) or seen (grey) ring.
 export function storiesBarHTML(o){
   const mine=o.mine, ring=(cls,face)=>`<span class="k-ring ${cls}">${face}</span>`;
-  const you=`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="${mine?'storyopen':'compose'}" data-uid="${esc(o.myUid)}" aria-label="${mine?'Your story':'Share a win'}">${ring(mine?'is-seen is-mine':'is-add',o.face(o.myUid,o.myName,true))}</button><button type="button" class="k-story-plus" data-act="k2" data-k2="compose" aria-label="Share a win">${icon('plus',16)}</button><span class="k-story-name">You</span></div>`;
+  const you=`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="${mine?'storyopen':'storycam'}" data-uid="${esc(o.myUid)}" aria-label="${mine?'Your story':'Add to your story'}">${ring(mine?'is-seen is-mine':'is-add',o.face(o.myUid,o.myName,true))}</button><button type="button" class="k-story-plus" data-act="k2" data-k2="storycam" aria-label="Add to your story">${icon('plus',16)}</button><span class="k-story-name">You</span></div>`;
   const rest=o.items.map(x=>`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="storyopen" data-uid="${esc(x.uid)}" aria-label="${esc(x.name)}’s story, ${x.unseen?'new':'seen'}">${ring(x.unseen?'is-new':'is-seen',o.face(x.uid,x.name,false))}</button><span class="k-story-name">${esc(String(x.name).split(' ')[0])}</span></div>`).join('');
   return `${o.eyebrow?`<p class="kf-eyebrow kf-kin-eyebrow">${esc(o.eyebrow)}</p>`:''}<section class="k-stories" aria-label="Stories">${you}${rest}</section>`;
 }
@@ -109,7 +114,7 @@ export function crewHeroHTML(c){
   const foot=c.moved.length?(names.join(' and ')+(c.moved.length>2?' and '+(c.moved.length-2)+' more':'')+(c.moved.length===1?' has':' have')+' moved today'):'No one has moved yet today';
   const q=c.quiet;
   const nudge=q?`<div class="kf-nudge">${c.face(q.uid,q.name)}<span class="kf-nudge-t">${esc(String(q.name).split(' ')[0])} is quiet · ${q.days} days</span><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="k2" data-k2="nudgeopen" data-uid="${esc(q.uid)}" aria-label="Nudge ${esc(q.name)}">Nudge</button></div>`:'';
-  return `<section class="kf-hero kf-tint--lavender kf-crewhero" aria-label="Your crew today"><button type="button" class="kf-crewhero-main" data-act="tab" data-tab="friends" aria-label="${c.moved.length} of ${c.total} in your crew moved today. Open your crew."><p class="kf-hero-eyebrow">TODAY</p><span class="kf-crewhero-row"><span><span class="t-metric-l">${c.moved.length}</span><span class="kf-crewhero-of"> /${c.total} moved today</span></span><span class="k-avstack" aria-hidden="true">${c.moved.slice(0,3).map(x=>c.face(x.id,x.name)).join('')}</span></span><span class="kf-hero-foot">${esc(foot)}</span></button>${nudge}</section>`;
+  return `<section class="kf-hero kf-tint--lavender kf-crewhero" aria-label="Your crew today"><button type="button" class="kf-crewhero-main" data-act="tab" data-tab="friends" aria-label="${c.moved.length} of ${c.total} in your crew moved today. Open your crew."><p class="kf-hero-eyebrow">TODAY</p><span class="kf-crewhero-row"><span><span class="t-metric-l">${c.moved.length}</span><span class="kf-crewhero-of"> /${c.total} moved today</span></span>${!c.moved.length?kinni('nudge',{size:72}):c.moved.length>=c.total?kinni('celebrate',{size:72}):`<span class="k-avstack" aria-hidden="true">${c.moved.slice(0,3).map(x=>c.face(x.id,x.name)).join('')}</span>`}</span><span class="kf-hero-foot">${esc(foot)}</span></button>${nudge}</section>`;
 }
 export function crewStripHTML(c){
   if(!c||!c.total) return '';
@@ -131,7 +136,7 @@ export function firstRunHTML(o){
 }
 export const quietDayHTML=()=>`<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('clock',32)}</span><h2>Quiet day</h2><p>Nothing new from your crew yet. Share a win or log a workout.</p><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="k2" data-k2="compose">Share a win</button></section>`;
 export const feedErrorHTML=()=>`<section class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>Couldn’t load your feed.</b><span>Try again.</span><span class="k-banner-actions"><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="k2" data-k2="feedretry">Retry</button></span></span></section>`;
-export const caughtUpHTML=()=>`<div class="k-caughtup" role="status">${icon('check',20)}<b>You’re all caught up</b><span>That’s everything from the last 7 days.</span></div>`;
+export const caughtUpHTML=()=>`<div class="k-caughtup" role="status">${icon('check',20)}<b>You’re all caught up</b><span>That’s everything from your crew.</span></div>`;
 export function offlineFeedBanner(updatedLabel){
   return `<div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main"><b>Showing your feed from earlier.</b><span>${updatedLabel?'Feed last updated '+esc(updatedLabel)+'. ':''}Reacting, commenting and posting need internet.</span></span></div>`;
 }
@@ -143,24 +148,36 @@ function body(ev){
   const ic={run:'run',workout:'dumbbell',meal:'food',win:'trophy',photo:'camera'}[k];
   const photo=k==='photo'?`<img class="k-postphoto" src="${esc(ev.photo)}" alt="Photo shared by ${esc(ev.name)}" loading="lazy" width="600" height="600" draggable="false">`:'';
   const nums=k==='run'&&w.dist!=null?`<div class="k-postnums"><span class="k-postnum"><b>${esc(String(w.dist))}</b> ${w.type==='swim'?'m':'km'}</span>${w.sec?`<span class="k-postnum"><b>${esc(fmtT(w.sec))}</b></span>`:''}</div>`:k==='workout'&&w.kg!=null&&w.reps!=null?`<div class="k-postnums"><span class="k-postnum"><b>${esc(String(w.kg||'Bodyweight'))}</b>${w.kg?' kg':''} × <b>${esc(String(w.reps))}</b></span></div>`:'';
+  // v4.2 (owner): a photo post shows just the photo, plus the caption only when the person wrote one (no icon, no "Shared a moment").
+  if(k==='photo') return `${photo}${ev.text&&!/^Shared a moment\b/.test(ev.text)?`<p class="k-posttext k-posttext--caption">${text}</p>`:''}`;
   return `${photo}<p class="k-posttext"><span class="k-postic k-postic--${k}" aria-hidden="true">${icon(ic,18)}</span><span><b>${esc(ev.name)}</b> ${text}</span></p>${nums}`;
 }
 function fmtT(sec){sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0');}
+// v4.2 (owner): reactions open from one button. On stories it is an emoji button; on posts it is the text "10 reactions"
+// (o.label, with your reaction in front). Inside: the four reactions and, when anyone reacted, who reacted (o.extra).
+export function reactPicker(buttons,my,o={}){
+  const sum=o.label!=null
+    ? `<summary class="k-postcount" aria-label="${esc(o.aria||o.label)}">${my?`<span aria-hidden="true">${my}</span> `:''}${esc(o.label)}</summary>`
+    : `<summary class="k-iconbtn k-reactbtn" aria-label="${my?'Your reaction: '+esc(REACT_NAMES[my]||my)+'. Change it':'React'}">${my?`<span class="k-reactmine" aria-hidden="true">${my}</span>`:icon('smile',24)}</summary>`;
+  return `<details class="k-reactpick${o.dark?' k-reactpick--dark':''}">${sum}<div class="k-reacts${o.dark?' k-reacts--dark':''}" role="group" aria-label="Reactions">${buttons}${o.extra||''}</div></details>`;
+}
+export const countLabel=(n,one,many,zero)=>n?n+' '+(n===1?one:many):zero;
 export function reactBar(ev,o){
   const rc=reactionCounts(ev), my=(ev.reactions||{})[o.myUid]||'', off=!o.online;
-  return `<div class="k-reacts" role="group" aria-label="Reactions">${REACTS.map(e=>`<button type="button" class="k-react" data-act="k2" data-k2="react" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" data-e="${e}" aria-pressed="${my===e}" aria-label="${REACT_NAMES[e]}${rc.counts[e]?', '+rc.counts[e]:''}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}><span aria-hidden="true">${e}</span>${rc.counts[e]?`<b>${rc.counts[e]}</b>`:''}</button>`).join('')}</div>`;
+  const label=countLabel(rc.total,'reaction','reactions','React');
+  const who=rc.total?`<button type="button" class="k-reactwho" data-act="k2" data-k2="reactors" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}">See who</button>`:'';
+  return reactPicker(REACTS.map(e=>`<button type="button" class="k-react" data-act="k2" data-k2="react" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" data-e="${e}" aria-pressed="${my===e}" aria-label="${REACT_NAMES[e]}${rc.counts[e]?', '+rc.counts[e]:''}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}><span aria-hidden="true">${e}</span></button>`).join(''),my,
+    {label,aria:(my?'Your reaction: '+(REACT_NAMES[my]||my)+'. ':'')+label+'. Open reactions',extra:who});
 }
 export function feedCardHTML(ev,o){
   const a=audOf(ev), nc=Math.max(0,ev.nc|0), rc=reactionCounts(ev), mine=ev.uid===o.myUid;
-  const seen=mine?seenList(ev,o.myUid).length:0;
   const id=`data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"`;
   return `<article class="k-card k-post" ${mine?'':`data-evu="${esc(ev.uid)}" data-evid="${esc(ev.id)}"`} aria-label="${esc(ev.name==='You'?'Your':ev.name+'’s')} post">
     <header class="k-posthead">${mine?o.face(ev.uid,ev.name):`<button type="button" class="k-facebtn" data-act="friend" data-uid="${esc(ev.uid)}" aria-label="${esc(ev.name)}’s profile">${o.face(ev.uid,ev.name)}</button>`}
       <span class="k-postwho"><b>${esc(mine?'You':ev.name)}</b><span class="k-postmeta">${esc(o.when(ev.at))} · ${audBadge(a)}</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="menu" ${id} aria-label="More options for this post" aria-haspopup="dialog">${icon('more',24)}</button></header>
     ${body(ev)}
-    ${reactBar(ev,o)}
-    <div class="k-postfoot"><button type="button" class="k-linkrow" data-act="k2" data-k2="post" ${id}>${icon('chat',18)}<span>${nc?nc+(nc===1?' comment':' comments'):'Comment'}</span></button>${rc.total?`<button type="button" class="k-linkrow" data-act="k2" data-k2="reactors" ${id}>${icon('heart',18)}<span>${rc.total} ${rc.total===1?'reaction':'reactions'}</span></button>`:''}${mine?`<button type="button" class="k-linkrow" data-act="k2" data-k2="reactors" data-tab="seen" ${id}>${icon('eye',18)}<span>Seen by ${seen}</span></button>`:''}</div></article>`;
+    <div class="k-postfoot k-postacts">${reactBar(ev,o)}<span class="k-postdot" aria-hidden="true">·</span><button type="button" class="k-postcount" data-act="k2" data-k2="post" ${id}>${countLabel(nc,'comment','comments','Comment')}</button></div></article>`;
 }
 
 // ---------- sheets ----------
@@ -199,14 +216,13 @@ export function changeAudienceHTML(cur,o){
 export function editCaptionHTML(s){
   return sheet('Edit caption',`<form data-k2form="editcap" class="k-form" novalidate><div class="k-field"><label class="k-label" for="k2cap">Caption</label><textarea class="k-input" id="k2cap" name="cap" rows="3" maxlength="80" aria-describedby="k2cap-e"${s.err?' aria-invalid="true"':''}>${esc(s.text)}</textarea><span class="k-error" id="k2cap-e" role="alert"${s.err?'':' hidden'}>${s.err?icon('alert',16)+'<span>'+esc(s.err)+'</span>':''}</span></div><button type="submit" class="k-btn k-btn--primary">Save caption</button></form>`,'Cancel');
 }
+// v4.2 (owner): no "Seen by" anywhere. This sheet lists who reacted, nothing else.
 export function reactorsHTML(s){
-  const tabs=`<div class="k-seg" role="tablist" aria-label="Reactions and seen by"><button type="button" role="tab" aria-selected="${s.tab!=='seen'}" data-act="k2" data-k2="rtab" data-v="reactions">Reactions ${s.reacts.length}</button>${s.mine?`<button type="button" role="tab" aria-selected="${s.tab==='seen'}" data-act="k2" data-k2="rtab" data-v="seen">Seen by ${s.seen.length}</button>`:''}</div>`;
-  const row=(u,right)=>`<li class="k-row k-row--static">${s.face(u.uid,u.name)}<span class="k-row-main">${esc(u.name)}</span>${right}</li>`;
-  let list;
-  if(s.tab==='seen'&&s.mine) list=s.seen.length?`<ul class="k-list k-plain">${s.seen.map(u=>row(u,`<span class="k-row-val">${u.at?esc(s.when(u.at)):'Seen'}</span>`)).join('')}</ul>`:`<p class="k-help">No one yet.</p>`;
-  else list=s.reacts.length?`<ul class="k-list k-plain">${s.reacts.map(u=>row(u,`<span class="k-reactemoji" aria-label="${esc(REACT_NAMES[u.emoji]||'Reaction')}">${esc(u.emoji)}</span>`)).join('')}</ul>`:`<p class="k-help">No reactions yet.</p>`;
-  return sheet(s.mine?'Your post':s.name+'’s post',`${tabs}<div role="tabpanel">${list}</div>${s.tab==='seen'&&s.mine?'<p class="k-help">Seen by shows crew who scrolled past your post.</p>':''}`);
+  const row=u=>`<li class="k-row k-row--static">${s.face(u.uid,u.name)}<span class="k-row-main">${esc(u.name)}</span><span class="k-reactemoji" aria-label="${esc(REACT_NAMES[u.emoji]||'Reaction')}">${esc(u.emoji)}</span></li>`;
+  const list=s.reacts.length?`<ul class="k-list k-plain">${s.reacts.map(row).join('')}</ul>`:`<p class="k-help">No reactions yet.</p>`;
+  return sheet(s.reacts.length?'Reactions · '+s.reacts.length:'Reactions',list);
 }
+
 
 // ---------- post detail with comments (F2-07) ----------
 export function commentHTML(c,o){

@@ -2,7 +2,7 @@
 // The Crew tab itself is drawn into the main page (crewPage); everything else is a page or sheet in #k3layer.
 import * as PG from './core/pages.js';
 import {icon} from './icons.js';
-import {esc, today} from './core/format.js';
+import {esc, today, bioLinkHTML} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
 import * as C from './crew.js';
 import {qrSvg} from './qr.js';
@@ -54,6 +54,8 @@ export function crewPage(force, club) {
   const segs = SEGS.filter(s => (s[0] === 'chats' || s[0] === 'groups') === onChats);
   const n = { requests: pendingReq(), chats: M.unreadCount(), groups: groupInviteCount() };
   const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="${onChats ? 'Chats' : 'Crew'}">${segs.map(s => `<button type="button" role="tab" aria-selected="${st.seg === s[0]}" ${act('seg', { v: s[0] })}>${s[1]}${n[s[0]] ? ` <span class="k-badge" aria-label="${n[s[0]]} new">${n[s[0]] > 9 ? '9+' : n[s[0]]}</span>` : ''}</button>`).join('')}</div>`;
+  // v4.2 (owner, Figma 58): on Club · Crew there is no Friends | Requests switch; requests sit inline, "See all" opens the full list.
+  if (club) return A().clubHead('') + `<div class="k4-body kcr-crew">${offlineNote()}${st.seg === 'requests' ? `<button type="button" class="kcr-backlink" ${act('seg', { v: 'friends' })}>${icon('back', 18)}<span>Crew</span></button>` + requestsBody() : crewBody()}</div>`;
   const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
   // v2 reskin (C1): Crew sits under the Club tab header; on the Chats tab the header reads Chats.
   const add = ibtn('plus', 'Add a friend', 'add');
@@ -82,10 +84,39 @@ function friendsBody() {
       ${list.length ? `<div class="k-list">${list.map(friendRowHTML).join('')}</div>` : `<p class="k-help" role="status">No one in your crew matches “${esc(st.q.trim())}”.</p>`}</section>
     <div class="k-list k4-more">${navRow('ban', 'Blocked people', '', 'blocked', {}, blocked().length ? String(blocked().length) : '')}</div>`;
 }
+function reqRow(r) {
+  return `<div class="k-row k-row--static k4-req">${face(r.from, 40, r.fromName)}<span class="k-row-main"><button type="button" class="k-linkbtn k4-name" ${act('person', { uid: r.from })}>${esc(r.fromName)}</button><small>${(SO().pubs[r.from] || {}).username ? '@' + esc(SO().pubs[r.from].username) + ' · ' : ''}${r.inv ? 'Sent from your invite link' : 'Wants to be friends'}</small></span>
+      <span class="k4-reqbtns">${small('Accept', 'accept', { d: { uid: r.from }, dis: !online() })}${small('Decline', 'decline', { d: { uid: r.from }, dis: !online() })}<button type="button" class="k-iconbtn" ${act('reqmore', { uid: r.from })} aria-label="More for ${esc(r.fromName)}">${icon('more', 22)}</button></span></div>`;
+}
+// Club · Crew (Figma 58): Add by @username, requests (if any), Missing from the crew, Active today, then one short list of the rest.
+const secHead = (title, more) => `<div class="kcr-sechead"><h2>${esc(title)}</h2>${more || ''}</div>`;
+function crewBody() {
+  const all = A().friendRows(), cv = C.crewView(all, p => A().statusOf(p).on, today());
+  const now = Date.now(), inn = SO().reqIn.filter(r => C.reqInVisible(r, now));
+  const add = `<div class="kcr-top"><button type="button" class="kcr-addrow kf-press" ${act('add')}>${icon('search', 18)}<span>Add by @username</span>${icon('plus', 18)}</button><button type="button" class="k-iconbtn kcr-menu" ${act('crewmore')} aria-label="More crew options" aria-haspopup="dialog">${icon('more', 22)}</button></div>`;
+  const reqs = inn.length ? `<section class="kcr-sec" aria-label="Friend requests">${secHead('Requests · ' + inn.length, `<button type="button" class="kcr-seeall" ${act('seg', { v: 'requests' })}>See all</button>`)}<div class="k-list">${inn.slice(0, 3).map(reqRow).join('')}</div></section>` : '';
+  if (!all.length) return add + reqs + empty('users', 'Your crew starts here', 'No crew yet. Add friends by @username or invite link.', `<div class="k4-stack">${btn('Add friend', 'add', { icon: 'plus' })}${ghost('Share my @username', 'shareuser', { icon: 'share' })}${ghost('Create invite link', 'invites', { icon: 'link' })}</div>`);
+  const q = cv.quiet;
+  const quiet = q ? `<section class="kcr-sec" aria-label="Missing from the crew">${secHead('Missing from the crew')}<div class="kcr-card kf-tint--rose"><div class="kcr-prow">${face(q.id, 40, q.name)}<span class="kcr-pt"><b>${esc(q.name)}</b><small>Quiet for ${q.days} days · last moved ${esc(q.lastDay)}</small></span><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="k2" data-k2="nudgeopen" data-uid="${esc(q.id)}" aria-label="Nudge ${esc(first(q.name))}">Nudge</button></div></div></section>` : '';
+  const qs = st.q.trim().toLowerCase();
+  const pool = st.all ? (qs ? all.filter(x => String((x.p && x.p.name) || '').toLowerCase().includes(qs) || String((x.p && x.p.username) || '').toLowerCase().includes(qs)) : all) : (cv.active.length ? cv.active : all).slice(0, 5);
+  const title = st.all ? 'All friends · ' + all.length : cv.active.length ? `Active today · ${cv.active.length} of ${all.length}` : 'Your crew · ' + all.length;
+  const more = st.all ? `<button type="button" class="kcr-seeall" ${act('crewall', { v: '0' })}>Show less</button>` : (all.length > pool.length ? `<button type="button" class="kcr-seeall" ${act('crewall', { v: '1' })}>See all</button>` : '');
+  const prow = x => { const s_ = A().statusOf(x.p); return `<button type="button" class="kcr-prow kf-press" ${act('friend', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="kcr-pt"><b>${esc(x.p.name)}</b><small>${esc(s_.text)}</small></span>${s_.on ? '<span class="kcr-dot" aria-label="Moved today"></span>' : ''}</button>`; };
+  const search = st.all && all.length > 12 ? `<div class="k-field"><label class="k-label k-sr" for="kcsearch">Search your crew</label><input class="k-input" id="kcsearch" type="search" data-kcin="q" value="${esc(st.q)}" placeholder="Search your crew" autocomplete="off" autocapitalize="off"></div>` : '';
+  const list = `<section class="kcr-sec" aria-label="${esc(title)}">${secHead(title, more)}${search}${pool.length ? `<div class="kcr-card">${pool.map(prow).join('')}</div>` : `<p class="k-help" role="status">No one in your crew matches “${esc(st.q.trim())}”.</p>`}</section>`;
+  const bd = C.birthdaysSoon(all.map(x => x.id), SO().pubs, today(), 14);
+  const extra = bd.length ? `<div class="k-list kcr-more">${navRow('calendar', bd[0].days === 0 ? 'Birthday today: ' + first(nm(bd[0].id)) : 'Birthdays coming up', bd.length + ' in the next 14 days', 'bdays')}</div>` : '';
+  return add + reqs + quiet + list + extra;
+}
+// Crew ⋯ menu: the links that used to sit under the list (owner: keep the page clean).
+REG.clicks.crewmore = () => openSheet({ t: 'crewmore' });
+REG.sheets.crewmore = () => sheet('Crew', `<div class="k-list"><button type="button" class="k-row is-link" ${act('crewclose')}>${icon('star', 22)}<span class="k-row-main">Close friends</span><span class="k-row-end">${icon('chevron', 20)}</span></button>${navRow('qr', 'My code', '', 'mycode')}${navRow('link', 'Invite link', '', 'invites')}${navRow('ban', 'Blocked people', '', 'blocked', {}, blocked().length ? String(blocked().length) : '')}</div>`);
+REG.clicks.crewclose = b => { closeSheet(); P2.click('closeopen', b); };
+REG.clicks.crewall = b => { st.all = b.dataset.v === '1'; if (!st.all) st.q = ''; A().render(); };
 function requestsBody() {
   const now = Date.now(), inn = SO().reqIn.filter(r => C.reqInVisible(r, now)), out = SO().reqOut.filter(r => !isFriend(r.to));
-  const rin = inn.map(r => `<div class="k-row k-row--static k4-req">${face(r.from, 40, r.fromName)}<span class="k-row-main"><button type="button" class="k-linkbtn k4-name" ${act('person', { uid: r.from })}>${esc(r.fromName)}</button><small>${(SO().pubs[r.from] || {}).username ? '@' + esc(SO().pubs[r.from].username) + ' · ' : ''}${r.inv ? 'Sent from your invite link' : 'Wants to be friends'}</small></span>
-      <span class="k4-reqbtns">${small('Accept', 'accept', { d: { uid: r.from }, dis: !online() })}${small('Decline', 'decline', { d: { uid: r.from }, dis: !online() })}<button type="button" class="k-iconbtn" ${act('reqmore', { uid: r.from })} aria-label="More for ${esc(r.fromName)}">${icon('more', 22)}</button></span></div>`).join('');
+  const rin = inn.map(reqRow).join('');
   const rout = out.map(r => { const s = C.reqOutState(r, now); return `<div class="k-row k-row--static">${face(r.to, 40, r.toName)}<span class="k-row-main">${esc(r.toName || 'A friend')}<small>${s === 'expired' ? 'Expired. You can send it again.' : 'Sent · expires in ' + C.reqDaysLeft(r, now) + ' days'}</small></span>${small(s === 'expired' ? 'Remove' : 'Cancel', 'cancelreq', { d: { uid: r.to } })}</div>`; }).join('');
   return `${!online() ? '' : ''}<section aria-label="Received"><h2 class="k-group-title">Received</h2>${inn.length ? `<div class="k-list">${rin}</div><p class="k-help">Not sure it’s them? Tap the name to preview first. Declining is private: they aren’t told.</p>` : '<p class="k-help">No requests waiting.</p>'}</section>
     <section aria-label="Sent"><h2 class="k-group-title">Sent</h2>${out.length ? `<div class="k-list">${rout}</div>` : '<p class="k-help">You have no requests out.</p>'}</section>`;
@@ -167,7 +198,7 @@ function personCard(uid, pub, o) {
   else if (rin) actions = `<div class="k3-row2">${btn('Accept', 'accept', { d: { uid }, dis: !online() })}${ghost('Decline', 'decline', { d: { uid }, dis: !online() })}</div>`;
   else if (rout && !C.reqExpired(rout, now)) actions = `<p class="k-help" role="status">Request sent.</p>${ghost('Cancel request', 'cancelreq', { d: { uid } })}`;
   else actions = `${btn(o.invitedBy ? 'Add ' + first(name) : 'Send request', 'sendreq', { d: { uid, name, tok: o.tok || '' }, dis: !online() })}${!online() ? '<p class="k-help">Needs internet.</p>' : ''}`;
-  return `<section class="k-card k4-person" aria-label="${esc(name)}">${face(uid, 72, name)}<h2>${esc(name)}</h2>${pub && pub.username ? `<span class="k-help">@${esc(pub.username)}</span>` : ''}
+  return `<section class="k-card k4-person" aria-label="${esc(name)}">${face(uid, 72, name)}<h2>${esc(name)}</h2>${pub && pub.username ? `<span class="k-help">@${esc(pub.username)}</span>` : ''}${pub && !lim ? bioLinkHTML(pub.bio, pub.link) : ''}
     ${o.invitedBy ? `<p class="k4-invby">${esc(first(name))} invited you.</p>` : ''}
     ${lim ? `<p class="k-help">${esc(first(name))}’s account is private. You’ll see ${esc(first(name))}’s posts once you’re friends.</p>` : ''}
     ${o.stats && !lim ? '' : ''}${actions}${uid !== U().uid && !f ? `<div class="k4-linkrow">${small('Report', 'reportperson', { d: { uid } })}${small('Block', 'block', { d: { uid } })}</div>` : ''}</section>`;
@@ -201,7 +232,7 @@ REG.views.friend = t => {
   const uid = t.uid, p = SO().pubs[uid] || { name: 'Friend' }, s = A().statusOf(p), fn = esc(first(p.name)), away = p.away === true, shares = !!p.lastActive;
   const recent = (SO().feed || []).filter(e => e.uid === uid).slice(0, 3);
   const partner = SO().partner === uid ? ' <span aria-label="partner">💑</span>' : '';
-  return page(p.name || 'Friend', `<section class="k-card k4-person">${face(uid, 80, p.name)}<h2>${esc(p.name)}${partner}</h2>${p.username ? `<span class="k-help">@${esc(p.username)}</span>` : ''}
+  return page(p.name || 'Friend', `<section class="k-card k4-person">${face(uid, 80, p.name)}<h2>${esc(p.name)}${partner}</h2>${p.username ? `<span class="k-help">@${esc(p.username)}</span>` : ''}${bioLinkHTML(p.bio, p.link)}
       ${away ? `<p class="k-help" role="status">${fn} is taking a break.</p>` : shares ? `<div class="k-stats"><div class="k-stat"><b>${A().liveStreak(p) > 1 ? A().liveStreak(p) : 0}</b><span>day streak</span></div><div class="k-stat"><b>${A().liveWeekMin(p)}</b><span>active min this week</span></div></div><p class="k-help">${esc(s.text)}</p>` : `<p class="k-help">${fn} keeps their activity private.</p>`}
       <div class="k4-stack">${btn('Message', 'dm', { d: { uid }, icon: 'chat' })}<div class="k3-row2">${ghost('Cheer', 'cheer', { d: { uid }, icon: 'heart' })}${!s.on && !p.noNudge && !away ? ghost('Nudge', 'nudge', { d: { uid } }) : ''}</div></div></section>
     <section aria-label="Recent"><h2 class="k-group-title">Recent</h2>${recent.length ? `<div class="k-list">${recent.map(e => `<div class="k-row k-row--static"><span class="k-row-main">${esc(e.text || 'Shared a moment')}<small>${esc(A().timeLabel(e.at))}</small></span></div>`).join('')}</div>` : `<p class="k-help">Nothing shared recently.</p>`}</section>`,

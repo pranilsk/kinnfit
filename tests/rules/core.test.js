@@ -226,6 +226,19 @@ test('P1: public card accepts away as a boolean only', async () => {
   await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), away: false }));
   await assertFails(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), away: 'yes' }));
 });
+test('Profile bio and link: short text and an https link only', async () => {
+  await seed('users/alice', { dob: adultDob });
+  const put = extra => setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), ...extra });
+  await assertSucceeds(put({ bio: 'Morning runner. Trying to lift twice a week.', link: 'https://example.com/me?x=1' }));
+  await assertSucceeds(put({ bio: '', link: 'https://strava.app' }));
+  await assertFails(put({ bio: 'x'.repeat(151) }));
+  await assertFails(put({ bio: 42 }));
+  await assertFails(put({ link: 'http://example.com' }));
+  await assertFails(put({ link: 'javascript:alert(1)' }));
+  await assertFails(put({ link: 'https://exa mple.com' }));
+  await assertFails(put({ link: 'https://example.com/"><b>' }));
+  await assertFails(put({ link: 'https://example.com/' + 'a'.repeat(100) }));
+});
 test('P1: a first username can be set with no cooldown stamp', async () => {
   await seed('users/alice', { dob: adultDob });
   await assertSucceeds(setDoc(doc(verified('alice'), 'usernames/alice_runs'), { uid: 'alice' }));

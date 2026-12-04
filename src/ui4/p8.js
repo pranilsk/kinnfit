@@ -8,6 +8,7 @@ import {confirmDialog} from './core/dialog.js';
 import * as K from './clubs.js';
 import * as KC from './kclub.js';
 import {searchAreas, nearestArea} from './areas.js';
+import {i3d} from './art.js';
 import {REG, st, U, S, online, first, face, blocked, lsJson, act, btn, ghost, small, ibtn, banner, empty, navRow, page, sheet,
   push, pop, draw, top, openSheet, closeSheet, copyText, openReport} from './p4x.js';
 import * as X from './p5x.js';
@@ -73,28 +74,30 @@ const inside = c => ['owner', 'member'].includes(stateOf(c));
 const nameOf = (c, uid) => { const m = (ks.mems[c.id] || []).find(x => x.id === uid); return m ? m.name : uid === c.by ? c.byName : 'Former member'; };
 
 // ---------------- the Clubs tab: Discover and Mine sections ----------------
-function cardHTML(c) {
-  const k = K.kindOf(c.kind), s = ks.my[c.id] ? stateOf(c) : (S().kclubs || []).includes(c.id) ? (c.by === me() ? 'owner' : 'member') : (S().kasks || []).includes(c.id) ? 'asked' : '';
-  const tag = s === 'owner' ? '<span class="k-tag k-tag--volt">Your club</span>' : s === 'member' ? '<span class="k-tag k-tag--volt">Member</span>' : s === 'asked' ? '<span class="k-tag">Requested</span>' : s === 'approved' ? '<span class="k-tag k-tag--sky">Approved</span>' : '';
-  const mode = c.mode === 'ask' ? '<span class="k-tag k-tag--lav">Approval</span>' : c.mode === 'invite' ? '<span class="k-tag k-tag--lav">Invite only</span>' : '';
-  return `<button type="button" class="k5-card kc-card" ${act('kcopen', { id: c.id })}>
-    <span class="k5-kind ${kindBlock(c)}" aria-hidden="true">${icon(k[2], 26)}</span>
-    <span class="k5-main"><b>${esc(c.name)}</b><span class="k5-line">${esc(areaOf(c))}${c.km != null ? ' · ' + esc(K.kmAbout(c.km)) : ''}</span>
-      <span class="k5-chips"><span class="k-tag">${esc(k[1])}</span><span class="k-tag">${c.n} ${c.n === 1 ? 'member' : 'members'}</span>${mode}${tag}</span></span>
-    <span class="k-row-end" aria-hidden="true">${icon('chevron', 20)}</span></button>`;
-}
 const visible = c => c && c.status === 'on' && !blocked().includes(c.by) && !X.away(c.by);
+// v4.2 (owner, Figma 27): one compact row per club. 3D tile by kind, "Running · 1.2 km · 248 members", one tag on the right.
+const myState = c => ks.my[c.id] ? stateOf(c) : (S().kclubs || []).includes(c.id) ? (c.by === me() ? 'owner' : 'member') : (S().kasks || []).includes(c.id) ? 'asked' : '';
+function nextEv(c) { const now = Date.now(); return (c.evs || []).map(e => ({ e, t: e.when && e.when.toMillis ? e.when.toMillis() : +new Date(e.when) })).filter(x => x.t > now).sort((a, b) => a.t - b.t)[0] || null; }
+export function clubRowHTML(c) {
+  const k = K.kindOf(c.kind), art = K.kindArt(k[0]), s = myState(c), nx = nextEv(c);
+  const tag = s === 'owner' ? ['Your club', 'mint'] : s === 'member' ? ['Member', 'mint'] : s === 'asked' ? ['Requested', 'butter'] : s === 'approved' ? ['Approved', 'sky']
+    : nx ? [K.shortWhen(nx.t), art[1]] : c.mode === 'ask' ? ['Approval', 'lavender'] : c.mode === 'invite' ? ['Invite only', 'lavender'] : null;
+  const meta = [k[1], c.km != null ? K.kmAbout(c.km) : areaOf(c), c.n + ' ' + (c.n === 1 ? 'member' : 'members')].filter(Boolean).join(' · ');
+  return `<button type="button" class="kl-row kf-press" ${act('kcopen', { id: c.id })}><span class="kl-tile kf-tint--${art[1]}" aria-hidden="true">${i3d(art[0], 32)}</span>
+    <span class="kl-main"><b>${esc(c.name)}</b><small>${esc(meta)}</small></span>${tag ? `<span class="kl-tag kf-tint--${tag[1]}">${esc(tag[0])}</span>` : ''}</button>`;
+}
+export const nearClubs = () => ks.near.filter(visible).sort((a, b) => a.km - b.km);
+export const nearLoading = () => ks.loading && !ks.near.length;
 export function discoverHTML() {
-  const l = ks.near.filter(visible).sort((a, b) => a.km - b.km).slice(0, ks.all ? 30 : 3);
-  const more = !ks.all && ks.near.filter(visible).length > 3 ? small('See all clubs', 'kcall') : '';
-  const body = ks.loading && !ks.near.length ? '<div class="k-skel k-skel--block"></div>' : l.length ? `<div class="k5-list">${l.map(cardHTML).join('')}</div>` : `<p class="k-help">No clubs near this area yet. Start one and meet the same people every week.</p>`;
-  return `<section class="kc-sec" aria-labelledby="kcnearh"><div class="kc-sechead"><h2 class="k-group-title" id="kcnearh">Clubs near you</h2>${small('Start a club', 'kcnew', { icon: 'plus' })}</div>${body}${more}</section>
-    <h2 class="k-group-title kc-evhead">Events</h2>`;
+  const all = nearClubs(), l = all.slice(0, ks.all ? 30 : 5);
+  if (!all.length) return nearLoading() ? '<div class="k-skel k-skel--block"></div>' : '';
+  const more = !ks.all && all.length > l.length ? `<button type="button" class="kl-seeall" ${act('kcall')}>See all ${all.length} clubs</button>` : '';
+  return `<section class="kl-sec" aria-labelledby="kcnearh"><div class="kl-head"><h2 id="kcnearh">Near you</h2><span>${all.length} ${all.length === 1 ? 'club' : 'clubs'}</span></div><div class="kl-list">${l.map(clubRowHTML).join('')}</div>${more}</section>`;
 }
 export function mineHTML() {
   const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || [])])], l = ids.map(id => ks.byId[id]).filter(visible);
   if (!ids.length) return '';
-  return `<section class="kc-sec" aria-labelledby="kcmineh"><div class="kc-sechead"><h2 class="k-group-title" id="kcmineh">Your clubs</h2></div>${l.length ? `<div class="k5-list">${l.map(cardHTML).join('')}</div>` : '<div class="k-skel k-skel--block"></div>'}</section><h2 class="k-group-title kc-evhead">Your events</h2>`;
+  return `<section class="kl-sec" aria-labelledby="kcmineh"><div class="kl-head"><h2 id="kcmineh">Your clubs</h2></div>${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : '<div class="k-skel k-skel--block"></div>'}</section>`;
 }
 REG.clicks.kcall = () => { ks.all = true; redraw(); };
 

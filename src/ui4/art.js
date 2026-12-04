@@ -23,3 +23,7 @@ export function kinni(pose = 'wave', opts = {}) {
   const alt = opts.alt || '';
   return `<span class="kinni kinni--${tint}" style="--kinni-size:${size}px"><img src="assets/kinni/kinni-${pose}.webp" width="${Math.round(size * 0.85)}" height="${Math.round(size * 0.85)}" alt="${esc(alt)}"${alt ? '' : ' aria-hidden="true"'} decoding="async"></span>`;
 }
+
+// v4.2 (owner): Kinni shows on empty screens. Pick a pose from the empty state's line-icon name.
+const KINNI_FOR = { food: 'fuel', drop: 'fuel', run: 'nudge', dumbbell: 'nudge', walk: 'nudge', clock: 'rest', moon: 'rest', check: 'celebrate', trophy: 'celebrate', star: 'curious', search: 'curious', users: 'wave', chat: 'wave' };
+export const kinniFor = ic => KINNI_FOR[ic] || 'wave';

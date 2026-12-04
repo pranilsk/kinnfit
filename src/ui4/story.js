@@ -3,7 +3,7 @@
 // prefers-reduced-motion stories never advance on their own (the person taps Next).
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
-import {AUD,audOf,REACTS,REACT_NAMES} from './feed.js';
+import {AUD,audOf,REACTS,REACT_NAMES,reactPicker} from './feed.js';
 
 export const STORY_MS=6000;
 export const HOLD_MS=250;
@@ -29,7 +29,7 @@ function content(c,o){
 }
 function footMine(c,o){
   if(o.confirmDel) return `<div class="k-sv-confirm" role="alertdialog" aria-labelledby="k2sdt"><b id="k2sdt">Delete this story?</b><span>${c.nc?'Its '+c.nc+(c.nc===1?' comment':' comments')+' will be deleted too.':'This can’t be undone.'}</span><div class="k-sv-row"><button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="storydelno">Keep story</button><button type="button" class="k-btn k-btn--danger" data-act="k2" data-k2="storydelyes">Delete story</button></div></div>`;
-  return `<div class="k-sv-row k-sv-row--wrap"><button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="reactors" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}" data-tab="seen">${icon('eye',18)}Seen by ${c.seen}</button><button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="post" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}">${icon('chat',18)}${c.nc?c.nc+(c.nc===1?' comment':' comments'):'Comments'}</button>
+  return `<div class="k-sv-row k-sv-row--wrap"><button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="post" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}">${icon('chat',18)}${c.nc?c.nc+(c.nc===1?' comment':' comments'):'Comments'}</button>
     ${c.canShare?`<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="sharepic" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}">${icon('share',18)}Share picture</button>`:''}<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="storydel">${icon('trash',18)}Delete</button></div>`;
 }
 function footFriend(c,o){
@@ -37,7 +37,7 @@ function footFriend(c,o){
   const my=c.myReaction||'';
   return `<form class="k-sv-reply" data-k2form="storyreply" data-uid="${esc(c.uid)}" novalidate><label class="k-sr" for="k2sr">Reply to ${first}</label><input class="k-input" id="k2sr" name="text" maxlength="280" autocomplete="off" placeholder="${off?'Needs internet':'Reply to '+first}" value="${esc(o.reply||'')}"${off?' disabled':''}${o.err?' aria-invalid="true"':''}><button type="submit" class="k-iconbtn k-send" aria-label="Send reply"${off?' disabled':''}>${icon('send',22)}</button></form>
     ${o.err?`<span class="k-error k-sv-err" role="alert">${icon('alert',16)}<span>${esc(o.err)}</span></span>`:''}
-    <div class="k-sv-row"><div class="k-reacts k-reacts--dark" role="group" aria-label="React">${REACTS.map(e=>`<button type="button" class="k-react" data-act="k2" data-k2="react" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}" data-e="${e}" aria-pressed="${my===e}" aria-label="${REACT_NAMES[e]}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}><span aria-hidden="true">${e}</span></button>`).join('')}</div>
+    <div class="k-sv-row">${reactPicker(REACTS.map(e=>`<button type="button" class="k-react" data-act="k2" data-k2="react" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}" data-e="${e}" aria-pressed="${my===e}" aria-label="${REACT_NAMES[e]}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}><span aria-hidden="true">${e}</span></button>`).join(''),my,{dark:true})}
     <button type="button" class="k-iconbtn k-sv-more" data-act="k2" data-k2="storymenu" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}" aria-label="More options for this story" aria-haspopup="dialog">${icon('more',24)}</button></div>`;
 }
 // o: {c (current story view model), pos, count, paused, manual, confirmDel, online, reply, err, mine, face}
