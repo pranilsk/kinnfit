@@ -5,10 +5,11 @@ import {esc, today, addDays, short, fmt, r1} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
 import * as G from './progress.js';
 import * as K2 from './kf.js';
+import * as RP from './report.js';
 import * as CH from './challenges.js';
 import * as AL from './alerts.js';
 import * as CO from './couples.js';
-import {REG, st, U, S, SO, online, ls, act, btn, ghost, small, ibtn, chip, banner, empty, field, page, sheet, face, nm, push, pop, replace, draw, openSheet, closeSheet, closeAll, offlineNote, isFriend, openReport} from './p4x.js';
+import {REG, st, U, S, SO, online, ls, act, btn, ghost, small, ibtn, chip, banner, empty, field, page, sheet, face, nm, push, pop, replace, draw, openSheet, closeSheet, closeAll, offlineNote, isFriend, openReport, download} from './p4x.js';
 import * as X from './p6x.js';
 import {A, ps, me, toast, redraw} from './p6x.js';
 import * as PC from './p6c.js';
@@ -105,6 +106,25 @@ function streakCard() {
     ${info.atRisk && info.streak ? banner('warn', 'alert', 'Log something today to keep your streak. You have no pass left.') : ''}
     <p class="k-help">A day counts when you log food, weight, a workout or an activity. Earn a streak pass for every 7 days in a row (you can hold 2). One is used on its own when you miss a day.${info.nextIn != null && info.streak ? ' Next pass in ' + info.nextIn + (info.nextIn === 1 ? ' day.' : ' days.') : ''}${lastUsed}</p></section>`;
 }
+// ---------------- monthly report (v2 E3, spec 67): a PDF made on this phone ----------------
+function reportSummary(ym) {
+  const Sx = S();
+  return RP.monthSummary({ keys: RP.monthKeys(ym), weights: Sx.weights || {}, hasFood: k => ((Sx.food || {})[k] || []).length > 0, totalsOf: k => A().dayTotals(k),
+    T: X.targetsOrNull(), sessions: Sx.sessions || [], acts: Sx.acts || [], logged: k => A().activeOn(k) });
+}
+function reportCard() {
+  const t = today(), ym = ps.repMonth || RP.prevMonth(t), s = reportSummary(ym), keys = RP.monthKeys(ym);
+  const cur = ym === RP.thisMonth(t), range = `1–${cur ? +t.slice(8) : keys.length} ${RP.monthTitle(ym).slice(0, 3)}`;
+  const lines = [`Logged on ${s.logged} of ${cur ? 'the days so far' : s.days + ' days'}`, s.wChange != null ? `Weight ${s.wChange > 0 ? '+' : ''}${s.wChange} kg` : s.wStart != null ? `One weigh-in: ${s.wStart} kg` : 'No weight logged', `${s.workouts} workouts and activities${s.runs ? ' · ' + s.runKm + ' km run' : ''}`];
+  const seg = K2.kfChipRow(K2.kfChip({ label: RP.monthTitle(RP.prevMonth(t)), selected: !cur, act: act('repmonth', { v: RP.prevMonth(t) }) }) + K2.kfChip({ label: 'This month so far', selected: cur, act: act('repmonth', { v: RP.thisMonth(t) }) }), 'Report month');
+  return `<section class="kf-card kf-reportcard" aria-labelledby="k6rep"><p class="kf-card-eyebrow">MONTHLY REPORT</p><h2 class="t-title3" id="k6rep">${esc(RP.monthTitle(ym))} · PDF</h2>${seg}<p class="t-footnote kf-muted">${esc(range)} · weight, calories, protein, workouts, runs</p><ul class="kf-replines">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${btn('Download PDF', 'repdl', { icon: 'download', d: { v: ym } })}<p class="kf-lockline">${icon('lock', 16)}<span>Only you can see this. Your crew never sees weight or food.</span></p></section>`;
+}
+REG.clicks.repmonth = b => { ps.repMonth = b.dataset.v; redraw(); };
+REG.clicks.repdl = b => {
+  const ym = b.dataset.v, s = reportSummary(ym), T = X.targetsOrNull();
+  const doc = RP.pdf(RP.reportLines(ym, s, { T: T ? { kLo: Math.round(T.kLo), kHi: Math.round(T.kHi) } : null, made: short(today()) }));
+  toast(download(RP.fileName(ym), doc, 'application/pdf') ? 'Report saved. Find it in your downloads.' : 'Couldn’t save the report.');
+};
 function prCard() {
   const gym = G.gymPRs(S().sessions, id => { const e = A().exOf(id); return e ? e.name : ''; }), runs = G.runPRs(S().acts);
   if (!gym.length && !runs.longest) return `<section class="k-card"><h2 class="k6-h2">Personal records</h2><p class="k-help">Your best lifts and runs show up here once you log them.</p></section>`;
@@ -123,7 +143,7 @@ export function progressHTML() {
   return `<div class="k4-body">${streakCard()}${challengeEntry()}
     <section class="k-card" aria-label="Trends"><h2 class="k6-h2">Trends</h2>
       <div class="k-chips k5-scroll" role="group" aria-label="Range">${chips}</div><div class="k-chips k5-scroll" role="group" aria-label="What to chart">${mchips}</div>
-      ${progressChart()}</section>${prCard()}</div>`;
+      ${progressChart()}</section>${prCard()}${reportCard()}</div>`;
 }
 REG.clicks.pgrange = b => { ps.range = +b.dataset.v; ps.table = false; if (ps.range === 365) X.loadYear(); redraw(); A().announce(b.textContent + ' range'); };
 REG.clicks.pgmetric = b => { ps.metric = b.dataset.v; ps.table = false; redraw(); };

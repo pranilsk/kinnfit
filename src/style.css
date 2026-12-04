@@ -2243,6 +2243,11 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-paceblock .k-help{margin:0}
 .kf-pacen{opacity:.7;font-weight:600}
 .kf-pacechips{flex-wrap:wrap;overflow:visible}
+/* ===================== Phase E3: monthly report (67) ===================== */
+.kf-reportcard{gap:var(--kf-s8)}
+.kf-reportcard h2,.kf-reportcard p{margin:0}
+.kf-replines{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:4px;color:var(--kf-label)}
+.kf-reportcard .kf-lockline svg{flex:none}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}
