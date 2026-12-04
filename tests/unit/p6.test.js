@@ -276,3 +276,14 @@ test('streak milestone (Phase D4, spec 50): every 7 days, once, only once today 
   assert.equal(G.streakMilestone(info(14), true, '7').n, 14);
   assert.equal(G.streakMilestone({ streak: 14, best: 31 }, true, '').isBest, false);
 });
+test('inbox sections (Phase D6, spec 25/25b): For you vs Updates by kind, newest first, unread counted, blocked hidden', () => {
+  const list = [
+    { id: '1', kind: 'reaction', from: 'a', ref: 'w1', at: 9 }, { id: '2', kind: 'reaction', from: 'b', ref: 'w1', at: 8 },
+    { id: '3', kind: 'club_cancel', from: 'h', text: 'cancelled Sunday 5K', at: 7 }, { id: '4', kind: 'comment', from: 'c', text: 'nice', at: 3 },
+    { id: '5', kind: 'report_update', from: 'sys', at: 6 }, { id: '6', kind: 'plan_change', from: 'd', at: 1 }, { id: '7', kind: 'nudge', from: 'x', at: 10 }];
+  const s = A.sections(list, { seenAt: 5, blocked: ['x'] });
+  assert.deepEqual(s.forYou.map(n => n.id), ['1', '4']);
+  assert.deepEqual(s.updates.map(n => n.id), ['3', '5', '6']);
+  assert.equal(s.unread, 3); // the reaction group (9), the club cancel (7) and the report update (6) are after seenAt 5
+  assert.deepEqual(A.sections([], { seenAt: 0 }), { forYou: [], updates: [], unread: 0 });
+});

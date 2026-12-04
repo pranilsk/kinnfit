@@ -104,6 +104,15 @@ export function buckets(list, o) {
   collapse(rows).forEach(n => { const unread = n.all ? n.all.some(x => isUnread(x, seen)) : isUnread(n, seen); (unread ? fresh : earlier).push(n); });
   return {fresh, earlier};
 }
+// v2 Inbox sections (spec 25/25b): "For you" is about you and your crew; "Updates" are Club, plan and report changes.
+// Newest first. Requests and invites come from live data, so the screen lists them above these.
+const UPDATE_GROUPS = ['plans', 'safety'];
+export function sections(list, o) {
+  const seen = o.seenAt || 0, rows = collapse((list || []).filter(n => !(o.blocked || []).includes(n.from))).sort((a, b) => (b.at || 0) - (a.at || 0));
+  const forYou = [], updates = []; let unread = 0;
+  rows.forEach(n => { if (n.all ? n.all.some(x => isUnread(x, seen)) : isUnread(n, seen)) unread++; (UPDATE_GROUPS.includes(groupOf(n.kind)) ? updates : forYou).push(n); });
+  return {forYou, updates, unread};
+}
 export const kindLabel = k => ({reaction: 'reactions', comment: 'comments', shoutout: 'shout-outs', nudge: 'nudges', accepted: 'friend accepts'}[k] || groupLabel(groupOf(k)).toLowerCase());
 
 // ---------------- reminders that skip when you have already logged ----------------

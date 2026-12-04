@@ -2223,6 +2223,14 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-planhero-num{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .kf-planhero-num small{font-weight:700;font-size:1.0625rem}
 .kf-plantiles{display:grid;grid-template-columns:1fr 1fr;gap:var(--kf-s12)}
+/* ===================== Phase D6: grouped Inbox (25, 25b, 44) ===================== */
+.kf-inboxsec{display:flex;align-items:center;gap:6px;font-size:.8125rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--kf-label-2)}
+.kf-inboxsec-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:var(--kf-r-full);background:var(--kf-accent);color:#fff;font-size:.75rem;letter-spacing:0}
+.k6-alrow.is-unread{background:var(--kf-accent-tint)}
+.k6-alrow.is-unread .k6-udot{background:var(--kf-accent)}
+.kf-caughtup{align-items:center;text-align:center;gap:var(--kf-s12);padding:var(--kf-s24) var(--kf-s16)}
+.kf-caughtup h2,.kf-caughtup p{margin:0}
+.kf-caughtup .t-callout{color:var(--kf-label-2)}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}
