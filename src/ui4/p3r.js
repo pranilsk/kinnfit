@@ -208,14 +208,23 @@ function livePage() {
       ${paused ? `<p class="k3-paused" role="status">Paused</p>` : ''}${gps ? `<p class="k3-chip is-${run.gps.state}" id="k3gpschip" role="status">${esc(gpsText())}</p>` : '<p class="k3-chip">Time only. No route is saved.</p>'}</div>
     <div class="k-banner k-banner--warn" id="k3gpslost" role="alert"${run.gps.state === 'lost' ? '' : ' hidden'}>${icon('alert', 20)}<span class="k-banner-main"><span><b>GPS signal lost.</b> Still timing.</span></span></div>
     ${gps ? `<div class="k3-map"><svg id="k3rsvg" viewBox="0 0 320 200" role="img" aria-label="Your route so far">${routeInner(run.pts, true)}</svg>${offline ? '<span class="k3-mapnote">Map unavailable offline. Your route is still recorded.</span>' : ''}</div>` : ''}
-    <div class="k3-lctl">${paused ? K.btn('Resume', 'r.resume2', { cls: 'k-btn--volt' }) : K.btn('Pause', 'r.pause', { cls: 'k-btn--ghost k3-ondark-b', icon: 'pause' })}${K.btn('Finish', 'r.finish', { cls: 'k-btn--primary', icon: 'stop' })}</div>
+    <div class="k3-lctl">${paused ? K.btn('Resume', 'r.resume2', { cls: 'k-btn--volt' }) : K.btn('Pause', 'r.pause', { cls: 'k-btn--ghost k3-ondark-b', icon: 'pause' })}<button type="button" class="k-btn k-btn--primary k3-hold k3-finish" id="k3finish" data-act="k3" data-k3="r.finish" aria-describedby="k3finhelp">${icon('stop', 20)}<span>Hold to finish</span></button></div>
+    <p class="k-help k3-finhelp" id="k3finhelp">Hold to save it now, or tap to check first.</p>
     <div class="k3-row2">${K.small('Lock screen', 'r.lock', { icon: 'lock' })}${K.small('Voice ' + (run.voice ? 'on' : 'off'), 'r.voicelive', { icon: 'volume' })}</div>
     ${run.locked ? lockOverlay() : ''}</div>`;
   return K.page(kindName(run.kind), body, { back: 'back', backLabel: 'Back. Your run keeps going', dark: true });
 }
 function lockOverlay() { return `<div class="k3-lock" role="dialog" aria-modal="true" aria-label="Screen locked"><p>Screen locked</p><button type="button" class="k-btn k-btn--volt k3-hold" id="k3hold" data-hold="1"><span>Hold to unlock</span></button><p class="k-help">Taps are ignored until you hold the button.</p></div>`; }
-let holdT = null;
+let holdT = null, finHeld = false;
+export const FINISH_HOLD_MS = 1200;
 export function onPointer(e) {
+  // Phase D2: hold Finish to save the run at once; a plain tap (or the keyboard) still asks first (finishTap).
+  const f = e.target.closest && e.target.closest('#k3finish');
+  if (f) {
+    if (e.type === 'pointerdown') { finHeld = false; f.classList.add('is-held'); clearTimeout(holdT); holdT = setTimeout(() => { f.classList.remove('is-held'); finHeld = true; setTimeout(() => { finHeld = false; }, 1500); finishNow(); }, FINISH_HOLD_MS); }
+    else { f.classList.remove('is-held'); clearTimeout(holdT); }
+    return true;
+  }
   const b = e.target.closest && e.target.closest('#k3hold'); if (!b) return false;
   if (e.type === 'pointerdown') { b.classList.add('is-held'); holdT = setTimeout(() => { if (run) { run.locked = false; draw(); } }, 1100); }
   else { b.classList.remove('is-held'); clearTimeout(holdT); }
@@ -225,8 +234,17 @@ function pause() { if (!run || run.status !== 'live') return; run.status = 'paus
 function resume2() { if (!run || run.status !== 'paused') return; run.pausedMs += Date.now() - run.pausedAt; run.status = 'live'; draw(); announce('Resumed'); }
 
 // ---------------- finish ----------------
+// Held to the end: same short-run check as a tap, then save without the extra question.
+function finishNow() {
+  if (!run) return;
+  const sec = elapsedS(), gps = run.src === 'gps', short = gps ? run.dist < L.SHORT_RUN_M : sec < L.SHORT_RUN_SEC;
+  if (short) { r.sheet = { type: 'short' }; draw(); return; }
+  try { navigator.vibrate && navigator.userActivation && navigator.userActivation.isActive && navigator.vibrate(20); } catch (e) { /* no haptics */ }
+  saveRun(false);
+}
 async function finishTap() {
   if (!run) return;
+  if (finHeld) { finHeld = false; return; } // the click that ends a completed hold
   const sec = elapsedS(), gps = run.src === 'gps', short = gps ? run.dist < L.SHORT_RUN_M : sec < L.SHORT_RUN_SEC;
   if (short) { r.sheet = { type: 'short' }; draw(); return; }
   const ok = await confirmDialog({ title: `Finish your ${kindName(run.kind).toLowerCase()}?`, body: gps ? `${L.kmStr(run.dist)} in ${L.mmss(sec)}` : L.mmss(sec) + ' of activity', confirmLabel: 'Finish', cancelLabel: 'Keep going' });

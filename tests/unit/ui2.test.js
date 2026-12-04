@@ -114,3 +114,15 @@ test('motion helpers: no-ops without a page, so they are safe everywhere', async
   assert.equal(M.BURST_ICONS.length, 8);
   for (const n of M.BURST_ICONS) assert.ok(A.I3D_NAMES.includes(n), n);
 });
+
+test('runs: hold to finish (Phase D2) keeps a tap-to-confirm path and respects reduced motion', () => {
+  const src = read('ui4/p3r.js');
+  assert.ok(src.includes('id="k3finish"') && src.includes('data-k3="r.finish"'), 'Finish is still a real button with the old action');
+  assert.ok(src.includes('aria-describedby="k3finhelp"') && src.includes('Hold to save it now, or tap to check first.'), 'the hold is explained in text');
+  assert.ok(/export const FINISH_HOLD_MS = 1200;/.test(src));
+  assert.ok(/async function finishTap\(\) \{\s*if \(!run\) return;\s*if \(finHeld\)/.test(src), 'the click that ends a hold does not ask again');
+  assert.ok(/function finishNow\(\)[\s\S]*SHORT_RUN_M[\s\S]*saveRun\(false\)/.test(src), 'a held finish still checks for a too-short run');
+  const blocks = css.split('@media (prefers-reduced-motion:reduce){');
+  assert.ok(blocks[blocks.length - 1].includes('.k3-hold.k3-finish.is-held::after{transition:none}'));
+  assert.ok(css.includes('.k3-dark{--kf-fill-3:rgba(255,255,255,.12);--kf-surface:var(--kf-imm-surface)'), 'live screens keep dark tokens');
+});

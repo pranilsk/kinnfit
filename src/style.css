@@ -2190,12 +2190,23 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-banner p{margin:0;font:400 .9375rem/1.33 var(--kf-font-body)}
 .kf-offline{margin-bottom:var(--kf-s12)}
 .kf-offline p{color:var(--kf-label)} .kf-offline b{color:var(--ink);font-weight:700}
+/* ===================== Phase D2: hold to finish a run ===================== */
+.k3-hold.k3-finish{min-height:52px;max-width:none;-webkit-touch-callout:none;-webkit-user-select:none}
+.k3-hold.k3-finish svg{position:relative;z-index:1}
+.k3-hold.k3-finish::after{background:rgba(255,255,255,.32)}
+.k3-hold.k3-finish.is-held::after{transition:width 1.2s linear}
+.k3-finhelp{margin:calc(-1 * var(--kf-s4,4px)) 0 0;text-align:center;color:var(--kf-imm-label-2)}
+/* Live run and workout screens stay dark in both themes: the v2 tokens point at the immersive colours inside them,
+   so every component restyled in C3 (ghost buttons, rows, cards, chips) reads correctly on the dark background. */
+.k3-dark{--kf-fill-3:rgba(255,255,255,.12);--kf-surface:var(--kf-imm-surface);--kf-label:var(--kf-imm-label);--kf-label-2:var(--kf-imm-label-2);--kf-label-3:var(--kf-imm-label-2);--kf-separator:var(--kf-imm-line)}
+.k3-hold.k3-finish{white-space:nowrap;padding:0 14px}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}
   .kf-sheet,.k-sheet{animation:kf-fade var(--kf-dur-fast) ease both}
   .kf-scrim,.k-scrim{animation:kf-fade var(--kf-dur-fast) ease both}
   .sheet,.sheet-back{animation:kf-fade var(--kf-dur-fast) ease both}
+  .k3-hold.k3-finish.is-held::after{transition:none}
   .kinni img,.kinni.hop img{animation:none}
   .kf-toggle,.kf-toggle i{transition:none}
   ::view-transition-old(root),::view-transition-new(root){animation:none}
