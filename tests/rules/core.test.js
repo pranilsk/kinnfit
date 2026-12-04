@@ -1712,3 +1712,20 @@ test('REV close friends: a friend can delete their own entry on someone else\'s 
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/close/carol'))); // the owner, as before
   await assertFails(setDoc(doc(verified('bob'), 'public/alice/close/bob'), { at: serverTimestamp() })); // still cannot add yourself
 });
+
+// ===== Phase E1 (v2 reskin, spec 41): event check-in. The host keeps a "checked" list on the private detail. =====
+test('E1: only the host checks people in, only people going, only from an hour before the start to three hours after the end', async () => {
+  const going = ['alice', 'bob', 'carol'];
+  await seedClub('c1', { when: inMs(20 * 60000), cap: 5 }, { going });
+  await assertSucceeds(updateDoc(doc(verified('alice'), DET('c1')), { checked: ['bob'] }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), DET('c1')), { checked: ['bob', 'alice'] }));
+  await assertFails(updateDoc(doc(verified('alice'), DET('c1')), { checked: ['bob', 'dave'] })); // dave is not going
+  await assertFails(updateDoc(doc(verified('bob'), DET('c1')), { checked: ['alice', 'bob', 'carol'] })); // not the host
+  await assertFails(updateDoc(doc(verified('alice'), DET('c1')), { checked: 'bob' })); // must be a list
+  await seedClub('c2', { when: inMs(3 * 3600000), cap: 5 }, { going }); // starts in 3 hours: too early
+  await assertFails(updateDoc(doc(verified('alice'), DET('c2')), { checked: ['bob'] }));
+  // A person who was checked in can still leave the event.
+  await seed(DET('c3'), privClub({ going, names: { alice: 'a', bob: 'b', carol: 'c' }, checked: ['bob'] }));
+  await seed('huddles/c3', pubClub({ at: 1, n: 3, cap: 5, when: inMs(20 * 60000) }));
+  await assertSucceeds(joinBatch('bob', 'c3', ['alice', 'carol'], { alice: 'a', carol: 'c' }, 2));
+});

@@ -126,3 +126,18 @@ test('areas: an India-wide list, the nearest area names the public circle', () =
 test('calendar event for a Club uses its length and, for members, the exact place', () => {
   const ev = K.calEvent(pub({ dur: 90 }), det()); assert.equal(ev.durMin, 90); assert.equal(ev.place, 'Cubbon Park, main gate'); assert.equal(K.calEvent(pub(), null).place, 'Near Cubbon Park, Bengaluru');
 });
+test('check-in (Phase E1, spec 41): open from an hour before to three hours after the end; only people going count; toggling', () => {
+  const MIN = 60000, when = 1e12, h = { v: 2, when, dur: 60, status: 'on' };
+  assert.equal(K.checkinOpen(h, when - 61 * MIN), false);
+  assert.equal(K.checkinOpen(h, when - 59 * MIN), true);
+  assert.equal(K.checkinOpen(h, when + (60 + 179) * MIN), true);
+  assert.equal(K.checkinOpen(h, when + (60 + 181) * MIN), false);
+  assert.equal(K.checkinOpen({ ...h, status: 'off' }, when), false);
+  assert.equal(K.checkinOpen({ when, dur: 60 }, when), false); // old-shape Clubs have no private detail
+  const det = { going: ['a', 'b', 'c'], checked: ['b', 'x'] };
+  assert.deepEqual(K.checkedOf(det), ['b']);
+  assert.deepEqual(K.toggleChecked(det, 'a'), ['b', 'a']);
+  assert.deepEqual(K.toggleChecked(det, 'b'), []);
+  assert.deepEqual(K.toggleChecked(det, 'zz'), ['b']); // not going: no change
+  assert.deepEqual(K.checkedOf({ going: ['a'] }), []);
+});

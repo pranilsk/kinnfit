@@ -234,8 +234,30 @@ function memberBlock(h, det, s) {
   const people = `<section aria-label="Who’s going"><h3 class="k-group-title">Who’s going <span class="k-help">${going.length} of ${K.capOf(h)}</span></h3><div class="k-list">${going.map(u => `<button type="button" class="k-row is-link" ${act('clperson', { id: h.id, uid: u })}>${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}${u === h.by ? '<small>Host</small>' : u === me() ? '<small>You</small>' : ''}</span><span class="k-row-end">${u === me() ? '' : icon('more', 22)}</span></button>`).join('')}</div>${(det.waitlist || []).length && host ? `<p class="k-help">${det.waitlist.length} waiting for a spot.</p>` : ''}</section>`;
   const chat = h.status === 'off' ? '' : `<div class="k4-stack">${btn(K.chatState(h, Date.now()) === 'closed' ? 'Club chat (closed)' : 'Club chat', 'clchat', { icon: 'chat', d: { id: h.id } })}${small('Invite friends', 'clinvite', { icon: 'share', d: { id: h.id } })}</div>`;
   const leave = !host && h.status !== 'off' && K.endsAt(h) > Date.now() ? `<div class="k4-stack">${ghost('Leave Club', 'clleave', { d: { id: h.id }, dis: !online() })}</div>` : '';
-  return spot + when + people + chat + leave;
+  return spot + when + (host && K.checkinOpen(h, Date.now()) ? checkinCard(h, det) : '') + people + chat + leave;
 }
+// ---------------- check-in (v2 E1, spec 41): the host marks who turned up ----------------
+function checkinCard(h, det) {
+  const n = (det.going || []).length, c = K.checkedOf(det).length;
+  return `<section class="kf-card kf-tint--peach kf-checkcard" aria-label="Check-in"><p class="kf-card-eyebrow">CHECK-IN OPEN</p><p><b class="t-title2">${c} of ${n}</b> checked in</p>${btn('Check people in', 'clcheckin', { d: { id: h.id } })}</section>`;
+}
+REG.clicks.clcheckin = b => push({ p: 'clcheckin', id: b.dataset.id });
+REG.views.clcheckin = t => {
+  const h = cs.byId[t.id], det = h && cs.det[h.id];
+  if (!h || !det || h.by !== me()) return page('Check-in', '<p class="k-help">Only the host can check people in.</p>');
+  const now = Date.now(), open = K.checkinOpen(h, now), live = now >= h.when && now <= K.endsAt(h), names = det.names || {}, going = det.going || [], done = K.checkedOf(det), off = !online();
+  const hero = `<section class="kf-hero kf-tint--peach" aria-label="Checked in"><p class="kf-card-eyebrow">${esc(h.title.toUpperCase())} · ${live ? 'LIVE NOW' : open ? 'CHECK-IN OPEN' : 'CHECK-IN CLOSED'}</p><p><span class="t-metric-l">${done.length}</span> <span class="t-callout">of ${going.length} checked in</span></p></section>`;
+  const row = u => { const on = done.includes(u);
+    return `<div class="k-row k-row--static kf-checkrow">${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}<small>${u === h.by ? 'Host' : isFriend(u) ? 'In your crew' : 'Going'}</small></span>${on
+      ? `<button type="button" class="kf-checkdone kf-press" ${act('clcheck', { id: h.id, uid: u })} aria-pressed="true" aria-label="${esc(names[u] || 'Member')} is checked in. Tap to undo."${!open || off ? ' disabled' : ''}>${icon('check', 18)}</button>`
+      : small('Check in', 'clcheck', { d: { id: h.id, uid: u }, dis: !open || off, cls: 'k-btn--primary k-btn--small' })}</div>`; };
+  return page('Check-in', `${hero}${!open ? banner('', 'clock', 'Check-in opens an hour before the start and closes three hours after the end.') : off ? '<p class="k-help">Needs internet to check people in.</p>' : ''}<section aria-label="People going"><h3 class="k-group-title">Who’s going</h3><div class="k-list">${going.map(row).join('')}</div></section><p class="k-help">Only you, the host, see who checked in.</p>`);
+};
+REG.clicks.clcheck = async b => {
+  const h = cs.byId[b.dataset.id], det = h && cs.det[h.id]; if (!det || !online()) return;
+  const before = det.checked, next = K.toggleChecked(det, b.dataset.uid); det.checked = next; draw();
+  if (!(await X.setChecked(h, next))) { det.checked = before; draw(); toast('Couldn’t save the check-in. Try again.'); }
+};
 REG.views.club.after = t => {
   const h = cs.byId[t.id], det = h && detOf(h), box = document.getElementById('k5pin'); if (!box || !det) return;
   if (box.dataset.k5 === t.id && box.childElementCount) return; box.dataset.k5 = t.id; try { if (cs.pinMap) cs.pinMap.remove(); } catch (e) { /* gone */ } cs.pinMap = null;

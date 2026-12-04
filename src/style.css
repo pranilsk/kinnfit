@@ -2231,6 +2231,13 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-caughtup{align-items:center;text-align:center;gap:var(--kf-s12);padding:var(--kf-s24) var(--kf-s16)}
 .kf-caughtup h2,.kf-caughtup p{margin:0}
 .kf-caughtup .t-callout{color:var(--kf-label-2)}
+/* ===================== Phase E1: event check-in (41) ===================== */
+.kf-card.kf-checkcard{background:var(--kf-tint-peach);gap:var(--kf-s8)}
+.kf-checkcard p{margin:0}
+.kf-checkcard .kf-card-eyebrow{color:var(--kf-ink-peach)}
+.kf-checkrow{align-items:center}
+.kf-checkdone{flex:none;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:var(--kf-tint-mint);color:var(--kf-ink-mint,var(--kf-label));cursor:pointer}
+.kf-checkdone:disabled{opacity:.6;cursor:default}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}

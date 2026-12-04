@@ -103,6 +103,8 @@ export async function loadMine(force) {
   cs.mineLoading = false; redraw();
 }
 export async function getClub(id) { const d = await fb().get('huddles/' + id); if (!d) { cs.byId[id] = null; return null; } return keep(Object.assign(d, { id })); }
+// Check-in (E1): the host writes the whole "checked" list (rules: host only, people going, inside the check-in window).
+export async function setChecked(h, list) { try { await fb().update(detPath(h.id), { checked: list }); return true; } catch (e) { return false; } }
 export async function getDet(id) { try { const d = await fb().get(detPath(id)); cs.det[id] = d; return d; } catch (e) { return null; } }
 export const clubsMine = () => Object.values(cs.byId).filter(h => h && (stateOf(h) === 'host' || stateOf(h) === 'in')).sort((a, b) => a.when - b.when);
 // The shape the old Chats list and "Coming up" read: id, title, when, place, going (only its length is used).

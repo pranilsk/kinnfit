@@ -42,6 +42,14 @@ export const capOf = h => (h && h.cap) || 2;
 export const spotsLeft = h => Math.max(0, capOf(h) - countOf(h));
 export const isFull = h => countOf(h) >= capOf(h);
 export const endsAt = h => (h.when || 0) + (h.dur || 60) * MIN;
+// Check-in (v2 E1, spec 41). The host keeps "checked" on the private detail; the rules allow it from an hour before the start
+// to three hours after the end, only for people going. People removed later may stay on the stored list, so it is read as checked ∩ going.
+export const checkinOpen = (h, now) => shape(h) === 2 && h.status === 'on' && now > (h.when || 0) - 60 * MIN && now < endsAt(h) + 180 * MIN;
+export const checkedOf = det => { const g = (det && det.going) || []; return ((det && det.checked) || []).filter(u => g.includes(u)); };
+export function toggleChecked(det, uid) {
+  const l = checkedOf(det); if (!((det && det.going) || []).includes(uid)) return l;
+  return l.includes(uid) ? l.filter(u => u !== uid) : l.concat(uid);
+}
 export const first = n => String(n || '').trim().split(/\s+/)[0].slice(0, 20) || 'Host';
 export const hostFirst = h => first(h && h.byName);
 export const areaOf = h => shape(h) === 2 ? (h.area || 'Nearby') : 'Nearby'; // old Clubs never show their exact place in lists

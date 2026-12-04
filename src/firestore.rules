@@ -747,6 +747,13 @@ service cloud.firestore {
           && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
           && newData().plat is number && newData().plng is number && newData().plat > -90 && newData().plat < 90 && newData().plng > -180 && newData().plng < 180
           && closeTo(newData().plat, mainA().lat) && closeTo(newData().plng, mainA().lng);
+        // Check-in (v2 E1, spec 41): only the host, only the "checked" list, only people going, from an hour before the start to three hours after the end.
+        // Its own rule (the host rule below is near the expression limit). People removed later may stay on it; the app shows checked ∩ going.
+        allow update: if verified() && resource.data.by == me() && changed().hasOnly(['checked'])
+          && newData().checked is list && newData().checked.size() <= 50
+          && newData().checked.toSet().difference(resource.data.going.toSet()).size() == 0
+          && request.time > mainA().when - duration.value(60, 'm')
+          && request.time < mainA().when + duration.value(mainA().dur + 180, 'm');
         // The host: edit the note, lock-aware place changes, let people in (only people who asked or who were waiting), remove people.
         allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me()
           && changed().hasOnly(['place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
