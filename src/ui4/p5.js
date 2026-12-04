@@ -29,7 +29,7 @@ const kindBlock = h => 'k-block--' + K.kindOf(h.kind)[3];
 // ---------------- the Clubs tab ----------------
 export function clubsPage() {
   if (!cs.center) cs.center = X.defaultCenter();
-  const head = `<div class="top"><h1 class="ptitle">Clubs</h1><span class="k-topbtns">${ibtn('plus', 'Host a Club', 'clhost')}</span></div>`;
+  const head = A().clubHead(ibtn('plus', 'Host a Club', 'clhost')); // v2 reskin (C1): Club tab header + Crew | Clubs
   const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Clubs">${[['discover', 'Discover'], ['mine', 'My Clubs']].map(s => `<button type="button" role="tab" aria-selected="${cs.seg === s[0]}" ${act('clseg', { v: s[0] })}>${s[1]}</button>`).join('')}</div>`;
   return head + seg + `<div class="k4-body" role="tabpanel">${offlineNote()}${afterBanner()}${cs.seg === 'mine' ? mineBody() : discoverBody()}</div>`;
 }

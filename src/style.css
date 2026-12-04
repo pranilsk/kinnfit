@@ -2025,11 +2025,44 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 @keyframes kf-vt-out{to{opacity:0;transform:translateX(-12px)}}
 @keyframes kf-vt-in{from{opacity:0;transform:translateX(12px)}}
 /* Reduced motion: simple 150 ms fades, no bounce, no squish, Kinni still */
+/* ===================== Reskin C1: shell (tab bar, tab header, bottom sheets, Plus sheet) ===================== */
+:root{--k-tab-h:74px}
+/* The old full-width bar becomes a holder for the floating pill (#tabs.kf-tabbar). */
+.k-tabbar{position:static;background:none;border:0;padding:0}
+.k-tabbar .kf-tabbar{height:74px;max-width:440px;margin:0 auto;grid-template-columns:repeat(5,minmax(0,1fr));z-index:var(--k-z-nav)}
+.app{padding-bottom:calc(74px + 48px + env(safe-area-inset-bottom,0px))}
+.kf-tab{position:relative}
+/* Tab root header in the app column */
+.app .kf-tabhead{padding-top:var(--kf-s8)}
+.kf-tabhead .t-large{font-size:clamp(1.75rem,8.6vw,2.125rem)}
+.kf-tabhead .kf-greet{font-size:clamp(1.5rem,7vw,2rem);line-height:1.15}
+.kf-tabhead-act .kf-iconbtn{position:relative}
+.kf-tabhead-act .kf-badge{position:absolute;top:2px;right:0}
+.kf-tabhead-me[aria-current="page"]{box-shadow:0 0 0 2px var(--kf-accent)}
+.kf-tabhead+.kf-seg,.kf-tabhead+.kf-chiprow{margin-bottom:var(--kf-s12)}
+.k-home>.kf-tabhead{padding-bottom:var(--kf-s4,4px)}
+/* Every app sheet is a bottom sheet with a grabber (spec: sheets slide up, scrim fades). */
+.sheet-back{align-items:flex-end;padding:0;background:var(--kf-scrim);animation:kf-fade 200ms ease both}
+.sheet{max-width:560px;max-height:92vh;border-radius:var(--kf-r-xl) var(--kf-r-xl) 0 0;background:var(--kf-bg);box-shadow:var(--kf-shadow-sheet);padding:0 max(var(--kf-s20), env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(var(--kf-s20), env(safe-area-inset-left, 0px));animation:kf-sheet-in var(--kf-dur-move) var(--kf-ease-spring) both}
+.sheet .grab{display:block;flex:none;width:36px;height:5px;border-radius:3px;background:var(--kf-fill-3);margin:10px auto 2px}
+/* Plus sheet (spec 12) */
+.kf-logsheet-title{margin:0}
+.sheet .kf-section{margin:0}
+.kf-loggrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--kf-s12)}
+.kf-logtile{display:flex;flex-direction:column;align-items:flex-start;gap:var(--kf-s12);min-height:120px;padding:var(--kf-s16);border:0;border-radius:var(--kf-r-lg);color:var(--kf-label);text-align:left;--kf-press-scale:.96}
+.kf-logtile .kf-tile{background:color-mix(in srgb,var(--kf-bg) 55%,transparent)}
+.kf-logtile-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.kf-logtile-title{font:700 1.0625rem/1.25 var(--kf-font-body)}
+.kf-logtile-sub{font:500 .8125rem/1.3 var(--kf-font-body);color:var(--kf-label-2)}
+.kf-row.is-off{opacity:.55}
+/* Snapped chip rows keep their side padding (the first chip is not cut off at load). */
+.kf-chiprow{scroll-padding-inline:var(--kf-s20)}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}
   .kf-sheet,.k-sheet{animation:kf-fade var(--kf-dur-fast) ease both}
   .kf-scrim,.k-scrim{animation:kf-fade var(--kf-dur-fast) ease both}
+  .sheet,.sheet-back{animation:kf-fade var(--kf-dur-fast) ease both}
   .kinni img,.kinni.hop img{animation:none}
   .kf-toggle,.kf-toggle i{transition:none}
   ::view-transition-old(root),::view-transition-new(root){animation:none}

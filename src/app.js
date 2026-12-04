@@ -675,10 +675,18 @@ function vSetup(){
 
 // ---------------- app views ----------------
 function syncText(){if(!online)return '';if(pendingWrites>0)return 'Saving…';return '';}
-function header(title, sub){
-  const st=syncText(), n=unreadNotifs();
-  const mid=title?`<h1 class="ptitle">${title}</h1>`:`<span class="wordmark">kinnfit</span>`;
-  return `<div class="top ${title?'':'home'}">${mid}<span class="topright">${K.headerIconsHTML(view,unreadCount(),n)}</span></div>`+(st?`<span class="syncpill" style="align-self:center;margin-top:-8px">${esc(st)}</span>`:'')+(title&&sub?`<p class="sub" style="margin-top:-6px">${sub}</p>`:'');
+// v2 reskin (C1): every tab root gets the tab header: eyebrow + Large Title, bell (Inbox) and avatar (Profile).
+function meInfo(){return {uid:U&&U.uid,name:myName(),photo:S.photo||null};}
+function headIcons(){return K.headerIconsHTML(view,unreadNotifs(),meInfo());}
+function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t==='track'?'track':t==='chats'?'chats':'profile';}
+// Tab header for the ui4 tab roots (Club, Chats). extra = icon buttons placed before the bell.
+function tabHead(title,eyebrow,extra){return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title,actionsHTML:headIcons().replace('<div class="kf-tabhead-act">','<div class="kf-tabhead-act">'+(extra||''))});}
+// Club eyebrow: your own area (only you see it), else today's date.
+function clubEyebrow(){if(S.homeArea)return S.homeArea;const d=new Date();return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()];}
+function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='crew'?'crew':'clubs');}
+function header(title, sub, eyebrow){
+  const st=syncText();
+  return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title:title||'KinnFit',actionsHTML:headIcons()})+(st?`<span class="syncpill" style="align-self:center;margin-top:-8px">${esc(st)}</span>`:'')+(title&&sub?`<p class="sub" style="margin-top:-6px">${sub}</p>`:'');
 }
 function vToday(){
   const T=targets(), d=dayTotals(today()), mins=weekMinutes(), pct=Math.min(100,Math.round(mins/150*100));
@@ -743,7 +751,7 @@ const GEAR_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 // Profile = your achievements only. Everything else lives behind the gear (Settings).
 function vMe(){
   const p=S.profile, wins=(S.wins||[]).slice().reverse();
-  return `<div class="top"><h1 class="ptitle">You</h1><span class="topr"><button class="bell" data-act="sheet" data-sheet="settings" aria-label="Settings">${GEAR_SVG}</button></span></div>${K.youSegHTML('profile')}
+  return `<div class="top"><h1 class="ptitle">Profile</h1><span class="topr"><button class="bell" data-act="sheet" data-sheet="settings" aria-label="Settings">${GEAR_SVG}</button></span></div>
   <section class="card idcard profhead" aria-label="Your profile">
     <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),72)}<span class="avedit" aria-hidden="true">✎</span></button>
       <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>
@@ -1899,7 +1907,8 @@ function friendRows(){return social.friends.filter(id=>!S.blocked.includes(id)&&
 function vHome(){ return P2.homeHTML(); }
 function homeBanners(){ return P3.banners()+P4.banners()+P6.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
 function trackHead(){
-  return header('You')+K.youSegHTML(view.trackSeg||'today');
+  const d=new Date(), dn=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  return header('Track','',dn[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()])+K.trackSegHTML(view.trackSeg||'today');
 }
 function normTab(){
   const t=view.tab;
@@ -2053,7 +2062,7 @@ function render(){
     const gate=view.reconsent?P1.reconsentHTML():view.breakPrompt?P1.breakPromptHTML():view.setup?P1.setupHTML():null;
     app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?(view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
     tabs.parentElement.hidden=gate!=null;
-    tabs.innerHTML=K.tabBarHTML(view,{crew:social.reqIn.length+unreadCount()});
+    tabs.innerHTML=K.tabBarHTML(view,{club:social.reqIn.length,chats:unreadCount()});
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
     try{P5.onRender();}catch(e){console.warn('p5',e);}
     const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
@@ -2460,7 +2469,7 @@ P2.init({fb,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()
   openReport:(kind,uid,id,text)=>{P7.openReport({title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))});},
   openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;P7.openReport({title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')});},
   openBlock:uid=>{P4.click('block',{dataset:{uid}});},
-  headerIcons:()=>K.headerIconsHTML(view,unreadCount(),unreadNotifs()),extraBanners:()=>homeBanners()});
+  headerIcons:()=>headIcons(),extraBanners:()=>homeBanners()});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
 P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
@@ -2468,10 +2477,10 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
 // ---- P3 (v4.0.0-alpha.4): logging. Food, water, sleep, weight, workouts, runs and activities live in ui4/p3*.js. ----
-P4.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
+P4.init({tabHead,clubHead,fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
   myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),clubLeft:id=>{}});
-P5.init({fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
+P5.init({tabHead,clubHead,fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
 P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,

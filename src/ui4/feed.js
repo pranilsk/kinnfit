@@ -81,7 +81,8 @@ export function skeletonHome(){
     ${[0,1].map(()=>`<div class="k-card"><div style="display:flex;gap:12px;align-items:center"><span class="k-skel" style="width:44px;height:44px;border-radius:50%"></span><span style="flex:1;display:flex;flex-direction:column;gap:8px"><span class="k-skel k-skel--line" style="width:55%"></span><span class="k-skel k-skel--line" style="width:30%"></span></span></div><span class="k-skel k-skel--line"></span><span class="k-skel k-skel--line" style="width:80%"></span></div>`).join('')}</div>`;
 }
 export function homeHeaderHTML(o){
-  return `<header class="k-homehead"><div class="k-homehead-text"><span class="k-date">${esc(o.date)}</span><h1 class="k-greet">${esc(o.greeting)}</h1></div>${o.icons}</header>`;
+  // v2 reskin (C1): the Kin tab header, eyebrow date + greeting as the Large Title.
+  return `<header class="kf-tabhead" data-page="kin"><div class="kf-tabhead-text"><p class="kf-eyebrow">${esc(o.date)}</p><h1 class="t-large kf-greet" tabindex="-1">${esc(o.greeting)}</h1></div>${o.icons}</header>`;
 }
 // Stories row: your story first (with +), then friends with an unseen (coloured) or seen (grey) ring.
 export function storiesBarHTML(o){

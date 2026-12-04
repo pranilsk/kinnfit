@@ -50,7 +50,9 @@ export function crewPage(force, club) {
   const n = { requests: pendingReq(), chats: M.unreadCount(), groups: groupInviteCount() };
   const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Crew">${SEGS.map(s => `<button type="button" role="tab" aria-selected="${st.seg === s[0]}" ${act('seg', { v: s[0] })}>${s[1]}${n[s[0]] ? ` <span class="k-badge" aria-label="${n[s[0]]} new">${n[s[0]] > 9 ? '9+' : n[s[0]]}</span>` : ''}</button>`).join('')}</div>`;
   const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
-  const head = `<div class="top"><h1 class="ptitle">Crew</h1><span class="k-topbtns">${ibtn('plus', 'Add a friend', 'add')}</span></div>`;
+  // v2 reskin (C1): Crew sits under the Club tab header; on the Chats tab the header reads Chats.
+  const add = ibtn('plus', 'Add a friend', 'add');
+  const head = club ? A().clubHead(add) : A().tabHead(force === 'chats' ? 'Chats' : 'Crew', '', add);
   return head + seg + `<div class="k4-body" role="tabpanel">${offlineNote()}${body}</div>`;
 }
 function friendRowHTML(x) {
