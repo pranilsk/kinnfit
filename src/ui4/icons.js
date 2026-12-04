@@ -62,7 +62,10 @@ const P = {
   volume: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/>',
   signal: '<path d="M5 19a9 9 0 0 1 0-12.7M8 16a4.8 4.8 0 0 1 0-6.8M11.5 12.6h.1M19 5a9 9 0 0 1 0 14M16 8a4.8 4.8 0 0 1 0 8"/>',
-  swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>'
+  swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
+  // v2 tab bar (01-foundations section 6): club = location pin, track = activity pulse
+  pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+  pulse: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>'
 };
 export const ICON_NAMES = Object.keys(P);
 export function icon(name, size = 24, opts) {
