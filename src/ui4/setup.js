@@ -4,9 +4,17 @@
 import {icon} from './icons.js';
 import {esc,num,fmt} from './core/format.js';
 import {field,withError,stepHeader,banner,btn,switchRow,radios} from './core/forms.js';
+import {i3d} from './art.js';
+import {kfTile,kfStat} from './kf.js';
 
 export const GOAL_OPTS=[['lose','Lose fat','A gentle calorie deficit, protein first.'],['keep','Stay where I am','Keep my weight steady and stay active.'],['gain','Build muscle','A small surplus with plenty of protein.']];
 export const ACT_OPTS=[['0','Mostly sitting','Desk job, little exercise'],['1','Light','Exercise 1 to 3 days a week'],['2','Moderate','Exercise 3 to 5 days a week'],['3','Very active','Exercise 6 to 7 days a week']];
+// v2 option-card art (spec 04 and 06). The goal and activity data sets themselves are unchanged.
+const GOAL_ART={lose:['fire','peach'],keep:['scale','sky'],gain:['muscle','rose']};
+const ACT_ART=['chair','walk','dumbbell','bolt'];
+const optCard=(g,on,art)=>`<button type="button" class="k-opt-card kf-optcard kf-press${on?' is-on':''}" role="radio" aria-checked="${on}" data-act="k4" data-k4="setgoal" data-v="${g[0]}">${kfTile(art[0],art[1],'m')}<span class="kf-optcard-text"><b>${esc(g[1])}</b><small>${esc(g[2])}</small></span>${on?`<span class="kf-optcard-check" aria-hidden="true">${icon('check',16)}</span>`:''}</button>`;
+// Activity keeps its radio inputs (form data-k4in="set.act"); each option gains a 3D tile.
+const actRadios=cur=>`<fieldset class="k-radios kf-optradios"><legend class="k-label">How active are you on a normal day?</legend>${ACT_OPTS.map((it,i)=>`<label class="k-opt kf-optcard"><input type="radio" name="act" value="${it[0]}" data-k4in="set.act"${String(cur)===it[0]?' checked':''}>${i3d(ACT_ART[i],40)}<span class="k-opt-main"><b>${esc(it[1])}</b><small>${esc(it[2])}</small></span></label>`).join('')}</fieldset>`;
 export const RESERVED=/^(admin|administrator|root|system|staff|team|mod|moderator|support|help|helpdesk|official|security|safety|kinn|kinnfit)$/;
 export const RESERVED_PART=/(kinnfit|admin|moderator|official|support)/;
 
@@ -46,27 +54,29 @@ const nav=(label,k4,o)=>`<div class="k-stack">${btn(label,k4,{disabled:o&&o.disa
 export function setupHTML(s,steps,ctx){
   const e=s.err||{}, k=s.step;
   const back=steps.indexOf(k)>0?'setback':null;
-  if(k==='goal') return wrap(s,steps,`<h1 class="k-h1">What’s your goal?</h1><p class="k-help">You can change this any time in Goals.</p>
-    <div class="k-stack" role="radiogroup" aria-label="Goal">${GOAL_OPTS.map(g=>`<button type="button" class="k-opt-card${s.goal===g[0]?' is-on':''}" role="radio" aria-checked="${s.goal===g[0]}" data-act="k4" data-k4="setgoal" data-v="${g[0]}"><b>${esc(g[1])}</b><small>${esc(g[2])}</small></button>`).join('')}</div>
+  if(k==='goal') return wrap(s,steps,`<h1 class="k-h1">What’s your main goal?</h1><p class="k-help">We’ll set your daily calories and protein around this. You can change it any time in Goals.</p>
+    <div class="k-stack" role="radiogroup" aria-label="Goal">${GOAL_OPTS.map(g=>optCard(g,s.goal===g[0],GOAL_ART[g[0]])).join('')}</div>
     ${e.goal?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(e.goal)}</span></span>`:''}
     ${nav('Continue','setnext',{disabled:!s.goal})}`,back);
-  if(k==='body') return wrap(s,steps,`<h1 class="k-h1">About your body</h1><p class="k-help">Used only to work out your calorie and protein targets. Only you can see these.</p>
+  if(k==='body') return wrap(s,steps,`<h1 class="k-h1">A little about you</h1><p class="k-help">Used only to calculate your calorie and protein targets.</p>
+    <p class="kf-lockline">${i3d('lock',24)}<span>Only you see your body stats. They are never shared with your crew.</span></p>
     <form class="k-stack" data-k4form="setbody" novalidate>
     ${radios('sex','Sex for the formula',[['f','Female'],['m','Male'],['x','Prefer not to say','Uses an average of the two formulas']],s.sex||'','set.sex')}
     ${e.sex?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(e.sex)}</span></span>`:''}
     ${field(withError({id:'sb-h',label:'Height (cm)',value:s.h,inputmode:'numeric',k4in:'set.h',required:true,maxlength:3},e.h))}
     ${field(withError({id:'sb-w',label:'Weight (kg)',value:s.w,inputmode:'decimal',k4in:'set.w',required:true,maxlength:5},e.w))}
-    ${radios('act','How active are you?',ACT_OPTS,s.act==null?'':s.act,'set.act')}
+    ${actRadios(s.act==null?'':s.act)}
     ${e.act?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(e.act)}</span></span>`:''}
     ${field(withError({id:'sb-tw',label:'Target weight in kg (optional)',value:s.tw,inputmode:'decimal',k4in:'set.tw',maxlength:5,help:'Leave empty if you don’t have one.'},e.tw))}
     <button type="submit" class="k-btn k-btn--primary">See my targets</button></form>`,back);
   if(k==='targets'){
     const T=ctx.T; if(!T) return wrap(s,steps,`<p>Loading…</p>`,back);
-    return wrap(s,steps,`<h1 class="k-h1">Your daily target</h1>
-      <section class="k-block k-block--hero" aria-label="Daily target"><span class="k-help" style="color:var(--kf-label-2)">Calories</span><span class="k-hero-num" style="font-size:34px;font-weight:800;letter-spacing:-.03em">${fmt(T.kLo)}–${fmt(T.kHi)} kcal</span><span class="k-help" style="color:var(--kf-label-2)">Protein</span><span class="k-hero-num" style="font-size:28px;font-weight:800">${fmt(T.p)} g</span></section>
+    return wrap(s,steps,`<h1 class="k-h1">Your daily plan is ready</h1><p class="k-help">Built from your goal, body and how active you are.</p>
+      <section class="kf-hero kf-tint--peach kf-planhero" aria-label="Daily calories"><p class="kf-card-eyebrow">DAILY CALORIES</p><p class="kf-planhero-num"><span class="t-metric-l">${fmt(T.kLo)}–${fmt(T.kHi)}</span> <small>kcal</small></p><p class="t-footnote">A range, so a little over or under is fine.</p></section>
+      <div class="kf-plantiles">${kfStat({label:'Protein',value:fmt(T.p),unit:'g a day',tone:'peach'})}</div>
       <p class="k-help">These are estimates, not medical advice. If you have a health condition, are pregnant, or are under a doctor’s care, ask them before changing how you eat.</p>
       ${T.capped?banner('warn','We kept your target above a safe minimum.'):''}
-      ${nav('Looks right','setnext',{skip:['setback','Change my details']})}`,back);
+      ${nav('Looks good','setnext',{skip:['setback','Adjust targets']})}`,back);
   }
   if(k==='crew'){
     const p=usernameProblem(s.uname), st=s.unameState;

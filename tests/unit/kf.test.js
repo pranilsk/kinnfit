@@ -170,3 +170,28 @@ test('offline banner (spec 46): queued count, singular, and no count', () => {
   const none = SH.offlineBannerHTML(0);
   assert.ok(!/\d log/.test(none) && none.includes('saved on this phone') && none.includes('role="status"'));
 });
+
+test('onboarding plan steps use the v2 option cards and the targets hero (Phase D5, spec 04-07)', async () => {
+  const SU = await import('../../src/ui4/setup.js');
+  const steps = SU.stepsFor(true);
+  // 04 Goal: the same three goals, each an option card with a 3D tile and a check when picked.
+  const goal = SU.setupHTML({ step: 'goal', goal: 'gain', err: {} }, steps, {});
+  assert.equal((goal.match(/class="k-opt-card kf-optcard/g) || []).length, 3);
+  assert.equal((goal.match(/class="i3d"/g) || []).length, 3);
+  assert.match(goal, /What’s your main goal\?/);
+  assert.match(goal, /data-v="gain"[^>]*>[\s\S]*?kf-optcard-check/);
+  assert.ok(goal.includes('data-v="lose"') && goal.includes('data-v="keep"'));
+  // 05/06 Body and activity: activity choices keep their radio inputs and gain 3D tiles; the privacy line is there.
+  const body = SU.setupHTML({ step: 'body', err: {}, act: '1' }, steps, {});
+  assert.equal((body.match(/type="radio" name="act"/g) || []).length, 4);
+  assert.match(body, /name="act" value="1"[^>]*checked/);
+  assert.ok(body.includes('Only you see your body stats'));
+  assert.ok(body.includes('assets/3d/chair.webp') && body.includes('assets/3d/bolt.webp'));
+  // 07 Targets: peach hero with DAILY CALORIES and the range, protein as a stat tile, Adjust goes back.
+  const tg = SU.setupHTML({ step: 'targets', err: {} }, steps, { T: { kLo: 1710, kHi: 1910, p: 96 } });
+  assert.match(tg, /kf-hero kf-tint--peach/);
+  assert.match(tg, /DAILY CALORIES[\s\S]*1,710–1,910/);
+  assert.match(tg, /kf-stat[\s\S]*96/);
+  assert.match(tg, /Your daily plan is ready/);
+  assert.match(tg, /data-k4="setback"[^>]*>Adjust targets/);
+});

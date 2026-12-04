@@ -2207,6 +2207,22 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-streakcard h2,.kf-streakcard p{margin:0}
 .kf-streakcard .kf-card-eyebrow{color:var(--ink)}
 .kf-streakcard .kf-sd.is-on{background:var(--kf-surface);color:var(--kf-ink-peach)}
+/* ===================== Phase D5: onboarding plan steps (04-07) ===================== */
+.k-opt-card.kf-optcard{flex-direction:row;align-items:center;gap:var(--kf-s12);min-height:76px;padding:var(--kf-s12) var(--kf-s16);border:2px solid transparent;border-radius:var(--kf-r-lg);background:var(--kf-surface);color:var(--kf-label);box-shadow:0 1px 3px rgba(20,20,40,.06)}
+.k-opt-card.kf-optcard.is-on{border-color:var(--kf-accent);background:var(--kf-accent-tint);color:var(--kf-label)}
+.kf-optcard-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.k-opt-card.kf-optcard small,.k-opt-card.kf-optcard.is-on small{color:var(--kf-label-2)}
+.kf-optcard-check{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--kf-accent);color:#fff}
+.kf-optradios .k-opt.kf-optcard{align-items:center;border:2px solid transparent;border-radius:var(--kf-r-lg);background:var(--kf-surface);color:var(--kf-label)}
+.kf-optradios .k-opt.kf-optcard:has(input:checked){border-color:var(--kf-accent);background:var(--kf-accent-tint)}
+.kf-optradios .k-opt input{margin:0;accent-color:var(--kf-accent)}
+.kf-optradios .k-opt-main small{color:var(--kf-label-2)}
+.kf-lockline{display:flex;align-items:center;gap:var(--kf-s8);margin:0;font-size:.8125rem;line-height:1.35;color:var(--kf-label-2)}
+.kf-lockline .i3d{flex:none}
+.kf-planhero .kf-card-eyebrow{color:var(--ink)}
+.kf-planhero-num{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.kf-planhero-num small{font-weight:700;font-size:1.0625rem}
+.kf-plantiles{display:grid;grid-template-columns:1fr 1fr;gap:var(--kf-s12)}
 @media (prefers-reduced-motion:reduce){
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
   .kf-enter,.kf-toast,#toast>*,.kinni.pop{animation:kf-fade var(--kf-dur-fast) ease both}
