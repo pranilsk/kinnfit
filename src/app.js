@@ -261,7 +261,8 @@ let unsubs = [], msgUnsub = null, pendingWrites = 0, online = navigator.onLine;
 let importOffer = false;
 
 function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, sleepd:{}, wnote:{}, wmeta:{}, wins:[], favFriends:[], chatMute:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
-function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);}
+function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{const dark=S.theme==='auto'?/dark/.test(m.media):S.theme==='dark';m.content=dark?'#0D111B':'#F3F6FB';});}
 let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(msg):'';clearTimeout(toastT);if(msg)toastT=setTimeout(()=>toast(''),TOAST_MS);}
 
 // ---------------- saving ----------------

@@ -1,23 +1,88 @@
 
 /* Layout: one phone-width column, colour-block cards from the kinn design, fixed bottom tab bar */
+/* ===== KinnFit v2 "Ocean" design tokens (docs/ui-spec/01-foundations.md §1) =====
+   Light by default; dark follows the system unless data-theme="light", and data-theme="dark" forces it.
+   The dark block is repeated for the media query and the attribute, because custom properties can't share one rule. */
 :root{
-  --bg:#F6F4EF; --card:#FFFFFF; --s2:#EFEDE7; --line:#E6E2D9; --chipb:#DCD8CE;
-  --ink:#16161D; --muted:#4F4F59; --faint:#6B6B75;
-  --cta-bg:#16161D; --cta-ink:#FFFFFF; --nav-on:#ECEBFF; --accent:#5759F5; --accent-ink:#4648E0;
-  --lime:#CDF56A; --peach:#FFC6B4; --lav:#DCD6FF; --indigo:#5759F5; --orange:#FF6A3D; --coral:#E8573A;
-  --good:#2F7D22; --warn:#B4541A; --on-color:#16161D; --shadow:rgba(22,22,29,.10);
+  /* surfaces */
+  --kf-bg:#F3F6FB; --kf-surface:#FFFFFF; --kf-surface-2:#EAEFF7; --kf-elevated:#FFFFFF;
+  --kf-fill-3:#E6EBF3; --kf-fill-4:#EEF2F8; --kf-bar:rgba(249,249,249,.78); --kf-scrim:rgba(0,0,0,.32);
+  /* text */
+  --kf-label:#151B2B; --kf-label-2:#4A5365; --kf-label-3:#626C7F; --kf-on-accent:#FFFFFF; --kf-separator:#E1E7F0;
+  /* accent */
+  --kf-accent:#3160EA; --kf-accent-pressed:#2C57D6; --kf-accent-tint:#E3EBFF; --kf-accent-text:#2C57D6;
+  /* page colours (active tab + page eyebrow) */
+  --kf-page-kin:#5B4BC4; --kf-page-club:#2A7247; --kf-page-track:#A3471B; --kf-page-chats:#24619E; --kf-page-profile:#8A6410;
+  /* status: fills vs text-safe */
+  --kf-success:#34C759; --kf-warning:#FF9500; --kf-danger:#FF3B30;
+  --kf-success-text:#1A7536; --kf-warning-text:#A84B00; --kf-danger-text:#C4211A;
+  /* mood tints (backgrounds) and their inks (text and icons on them) */
+  --kf-tint-peach:#FBE3D6;    --kf-ink-peach:#A3471B;
+  --kf-tint-lavender:#E6E1FB; --kf-ink-lavender:#5B4BC4;
+  --kf-tint-mint:#DDF2E3;     --kf-ink-mint:#2A7247;
+  --kf-tint-butter:#FCF0C8;   --kf-ink-butter:#8A6410;
+  --kf-tint-sky:#DCEBFB;      --kf-ink-sky:#24619E;
+  --kf-tint-rose:#F8DCE2;     --kf-ink-rose:#9E2F4B;
+  /* glow behind every screen */
+  --kf-glow:#3160EA; --kf-glow-opacity:.16;
+  /* spacing (only these) */
+  --kf-s2:2px; --kf-s4:4px; --kf-s8:8px; --kf-s12:12px; --kf-s16:16px; --kf-s20:20px;
+  --kf-s24:24px; --kf-s32:32px; --kf-s40:40px; --kf-s48:48px;
+  /* radius */
+  --kf-r-xs:6px; --kf-r-sm:10px; --kf-r-md:16px; --kf-r-lg:24px; --kf-r-xl:32px; --kf-r-full:999px; --kf-r-menu:18px;
+  /* elevation */
+  --kf-shadow-card:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.06);
+  --kf-shadow-float:0 2px 6px rgba(0,0,0,.06),0 12px 32px rgba(0,0,0,.12);
+  --kf-shadow-sheet:0 -2px 24px rgba(0,0,0,.12);
+  /* type families */
+  --kf-font-display:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;
+  --kf-font-body:'Figtree',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+  --kf-font-hindi:'Noto Sans Devanagari',var(--kf-font-body);
+
+  /* Older names, aliased to the Ocean tokens (migration map in 01-foundations §1) so every screen takes the new palette */
+  --bg:var(--kf-bg); --card:var(--kf-surface); --s2:var(--kf-surface-2); --line:var(--kf-separator); --chipb:var(--kf-fill-3);
+  --ink:var(--kf-label); --muted:var(--kf-label-2); --faint:var(--kf-label-3);
+  --cta-bg:var(--kf-accent); --cta-ink:var(--kf-on-accent); --nav-on:var(--kf-accent-tint); --accent:var(--kf-accent); --accent-ink:var(--kf-accent-text);
+  --lime:var(--kf-tint-mint); --peach:var(--kf-tint-peach); --lav:var(--kf-tint-lavender); --indigo:var(--kf-accent);
+  --orange:var(--kf-danger); --coral:var(--kf-danger-text);
+  --good:var(--kf-success-text); --warn:var(--kf-warning-text); --on-color:var(--kf-label); --shadow:rgba(21,27,43,.10);
   --font:'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0F0F14; --card:#1B1B23; --s2:#26262F; --line:#2B2B35; --chipb:#363640;
-  --ink:#F4F2EE; --muted:#B4B4BF; --faint:#8B8B97;
-  --cta-bg:#F4F2EE; --cta-ink:#16161D; --nav-on:#2A2950; --accent:#9A9CFF; --accent-ink:#B3B5FF;
-  --good:#8FD67A; --warn:#F0A36B; --shadow:rgba(0,0,0,.45); color-scheme:dark}}
+  --kf-bg:#0D111B; --kf-surface:#182030; --kf-surface-2:#1F2939; --kf-elevated:#1F2939;
+  --kf-fill-3:#222C3D; --kf-fill-4:#1A2232; --kf-bar:rgba(29,29,29,.78); --kf-scrim:rgba(0,0,0,.56);
+  --kf-label:#EEF2FA; --kf-label-2:#9AA4B8; --kf-label-3:#8A93A6; --kf-on-accent:#0E1530; --kf-separator:#2A3446;
+  --kf-accent:#7A9BFF; --kf-accent-pressed:#3160EA; --kf-accent-tint:#1A2440; --kf-accent-text:#7A9BFF;
+  --kf-page-kin:#B7ACFF; --kf-page-club:#8EDCAB; --kf-page-track:#FFB08A; --kf-page-chats:#9CC8F5; --kf-page-profile:#F2CF72;
+  --kf-success:#30D158; --kf-warning:#FF9F0A; --kf-danger:#FF453A;
+  --kf-success-text:#30D158; --kf-warning-text:#FF9F0A; --kf-danger-text:#FF453A;
+  --kf-tint-peach:#3A2A22;    --kf-ink-peach:#FFB08A;
+  --kf-tint-lavender:#2B2840; --kf-ink-lavender:#B7ACFF;
+  --kf-tint-mint:#1E3328;     --kf-ink-mint:#8EDCAB;
+  --kf-tint-butter:#3A3220;   --kf-ink-butter:#F2CF72;
+  --kf-tint-sky:#1E2D3D;      --kf-ink-sky:#9CC8F5;
+  --kf-tint-rose:#3A2329;     --kf-ink-rose:#F5A3B6;
+  --kf-glow-opacity:.32;
+  --shadow:rgba(0,0,0,.45); --k-shadow:rgba(0,0,0,.5);
+  color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0F0F14; --card:#1B1B23; --s2:#26262F; --line:#2B2B35; --chipb:#363640;
-  --ink:#F4F2EE; --muted:#B4B4BF; --faint:#8B8B97;
-  --cta-bg:#F4F2EE; --cta-ink:#16161D; --nav-on:#2A2950; --accent:#9A9CFF; --accent-ink:#B3B5FF;
-  --good:#8FD67A; --warn:#F0A36B; --shadow:rgba(0,0,0,.45); color-scheme:dark}
+  --kf-bg:#0D111B; --kf-surface:#182030; --kf-surface-2:#1F2939; --kf-elevated:#1F2939;
+  --kf-fill-3:#222C3D; --kf-fill-4:#1A2232; --kf-bar:rgba(29,29,29,.78); --kf-scrim:rgba(0,0,0,.56);
+  --kf-label:#EEF2FA; --kf-label-2:#9AA4B8; --kf-label-3:#8A93A6; --kf-on-accent:#0E1530; --kf-separator:#2A3446;
+  --kf-accent:#7A9BFF; --kf-accent-pressed:#3160EA; --kf-accent-tint:#1A2440; --kf-accent-text:#7A9BFF;
+  --kf-page-kin:#B7ACFF; --kf-page-club:#8EDCAB; --kf-page-track:#FFB08A; --kf-page-chats:#9CC8F5; --kf-page-profile:#F2CF72;
+  --kf-success:#30D158; --kf-warning:#FF9F0A; --kf-danger:#FF453A;
+  --kf-success-text:#30D158; --kf-warning-text:#FF9F0A; --kf-danger-text:#FF453A;
+  --kf-tint-peach:#3A2A22;    --kf-ink-peach:#FFB08A;
+  --kf-tint-lavender:#2B2840; --kf-ink-lavender:#B7ACFF;
+  --kf-tint-mint:#1E3328;     --kf-ink-mint:#8EDCAB;
+  --kf-tint-butter:#3A3220;   --kf-ink-butter:#F2CF72;
+  --kf-tint-sky:#1E2D3D;      --kf-ink-sky:#9CC8F5;
+  --kf-tint-rose:#3A2329;     --kf-ink-rose:#F5A3B6;
+  --kf-glow-opacity:.32;
+  --shadow:rgba(0,0,0,.45); --k-shadow:rgba(0,0,0,.5);
+  color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;
@@ -673,15 +738,17 @@ button[data-sheet="install"]:not(.chip)::after{content:"";position:absolute;inse
    New names only, so every current screen keeps its old look until its 4.0 screen replaces it.
    Light and dark follow the same rules as the old tokens: prefers-color-scheme, overridden by data-theme. */
 :root{
-  /* colour: light */
-  --k-bg:#F4F2ED; --k-surface:#FFFFFF; --k-raised:#ECE9E2;
-  --k-ink:#101014; --k-muted:#4B4B55; --k-faint:#6B6B76;
-  --k-line:#858074; --k-hair:#E3DFD6;
-  --k-primary:#5B5CF6; --k-on-primary:#FFFFFF; --k-primary-ink:#4648E0;
-  --k-volt:#C8F53C; --k-coral:#FF6B45; --k-peach:#FFC9B5; --k-lav:#DCD7FF; --k-sky:#BFE3FF;
-  --k-on-color:#101014;
-  --k-danger:#B93C22; --k-on-danger:#FFFFFF; --k-success:#1F7A3A; --k-warn:#A4530F;
-  --k-focus:#5B5CF6; --k-scrim:rgba(16,16,20,.56); --k-shadow:rgba(16,16,20,.12);
+  /* colour: aliased to the Ocean tokens (--kf-*), which switch for dark mode themselves */
+  --k-bg:var(--kf-bg); --k-surface:var(--kf-surface); --k-raised:var(--kf-surface-2);
+  --k-ink:var(--kf-label); --k-muted:var(--kf-label-2); --k-faint:var(--kf-label-3);
+  --k-line:var(--kf-label-3); --k-hair:var(--kf-separator);
+  --k-primary:var(--kf-accent); --k-on-primary:var(--kf-on-accent); --k-primary-ink:var(--kf-accent-text);
+  --k-volt:var(--kf-tint-mint); --k-coral:var(--kf-danger); --k-peach:var(--kf-tint-peach); --k-lav:var(--kf-tint-lavender); --k-sky:var(--kf-tint-sky);
+  --k-on-color:var(--kf-label);
+  --k-danger:var(--kf-danger-text); --k-on-danger:var(--kf-on-accent); --k-success:var(--kf-success-text); --k-warn:var(--kf-warning-text);
+  --k-focus:var(--kf-accent); --k-scrim:var(--kf-scrim); --k-shadow:rgba(21,27,43,.12);
+  /* bright highlight on the surfaces that stay dark in both themes (run screen, dark hero); goes away with those surfaces in A5 */
+  --k-volt-on-dark:#8EDCAB;
   /* spacing 4/8/12/16/20/24/32 */
   --k-sp-1:4px; --k-sp-2:8px; --k-sp-3:12px; --k-sp-4:16px; --k-sp-5:20px; --k-sp-6:24px; --k-sp-7:32px;
   /* radius 4/8/12/16/20/pill */
@@ -695,20 +762,6 @@ button[data-sheet="install"]:not(.chip)::after{content:"";position:absolute;inse
   --k-z-raised:1; --k-z-sticky:10; --k-z-nav:50; --k-z-sheet:60; --k-z-toast:80; --k-z-overlay:100; --k-z-splash:200;
   --k-tab-h:64px;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --k-bg:#0D0D12; --k-surface:#18181F; --k-raised:#23232C;
-  --k-ink:#F5F3EF; --k-muted:#B6B6C2; --k-faint:#9494A0;
-  --k-line:#77778A; --k-hair:#2A2A34;
-  --k-primary:#9C9EFF; --k-on-primary:#101014; --k-primary-ink:#B4B6FF;
-  --k-danger:#FF8A6E; --k-on-danger:#101014; --k-success:#7ED68F; --k-warn:#F0A36B;
-  --k-focus:#B4B6FF; --k-scrim:rgba(0,0,0,.64); --k-shadow:rgba(0,0,0,.5)}}
-:root[data-theme="dark"]{
-  --k-bg:#0D0D12; --k-surface:#18181F; --k-raised:#23232C;
-  --k-ink:#F5F3EF; --k-muted:#B6B6C2; --k-faint:#9494A0;
-  --k-line:#77778A; --k-hair:#2A2A34;
-  --k-primary:#9C9EFF; --k-on-primary:#101014; --k-primary-ink:#B4B6FF;
-  --k-danger:#FF8A6E; --k-on-danger:#101014; --k-success:#7ED68F; --k-warn:#F0A36B;
-  --k-focus:#B4B6FF; --k-scrim:rgba(0,0,0,.64); --k-shadow:rgba(0,0,0,.5)}
 
 /* Focus ring and press feedback shared by every k- control */
 [class*="k-"]:focus-visible{outline:3px solid var(--k-focus);outline-offset:2px}
@@ -721,7 +774,7 @@ button[data-sheet="install"]:not(.chip)::after{content:"";position:absolute;inse
 .k-btn.is-auto{width:auto}
 .k-btn--primary{background:var(--k-primary);color:var(--k-on-primary)}
 .k-btn--ink{background:var(--k-ink);color:var(--k-bg)}
-.k-btn--volt{background:var(--k-volt);color:var(--k-on-color)}
+.k-btn--volt{background:var(--kf-accent);color:var(--kf-on-accent)}
 .k-btn--ghost{background:transparent;color:var(--k-ink);border-color:var(--k-line)}
 .k-btn--danger{background:var(--k-danger);color:var(--k-on-danger)}
 .k-btn--small{min-height:44px;padding:0 var(--k-sp-4);font-size:var(--k-fs-14);border-radius:var(--k-r-2)}
@@ -736,8 +789,8 @@ button[data-sheet="install"]:not(.chip)::after{content:"";position:absolute;inse
 .k-chip[aria-pressed="true"],.k-chip.is-on{background:var(--k-ink);color:var(--k-bg);border-color:var(--k-ink)}
 .k-chip[aria-pressed="true"]::before{content:"";width:12px;height:7px;border-left:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(-45deg) translateY(-2px)}
 .k-tag{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:2px var(--k-sp-2);border-radius:var(--k-r-1);background:var(--k-raised);color:var(--k-ink);font:700 var(--k-fs-12)/1.2 var(--font)}
-.k-tag--lav{background:var(--k-lav);color:var(--k-on-color)} .k-tag--peach{background:var(--k-peach);color:var(--k-on-color)} .k-tag--sky{background:var(--k-sky);color:var(--k-on-color)} .k-tag--volt{background:var(--k-volt);color:var(--k-on-color)}
-.k-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:var(--k-r-pill);background:var(--k-coral);color:var(--k-on-color);font:800 var(--k-fs-12)/1 var(--font);font-variant-numeric:tabular-nums}
+.k-tag--lav{background:var(--k-lav);color:var(--k-on-color)} .k-tag--peach{background:var(--k-peach);color:var(--k-on-color)} .k-tag--sky{background:var(--k-sky);color:var(--k-on-color)} .k-tag--volt{background:var(--kf-tint-mint);color:var(--kf-ink-mint)}
+.k-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:var(--k-r-pill);background:var(--kf-accent);color:var(--kf-on-accent);font:800 var(--k-fs-12)/1 var(--font);font-variant-numeric:tabular-nums}
 
 /* Fields: visible label, help, error, focus. 16 px text so iOS never zooms. */
 .k-field{display:flex;flex-direction:column;gap:6px}
@@ -756,7 +809,7 @@ textarea.k-input{min-height:96px;resize:vertical}
 .k-card{background:var(--k-surface);color:var(--k-ink);border-radius:var(--k-r-5);padding:var(--k-sp-4);display:flex;flex-direction:column;gap:var(--k-sp-3);border:1px solid var(--k-hair)}
 .k-block{border-radius:var(--k-r-5);padding:var(--k-sp-5);color:var(--k-on-color);display:flex;flex-direction:column;gap:var(--k-sp-2)}
 .k-block--peach{background:var(--k-peach)} .k-block--lav{background:var(--k-lav)} .k-block--sky{background:var(--k-sky)} .k-block--volt{background:var(--k-volt)} .k-block--coral{background:var(--k-coral)}
-.k-block--hero{background:#101014;color:#F5F3EF} .k-block--hero .k-hero-num{color:var(--k-volt)}
+.k-block--hero{background:#101014;color:#F5F3EF} .k-block--hero .k-hero-num{color:var(--k-volt-on-dark)}
 .k-list{display:flex;flex-direction:column;background:var(--k-surface);border-radius:var(--k-r-4);border:1px solid var(--k-hair);overflow:hidden}
 .k-row{display:flex;align-items:center;gap:var(--k-sp-3);min-height:56px;padding:var(--k-sp-2) var(--k-sp-4);color:var(--k-ink);background:transparent;text-align:left;width:100%;border-bottom:1px solid var(--k-hair);font:600 var(--k-fs-15)/1.3 var(--font)}
 .k-row:last-child{border-bottom:0}
@@ -974,7 +1027,7 @@ a.k-row{text-decoration:none}
 .k-hero{display:flex;flex-direction:column;gap:var(--k-sp-4);text-align:left;width:100%;padding:var(--k-sp-4) var(--k-sp-4) var(--k-sp-5);background:#101014;color:#F5F3EF;border-radius:var(--k-r-5);border:1px solid var(--k-hair)}
 .k-hero-top{display:flex;align-items:center;justify-content:space-between;gap:var(--k-sp-2)}
 .k-hero-title{font:800 var(--k-fs-20)/1.2 var(--font);letter-spacing:-.02em}
-.k-streak{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:var(--k-r-pill);background:rgba(200,245,60,.16);color:var(--k-volt);font:800 var(--k-fs-13)/1.2 var(--font)}
+.k-streak{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:var(--k-r-pill);background:rgba(142,220,171,.16);color:var(--k-volt-on-dark);font:800 var(--k-fs-13)/1.2 var(--font)}
 .k-hero-rings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--k-sp-1)}
 .k-hring{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .k-hring svg{display:block}
@@ -1170,7 +1223,7 @@ a.k-row{text-decoration:none}
 .k3-hero-of{color:#C9C9D4;font:600 var(--k-fs-14)/1.2 var(--font)}
 .k3-hero-left{color:#F5F3EF;font:600 var(--k-fs-14)/1.3 var(--font)}
 .k3-hero .k-progress{background:rgba(255,255,255,.2)}
-.k3-hero .k-progress span{background:var(--k-volt)}
+.k3-hero .k-progress span{background:var(--k-volt-on-dark)}
 .k3-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--k-sp-3)}
 .k3-macro{display:flex;flex-direction:column;gap:2px;font:600 var(--k-fs-13)/1.2 var(--font);color:#C9C9D4}
 .k3-macro b{color:#F5F3EF;font:800 var(--k-fs-17)/1.2 var(--font)}
@@ -1278,7 +1331,7 @@ a.k-row{text-decoration:none}
 .k3-dark .k3-chip.is-weak,.k3-dark .k3-chip.is-lost{color:#F0A36B}
 .k3-live{display:flex;flex-direction:column;gap:var(--k-sp-4)}
 .k3-lhero{display:flex;flex-direction:column;gap:var(--k-sp-3);align-items:center;text-align:center;padding:var(--k-sp-4) 0}
-.k3-lbig{display:flex;align-items:baseline;gap:var(--k-sp-2);color:var(--k-volt)}
+.k3-lbig{display:flex;align-items:baseline;gap:var(--k-sp-2);color:var(--k-volt-on-dark)}
 .k3-lbig .num{font:800 88px/1 var(--font);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .k3-lunit{font:700 var(--k-fs-20)/1 var(--font);color:#C9C9D4}
 .k3-lrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--k-sp-3);width:100%}
@@ -1289,7 +1342,7 @@ a.k-row{text-decoration:none}
 .k3-lctl{display:grid;grid-template-columns:1fr 1fr;gap:var(--k-sp-3)}
 .k3-lctl .k-btn{min-height:64px;font-size:var(--k-fs-17)}
 .k3-map{position:relative;border-radius:var(--k-r-4);background:var(--k-raised);color:var(--k-primary-ink);overflow:hidden;min-height:200px;display:flex;align-items:center;justify-content:center}
-.k3-dark .k3-map{background:#18181F;color:var(--k-volt)}
+.k3-dark .k3-map{background:#18181F;color:var(--k-volt-on-dark)}
 .k3-map svg{width:100%;height:auto;max-height:260px;display:block}
 .k3-rtxt{fill:currentColor;opacity:.7;font:600 13px var(--font)}
 .k3-dot-a{fill:var(--k-success)}
@@ -1298,7 +1351,7 @@ a.k-row{text-decoration:none}
 .k3-mapnote2{position:static;padding:var(--k-sp-5)}
 .k3-routecard{gap:var(--k-sp-2)}
 .k3-saved{align-items:flex-start;gap:var(--k-sp-3)}
-.k3-check{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--k-volt);color:#101014}
+.k3-check{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--k-volt-on-dark);color:#101014}
 .k3-okic{background:var(--k-volt)}
 .k3-est{display:block;margin:0}
 .k3-lock{position:fixed;inset:0;z-index:95;background:rgba(16,16,20,.96);color:#F5F3EF;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--k-sp-4);padding:var(--k-sp-6);text-align:center;touch-action:none}
@@ -1599,7 +1652,7 @@ button.label[data-act]{min-height:44px;display:inline-flex;align-items:center}
 /* A link styled as a button keeps the button's text colour (the page-link colour used to win and gave 1.3:1 on the primary button) */
 .k-auth a.k-btn--primary,.k-page-body a.k-btn--primary{color:var(--k-on-primary)}
 .k-auth a.k-btn--ink,.k-page-body a.k-btn--ink{color:var(--k-bg)}
-.k-auth a.k-btn--volt,.k-page-body a.k-btn--volt{color:var(--k-on-color)}
+.k-auth a.k-btn--volt,.k-page-body a.k-btn--volt{color:var(--kf-on-accent)}
 .k-auth a.k-btn--ghost,.k-page-body a.k-btn--ghost{color:var(--k-ink)}
 .k-auth a.k-btn--danger,.k-page-body a.k-btn--danger{color:var(--k-on-danger)}
 /* The orange accent of the Today and Progress screens is darker in the light theme so selected tabs read at 4.5:1 */

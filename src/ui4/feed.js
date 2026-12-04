@@ -98,7 +98,7 @@ export function ring(pct,color,label,val,sub){
 export function todayHeroHTML(t){
   const eatPct=t.kcalGoal?t.kcal/t.kcalGoal:0, protPct=t.protGoal?t.prot/t.protGoal:0, wPct=t.waterGoal?t.water/t.waterGoal:0, mPct=t.minsGoal?t.mins/t.minsGoal:0;
   return `<button type="button" class="k-block k-block--hero k-hero" data-act="tab" data-tab="today" aria-label="Today: ${fmt(t.kcal)} of ${fmt(t.kcalGoal)} calories, ${fmt(t.prot)} of ${fmt(t.protGoal)} grams protein, ${t.water} of ${t.waterGoal} glasses of water${t.streak>1?', '+t.streak+' day streak':''}. Open today."><span class="k-hero-top"><span class="k-hero-title">Today</span>${t.streak>1?`<span class="k-streak">${icon('fire',16)}${t.streak} day streak</span>`:''}</span>
-    <span class="k-hero-rings">${ring(eatPct,'var(--k-volt)','Eat',fmt(t.kcal),'of '+fmt(t.kcalGoal))}${ring(mPct,'#BFE3FF','Move',fmt(t.mins),'of '+t.minsGoal+' min')}${ring(protPct,'#FFC9B5','Protein',fmt(t.prot)+' g','of '+fmt(t.protGoal)+' g')}${ring(wPct,'#DCD7FF','Water',t.water+'','of '+t.waterGoal)}</span></button>`;
+    <span class="k-hero-rings">${ring(eatPct,'var(--k-volt-on-dark)','Eat',fmt(t.kcal),'of '+fmt(t.kcalGoal))}${ring(mPct,'#BFE3FF','Move',fmt(t.mins),'of '+t.minsGoal+' min')}${ring(protPct,'#FFC9B5','Protein',fmt(t.prot)+' g','of '+fmt(t.protGoal)+' g')}${ring(wPct,'#DCD7FF','Water',t.water+'','of '+t.waterGoal)}</span></button>`;
 }
 export function crewStripHTML(c){
   if(!c||!c.total) return '';
