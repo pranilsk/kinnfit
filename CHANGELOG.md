@@ -2,6 +2,18 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.8 - The Kin feed with photos stays fast on phones (5 Dec 2026; branch fix/v4.2.7-speed-food-height)
+Rules publish needed: no. No data or rules changes; photos are stored exactly as before.
+
+### What changes for people
+- **Kin is quicker on phones when friends share photos.** Each photo was put into the page as its full text (about 100-300 KB), so a feed with a few photo posts was megabytes of page, and every reaction, comment or notification redrew all of it. Photos now go into the page as short links, so the same feed is about 60 times smaller.
+
+### Technical
+- New `ui4/core/photo.js`: `photoSrc()` turns a stored JPEG, PNG, WebP, GIF or AVIF photo (2 KB or more, base64) into a `blob:` link once and reuses it. SVG and any other type stay as `data:` links as before (a `blob:` link belongs to kinnfit.com, so an SVG opened in its own tab could run script; found in the security review). Links are keyed by length, start, end and two hashes, so old photo text is not kept alive. Links are released a second after a redraw, oldest first, only when more than 150 are kept and only if nothing on the page shows them (so a long chat never loses a photo). A photo that cannot be read shows as before. `pic()` is the escaped form for templates.
+- The 12 places that show a stored photo now use `pic()`: posts and win photos (`feed.js`, `kf.js`, `p2.js`, where it is imported as `photoPic` because of a local `pic`), stories (`story.js`), chat photos and the send preview (`p4m.js`), avatars, the story editor, the profile photo preview and achievement cards (`app.js`). The page CSP already allows `blob:` images.
+- Measured with six months of logs and 20 photo posts (264 KB each) at 6x CPU slowdown: Kin page 2.4 MB to 38 KB of HTML; Kin tap 240 to 64 ms; a notification arriving while on Kin 783 to 241 ms (part of what is left is the test stand-in copying its data). Track 41 ms, Chats 26 ms, Club 28 ms.
+- Tests: `tests/unit/photo428.test.js` (6; fail on 4.2.7). Code review and security review: 0 blockers after fixes.
+
 ## 4.2.7 - Taps react at once on phones, quicker food logging, height in feet and inches (5 Dec 2026; branch fix/v4.2.7-speed-food-height)
 Rules publish needed: no. No data or rules changes.
 

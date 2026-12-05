@@ -1,3 +1,9 @@
+UPDATING TO v4.2.8 (the Kin feed with photos stays fast on phones)
+Rules publish: no. No new indexes. Includes everything in v4.2.7.
+1. Upload the site zip (kinnfit-v4.2.8-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).
+2. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.2.8.
+If something goes wrong: upload the v4.2.7 site again.
+
 UPDATING TO v4.2.7 (taps react at once on phones, quicker food logging, height in feet and inches)
 Rules publish: no. No new indexes.
 1. Upload the site zip (kinnfit-v4.2.7-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).

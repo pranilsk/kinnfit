@@ -1,5 +1,6 @@
 import * as fb from './fb.js';
 import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
+import {pic} from './ui4/core/photo.js';
 import {$,ls,announce} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
@@ -23,7 +24,7 @@ import {watchKeyboard} from './ui4/core/keyboard.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.7';
+const VERSION = '4.2.8';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -676,7 +677,7 @@ const GICON = {
 function gi(name, filled){ const d=GICON[name]; if(!d) return ''; return `<svg class="gi" width="1em" height="1em" viewBox="0 0 24 24" fill="${filled?'currentColor':'none'}" stroke="currentColor" stroke-width="${filled?0:1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`; }
 function photoOf(uid){ if(U&&uid===U.uid) return S.photo||null; const p=social.pubs[uid]; if(p&&p.photo) return p.photo; return null; }
 const av = (uid,name,size=40,on=false)=>{const ph=photoOf(uid),A=avatarOf(uid);
-  const inner=ph?`<img class="avimg" src="${esc(ph)}" alt="" draggable="false">`:(A?A.e:esc((name||'?')[0].toUpperCase()));
+  const inner=ph?`<img class="avimg" src="${pic(ph)}" alt="" draggable="false">`:(A?A.e:esc((name||'?')[0].toUpperCase()));
   return `<span class="av" style="width:${size}px;height:${size}px;background:${ph?'var(--s2)':(A?A.c:colorFor(uid))};font-size:${Math.round(size*(A?.52:.4))}px;overflow:hidden">${inner}${on?'<span class="on" aria-label="Active today"></span>':''}</span>`;};
 
 // ---------------- auth screens ----------------
@@ -797,7 +798,7 @@ function vMe(){
 function achReelCard(w){
   const sm=winSummary(w), ev=(social.myEv||{})['win-'+w.id], photo=ev&&typeof ev.photo==='string'&&ev.photo.slice(0,11)==='data:image/'?ev.photo:null;
   const stat=sm.stat||'';
-  return `<figure class="achcard${photo?' haspic':''}"${photo?` style="background-image:url('${photo}')"`:` style="background:${WIN_BG[w.type]||'#FFC6B4'}"`}>
+  return `<figure class="achcard${photo?' haspic':''}"${photo?` style="background-image:url('${pic(photo)}')"`:` style="background:${WIN_BG[w.type]||'#FFC6B4'}"`}>
     ${photo?'<span class="achscrim" aria-hidden="true"></span>':`<span class="achemoji" aria-hidden="true">${winIcon(w.type)}</span>`}
     <figcaption class="achcap"><span class="achtitle">${esc(sm.title)}</span>${stat?`<span class="achstat num">${esc(stat)}</span>`:''}<span class="achdate">🏆 ${esc(short(w.date))}</span></figcaption>
     <span class="achtools"><button class="achtool" data-act="achedit" data-id="${esc(w.id)}" aria-label="Edit achievement">✎</button><button class="achtool" data-act="windel" data-id="${esc(w.id)}" aria-label="Delete achievement">🗑</button></span>
@@ -878,7 +879,7 @@ function sheetHTML(){
   let inner='', closable=s.type!=='onboard';
   if(s.type==='avatar'){
     const cur=s.cur||S.avatar||{e:AV_EMOJI[0],c:AV_COLORS[0]};s.cur=cur;
-    const prev=S.photo?`<span class="av" style="width:64px;height:64px;overflow:hidden;background:var(--s2)"><img class="avimg" src="${esc(S.photo)}" alt=""></span>`:`<span class="av" style="width:64px;height:64px;background:${cur.c};font-size:34px">${cur.e}</span>`;
+    const prev=S.photo?`<span class="av" style="width:64px;height:64px;overflow:hidden;background:var(--s2)"><img class="avimg" src="${pic(S.photo)}" alt=""></span>`:`<span class="av" style="width:64px;height:64px;background:${cur.c};font-size:34px">${cur.e}</span>`;
     inner=`<div class="row">${prev}<div><h2>Your photo</h2></div></div>
       <button class="cta" data-act="avphoto">${S.photo?'Change photo':'Upload a photo'} ${ICON.arrow}</button>${S.photo?'<button class="linkbtn" data-act="avphotodel">Remove photo</button>':''}
       <div class="orline"><span>or pick an emoji</span></div>
@@ -1671,9 +1672,9 @@ function achieveSheet(s){
   const t=s.wtype||'', cardio=['run','swim','cycle','walk'].includes(t), hasPhoto=typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/', showAch=s.showAch||!!t;
   const exs=myGym().concat(EXERCISES.filter(e=>!myGym().includes(e))).concat((S.customEx||[]).filter(e=>!myGym().includes(e)));
   const photoBlock=isStoryEditor(s)
-    ? `<img class="storyed-bg" src="${esc(s.photo)}" alt="Your story photo"><div class="storyed-top"><button type="button" class="storyed-btn" data-act="closesheet" aria-label="Close">${K_ICON('close',22)}</button><button type="button" class="storyed-btn storyed-pill" data-act="storyretake">${K_ICON('camera',20)}Retake</button></div>`
+    ? `<img class="storyed-bg" src="${pic(s.photo)}" alt="Your story photo"><div class="storyed-top"><button type="button" class="storyed-btn" data-act="closesheet" aria-label="Close">${K_ICON('close',22)}</button><button type="button" class="storyed-btn storyed-pill" data-act="storyretake">${K_ICON('camera',20)}Retake</button></div>`
     : hasPhoto
-    ? `<div class="winphoto"><img class="winphotoimg" src="${esc(s.photo)}" alt="Your story photo"><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="chip" data-act="winphotocam">📷 Retake</button><button type="button" class="chip" data-act="winphoto">🖼 Change</button><button type="button" class="chip" data-act="winphotodel">Remove</button></div></div>`
+    ? `<div class="winphoto"><img class="winphotoimg" src="${pic(s.photo)}" alt="Your story photo"><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="chip" data-act="winphotocam">📷 Retake</button><button type="button" class="chip" data-act="winphoto">🖼 Change</button><button type="button" class="chip" data-act="winphotodel">Remove</button></div></div>`
     : `<div class="winphoto nophoto"><span style="font-size:36px" aria-hidden="true">📷</span><span class="label" style="text-align:center">Add a photo</span><div class="row" style="gap:8px;width:100%"><button type="button" class="cta ghost" data-act="winphotocam" style="flex:1">📷 Camera</button><button type="button" class="cta ghost" data-act="winphoto" style="flex:1">🖼 Gallery</button></div></div>`;
   const sed=isStoryEditor(s);
   return `${sed?photoBlock:''}<h2${sed?' class="k-sr"':''}>${s.editId?'Edit achievement':'Share a win'}</h2>

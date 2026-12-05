@@ -4,6 +4,7 @@
 // `html` / `*HTML` options take markup the caller has already built and escaped (other components, icons).
 // Styles live in style.css under "Reskin B: kf components". Motion classes (.kf-press, .kf-enter) come from section B5.
 import { esc } from './core/format.js';
+import {pic} from './core/photo.js';
 import { icon } from './icons.js';
 import { i3d, kinni } from './art.js';
 
@@ -204,7 +205,7 @@ export function kfAvatar(o = {}) {
   const label = o.decorative ? ' aria-hidden="true"' : ` role="img" aria-label="${esc(o.label || o.name || 'Someone')}"`;
   let inner;
   if (o.deleted) inner = '<span class="kf-av-i">?</span>';
-  else if (o.photo) inner = `<img src="${esc(o.photo)}" alt="" width="${px}" height="${px}" loading="lazy" decoding="async">`;
+  else if (o.photo) inner = `<img src="${pic(o.photo)}" alt="" width="${px}" height="${px}" loading="lazy" decoding="async">`;
   else inner = `<span class="kf-av-i">${esc(initials(o.name))}</span>`;
   const tone = o.deleted ? 'gray' : tintFor(o.uid || o.name);
   return `<span class="${cls('kf-av', 'kf-av--' + size, 'kf-tint--' + tone, o.ring && 'has-ring')}" style="--av:${px}px"${label}>${inner}</span>`;
@@ -274,7 +275,7 @@ export function kfReaction(o = {}) {
 export function kfWinCard(o = {}) {
   const tone = pick(o.tone, ['mint', 'rose', 'peach', 'sky', 'lavender'], 'mint');
   const media = o.media === 'photo' && o.photo
-    ? `<img class="kf-win-photo" src="${esc(o.photo)}" alt="${esc(o.photoAlt || '')}" loading="lazy" decoding="async">`
+    ? `<img class="kf-win-photo" src="${pic(o.photo)}" alt="${esc(o.photoAlt || '')}" loading="lazy" decoding="async">`
     : `<span class="kf-win-art">${i3d(o.icon || 'trophy', 64)}</span>`;
   const head = `<span class="kf-win-who">${kfAvatar(Object.assign({ size: 'xs', decorative: true }, o.avatar || { name: o.name, uid: o.uid }))}<span>${esc(o.name)}</span></span>`;
   const body = `${media}${head}${o.tag ? kfTag({ label: o.tag, tone: 'mint' }) : ''}<span class="kf-win-v t-metric-m">${esc(o.value)}${o.unit ? `<small> ${esc(o.unit)}</small>` : ''}</span>${o.caption ? `<span class="kf-win-cap">${esc(o.caption)}</span>` : ''}`;
