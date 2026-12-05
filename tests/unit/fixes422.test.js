@@ -31,3 +31,8 @@ test('U9: What’s new describes this release', () => {
 test('U8: settings subsections end with Back to Settings, not Cancel', () => {
   assert.match(src('app.js'), /s\.type==='settings'\?`<button class="sheetclose" data-act="setback">Back to Settings<\/button>`/);
 });
+test('v4.2.3 map: the map fills its box even though maplibre-gl.css loads later (it was 0 px tall)', () => {
+  const css = src('style.css');
+  assert.match(css, /\.k5-map>\.k5-mapinner,\.k5-hpin>\.k5-mapinner\{position:absolute;inset:0\}/);
+  assert.match(src('ui4/p5.js'), /id="k5map" data-own="1"/);
+});

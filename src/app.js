@@ -18,9 +18,10 @@ import * as P7 from './ui4/p7.js';
 import * as SF from './ui4/safety.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
+import {morph} from './ui4/core/morph.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.2';
+const VERSION = '4.2.3';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -2096,7 +2097,9 @@ function setHTML(el,html){
   if(!el.__mo&&typeof MutationObserver==='function'){ el.__mo=new MutationObserver(()=>{el.__dirty=true;}); el.__mo.observe(el,{subtree:true,childList:true,attributes:true,characterData:true}); }
   if(el.__mo&&el.__mo.takeRecords().length) el.__dirty=true;
   if(!el.__dirty&&el.__html===html&&el.firstElementChild===el.__first&&el.childElementCount===el.__count) return false;
-  el.innerHTML=html; el.__html=html; el.__first=el.firstElementChild; el.__count=el.childElementCount; el.__dirty=false; return true;
+  // v4.2.3 (flicker): after the first draw the screen is updated in place, so unchanged photos are not drawn again.
+  if(el.__html==null||!el.firstChild) el.innerHTML=html; else { try{ morph(el,html); }catch(e){ console.warn('morph',e); el.innerHTML=html; } }
+  el.__html=html; el.__first=el.firstElementChild; el.__count=el.childElementCount; el.__dirty=false; return true;
 }
 // Changes the redraw itself makes after drawing (saved field text, the map, focus marks) are part of the redraw, not outside edits.
 function settleHTML(el){ if(el&&el.__mo){ el.__mo.takeRecords(); el.__dirty=false; } }

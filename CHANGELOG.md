@@ -2,6 +2,18 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.3 - Maps show, no more flicker (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Maps show again:** the club map and the event meeting-point map were drawn into a box 0 px tall, so they looked empty. MapLibre's stylesheet loads after ours and overrode the size; the rule is now more specific.
+- **No flicker on Kin:** the screen is updated in place instead of rebuilt. Before, the whole Kin screen (about 1 MB, 16 photos) was rebuilt five times in the first seconds after opening, once per piece of data arriving, and every rebuild reloaded the photos. Now unchanged photos and cards stay as they are.
+
+### Technical
+- `ui4/core/morph.js`: in-place update with keys (id, data-key, data-evu + data-evid); `data-own` boxes (maps) keep their contents.
+- `app.js` `setHTML` uses it after the first draw, with a full rebuild as fallback if it fails.
+- Tests: `tests/unit/morph.test.js`; browser check: after every tab and a reaction, the updated screen is identical to a full rebuild.
+
 ## 4.2.2 - Fixes from the live test (5 Dec 2026; branch feature/ui-v2-polish)
 Rules publish needed: no. No data or rules changes.
 

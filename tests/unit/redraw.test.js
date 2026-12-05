@@ -13,7 +13,7 @@ const one = (name) => { const a = SRC.indexOf('function ' + name + '('); return 
 function setup() {
   const observers = [];
   class MutationObserver { constructor(cb) { this.cb = cb; this.q = []; observers.push(this); } observe() {} takeRecords() { const r = this.q; this.q = []; return r; } }
-  const ctx = { MutationObserver, writes: 0 };
+  const ctx = { MutationObserver, writes: 0, console, morph: (el, h) => { el.innerHTML = h; } };
   vm.runInNewContext(grab('setHTML') + '\n' + one('settleHTML'), ctx);
   const el = { kids: [], writes: 0,
     set innerHTML(h) { this.writes++; this.kids = h ? h.split('|').map((t) => ({ t })) : []; },

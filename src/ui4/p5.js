@@ -129,7 +129,7 @@ function discoverBody() {
 function mapBody(list) {
   const sel = cs.byId[cs.sel] && list.includes(cs.byId[cs.sel]) ? cs.byId[cs.sel] : list[0], i = list.indexOf(sel);
   if (sel) cs.sel = sel.id;
-  return `<div class="k5-mapwrap"><div class="k5-map" id="k5map" tabindex="0" role="application" aria-label="Map of events. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
+  return `<div class="k5-mapwrap"><div class="k5-map" id="k5map" data-own="1" tabindex="0" role="application" aria-label="Map of events. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
     <div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clzoom', { v: -1 })}${ibtn('target', 'Centre on the search area', 'clrecenter')}</div></div>
     ${sel ? `<div class="k5-car" aria-label="Events on the map"><div class="k5-carnav">${ibtn('back', 'Previous event', 'clcar', { v: -1 })}<span class="k-help" role="status" aria-live="polite">Event ${i + 1} of ${list.length}</span>${ibtn('chevron', 'Next event', 'clcar', { v: 1 })}</div>${cardHTML(sel)}</div>` : ''}`;
 }
@@ -198,7 +198,7 @@ function selectClub(id, fly) {
 export function onRender() {
   const v = A().view, on = v.screen === 'app' && v.tab === 'people' && v.clubSeg !== 'crew' && cs.seg === 'discover' && cs.mode === 'map', box = document.getElementById('k5map');
   if (!on || !box) { if (cs.map && !(on && !box)) destroyMap(); return; }
-  if (cs.map && cs.mapEl) { box.innerHTML = ''; box.appendChild(cs.mapEl); try { cs.map.resize(); } catch (e) { /* ignore */ } drawCircles(); return; }
+  if (cs.map && cs.mapEl) { if (box.firstChild !== cs.mapEl || box.childNodes.length !== 1) { box.innerHTML = ''; box.appendChild(cs.mapEl); } try { cs.map.resize(); } catch (e) { /* ignore */ } drawCircles(); return; }
   if (cs.mapEl || cs.mapFail) return;
   const inner = document.createElement('div'); inner.className = 'k5-mapinner'; box.innerHTML = ''; box.appendChild(inner); cs.mapEl = inner;
   A().makeMap(inner, cs.center, cs.f.maxKm > 12 ? 10 : 11.3).then(m => {
@@ -286,7 +286,7 @@ function hostBar(h) {
 function memberBlock(h, det, s) {
   const host = s === 'host', names = det.names || {}, going = det.going || [];
   const spot = `<div class="k-card k5-spot"><h3 class="k-group-title">${icon('lock', 16)} Exact spot · members only</h3><p class="k5-place"><b>${esc(det.place)}</b></p>${det.note ? `<p class="k-quote">${esc(det.note)}</p>` : ''}
-    <div id="k5pin" class="k5-pin" role="img" aria-label="Map preview of the meeting point"></div>
+    <div id="k5pin" class="k5-pin" data-own="1" role="img" aria-label="Map preview of the meeting point"></div>
     <div class="k4-actions"><a class="k-btn k-btn--ghost k-btn--small is-auto" href="${esc(K.mapsUrl(det.plat, det.plng))}" target="_blank" rel="noopener noreferrer">${icon('map-pin', 18)}Open in Maps</a>${small('Copy', 'clcopy', { icon: 'copy', d: { id: h.id } })}</div></div>`;
   const when = `<div class="k-list"><div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes · ${esc(K.areaOf(h))}</small></span>${h.status !== 'off' ? small('Add to calendar', 'clcal', { d: { id: h.id } }) : ''}</div></div>`;
   const people = `<section aria-label="Who’s going"><h3 class="k-group-title">Who’s going <span class="k-help">${going.length} of ${K.capOf(h)}</span></h3><div class="k-list">${going.map(u => `<button type="button" class="k-row is-link" ${act('clperson', { id: h.id, uid: u })}>${face(u, 40, names[u])}<span class="k-row-main">${esc(names[u] || 'Member')}${(t => t ? `<small>${esc(t)}</small>` : '')([u === h.by ? 'Host' : u === me() ? 'You' : '', K.paceOf(det, u) ? K.paceOf(det, u) + ' group' : ''].filter(Boolean).join(' · '))}</span><span class="k-row-end">${u === me() ? '' : icon('more', 22)}</span></button>`).join('')}</div>${(det.waitlist || []).length && host ? `<p class="k-help">${det.waitlist.length} waiting for a spot.</p>` : ''}</section>`;
