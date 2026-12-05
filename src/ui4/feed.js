@@ -206,7 +206,7 @@ export function postMenuHTML(m){
 export function audiencePickerHTML(cur,o){
   o=o||{};
   const opt=a=>{const on=cur===a, dis=a==='close'&&o.closeCount===0;
-    return `<button type="button" class="k-aud-opt" role="radio" aria-checked="${on}" data-act="k2" data-k2="audpick" data-v="${a}"${dis?' aria-disabled="true"':''}><span class="k-aud-ic" aria-hidden="true">${icon(AUD[a].icon,22)}</span><span class="k-row-main">${esc(AUD[a].label)}<small>${esc(a==='close'&&o.closeCount!=null?(o.closeCount?o.closeCount+' '+(o.closeCount===1?'person':'people')+' on your list.':'No one yet. Add friends first.'):AUD[a].help)}</small></span><span class="k-aud-dot" aria-hidden="true"></span></button>`;};
+    return `<button type="button" class="k-aud-opt" role="radio" aria-checked="${on}" data-act="k2" data-k2="audpick" data-v="${a}"${dis?' aria-disabled="true"':''}><span class="k-aud-ic" aria-hidden="true">${icon(AUD[a].icon,22)}</span><span class="k-row-main">${esc(AUD[a].label)}<small>${esc(a==='close'&&o.closeCount!=null?(o.closeCount?o.closeCount+' '+(o.closeCount===1?'person':'people')+' on your list.':(o.friendCount?'No one on your list yet. Tap Edit Close friends.':'No one yet. Add friends first.')):AUD[a].help)}</small></span><span class="k-aud-dot" aria-hidden="true"></span></button>`;};
   return `<div class="k-field"><span class="k-label" id="k2audl">Who sees this</span><div class="k-aud-group" role="radiogroup" aria-labelledby="k2audl">${['crew','close','me'].map(opt).join('')}</div>
     <button type="button" class="k-linkbtn" data-act="k2" data-k2="closeopen">Edit Close friends</button></div>`;
 }
@@ -301,7 +301,7 @@ export function cityCardHTML(p,o){
   return `<article class="k-card kc-citycard"><header class="kc-cityhead">${o.face(p.by,p.name)}<span class="k-row-main"><b>${esc(p.name)}</b><small>${esc(p.city)} · ${esc(o.when(p.at))}${mine?' · yours, '+o.left(p)+(o.left(p)===1?' day':' days')+' left':''}</small></span><button type="button" class="k-iconbtn" data-act="k2" data-k2="citymenu" data-id="${esc(p.id)}" aria-label="Options for ${esc(p.name)}’s post">${icon('more',22)}</button></header><p class="kc-citytext">${esc(p.text)}</p></article>`;
 }
 export function cityFeedHTML(o){
-  if(!o.city) return `<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('map-pin',32)}</span><h2>Pick your area first</h2><p>Discover shows posts people in your city chose to make public. Set your area in Settings to see them.</p></section>`;
+  if(!o.city) return `<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('map-pin',32)}</span><h2>Pick your area first</h2><p>Discover shows posts people in your city chose to make public. Pick your area to see them.</p><button type="button" class="k-btn k-btn--primary" data-act="sheet" data-sheet="homearea">Pick your area</button></section>`;
   const head=`<p class="k-help kc-cityhelp">${icon('eye',14)}<span>Posts people in <b>${esc(o.city)}</b> chose to share with the city. Only their first name and words, for 30 days.</span></p>`;
   if(o.offline&&!o.list.length) return head+`<section class="k-card k-quiet"><h2>Needs internet</h2><p>Connect to see Discover.</p></section>`;
   if(o.loading&&!o.list.length) return head+'<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';

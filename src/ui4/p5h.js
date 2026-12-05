@@ -35,13 +35,14 @@ export async function startHosting(o) {
 }
 REG.clicks.clrules = () => push({ p: 'clrules', first: false });
 REG.views.clrules = t => {
-  const rules = ['Events are free, public meetups. Asking for money or selling isn’t allowed.', 'Meet at a public place such as a park gate, gym or cafe. Never at a home.', 'Be respectful. Everyone is here to move.', 'You can remove someone from your event. They’re told and can’t rejoin.', 'People can report you or your event. We review reports and remove events that break these rules.'];
+  const rules = ['No charging, collecting money or selling anything.', 'Meet at a public place such as a park gate, gym or cafe. Never at a home.', 'Be respectful. Everyone is here to move.', 'You can remove someone from your event. They’re told and can’t rejoin.', 'People can report you or your event. We review reports and remove events that break these rules.'];
   return page('Before you host', `<div class="k-block k-block--lav"><h2 class="k5-title">Events are free, public meetups</h2><span>Asking for money, selling or meeting at a home isn’t allowed.</span></div>
     <ul class="k4-list k5-tips">${rules.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-    ${t.first ? `<label class="k-check-item"><input type="checkbox" id="clrulesok" data-kcin="clrulesok"${t.ok ? ' checked' : ''}><span>I’ll follow these rules.</span></label><div class="k4-stack">${btn('Continue', 'clrulesgo', { dis: !t.ok })}</div>` : `<div class="k4-stack">${ghost('Close', 'back')}</div>`}`);
+    ${t.first ? `<label class="k-check-item"><input type="checkbox" id="clrulesok" data-kcin="clrulesok"${t.ok ? ' checked' : ''}><span>I’ll follow these rules.</span></label>${t.err && !t.ok ? `<p class="k-error" role="alert" id="clrules-e">Tick the box to agree to the rules first.</p>` : ''}<div class="k4-stack">${btn('Continue', 'clrulesgo')}</div>` : `<div class="k4-stack">${ghost('Close', 'back')}</div>`}`);
 };
 REG.inputs.clrulesok = v => { const t = top(); if (t && t.p === 'clrules') { t.ok = !!v; draw(); } };
-REG.clicks.clrulesgo = () => { const t = top(); if (!t || !t.ok) return; X.markRules(); replace({ p: 'clh1' }); };
+REG.clicks.clrulesgo = () => { const t = top(); if (!t) return; if (!t.ok) { t.err = true; draw(); return; } // v4.2.2 (U5): say why Continue did nothing
+  X.markRules(); replace({ p: 'clh1' }); };
 
 // ---------------- common step frame ----------------
 const stepTop = (n, title) => `<p class="k-help k5-step" id="k5step">Step ${n} of 3</p>`;

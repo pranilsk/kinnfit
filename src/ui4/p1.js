@@ -485,7 +485,7 @@ export async function click(name,b,e){
     case 'owner': v.sheet=null; v.tab='admin'; A.renderLayer(); return A.render();
     case 'swprivate': {
       const S=A.getS();
-      if(S.private!==false){ const ok=await confirmDialog({title:'Make your account public?',body:'Anyone on KinnFit can see your posts and achievements. Photos, food and weight stay private.',confirmLabel:'Make public',cancelLabel:'Keep private'}); if(!ok) return; }
+      if(S.private!==false){ const ok=await confirmDialog({title:'Make your account public?',body:'Anyone on KinnFit can see your posts, including their photos, and your achievements. Your food, weight and daily logs stay private.',confirmLabel:'Make public',cancelLabel:'Keep private'}); if(!ok) return; }
       A.setPrivate(S.private===false); return redraw(); }
     case 'swbday': A.setBirthday(!(A.getS().shareBday===true)); return redraw();
     case 'logout': return doLogout();

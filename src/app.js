@@ -20,7 +20,7 @@ import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.1';
+const VERSION = '4.2.2';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -602,7 +602,7 @@ function statusOf(p){
   if(!p||!p.lastActive) return {text:'Not active yet', on:false, moved:false};
   const last=lastDayOf(p), mv=movedDayOf(p), t=today(), y=addDays(t,-1);
   if(mv===t||(mv&&mv>=t)) return {text:'Moved today', on:true, moved:true};
-  if(last>=t) return {text:'Checked in today', on:false, checked:true, moved:false};
+  if(last>=t) return {text:'Opened the app today, no workout yet', on:false, checked:true, moved:false}; // v4.2.2 (U3): reads clearly next to Nudge
   if(mv===y) return {text:'Moved yesterday', on:false, moved:false};
   if(last===y) return {text:'Checked in yesterday', on:false, moved:false};
   return {text:'Last active '+short(last), on:false, moved:false, days:Math.round((new Date(t)-new Date(last))/864e5)};
@@ -717,7 +717,7 @@ const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function weekStrip(){
   const t=today(); let h='';
   for(let i=6;i>=0;i--){const k=addDays(t,-i), dt=new Date(k+'T12:00:00'), on=activeOn(k);
-    h+=KF.kfWeekDay({weekday:WD[dt.getDay()],date:String(dt.getDate()),state:i===0?'today':on?'logged':'missed',logged:on,selected:i===0,label:(i===0?'Today':WD[dt.getDay()]+' '+dt.getDate())+(on?', logged':', not logged')});}
+    h+=KF.kfWeekDay({weekday:WD[dt.getDay()],date:String(dt.getDate()),state:i===0?'today':on?'logged':'missed',logged:on,selected:i===0,label:WD[dt.getDay()]+' '+dt.getDate()}); /* v4.2.2 (A1): the component adds the state once */}
   return `<div class="kf-week kf-trackweek" role="group" aria-label="Last 7 days">${h}</div>`;
 }
 function caloriesHero(T,d){
@@ -942,7 +942,7 @@ function sheetHTML(){
     inner=settingsSheet(s);
   }
   if(isStoryEditor(s)) return `<div class="sheet-back is-story"><div class="sheet sheet--story" role="dialog" aria-modal="true" aria-label="Share to your story">${inner}</div></div>`;
-  return `<div class="sheet-back" ${closable?'data-act="closesheet"':''}><div class="sheet" role="dialog" aria-modal="true"><span class="grab" aria-hidden="true"></span>${inner}${closable?`<button class="sheetclose" data-act="closesheet">${s.type==='winshare'||s.type==='reactors'?'Done':s.type==='pushask'?'Not now':'Cancel'}</button>`:''}</div></div>`;
+  return `<div class="sheet-back" ${closable?'data-act="closesheet"':''}><div class="sheet" role="dialog" aria-modal="true"><span class="grab" aria-hidden="true"></span>${inner}${closable&&s.type==='settings'?`<button class="sheetclose" data-act="setback">Back to Settings</button>`:closable?`<button class="sheetclose" data-act="closesheet">${s.type==='winshare'||s.type==='reactors'?'Done':s.type==='pushask'?'Not now':'Cancel'}</button>`:''}</div></div>`;
 }
 // Sheets: focus moves in when one opens and returns to the opener when it closes (WCAG 2.4.3).
 let layerOpener=null;
@@ -1587,7 +1587,7 @@ function dailyCard(){
       <div class="row" style="gap:6px"><button class="stepbtn" data-act="water" data-d="-1" aria-label="One glass less">−</button><button class="stepbtn wide" data-act="water" data-d="1" aria-label="Add a glass">+ Glass</button></div></div>
     <div class="stack" style="gap:6px"><span class="label">Sleep last night</span><span class="num" style="font-size:22px;font-weight:800">${sl!=null?sl+' <span class="label">hours</span>':'<span class="label" style="font-size:15px">Not logged</span>'}</span>
       <div class="bar" style="height:6px"><span style="width:${sl?Math.min(100,sl/8*100):0}%;background:#8E7CF0"></span></div>
-      <div class="row" style="gap:6px"><button class="stepbtn" data-act="sleep" data-d="-0.5" aria-label="Half an hour less">−</button><button class="stepbtn wide" data-act="sleep" data-d="0.5" aria-label="Half an hour more">${sl!=null?'+ ½ hour':'Log 7 h'}</button></div></div>
+      <div class="row" style="gap:6px"><button class="stepbtn" data-act="sleep" data-d="-0.5" aria-label="Half an hour less">−</button><button class="stepbtn wide" data-act="sleep" data-d="0.5" aria-label="Half an hour more">${sl!=null?'+ ½ hour':'Log 7 h'}</button></div>${sl!=null?'<button class="linkbtn" data-act="k3" data-k3="log" data-q="sleep" style="align-self:flex-start;min-height:44px">Edit or clear sleep</button>':''}</div>
   </div></section>`;
 }
 
@@ -2217,7 +2217,7 @@ document.addEventListener('click',async e=>{
   if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){location.reload();return;}
-  if(a==='tab'){view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
+  if(a==='tab'){if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}
@@ -2517,7 +2517,7 @@ function applyUpdate(){
   w.postMessage({type:'SKIP_WAITING'});
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
-P2.init({fb,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
+P2.init({fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
   av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,

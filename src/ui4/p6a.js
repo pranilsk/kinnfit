@@ -40,11 +40,14 @@ function row(n, seen) {
     <span class="k-row-main"><span class="k6-altext">${unread ? '<span class="k6-sr">Unread. </span>' : ''}<b>${esc(nm)}</b> ${esc(p)}</span>${quote}<small>${esc(when(n.at))}${muted ? ' · muted' : ''}</small></span>${unread ? '<span class="k6-udot" aria-hidden="true"></span>' : ''}</button>
     <button type="button" class="k-iconbtn" ${act('almore', {id: n.id})} aria-label="More for this alert from ${esc(nm)}" aria-haspopup="dialog">${icon('more', 24)}</button></div>`;
 }
+// v4.2.2 (U2): the Inbox has a Back button to the tab you opened it from.
+const TABS = { home: 'Kin', people: 'Club', track: 'Track', chats: 'Chats', me: 'Profile' };
+function backBtn() { const t = TABS[A().view.alertsFrom] ? A().view.alertsFrom : 'home'; return `<button type="button" class="kcr-backlink kf-inboxback" data-act="tab" data-tab="${t}" aria-label="Back to ${TABS[t]}">${icon('back', 18)}<span>${TABS[t]}</span></button>`; }
 export function alertsPage() {
   const so = SO(), seen = S().notifSeenAt || 0, list = X.notifs(), sec = AL.sections(list, {seenAt: seen, blocked: S().blocked || []}), needs = needsYou();
   const info = A().pushInfo(), nothing = !needs.length && !sec.forYou.length && !sec.updates.length;
   // v2 reskin (C5, spec 25): Inbox, Large Title with a Mark all read link. Same actions (almarkall, alsettings).
-  const head = `<header class="kf-tabhead kf-inboxhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Inbox</h1></div><div class="kf-tabhead-act"><button type="button" class="kf-link" ${act('almarkall')}>Mark all read</button>${ibtn('settings', 'Notification settings', 'alsettings')}</div></header>`;
+  const head = `${backBtn()}<header class="kf-tabhead kf-inboxhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Inbox</h1></div><div class="kf-tabhead-act"><button type="button" class="kf-link" ${act('almarkall')}>Mark all read</button>${ibtn('settings', 'Notification settings', 'alsettings')}</div></header>`;
   let body = offlineNote();
   if (info.state === 'off' && !ls.get('kinn-alpush-dismiss')) body += banner('', 'bell', 'Phone notifications are off. Turn them on to hear about messages and plans.', `<button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="push">Turn on</button>${small('Not now', 'alpushno')}`);
   else if (info.state === 'install' && !ls.get('kinn-alpush-dismiss')) body += banner('', 'bell', 'On iPhone, add KinnFit to your Home Screen to get phone notifications.', `<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="sheet" data-sheet="install">Show me</button>${small('Not now', 'alpushno')}`);

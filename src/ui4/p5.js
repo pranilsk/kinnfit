@@ -115,7 +115,7 @@ function discoverBody() {
   if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for clubs and events. Yours are still saved.');
   else if (cs.loading && !cs.rows.length) body = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
   else if (cs.err && !cs.rows.length && !clubs.length) body = empty('alert', 'Couldn’t load clubs', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
-  else if (cs.mode === 'map') body = list.length ? mapBody(list) : emptyNear(f.maxKm);
+  else if (cs.mode === 'map') body = mapBody(list) + (list.length ? '' : emptyNear(f.maxKm)); // v4.2.2 (B4): the area map shows even with no events
   else if (!list.length && !clubs.length && !P8.nearLoading()) body = emptyNear(f.maxKm);
   else {
     const rest = list.slice(1);
@@ -128,10 +128,10 @@ function discoverBody() {
 }
 function mapBody(list) {
   const sel = cs.byId[cs.sel] && list.includes(cs.byId[cs.sel]) ? cs.byId[cs.sel] : list[0], i = list.indexOf(sel);
-  cs.sel = sel.id;
+  if (sel) cs.sel = sel.id;
   return `<div class="k5-mapwrap"><div class="k5-map" id="k5map" tabindex="0" role="application" aria-label="Map of events. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
     <div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clzoom', { v: -1 })}${ibtn('target', 'Centre on the search area', 'clrecenter')}</div></div>
-    <div class="k5-car" aria-label="Events on the map"><div class="k5-carnav">${ibtn('back', 'Previous event', 'clcar', { v: -1 })}<span class="k-help" role="status" aria-live="polite">Event ${i + 1} of ${list.length}</span>${ibtn('chevron', 'Next event', 'clcar', { v: 1 })}</div>${cardHTML(sel)}</div>`;
+    ${sel ? `<div class="k5-car" aria-label="Events on the map"><div class="k5-carnav">${ibtn('back', 'Previous event', 'clcar', { v: -1 })}<span class="k-help" role="status" aria-live="polite">Event ${i + 1} of ${list.length}</span>${ibtn('chevron', 'Next event', 'clcar', { v: 1 })}</div>${cardHTML(sel)}</div>` : ''}`;
 }
 function mineBody() {
   const b = K.myBuckets(Object.values(cs.byId).filter(Boolean), X.ctx()), tabs = [['going', 'Going'], ['hosting', 'Hosting'], ['requested', 'Requested'], ['past', 'Past']];

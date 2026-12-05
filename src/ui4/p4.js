@@ -166,7 +166,7 @@ REG.clicks.seg = b => { st.seg = b.dataset.v; const ch = st.seg === 'chats' || s
 REG.clicks.add = () => { st.f.uname = ''; st.lk = { state: 'idle' }; push({ p: 'add' }); };
 REG.views.add = () => {
   const lk = st.lk, un = S().username;
-  const msg = { notfound: 'No one has @' + (lk.name || '') + '. Check the spelling.', self: 'That’s your own @username.', offline: 'Needs internet to search.', error: 'Couldn’t reach that account. Try again.', limit: SEND_MSG.limit }[lk.state];
+  const msg = { bad: 'Usernames are 3 to 20 letters, numbers or _.', notfound: 'No one has @' + (lk.name || '') + '. Check the spelling.', self: 'That’s your own @username.', offline: 'Needs internet to search.', error: 'Couldn’t reach that account. Try again.', limit: SEND_MSG.limit }[lk.state];
   return page('Add a friend', `<form data-kcform="lookup" class="k-form" novalidate>
       <div class="k-field"><label class="k-label" for="kcun">Friend’s @username</label><span class="k4-at"><span aria-hidden="true">@</span><input class="k-input" id="kcun" data-kcin="uname" maxlength="20" autocapitalize="off" autocomplete="off" autocorrect="off" value="${esc(st.f.uname || '')}" aria-describedby="kcun-h"></span><span class="k-help" id="kcun-h">Ask your friend for their @username.</span></div>
       ${msg ? err(msg) : ''}<button type="submit" class="k-btn k-btn--primary"${lk.state === 'searching' ? ' disabled' : ''}>${lk.state === 'searching' ? 'Searching…' : 'Find'}</button></form>
@@ -175,7 +175,10 @@ REG.views.add = () => {
 };
 REG.views.add.after = () => { if (!st.f.uname && !st.sheet) { const i = document.getElementById('kcun'); if (i && document.activeElement === document.body) i.focus(); } };
 REG.submits.lookup = async () => {
-  const name = String(st.f.uname || '').toLowerCase().replace(/[^a-z0-9_]+/g, '').slice(0, 20);
+  // v4.2.2 (U4): a typed name with other characters, or the wrong length, is explained instead of searched for.
+  const raw = String(st.f.uname || '').trim().replace(/^@/, '').toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(raw)) { st.lk = { state: 'bad', name: raw }; draw(); return; }
+  const name = raw;
   if (name.length < 3) { st.lk = { state: 'notfound', name }; draw(); return; }
   if (!online()) { st.lk = { state: 'offline' }; draw(); return; }
   if (name === S().username) { st.lk = { state: 'self', name }; draw(); return; }

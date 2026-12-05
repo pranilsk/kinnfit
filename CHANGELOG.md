@@ -2,6 +2,24 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.2 - Fixes from the live test (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Reactions sheet** shows the names of people who reacted, even when they aren't on your friends list (it showed "A friend").
+- **Club map** shows the area map even when there are no events nearby, with the empty message under it.
+- **Discover** has a "Pick your area" button when no area is set.
+- **Inbox** has a Back button to the tab you opened it from.
+- **Settings:** Plan and targets, Body and BMI, Notifications, and Sharing and nudges end with "Back to Settings" instead of a Cancel that closed all of Settings.
+- **Friend status:** "Checked in today" now reads "Opened the app today, no workout yet", so it makes sense next to Nudge.
+- **Add a friend:** a name like "A!" says "Usernames are 3 to 20 letters, numbers or _." instead of searching for something else.
+- **Host an event:** the rules page no longer repeats "Events are free, public meetups", and Continue without the tick says why.
+- **Sleep:** the Today card has "Edit or clear sleep" once sleep is logged, so an entry can be removed (with Undo).
+- **Close friends:** with friends but an empty list, the audience option says "No one on your list yet. Tap Edit Close friends."
+- **Make your account public?** now says that posts, including their photos, become visible; food, weight and daily logs stay private.
+- **About > What's new** describes this release.
+- **Screen readers:** the Track week strip reads each day once (for example "Sat 5, today, logged").
+
 ## 4.2.1 - Speed (5 Dec 2026; branch feature/ui-v2-polish)
 Rules publish needed: no. No data or rules changes.
 

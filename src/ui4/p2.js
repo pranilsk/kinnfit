@@ -298,8 +298,11 @@ function unmute(uid,quiet){
 }
 
 // ---------------- reactions and seen-by sheet ----------------
+// v4.2.2 (B3): people who reacted but are not on your friends list showed as ‘A friend’. Their public card is read once, then the sheet redraws with names.
+const nameTried=new Set();
+export function loadReactorNames(ev){ const rx=(ev&&ev.reactions)||{}, need=Object.keys(rx).filter(u=>rx[u]&&u!==U().uid&&!SO().pubs[u]&&!nameTried.has(u)); need.forEach(u=>nameTried.add(u)); if(!need.length||!A.ensurePubs) return false; A.ensurePubs(need).then(()=>{ const sh=view().sheet; if(sh&&sh.type==='reactors') A.renderLayer(); }).catch(()=>{}); return true; }
 function reactorsSheetHTML(s){
-  const ev=findEv(s.uid,s.id)||{}, mine=s.uid===U().uid, rx=ev.reactions||{};
+  const ev=findEv(s.uid,s.id)||{}, mine=s.uid===U().uid, rx=ev.reactions||{}; loadReactorNames(ev);
   const reacts=Object.keys(rx).filter(u=>rx[u]).map(u=>({uid:u,name:nm(u),emoji:rx[u]}));
   const seen=F.seenList(ev,U().uid).map(x=>({uid:x.uid,name:nm(x.uid),at:x.at}));
   return F.reactorsHTML({mine,name:nm(s.uid),tab:mine&&s.tab==='seen'?'seen':'reactions',reacts,seen,face:(id,n)=>A.av(id,n,36),when:ago});
@@ -351,7 +354,7 @@ async function nudgeSend(){
 }
 
 // ---------------- composer additions (the Share a win sheet lives in app.js) ----------------
-export function composeExtras(s){ return F.composeExtrasHTML(s,{defaultAud:defaultAud(),closeCount:closeCount(),city:CT.cityOf(S().homeArea)}); }
+export function composeExtras(s){ return F.composeExtrasHTML(s,{defaultAud:defaultAud(),closeCount:closeCount(),friendCount:SO().friends.length,city:CT.cityOf(S().homeArea)}); }
 export function composeDirty(s){ return !!(s&&((s.note||'').trim()||s.photo||s.wtype||s.showAch)); }
 export const confirmDiscard=()=>confirmDialog({title:'Discard this post?',body:'What you wrote will be lost.',confirmLabel:'Discard',cancelLabel:'Keep editing',danger:true});
 // Build the event body. With "Show numbers" off, distances, times, weights and reps are left out.
@@ -476,7 +479,7 @@ export function sheetHTML(s){
   switch(s.type){
     case 'k2post': case 'cmts': if(s.type==='cmts'&&!s.uid) return ''; return detailHTML(s);
     case 'k2menu': return menuHTML(s);
-    case 'k2aud': return F.changeAudienceHTML(s.aud,{closeCount:closeCount()});
+    case 'k2aud': return F.changeAudienceHTML(s.aud,{closeCount:closeCount(),friendCount:SO().friends.length});
     case 'k2cap': return F.editCaptionHTML(s);
     case 'reactors': return reactorsSheetHTML(s);
     case 'shout': return shoutSheetHTML(s);
@@ -505,7 +508,7 @@ export async function click(name,b,e){
     case 'react': react(d.uid,d.id,d.e); return;
     case 'post': if(st) closeStory(true); openPost(d.uid,d.id); return;
     case 'menu': openMenu(d.uid,d.id); return;
-    case 'reactors': { if(st) closeStory(true); const ev=findEv(d.uid,d.id)||{}; view().sheet={type:'reactors',uid:d.uid,id:d.id,tab:d.tab==='seen'?'seen':'reactions'}; if(d.uid===U().uid) A.ls.set('kinn-rx-'+U().uid,JSON.stringify(A.rxKeys().slice(-500))); A.renderLayer(); A.render(); return; }
+    case 'reactors': { if(st) closeStory(true); const ev=findEv(d.uid,d.id)||{}; view().sheet={type:'reactors',uid:d.uid,id:d.id,tab:d.tab==='seen'?'seen':'reactions'}; if(d.uid===U().uid) A.ls.set('kinn-rx-'+U().uid,JSON.stringify(A.rxKeys().slice(-500))); loadReactorNames(ev); A.renderLayer(); A.render(); return; }
     case 'rtab': if(sh&&sh.type==='reactors'){sh.tab=d.v;A.renderLayer();} return;
     case 'compose': A.openCompose(); return;
     case 'storycam': A.openStoryCam(); return;
