@@ -78,6 +78,14 @@ export function pop() {
   while (top() && top().p === 'repbase') st.stack.pop(); // never land back on the empty page that sat under a closed sheet
   draw(); if (!st.stack.length) A_render();
 }
+// v4.2.4: take every page that matches off the stack, then draw once. pop() draws after each page, and a page that sat
+// under a closed form (the event steps) could then be drawn with its form already gone, which froze the screen.
+export function popWhile(pred) {
+  st.sheet = null; let n = 0;
+  while (top() && pred(top())) { const t = st.stack.pop(); n++; if (t.p === "chat" && REG.leaveChat) REG.leaveChat(); if (REG.leaves[t.p]) REG.leaves[t.p](t); }
+  while (top() && top().p === "repbase") st.stack.pop();
+  draw(); if (!st.stack.length) A_render(); return n;
+}
 export const A_render = () => { try { X.A.render(); } catch (e) { /* not ready */ } };
 export function closeAll() { st.sheet = null; while (st.stack.length) { const t = st.stack.pop(); if (t.p === 'chat' && REG.leaveChat) REG.leaveChat(); if (REG.leaves[t.p]) REG.leaves[t.p](t); } PG.close(); }
 // A sheet opened from the Crew tab itself (no page on screen, e.g. the ⋯ on a friend request) needs the see-through "repbase" page

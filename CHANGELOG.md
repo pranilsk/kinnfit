@@ -2,6 +2,29 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.4 - Event publishing fixed, club chats in Chats, bigger buttons and text (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Publishing an event no longer gets stuck.** The event was saved, but the screen stayed on "Publishing…" and Close stopped working until the app was restarted. Close or Discard from the last steps did the same.
+- **Posts on a friend's profile open on top of the profile.** They used to open hidden behind it, so tapping a post seemed to do nothing.
+- **Club chats are in Chats** under All and Clubs (with event chats under Clubs), and open from there.
+- **Chat top bars are full width**, so Back sits at the left edge again (it was in the middle of the screen).
+- **Bigger tap targets:** buttons, chips, switches and icon buttons are at least 44 px (they were 32 to 40 px since v4.2.0). The small + on your story has a 44 px tap area.
+- **No text under 12 px:** about 105 labels that were 9 to 11.7 px are now 12 px. Kept small: chart axis labels, unread count badges, the map credit and the calendar day letters.
+- **Kin:** a thin line between posts instead of a wide empty gap.
+- **Progress:** the Trends range chips wrap, so "1 year" is no longer cut off.
+- **Settings:** a long account email wraps instead of being cut off.
+
+### Technical
+- `ui4/p4x.js` `popWhile(pred)`: takes matching pages off the stack, runs their leave hooks and draws once. `p5h.js` `leaveHost()` uses it; before, each `pop()` redrew the step page below after its form was cleared (TypeError reading 'mode' in `clh3`).
+- `app.js` `renderLayer()`: when a full-screen page is open, `#layer` gets `.over-k3` (z-index 96, not inert) and `#k3layer` waits inert behind it. `core/pages.js` leaves that layer alone and lets Esc close it first.
+- `ui4/p8.js` `REG.clubChats()` and `kcchatopen`; `ui4/p4m.js` lists them.
+- `style.css`: v4.2.4 block at the end; `--k-fs-12` back to 12 px.
+- Phone back gesture: a post on top of a page closes first (`onPopBack`), the screen behind stays inert while a page is open, and a club that couldn't be read isn't fetched again on every redraw (from the code review).
+- Tests: `tests/unit/fixes424.test.js` (11). `ui2.test.js` now expects 44 px icon buttons (owner approved the sizing pass).
+- Reports: `docs/test-reports/2026-12-05-live-test-v4.2.3.md`, `docs/test-reports/2026-12-05-ui-ux-review.md`.
+
 ## 4.2.3 - Maps show, no more flicker (5 Dec 2026; branch feature/ui-v2-polish)
 Rules publish needed: no. No data or rules changes.
 

@@ -377,6 +377,21 @@ REG.clicks.kcchat = b => {
   const t = { p: 'kcchat', id: c.id, msgs: [], loaded: false, out: [] }; push(t);
   t.un = fb().watch(`${P(c.id)}/messages`, { orderBy: ['at', 'desc'], limit: MSG_LIMIT }, rows => { t.msgs = rows.reverse(); t.loaded = true; patch(t); }, () => { t.fail = true; t.loaded = true; patch(t); });
 };
+// v4.2.4: the Chats tab lists the chats of the clubs I am in (it used to show only event chats). Clubs not read yet
+// on this phone are fetched once, then the list draws again.
+let mineLoading = false; const tried = new Set(); // a club that could not be read is not read again on every redraw
+REG.clubChats = () => {
+  const ids = S().kclubs || [];
+  if (ids.some(id => ks.byId[id] === undefined && !tried.has(id)) && !mineLoading) { ids.forEach(id => tried.add(id)); mineLoading = true; loadMine().catch(() => {}).then(() => { mineLoading = false; }); }
+  return ids.map(id => ks.byId[id]).filter(visible).map(c => ({ id: c.id, name: c.name || 'Club', n: c.n || 1 }));
+};
+REG.clicks.kcchatopen = async b => {
+  const id = b.dataset.id; let c = ks.byId[id];
+  if (!c) c = await getK(id).catch(() => null);
+  if (!c) { toast('This club isn’t available any more.'); return; }
+  if (!ks.my[id]) await loadMy(id).catch(() => null);
+  REG.clicks.kcchat({ dataset: { id } });
+};
 REG.leaves.kcchat = t => { try { t.un && t.un(); } catch (e) { /* gone */ } };
 const tclock = v => { try { return new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
 function chatBody(t) {

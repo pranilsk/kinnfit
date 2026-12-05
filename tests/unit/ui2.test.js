@@ -145,7 +145,8 @@ test('polish: a sheet opened with no page on screen gets the see-through base pa
 test('polish: one size smaller, but text fields stay 16 px so iPhone does not zoom', () => {
   assert.equal(lastVal('html', 'font-size'), '14.4px');
   assert.match(css, /input:not\(\[type=checkbox\]\):not\(\[type=radio\]\):not\(\[type=range\]\),textarea,select\{font-size:16px!important\}/);
-  assert.equal(lastVal('.kf-iconbtn', 'width'), '40px');
+  // v4.2.4 (owner, 5 Dec 2026): icon buttons went back up to 44 px for the App Store / Play tap-target rule.
+  assert.equal(lastVal('.kf-iconbtn', 'width'), '44px');
 });
 test('polish: no borders on cards, chips, fields, reactions or rows; photos run edge to edge', () => {
   const block = css.slice(css.indexOf('/* No borders anywhere (owner)'));

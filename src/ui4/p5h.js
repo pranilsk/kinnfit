@@ -6,7 +6,7 @@ import {confirmDialog} from './core/dialog.js';
 import * as C from './crew.js';
 import * as K from './clubs.js';
 import {AREAS, searchAreas, nearestArea} from './areas.js';
-import {REG, st, U, S, online, first, face, ls, act, btn, ghost, small, ibtn, err, banner, empty, page, sheet, push, pop, replace, draw, top, openSheet, closeSheet, closeAll, openReport} from './p4x.js';
+import {REG, st, U, S, online, first, face, ls, act, btn, ghost, small, ibtn, err, banner, empty, page, sheet, push, pop, popWhile, replace, draw, top, openSheet, closeSheet, closeAll, openReport} from './p4x.js';
 import * as X from './p5x.js';
 import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 
@@ -65,7 +65,10 @@ REG.clicks.clhback = async () => {
   grab(); pop();
 };
 REG.clicks.clhclose = async () => { const t = top(); grab(); if (cs.hdirty && !(await confirmDialog({ title: 'Discard this event?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; leaveHost(); };
-function leaveHost() { destroyPin(); cs.hf = null; cs.hedit = null; cs.hdirty = false; while (st.stack.length && ['clh1', 'clh2', 'clh3', 'clreview', 'cledit', 'clrules'].includes(top().p)) pop(); }
+const HOST_PAGES = ['clh1', 'clh2', 'clh3', 'clreview', 'cledit', 'clrules'];
+// v4.2.4: all the event pages come off together and the page below is drawn once. Popping them one by one redrew each
+// step page after its form was cleared, which threw and left the screen stuck on "Publishing…".
+function leaveHost() { destroyPin(); cs.hf = null; cs.hedit = null; cs.hdirty = false; popWhile(t => HOST_PAGES.includes(t.p)); }
 
 // ---------------- step 1: what ----------------
 REG.views.clh1 = () => {

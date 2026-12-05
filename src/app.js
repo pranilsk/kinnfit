@@ -21,7 +21,7 @@ import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.3';
+const VERSION = '4.2.4';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -950,9 +950,12 @@ let layerOpener=null;
 function renderLayer(){
   const L=$('#layer'), had=!!L.firstElementChild;
   L.innerHTML=sheetHTML(); bindLayerForms();
+  // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
+  // the sheet layer goes on top of it and the page waits behind until the sheet closes.
+  try{const kp=document.getElementById('k3page'),kl=document.getElementById('k3layer'),over=!!(L.firstElementChild&&kp&&kp.firstElementChild);L.classList.toggle('over-k3',over);if(over)L.inert=false;if(kl)kl.inert=over;}catch(e){}
   const sh=L.querySelector('.sheet,.k-page');
   // A full-screen settings page makes the screen behind it inert, so keyboard focus and screen readers stay inside it.
-  try{const full=!!L.querySelector('.k-page');const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
+  try{const kp=document.getElementById('k3page'),full=!!L.querySelector('.k-page')||!!(kp&&kp.firstElementChild);const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
   if(sh&&!had){layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
   else if(!sh&&had){const o=layerOpener;layerOpener=null;if(o&&o.isConnected&&o.focus&&!view.sheet){try{o.focus({preventScroll:true});}catch(e){}}}
 }
@@ -2080,6 +2083,8 @@ let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
+  // v4.2.4: a post open on top of a full-screen page closes first, the same as Esc.
+  if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
   if(P4.isOpen()){P4.back();armBack();return;}
   if(P3.isOpen()){P3.back();armBack();return;}
   if(view.confirm||view.sheet||view.fmenu||view.hmenu){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}

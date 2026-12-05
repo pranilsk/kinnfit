@@ -119,7 +119,7 @@ function about(c){
   return page('About and legal',`
     <div class="k-list">${['terms','privacy','guidelines'].map(d=>`<button type="button" class="k-row is-link" data-act="k4" data-k4="legal" data-doc="${d}"><span class="k-row-main">${{terms:'Terms of Use',privacy:'Privacy Policy',guidelines:'Community guidelines'}[d]}</span><span class="k-row-end">${icon('chevron',20)}</span></button>`).join('')}
     <a class="k-row is-link" href="maplibre-LICENSE.txt" target="_blank" rel="noopener"><span class="k-row-main">Licences<small>MapLibre GL and OpenFreeMap</small></span><span class="k-row-end">${icon('chevron',20)}</span></a></div>
-    <section class="k-card"><b>What’s new</b><span class="k-help">Version ${esc(c.version)}: maps show again, no flicker on Kin, faster opening and less lag, a bio and link on your profile, post and crew counts, posts on other people’s profiles (private accounts show a lock), 24-hour stories, and posts that stay on your profile.</span></section>
+    <section class="k-card"><b>What’s new</b><span class="k-help">Version ${esc(c.version)}: publishing an event no longer gets stuck, club chats are in Chats, posts open on top of profiles, bigger buttons and text, maps show again, no flicker on Kin, faster opening and less lag, a bio and link on your profile, post and crew counts, posts on other people’s profiles (private accounts show a lock), 24-hour stories, and posts that stay on your profile.</span></section>
     <p class="k-help k-center">KinnFit v${esc(c.version)}</p>`,'back');
 }
 
