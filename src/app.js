@@ -22,7 +22,7 @@ import {morph} from './ui4/core/morph.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.5';
+const VERSION = '4.2.6';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -952,7 +952,7 @@ function renderLayer(){
   const L=$('#layer'), had=!!L.firstElementChild;
   // v4.2.5: an open post is updated in place (its forms use document-level handlers), so sending a comment does not
   // redraw the photo or drop the keyboard. Every other sheet is drawn fresh as before.
-  const html=sheetHTML(); const pf=L.querySelector('.k-postpage form[data-uid]');if(had&&view.sheet&&view.sheet.type==='k2post'&&pf&&pf.dataset.uid===view.sheet.uid&&pf.dataset.id===view.sheet.id&&html.indexOf('k-postpage')>0){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
+  const html=sheetHTML(); const pf=L.querySelector('form.k-composer[data-uid]'),pt=view.sheet&&view.sheet.type,same=had&&(pt==='k2post'&&L.querySelector('.k-postpage')&&html.indexOf('k-postpage')>0||pt==='cmts'&&L.querySelector('.k-cmtsheet')&&html.indexOf('k-cmtsheet')>0);if(same&&pf&&pf.dataset.uid===view.sheet.uid&&pf.dataset.id===view.sheet.id){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
   bindLayerForms();
   // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
   // the sheet layer goes on top of it and the page waits behind until the sheet closes.
@@ -2265,7 +2265,7 @@ document.addEventListener('click',async e=>{
   if(a==='tmrreset'){if(tmr){tmr.running=false;tmr.acc=0;stopTmrIv();renderLayer();}return;}
   if(a==='notifopen'){const n=(social.notifs||[]).find(x=>x.id===b.dataset.id);if(!n)return;if(P6.openNotice(n)){render();return;}
     if(n.kind==='reaction'&&n.ref){loadMyEvents(true);view.sheet={type:'reactors',uid:U.uid,id:n.ref};renderLayer();}
-    else if(n.kind==='comment'&&n.ref){const own=(social.myEv||{})[n.ref]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===n.ref);const ouid=own?U.uid:((social.feed||[]).find(x=>x.id===n.ref)||{}).uid||U.uid;view.sheet={type:'cmts',uid:ouid,id:n.ref};renderLayer();loadComments(ouid,n.ref);}
+    else if(n.kind==='comment'&&n.ref){const own=(social.myEv||{})[n.ref]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===n.ref);const ouid=own?U.uid:((social.feed||[]).find(x=>x.id===n.ref)||{}).uid||U.uid;view.sheet={type:'k2post',uid:ouid,id:n.ref};renderLayer();loadComments(ouid,n.ref);}
     else if(n.kind==='plan'){const cid=n.ref&&n.ref.startsWith('chat:')?n.ref.slice(5):null;if(cid&&social.chats.find(c=>c.id===cid))openChat(cid);else{view.tab='chats';render();}}
     else if(n.kind==='partnered'){view.tab='couple';onTabEnter();render();}
     else if(n.kind==='partner'){if(social.partnerReq){window.scrollTo(0,0);const el=document.querySelector('.couplecard');if(el){el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600);}}else toast('That request was already answered.');}
@@ -2466,7 +2466,7 @@ function handleGo(g){
   if(k==='chat'&&ok(p[1])){ view.tab='chats';normTab();render();
     // Wait (up to 4 s) for the chat list on a cold start, so the header shows the right name.
     let n=0; const go=()=>{ if(social.chats.find(c=>c.id===p[1])||++n>20) openChat(p[1]); else setTimeout(go,200); }; go(); }
-  else if(k==='post'&&ok(p[1])&&ok(p[2])){ view.tab='home';normTab();render();view.sheet={type:'cmts',uid:p[1],id:p[2]};renderLayer();loadComments(p[1],p[2]); }
+  else if(k==='post'&&ok(p[1])&&ok(p[2])){ view.tab='home';normTab();render();view.sheet={type:'k2post',uid:p[1],id:p[2]};renderLayer();loadComments(p[1],p[2]); }
   else if(k==='today'){ view.tab='today';normTab();render();window.scrollTo(0,0); }
   else if(k==='people'){ view.tab='friends';normTab();render();window.scrollTo(0,0); }
   else if(k==='hud'&&ok(p[1])){ openHudById(p[1]); }

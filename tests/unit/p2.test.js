@@ -76,7 +76,9 @@ test('post footer reads "N reactions · N comments"; a photo post has no "Shared
   const ev = { uid: 'u1', id: 'e1', name: 'Bob', at: 1, nc: 5, photo: 'data:image/jpeg;base64,x', text: 'Shared a moment 📸', reactions: { a: '🔥', b: '👏' } };
   const h = F.feedCardHTML(ev, o);
   assert.match(h, />2 reactions<\/summary>/);
-  assert.match(h, /data-k2="post"[^>]*>5 comments<\/button>/);
+  // v4.2.6 (owner's request): on a feed card, "N comments" opens the comments sheet; inside the post page it stays on the post.
+  assert.match(h, /data-k2="cmts"[^>]*>5 comments<\/button>/);
+  assert.match(F.feedCardHTML(ev, { ...o, inDetail: true }), /data-k2="post"[^>]*>5 comments<\/button>/);
   assert.ok(!h.includes('Shared a moment'));
   assert.ok(!h.includes('k-posttext'));
   const cap = F.feedCardHTML({ ...ev, text: 'Sunday 10k', nc: 1 }, o);

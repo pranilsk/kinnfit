@@ -211,19 +211,22 @@ export async function react(uid,id,em){
 function refreshViews(){ A.render(); const t=view().sheet&&view().sheet.type; if(t==='k2post'||t==='reactors') A.renderLayer(); if(st) paintStory(); }
 
 // ---------------- post detail and comments ----------------
-export function openPost(uid,id){
+// type 'cmts' (v4.2.6): only the comments, in a sheet from the bottom; 'k2post': the full post page.
+// The full post page and the comments sheet both show the comments, so comment actions work in either.
+const onPost=sh=>!!sh&&(sh.type==='k2post'||sh.type==='cmts');
+export function openPost(uid,id,type){
   const k=K(); k.cOpen=null; k.draft=''; k.err='';
   const ev=findEv(uid,id);
-  view().sheet={type:'k2post',uid,id,ev:ev||undefined,gone:false};
+  view().sheet={type:type==='cmts'?'cmts':'k2post',uid,id,ev:ev||undefined,gone:false};
   A.renderLayer(); A.loadComments(uid,id);
-  if(!ev) A.fb.get(`public/${uid}/events/${id}`).then(d=>{const sh=view().sheet;if(!sh||sh.type!=='k2post'||sh.id!==id)return;if(d){sh.ev=Object.assign({uid,id},d);}else sh.gone=true;A.renderLayer();}).catch(()=>{const sh=view().sheet;if(sh&&sh.type==='k2post'){sh.gone=true;A.renderLayer();}});
+  if(!ev) A.fb.get(`public/${uid}/events/${id}`).then(d=>{const sh=view().sheet;if(!sh||(sh.type!=='k2post'&&sh.type!=='cmts')||sh.id!==id)return;if(d){sh.ev=Object.assign({uid,id},d);}else sh.gone=true;A.renderLayer();}).catch(()=>{const sh=view().sheet;if(onPost(sh)&&sh.id===id){sh.gone=true;A.renderLayer();}});
 }
-function detailHTML(s){
+function detailHTML(s,sheetOnly){
   const k=K(), ev=findEv(s.uid,s.id)||s.ev;
   if(!ev||s.gone) return F.postGoneHTML();
   const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
   const mine=s.uid===U().uid;
-  return F.postDetailHTML({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago,owner:mine,
+  return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago,owner:mine,
     cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft});
 }
 export async function postComment(form){
@@ -254,7 +257,7 @@ export async function postComment(form){
   }catch(e){ const l=A.cmtCache()[key]; if(l){const i=l.indexOf(mineC); if(i>=0) l.splice(i,1);} if(!k.draft) k.draft=text; k.err='Couldn’t post your comment. Your text is kept. Try again.'; A.renderLayer(); focusComposer(); }
   A.busyEnd(bk);
 }
-function scrollCommentsEnd(){ requestAnimationFrame(()=>{const p=document.querySelector('#layer .k-postpage'),l=p&&p.querySelector('.k-cmtlist');if(l&&l.lastElementChild){try{l.lastElementChild.scrollIntoView({block:'nearest'});}catch(e){}}}); }
+function scrollCommentsEnd(){ requestAnimationFrame(()=>{const sc=document.querySelector('#layer .k-cmtscroll');if(sc){sc.scrollTop=sc.scrollHeight;return;}const l=document.querySelector('#layer .k-cmtlist');if(l&&l.lastElementChild){try{l.lastElementChild.scrollIntoView({block:'nearest'});}catch(e){}}}); }
 function focusComposer(){ setTimeout(()=>{const i=document.getElementById('k2cin');if(i){try{i.focus();}catch(e){}}},30); }
 function deleteComment(uid,id,cid){
   const k=K(), key='gone:'+cid;
@@ -481,7 +484,8 @@ export const audLabel=compositeAud=>F.compositeLabel(compositeAud);
 // ---------------- sheets router (called from app.js sheetHTML) ----------------
 export function sheetHTML(s){
   switch(s.type){
-    case 'k2post': case 'cmts': if(s.type==='cmts'&&!s.uid) return ''; return detailHTML(s);
+    case 'k2post': return detailHTML(s);
+    case 'cmts': if(!s.uid) return ''; return detailHTML(s,true);
     case 'k2menu': return menuHTML(s);
     case 'k2aud': return F.changeAudienceHTML(s.aud,{closeCount:closeCount(),friendCount:SO().friends.length});
     case 'k2cap': return F.editCaptionHTML(s);
@@ -511,6 +515,7 @@ export async function click(name,b,e){
     case 'feedretry': k.err=false; SO().feedLoaded=false; feedAt=0; A.render(); return;
     case 'react': react(d.uid,d.id,d.e); return;
     case 'post': if(st) closeStory(true); openPost(d.uid,d.id); return;
+    case 'cmts': if(st) closeStory(true); openPost(d.uid,d.id,'cmts'); return;
     case 'menu': openMenu(d.uid,d.id); return;
     case 'reactors': { if(st) closeStory(true); const ev=findEv(d.uid,d.id)||{}; view().sheet={type:'reactors',uid:d.uid,id:d.id,tab:d.tab==='seen'?'seen':'reactions'}; if(d.uid===U().uid) A.ls.set('kinn-rx-'+U().uid,JSON.stringify(A.rxKeys().slice(-500))); loadReactorNames(ev); A.renderLayer(); A.render(); return; }
     case 'rtab': if(sh&&sh.type==='reactors'){sh.tab=d.v;A.renderLayer();} return;
@@ -547,10 +552,10 @@ export async function click(name,b,e){
     case 'cmtmore': k.cOpen=k.cOpen===d.cid?null:d.cid; A.renderLayer(); return;
     case 'cmtshow': k.cShow.add(d.cid); A.renderLayer(); return;
     case 'cmthide': k.cHide.add(d.cid); k.cShow.delete(d.cid); k.cOpen=null; A.renderLayer(); A.toast('Comment hidden.'); return;
-    case 'cmtdel': if(sh&&sh.type==='k2post') deleteComment(sh.uid,sh.id,d.cid); return;
-    case 'cmtreport': if(sh&&sh.type==='k2post') A.openCommentReport(sh.uid,sh.id,d.cid); return;
+    case 'cmtdel': if(onPost(sh)) deleteComment(sh.uid,sh.id,d.cid); return;
+    case 'cmtreport': if(onPost(sh)) A.openCommentReport(sh.uid,sh.id,d.cid); return;
     case 'cmtblock': A.openBlock(d.uid); return;
-    case 'cmtretry': if(sh&&sh.type==='k2post'){delete A.cmtCache()[sh.uid+'/'+sh.id];A.renderLayer();A.loadComments(sh.uid,sh.id);} return;
+    case 'cmtretry': if(onPost(sh)){delete A.cmtCache()[sh.uid+'/'+sh.id];A.renderLayer();A.loadComments(sh.uid,sh.id);} return;
     // Close friends
     case 'closeopen': view().sheet={type:'k2close'}; A.renderLayer(); return;
     case 'closetoggle': setClose(d.uid,!(S().closeFriends||[]).includes(d.uid)); return;

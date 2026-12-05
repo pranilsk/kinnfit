@@ -51,7 +51,8 @@ test('C1: the comment is added and the box cleared before the server write, and 
   assert.ok(body.includes('if(i>=0) l.splice(i,1);} if(!k.draft) k.draft=text;'), 'taken back on failure; newer typing is kept');
 });
 test('C2: only the same open post is updated in place, so the photo and the keyboard stay', () => {
-  assert.ok(src('app.js').includes("view.sheet.type==='k2post'&&pf&&pf.dataset.uid===view.sheet.uid&&pf.dataset.id===view.sheet.id&&html.indexOf('k-postpage')>0){try{morph(L,html);}"));
+  // v4.2.6: the comments sheet ('cmts') is updated in place the same way as the post page.
+  assert.ok(src('app.js').includes("same=had&&(pt==='k2post'&&L.querySelector('.k-postpage')&&html.indexOf('k-postpage')>0||pt==='cmts'&&L.querySelector('.k-cmtsheet')&&html.indexOf('k-cmtsheet')>0);if(same&&pf&&pf.dataset.uid===view.sheet.uid&&pf.dataset.id===view.sheet.id){try{morph(L,html);}"));
 });
 test('C3: sending while comments are loading still shows the comment; a second send while one is sending says so', () => {
   const p = src('ui4/p2.js');

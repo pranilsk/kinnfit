@@ -1,3 +1,9 @@
+UPDATING TO v4.2.6 (comments open in their own sheet)
+Rules publish: no. No new indexes. Includes everything in v4.2.5.
+1. Upload the site zip (kinnfit-v4.2.6-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).
+2. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.2.6.
+If something goes wrong: upload the v4.2.5 site again.
+
 UPDATING TO v4.2.5 (text box sits on the keyboard, comments show at once)
 Rules publish: no. No new indexes. Includes everything in v4.2.4.
 1. Upload the site zip (kinnfit-v4.2.5-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).

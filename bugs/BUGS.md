@@ -123,6 +123,22 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 
 Standing checks passed: browser API key is referrer-restricted to kinnfit.com (other referrers and no referrer are blocked); admin email matches in rules and config. App Check still off.
 
+### BUG-003: Old comment sender in app.js looks unused
+- Severity: low
+- Found by: code-reviewer, 2026-12-05 (v4.2.6 review)
+- Repro: `src/app.js` around line 1316, the old `postComment` still re-renders only for sheet type `'cmts'`; comments are now sent by `P2.postComment` in `src/ui4/p2.js`
+- Expected: one comment sender
+- Actual: an old copy remains that looks unreachable
+- Status: open (confirm nothing calls it, then remove it)
+
+### BUG-004: Other sheets with a text box on the see-through iPhone keyboard
+- Severity: low
+- Found by: code-reviewer, 2026-12-05 (v4.2.6 review)
+- Repro: on iOS 26, open a tall sheet with a text field (log composer, edit caption, shout-out note) and type
+- Expected: the sheet fits above the keyboard, and nothing from the page shows through the keyboard
+- Actual: not checked on a real iPhone; v4.2.6 fits only the comments sheet to the keyboard (`html.kb-open .k-cmtback`), other sheets keep the v4.2.5 behaviour
+- Status: open (check on an iPhone; if needed, apply the same fit and fill to `.sheet-back` with a `max-height` on `.sheet`)
+
 ## Fixed
 
 _None yet._

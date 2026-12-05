@@ -2,6 +2,21 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.6 - Comments open in their own sheet (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Tapping Comment opens just the comments** in a sheet that slides up from the bottom, with a Comments title, a count, an X to close and the comment box at its foot. The post page no longer opens behind it, so you don't see a different post while typing. Tapping the post itself still opens the full post.
+- **Nothing shows through the iPhone keyboard:** on iOS 26 the keyboard is see-through, and the feed behind it showed through and looked broken. The sheet and open pages now paint their background behind the keyboard.
+- A new comment scrolls into view at the bottom of the sheet.
+
+### Technical
+- `feed.js`: new `commentsSheetHTML` (shares `cmtParts` with `postDetailHTML`); the feed card Comment button opens `cmts`, inside the post page it stays `post`.
+- `p2.js`: `openPost(uid,id,type)` opens the `cmts` sheet or the `k2post` page; comment notifications and post links still open the full post. `app.js` `renderLayer()` also updates an open comments sheet in place, so the box and keyboard stay.
+- `style.css`: the sheet is a fixed-height column (list scrolls, box stays), fits the visible area when the keyboard is open, and its `::after` and `html.kb-open .k-page` paint below the visible area.
+- From the code review: Delete, Report and Retry on a comment work in the sheet too (they only worked on the post page); only the comments sheet moves with the keyboard, so other sheets are unchanged; dark full-screen pages paint dark under the keyboard and see-through pages are left alone; the sheet keeps the notch safe areas, and its fill under the keyboard covers the full width on iPad. Two follow-ups logged as BUG-003 and BUG-004.
+- Tests: `tests/unit/comments426.test.js` (6, including a behaviour test of Delete, Report and Retry in the sheet); `p2.test.js` and `keyboard425.test.js` updated for the new Comment button and in-place update. Checked on the local stand-in at 375 x 812 with a simulated keyboard; not yet checked on a real iPhone.
+
 ## 4.2.5 - Text box sits on the keyboard, comments show at once (5 Dec 2026; branch feature/ui-v2-polish)
 Rules publish needed: no. No data or rules changes.
 

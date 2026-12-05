@@ -177,7 +177,7 @@ export function feedCardHTML(ev,o){
       <span class="k-postwho"><b>${esc(mine?'You':ev.name)}</b><span class="k-postmeta">${esc(o.when(ev.at))} · ${audBadge(a)}</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="menu" ${id} aria-label="More options for this post" aria-haspopup="dialog">${icon('more',24)}</button></header>
     ${body(ev)}
-    <div class="k-postfoot k-postacts">${reactBar(ev,o)}<span class="k-postdot" aria-hidden="true">·</span><button type="button" class="k-postcount" data-act="k2" data-k2="post" ${id}>${countLabel(nc,'comment','comments','Comment')}</button></div></article>`;
+    <div class="k-postfoot k-postacts">${reactBar(ev,o)}<span class="k-postdot" aria-hidden="true">·</span><button type="button" class="k-postcount" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id}>${countLabel(nc,'comment','comments','Comment')}</button></div></article>`;
 }
 
 // ---------- sheets ----------
@@ -235,7 +235,8 @@ export function commentHTML(c,o){
   if(!mineC){ acts.push(`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtreport"${d}>Report</button>`,`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmthide"${d}>Hide</button>`,`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtblock"${d} data-uid="${esc(c.from)}">Block</button>`); }
   return `<li class="k-cmt">${o.face(c.from,c.name||'Friend')}<div class="k-cmt-main"><div class="k-cmt-bubble"><b>${esc(mineC?'You':c.name||'A friend')}</b> ${esc(mineC?c.text:o.mask(c.text))}</div><span class="k-postmeta">${esc(o.when(c.at))}</span>${open?`<div class="k-cmt-actions">${acts.join('')}</div>`:''}</div><button type="button" class="k-iconbtn" data-act="k2" data-k2="cmtmore"${d} aria-expanded="${open}" aria-label="Comment options">${icon('more',22)}</button></li>`;
 }
-export function postDetailHTML(o){
+// v4.2.6: the comment list and the comment box are shared by the full post page and the comments sheet.
+function cmtParts(o){
   const ev=o.ev;
   let list;
   if(o.cmts===undefined) list=`<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line" style="width:70%"></div>`;
@@ -244,8 +245,17 @@ export function postDetailHTML(o){
   else list=`<ul class="k-cmtlist">${o.cmts.map(c=>commentHTML(c,o)).join('')}</ul>`;
   const composer=o.online?`<form class="k-composer" data-k2form="comment" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" novalidate>${o.err?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(o.err)}</span></span>`:''}<div class="k-composer-row"><label class="k-sr" for="k2cin">Write a comment</label><input class="k-input" id="k2cin" name="text" maxlength="280" autocomplete="off" placeholder="${o.owner?'Reply…':'Add a comment…'}" value="${esc(o.draft||'')}"${o.err?' aria-invalid="true"':''}><button type="submit" class="k-iconbtn k-send" aria-label="Send comment">${icon('send',22)}</button></div></form>`
     :`<div class="k-composer"><div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main">Needs internet to comment.</span></div></div>`;
+  return {list,composer};
+}
+export function postDetailHTML(o){
+  const ev=o.ev, {list,composer}=cmtParts(o);
   return `<div class="k-page k-postpage" role="dialog" aria-modal="true" aria-labelledby="kpt"><header class="k-page-head"><button type="button" class="k-iconbtn" data-act="closesheet" aria-label="Back">${icon('back',24)}</button><h1 id="kpt" tabindex="-1">Post</h1></header>
-    <div class="k-page-body">${feedCardHTML(ev,Object.assign({},o,{myUid:o.myUid}))}<h2 class="k-group-title">Comments</h2>${list}</div>${composer}</div>`;
+    <div class="k-page-body">${feedCardHTML(ev,Object.assign({},o,{myUid:o.myUid,inDetail:true}))}<h2 class="k-group-title">Comments</h2>${list}</div>${composer}</div>`;
+}
+// v4.2.6: tapping Comment on a post opens only its comments, in a sheet from the bottom, with the box at its foot.
+export function commentsSheetHTML(o){
+  const {list,composer}=cmtParts(o), n=Array.isArray(o.cmts)?o.cmts.filter(c=>!c.pending).length:0;
+  return `<div class="sheet-back k-cmtback" data-act="closesheet"><div class="sheet k-cmtsheet" role="dialog" aria-modal="true" aria-labelledby="k2ct"><span class="grab" aria-hidden="true"></span><header class="k-cmthead"><h2 id="k2ct" tabindex="-1">Comments${n?` <span class="k-cmtcount">${n}</span>`:''}</h2><button type="button" class="k-iconbtn" data-act="closesheet" aria-label="Close comments">${icon('close',22)}</button></header><div class="k-cmtscroll">${list}</div>${composer}</div></div>`;
 }
 export function postGoneHTML(){
   return `<div class="k-page" role="dialog" aria-modal="true" aria-labelledby="kpt"><header class="k-page-head"><button type="button" class="k-iconbtn" data-act="closesheet" aria-label="Back">${icon('back',24)}</button><h1 id="kpt" tabindex="-1">Post</h1></header><div class="k-page-body"><section class="k-empty"><span class="k-empty-ic" aria-hidden="true">${icon('search',32)}</span><h2>This isn’t available any more</h2><p>This post may have been deleted, or you may no longer have access to it.</p><button type="button" class="k-btn k-btn--primary" data-act="closesheet">Back</button></section></div></div>`;

@@ -2628,3 +2628,19 @@ html.kb-open .k-sheet{bottom:var(--kbh,0px);max-height:calc(var(--vvh,100dvh) - 
 html.kb-open #k3layer .k-sheet{max-height:calc(var(--vvh,100dvh) - 24px)}
 /* A comment that is still sending */
 .k-cmt.is-pending .k-cmt-bubble{opacity:.7}
+
+/* ===== v4.2.6: comments in a sheet from the bottom; nothing shows through the see-through iOS 26 keyboard ===== */
+.k-cmtsheet{display:flex;flex-direction:column;height:min(78dvh,640px);max-height:none;padding:0;overflow:visible;position:relative}
+.k-cmthead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--kf-s8);padding:2px max(8px,env(safe-area-inset-right,0px)) 6px max(20px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--kf-separator)}
+.k-cmthead h2{margin:0;font:700 1.0625rem/1.2 var(--kf-font-display)}
+.k-cmtcount{color:var(--kf-label-3);font-weight:600}
+.k-cmtscroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px))}
+.k-cmtsheet .k-composer{position:static;flex:none;background:var(--kf-bg)}
+/* The sheet carries on below its bottom edge, so a keyboard you can see through shows the sheet, not the feed behind. */
+.k-cmtsheet::after{content:"";position:absolute;left:0;right:0;top:100%;height:100vh;background:inherit;box-shadow:0 0 0 100vmax var(--kf-bg);clip-path:inset(0 -100vmax -100vmax -100vmax);pointer-events:none}
+html.kb-open .k-cmtback{top:var(--vvt,0px);bottom:auto;height:var(--vvh,100dvh)}
+html.kb-open .k-cmtsheet{height:min(78dvh,640px,calc(var(--vvh,100dvh) - 16px))}
+html.kb-open .k-cmtsheet .k-composer{padding-bottom:var(--k-sp-2)}
+/* Full-screen pages paint their background past their edges while the keyboard is up, for the same reason. */
+html.kb-open .k-page:not(.k3-dark):not(.k7-repbase){box-shadow:0 0 0 100vmax var(--k-bg)}
+html.kb-open .k-page.k3-dark{box-shadow:0 0 0 100vmax var(--kf-imm-bg)}
