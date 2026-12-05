@@ -62,7 +62,7 @@ function myXp() {
   const Sx = S(), keys = G.dayKeys(today(), 180), w = G.workoutSeries(keys, Sx.sessions || [], Sx.acts || []), wOn = {};
   w.forEach(p => { wOn[p.k] = p.v; });
   const now = G.xpFrom({ keys, logged: k => A().activeOn(k), workoutsOn: k => wOn[k] || 0 }), st0 = Sx.xp || (Sx.xp = { best: 0, seen: 0 }), best = G.bestXp(st0.best, now);
-  if (best > st0.best && Sx.olderDone) { st0.best = best; A().saveUser({ xp: { best, seen: st0.seen } }); }
+  if (best > st0.best && Sx.olderDone) { st0.best = best; setTimeout(() => A().saveUser({ xp: { best, seen: st0.seen } }), 0); } // saved after the redraw (v4.2.7)
   return best;
 }
 export function levelUpCard() {

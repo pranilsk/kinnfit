@@ -20,9 +20,10 @@ import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
+import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.6';
+const VERSION = '4.2.7';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -584,7 +585,12 @@ function weekMinutes(){
   S.acts.forEach(a=>{if(a.date>=from) m+=a.min;});
   return m;
 }
-function activeOn(k){return !!((S.food[k]&&S.food[k].length)||S.weights[k]!=null||S.sessions.some(s=>s.date===k&&s.sets.length)||S.acts.some(a=>a.date===k));}
+// v4.2.7 speed: a redraw asks "was this day active?" for up to 180 days several times (streak, pass, XP, starter card).
+// Scanning every workout and activity for each day made one redraw take seconds on a phone with months of logs, so during a
+// redraw the days with a workout or activity are listed once. Outside a redraw it reads the logs directly, as before.
+let inRender=0, actIdx=null;
+function actDays(){if(!actIdx){actIdx=new Set();S.sessions.forEach(s=>{if(s.sets.length)actIdx.add(s.date);});S.acts.forEach(a=>actIdx.add(a.date));}return actIdx;}
+function activeOn(k){return !!((S.food[k]&&S.food[k].length)||S.weights[k]!=null||(inRender?actDays().has(k):(S.sessions.some(s=>s.date===k&&s.sets.length)||S.acts.some(a=>a.date===k))));}
 function activity(){
   let last=''; for(let i=0;i<180;i++){const k=addDays(today(),-i);if(activeOn(k)){last=k;break;}}
   let streak=0, k=activeOn(today())?today():addDays(today(),-1);
@@ -916,7 +922,7 @@ function sheetHTML(){
       <label class="label" for="pn">First name</label><input class="input" id="pn" value="${esc(p.name)}" maxlength="40" required>${s.type==='profile'?`<label class="label" for="pbio">Bio (optional)</label><textarea class="input k-biofield" id="pbio" maxlength="150" rows="2" placeholder="For example: Morning runner, learning to lift" aria-describedby="pbioh">${esc(S.bio||'')}</textarea><label class="label" for="plink">Link (optional)</label><input class="input" id="plink" type="text" inputmode="url" maxlength="100" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yoursite.com" value="${esc(S.link||'')}" aria-describedby="pbioh"><span class="small-note" id="pbioh">Anyone who opens your profile can see your bio and link.</span>`:''}
       <div class="grid2"><div><label class="label" for="pdob">Date of birth</label><input class="input" id="pdob" type="date" value="${p.dob||S.pendingDob||ls.get('kinn-dob')||''}" min="1925-01-01" required></div>
       <div><label class="label" for="ps">Sex (for the formula)</label><select class="input" id="ps"><option value="m" ${p.sex==='m'?'selected':''}>Male</option><option value="f" ${p.sex==='f'?'selected':''}>Female</option></select></div></div>
-      <div class="grid2"><div><label class="label" for="ph">Height (cm)</label><input class="input" id="ph" inputmode="numeric" value="${p.height}" required></div><div><label class="label" for="pw">Weight (kg)</label><input class="input" id="pw" inputmode="decimal" value="${p.weight}" required></div></div>
+      ${heightField({id:'ph',value:p.height,inputCls:'input',labelCls:'label'})}<div><label class="label" for="pw">Weight (kg)</label><input class="input" id="pw" inputmode="decimal" value="${p.weight}" required></div>
       <label class="label" for="pact">How active are you?</label><select class="input" id="pact">${ACTIVITY.map((a,i)=>`<option value="${i}" ${p.activity==i?'selected':''}>${a[0]}</option>`).join('')}</select>
       <label class="label" for="pg">Goal</label><select class="input" id="pg">${GOALS.map(g=>`<option value="${g[0]}" ${p.goal===g[0]?'selected':''}>${g[1]}</option>`).join('')}</select>
       <label class="label" for="ptw">Target weight in kg (optional)</label><input class="input" id="ptw" inputmode="decimal" placeholder="For example 78" value="${p.targetWeight||''}">
@@ -1378,7 +1384,7 @@ const STARTER=[
 const STARTER_N=3, STARTER_DAYS=21;
 function cnt(k){return ((S.flags||{}).c||{})[k]||0;}
 // Highest count reached, so deleting an achievement or unfriending doesn't take ticks away.
-function keepBest(k,n){const b=cnt('best_'+k);if(n>b&&b<STARTER_N){const v=Math.min(n,STARTER_N);S.flags=S.flags||{};S.flags.c=S.flags.c||{};S.flags.c['best_'+k]=v;saveUser({flags:{c:{['best_'+k]:v}}});}return Math.max(n,b);}
+function keepBest(k,n){const b=cnt('best_'+k);if(n>b&&b<STARTER_N){const v=Math.min(n,STARTER_N);S.flags=S.flags||{};S.flags.c=S.flags.c||{};S.flags.c['best_'+k]=v;setTimeout(()=>saveUser({flags:{c:{['best_'+k]:v}}}),0);}return Math.max(n,b);} // saved after the redraw, so the save can't start another redraw inside this one
 function bumpC(k,perDay){if(!U||!S||deleting)return;S.flags=S.flags||{};const c=S.flags.c=S.flags.c||{};if((c[k]||0)>=STARTER_N)return;const patch={};if(perDay){if(c[k+'_d']===today())return;c[k+'_d']=today();patch[k+'_d']=c[k+'_d'];}c[k]=(c[k]||0)+1;patch[k]=c[k];saveUser({flags:{c:patch}});}
 function starterCount(k){switch(k){
   case 'meal':{let n=0;Object.keys(S.food).forEach(d=>{n+=new Set((S.food[d]||[]).map(e=>e.slot)).size;});return n;}
@@ -2112,7 +2118,8 @@ function setHTML(el,html){
 }
 // Changes the redraw itself makes after drawing (saved field text, the map, focus marks) are part of the redraw, not outside edits.
 function settleHTML(el){ if(el&&el.__mo){ el.__mo.takeRecords(); el.__dirty=false; } }
-function render(){
+function render(){ inRender++; actIdx=null; try{ renderNow(); } finally { inRender--; actIdx=null; } }
+function renderNow(){
   applyTheme(); normTab();
   const app=$('#app'), snap=captureInputs(app), tabs=$('#tabs');
   if(view.screen==='app'){
@@ -2197,7 +2204,7 @@ function bindLayerForms(){
   const wtm=$('#wtime'); if(wtm&&!wtm.dataset.fmt){wtm.dataset.fmt='1';wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}
   const pf=$('#pform'); if(pf){pf.addEventListener('submit',e=>{e.preventDefault();
     const dob=$('#pdob').value; const p={name:$('#pn').value.trim().slice(0,40),dob:dob,age:dob&&validDay(dob)?ageOn(dob):NaN,sex:$('#ps').value,height:num($('#ph').value),weight:num($('#pw').value),activity:parseInt($('#pact').value,10),goal:$('#pg').value,targetWeight:num($('#ptw').value)||null,pace:(S.profile&&S.profile.goal===$('#pg').value&&S.profile.pace)||null};
-    const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height in centimetres, for example 175.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
+    const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height, between 120 and 230 cm (4 ft 0 in to 7 ft 6 in). For example 5 ft 9 in or 175 cm.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
     const lk=$('#plink')?cleanLink($('#plink').value):'';
     if(!err&&lk===null){$('#perr').textContent='Enter a web link that starts with https://, for example https://yoursite.com.';$('#plink').focus();return;}
     if(err){$('#perr').textContent=err;return;}
@@ -2348,6 +2355,7 @@ window.addEventListener('focus',checkNewDay);
 document.addEventListener('input',e=>{P1.input(e);P2.input(e);});
 document.addEventListener('change',e=>P1.input(e));
 try{watchKeyboard(window);}catch(e){} // v4.2.5: text boxes sit on the iPhone keyboard
+try{wireHeight(document,localStorage);}catch(e){} // v4.2.7: height in feet and inches
 document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k4form]');if(k)P1.submit(k.dataset.k4form,k,e);});
 document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k2form]');if(k)P2.submit(k.dataset.k2form,k,e);});
 document.addEventListener('submit',e=>{const f=e.target.closest&&e.target.closest('.cmtform');if(!f)return;e.preventDefault();const i=f.querySelector('.cmtin');postComment(f.dataset.uid,f.dataset.id,i.value,i);});

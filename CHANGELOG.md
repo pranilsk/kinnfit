@@ -2,6 +2,23 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.7 - Taps react at once on phones, quicker food logging, height in feet and inches (5 Dec 2026; branch fix/v4.2.7-speed-food-height)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Taps no longer freeze on phones.** Every redraw worked out your streak, pass, XP and starter checklist by scanning all your workouts and activities once for each of the last 180 days, several times over, and one tap could cause several redraws. With months of logs this took seconds on a phone (a PC is several times faster, so it felt instant there). On the test copy, adding a food went from 45 seconds of frozen screen to 13 ms; Track, + Glass, Food and Add food take 4 to 13 ms. Reactions and comments use the same redraw, so they are faster too.
+- **Log food opens food search straight away with the keyboard up.** It used to open the day first, then Add food opened search, and on phones the keyboard didn't open. Back from search shows the day.
+- **Food search shows nothing until you type** (with a hint, and Add your own dish and Quick add calories). Recent, Favourites and Mine still list your foods.
+- **Height in feet and inches** in setup and Edit profile, with a switch to cm. Height is still saved in cm; your choice of unit is remembered on the phone.
+
+### Technical
+- `app.js`: `render()` now wraps `renderNow()` and, during a redraw, `activeOn()` reads a set of active workout and activity days built once (`actDays()`); outside a redraw it reads the logs as before. `keepBest()` and `p6.js` `myXp()` save after the redraw (`setTimeout`), so a save can't start a redraw inside a redraw.
+- `ui4/core/format.js`: `addDays()` remembers answers (up to 20,000).
+- `ui4/p3.js` and `p3f.js`: Log food opens `search`; the search box is focused right after drawing, in the same tap (it was skipped on touch phones and done on a timer, which iPhone ignores).
+- New `ui4/core/height.js` (`heightField`, `wireHeight`, `ftInToCm`, `cmToFtIn`); the cm box stays in the form and is kept in step, so saving is unchanged.
+- From the code review (0 blockers): inches must be 0 to 11 (5 ft 14 in was saved as 6 ft 2 in; now the form asks again); the error names 4 ft 0 in as the lowest height (3 ft 11 in is 119 cm); only the visible height boxes are marked invalid; empty search no longer searches the whole list; the XP save reads the latest value when it runs.
+- Tests: `tests/unit/speed427.test.js` (10, including behaviour tests of the height boxes, the unit switch and the redraw wrapper resetting after an error). Measured with the browser profiler on the local stand-in; not yet checked on a real iPhone.
+
 ## 4.2.6 - Comments open in their own sheet (5 Dec 2026; branch feature/ui-v2-polish)
 Rules publish needed: no. No data or rules changes.
 
