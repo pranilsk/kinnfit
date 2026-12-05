@@ -233,13 +233,16 @@ export async function postComment(form){
   if(!online()){k.err='Needs internet to comment.';A.renderLayer();return;}
   if(A.hasBadWords(text)){k.err=A.BAD_MSG;A.renderLayer();focusComposer();return;}
   if(Date.now()-(k.lastC||0)<2000){k.err='You’re commenting fast. Wait a moment.';A.renderLayer();focusComposer();return;}
-  const bk='cm'+uid+id; if(!A.busyStart(bk)) return;
+  const bk='cm'+uid+id; if(!A.busyStart(bk)){k.err='Your last comment is still sending. Send this one in a moment.';A.renderLayer();focusComposer();return;}
   const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), path=`public/${uid}/events/${id}/comments/${cid}`;
+  // v4.2.5: the comment shows at once ("Sending…") and the box clears; the server write used to take 2 to 4 seconds first.
+  const key=uid+'/'+id, mineC={id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true};
+  {const c0=A.cmtCache(); if(!Array.isArray(c0[key])) c0[key]=[]; c0[key].push(mineC);} /* comments still loading: show it on its own */ k.draft=''; k.err=''; A.renderLayer(); scrollCommentsEnd();
   try{
     await A.fb.batch([{op:'set',path,data:{from:u.uid,name:first(A.myName()),text,at:A.fb.now()}},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]);
-    k.lastC=Date.now(); k.draft=''; k.err='';
+    k.lastC=Date.now(); mineC.pending=false;
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
-    const list=A.cmtCache()[uid+'/'+id]; if(list) list.push({id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now()});
+    const list=A.cmtCache()[key]; if(list&&!list.some(c=>c.id===cid)) list.push(mineC); // the list may have reloaded meanwhile
     const s=S(); s.myCmts=(s.myCmts||[]).concat([path]).slice(-300); A.saveUser({myCmts:A.fb.arrAdd(path)});
     if(uid!==u.uid){ A.sendNotif(uid,'cm_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:id}); A.pushSend({t:'cmt',owner:uid,ev:id,c:cid}); A.bumpC('react'); A.bumpStat('reacts'); }
     else {
@@ -248,9 +251,10 @@ export async function postComment(form){
       if(others.length) A.pushSend({t:'cmt',owner:uid,ev:id,c:cid,to:others});
     }
     A.render(); A.renderLayer(); focusComposer();
-  }catch(e){ k.err='Couldn’t post your comment. Your text is kept. Try again.'; A.renderLayer(); focusComposer(); }
+  }catch(e){ const l=A.cmtCache()[key]; if(l){const i=l.indexOf(mineC); if(i>=0) l.splice(i,1);} if(!k.draft) k.draft=text; k.err='Couldn’t post your comment. Your text is kept. Try again.'; A.renderLayer(); focusComposer(); }
   A.busyEnd(bk);
 }
+function scrollCommentsEnd(){ requestAnimationFrame(()=>{const p=document.querySelector('#layer .k-postpage'),l=p&&p.querySelector('.k-cmtlist');if(l&&l.lastElementChild){try{l.lastElementChild.scrollIntoView({block:'nearest'});}catch(e){}}}); }
 function focusComposer(){ setTimeout(()=>{const i=document.getElementById('k2cin');if(i){try{i.focus();}catch(e){}}},30); }
 function deleteComment(uid,id,cid){
   const k=K(), key='gone:'+cid;

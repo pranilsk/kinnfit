@@ -19,9 +19,10 @@ import * as SF from './ui4/safety.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
+import {watchKeyboard} from './ui4/core/keyboard.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.4';
+const VERSION = '4.2.5';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -949,7 +950,10 @@ function sheetHTML(){
 let layerOpener=null;
 function renderLayer(){
   const L=$('#layer'), had=!!L.firstElementChild;
-  L.innerHTML=sheetHTML(); bindLayerForms();
+  // v4.2.5: an open post is updated in place (its forms use document-level handlers), so sending a comment does not
+  // redraw the photo or drop the keyboard. Every other sheet is drawn fresh as before.
+  const html=sheetHTML(); const pf=L.querySelector('.k-postpage form[data-uid]');if(had&&view.sheet&&view.sheet.type==='k2post'&&pf&&pf.dataset.uid===view.sheet.uid&&pf.dataset.id===view.sheet.id&&html.indexOf('k-postpage')>0){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
+  bindLayerForms();
   // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
   // the sheet layer goes on top of it and the page waits behind until the sheet closes.
   try{const kp=document.getElementById('k3page'),kl=document.getElementById('k3layer'),over=!!(L.firstElementChild&&kp&&kp.firstElementChild);L.classList.toggle('over-k3',over);if(over)L.inert=false;if(kl)kl.inert=over;}catch(e){}
@@ -2343,6 +2347,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkNewD
 window.addEventListener('focus',checkNewDay);
 document.addEventListener('input',e=>{P1.input(e);P2.input(e);});
 document.addEventListener('change',e=>P1.input(e));
+try{watchKeyboard(window);}catch(e){} // v4.2.5: text boxes sit on the iPhone keyboard
 document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k4form]');if(k)P1.submit(k.dataset.k4form,k,e);});
 document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k2form]');if(k)P2.submit(k.dataset.k2form,k,e);});
 document.addEventListener('submit',e=>{const f=e.target.closest&&e.target.closest('.cmtform');if(!f)return;e.preventDefault();const i=f.querySelector('.cmtin');postComment(f.dataset.uid,f.dataset.id,i.value,i);});

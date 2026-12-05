@@ -2615,3 +2615,16 @@ a,button,input,select,textarea,label,summary,[data-act]{touch-action:manipulatio
 /* The Crew | Clubs switch buttons and the small + on your story keep their look but get a 44 px tap area. */
 .kf-seg-btn{min-height:44px}
 .k-story-plus::after{content:"";position:absolute;inset:-11px;border-radius:50%}
+
+/* ===== v4.2.5: text boxes sit on the phone keyboard (iPhone). ui4/core/keyboard.js sets html.kb-open, --vvh, --vvt, --kbh. ===== */
+/* Full-screen pages (chats, the post and its comments, settings) fit the part of the screen above the keyboard, so their list
+   scrolls and the text box stays right on top of the keyboard. The home-bar gap is dropped while the keyboard covers it. */
+html.kb-open .k-page{top:var(--vvt,0px);bottom:auto;height:var(--vvh,100dvh);padding-bottom:0}
+html.kb-open .k4-chatpage{height:var(--vvh,100dvh)}
+html.kb-open .k-composer{bottom:var(--kbh,0px);padding-bottom:var(--k-sp-2)}
+html.kb-open .k4-foot{padding-bottom:var(--k-sp-2)}
+html.kb-open .k-postpage .k-page-body{padding-bottom:calc(var(--k-sp-3) + 72px)}
+html.kb-open .k-sheet{bottom:var(--kbh,0px);max-height:calc(var(--vvh,100dvh) - 24px);padding-bottom:var(--k-sp-3)}
+html.kb-open #k3layer .k-sheet{max-height:calc(var(--vvh,100dvh) - 24px)}
+/* A comment that is still sending */
+.k-cmt.is-pending .k-cmt-bubble{opacity:.7}

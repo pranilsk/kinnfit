@@ -2,6 +2,21 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.5 - Text box sits on the keyboard, comments show at once (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Chats and comments on iPhone:** the text box sits right on top of the keyboard, the messages or comments above it scroll, and the page no longer jumps up leaving an empty area at the top and a strip of the page under the box. The white gap under the box is gone.
+- **Comments show as soon as you tap Send** ("Sending…" until saved); before, nothing happened for 2 to 4 seconds while it saved. If it fails, the comment is taken back and your text is put back in the box.
+- **Sending a comment no longer redraws the post:** the photo stays and the keyboard stays open.
+
+### Technical
+- `ui4/core/keyboard.js`: follows `window.visualViewport` and sets `html.kb-open`, `--vvh`, `--vvt`, `--kbh`; `style.css` fits `.k-page`, chat pages, `.k-composer` and `.k-sheet` to them. Android already resizes the page, so it reports no keyboard there.
+- `app.js` `renderLayer()`: an open post (`k2post`) is updated in place with `morph`; `p2.js` `postComment` adds the comment before the write.
+- From the code review: the keyboard counts as open from how much of the screen is hidden (iPhone often scrolls the whole way, which the first version missed); pinch zoom is not taken for a keyboard; only the same open post is updated in place; a comment sent while comments are still loading still shows; a second send while one is sending says so; a failed send does not overwrite newer typing.
+- Tests: `tests/unit/keyboard425.test.js` (9, including behaviour tests of sending a comment). Checked on the local stand-in with a simulated 312 px keyboard (the real keyboard can't open there).
+- A custom in-app keyboard was considered and not built: a web app can't replace the phone keyboard, and a drawn one would lose autocorrect, other languages, voice typing and accessibility.
+
 ## 4.2.4 - Event publishing fixed, club chats in Chats, bigger buttons and text (5 Dec 2026; branch feature/ui-v2-polish)
 Rules publish needed: no. No data or rules changes.
 

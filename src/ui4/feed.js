@@ -228,6 +228,7 @@ export function reactorsHTML(s){
 export function commentHTML(c,o){
   const mineC=c.from===o.myUid, collapsed=(o.blocked.includes(c.from)||o.hidden.has(c.id))&&!o.show.has(c.id);
   if(collapsed) return `<li class="k-cmt k-cmt--collapsed"><span>${o.blocked.includes(c.from)?'Comment from someone you blocked.':'You hid this comment.'}</span><button type="button" class="k-linkbtn" data-act="k2" data-k2="cmtshow" data-cid="${esc(c.id)}">Show</button></li>`;
+  if(c.pending) return `<li class="k-cmt is-pending">${o.face(c.from,c.name||'Friend')}<div class="k-cmt-main"><div class="k-cmt-bubble"><b>You</b> ${esc(c.text)}</div><span class="k-postmeta" role="status">Sending…</span></div></li>`;
   const open=o.open===c.id, d=` data-cid="${esc(c.id)}"`;
   const acts=[];
   if(mineC||o.owner) acts.push(`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtdel"${d}>Delete</button>`);

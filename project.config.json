@@ -1,6 +1,6 @@
 {
   "name": "kinnfit",
-  "version": "4.2.4",
+  "version": "4.2.5",
   "stack": {
     "frontend": "Vanilla JS ES modules PWA, no build step (src/app.js, src/style.css, src/sw.js), MapLibre GL + OpenFreeMap tiles",
     "backend": "Firebase Auth (email/password) + Firestore security rules (src/firestore.rules); Cloudflare Worker push.kinnfit.com for web push",
