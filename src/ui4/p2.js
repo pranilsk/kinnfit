@@ -18,7 +18,7 @@ const first=n=>String(n||'').split(' ')[0];
 const utcDay=()=>{const d=new Date();return d.getUTCFullYear()+'-'+(d.getUTCMonth()+1)+'-'+d.getUTCDate();};
 const reduceMotion=()=>{try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){return false;}};
 const isMuted=uid=>(S().muted||[]).includes(uid);
-const findEv=(uid,id)=>(SO().feed||[]).find(e=>e.uid===uid&&e.id===id)||(uid===U().uid?(SO().myEv||{})[id]&&Object.assign({uid},(SO().myEv||{})[id]):null);
+const findEv=(uid,id)=>(SO().feed||[]).find(e=>e.uid===uid&&e.id===id)||((profPosts[uid]&&profPosts[uid].list)||[]).find(e=>e.id===id)||(uid===U().uid?(SO().myEv||{})[id]&&Object.assign({uid},(SO().myEv||{})[id]):null);
 const evKey=(uid,id)=>uid+'/'+id;
 const ago=ms=>A.timeLabel(ms);
 
@@ -374,9 +374,50 @@ export function myPostsHTML(evs,skipIds,me){
   const list=(evs||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak'&&!skip.has(e.id)).sort((a,b)=>(b.at||0)-(a.at||0));
   if(!list.length) return '';
 
+  return `<h2 class="sechead k-ptitle">Posts</h2>${postGridHTML(list,me,'your post')}`;
+}
+// A 3-column grid of post tiles; each opens the post. who: words for the label ("your post", "Asha's post").
+export function postGridHTML(list,uid,who){
   const tile=e=>{const pic=typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/';
-    return `<button type="button" class="k-ptile${pic?' has-pic':''}" data-act="k2" data-k2="post" data-uid="${esc(me)}" data-id="${esc(e.id)}" aria-label="Open your post: ${esc(String(e.text||'Post').slice(0,60))}">${pic?`<img src="${esc(e.photo)}" alt="" loading="lazy" decoding="async">`:`<span>${esc(String(e.text||'').slice(0,60))}</span>`}</button>`;};
-  return `<h2 class="sechead k-ptitle">Posts</h2><div class="k-pgrid">${list.slice(0,30).map(tile).join('')}</div>`;
+    return `<button type="button" class="k-ptile${pic?' has-pic':''}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${pic?`<img src="${esc(e.photo)}" alt="" loading="lazy" decoding="async">`:`<span>${esc(String(e.text||'').slice(0,60))}</span>`}</button>`;};
+  return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}</div>`;
+}
+
+// ---------------- someone else's profile: their posts (v4.2) ----------------
+// Public profile: anyone signed in sees their crew-audience posts. Private profile: only accepted crew; everyone else
+// sees a lock card. Close-friends posts show only to people on their list. Stories and streak notes never show here.
+// The rules already enforce this (public/{uid}/events read); the app only asks for what it may read.
+const profPosts={};
+export const canSeePosts=(pub,friend)=>!!pub&&(friend||pub.private!==true);
+export const profileGridList=rows=>(rows||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak').sort((a,b)=>(b.at||0)-(a.at||0));
+export function profilePostsState(uid){return profPosts[uid]||null;}
+export async function loadProfilePosts(uid,pub,friend,force){
+  if(!pub) return false; // their card has not loaded yet; try again on the next draw
+  const c=profPosts[uid];
+  if(!force&&c&&(c.state==='loading'||Date.now()-c.at<120000)) return false;
+  if(!canSeePosts(pub,friend)){profPosts[uid]={state:'locked',list:[],at:Date.now()};return !c||c.state!=='locked';}
+  profPosts[uid]={state:'loading',list:(c&&c.list)||[],at:Date.now()};
+  try{
+    const auds=['crew']; if(friend&&await amInClose(uid)) auds.push('close');
+    const rows=[]; for(const a of auds){ (await listEvents(uid,a,0)).forEach(r=>rows.push(r)); }
+    const seen=new Set();
+    profPosts[uid]={state:'ok',list:profileGridList(rows.filter(r=>!seen.has(r.id)&&seen.add(r.id))),at:Date.now()};
+  }catch(e){
+    const denied=e&&(e.code==='permission-denied'||/permission/i.test(String(e.message)));
+    profPosts[uid]={state:denied?'locked':'error',list:[],at:Date.now()};
+  }
+  return true;
+}
+export function profilePostsHTML(uid,pub,friend){
+  const first=esc(String((pub&&pub.name)||'They').split(' ')[0]), c=profPosts[uid];
+  const head=`<h2 class="sechead k-ptitle">Posts</h2>`;
+  if(!pub) return '';
+  if(!canSeePosts(pub,friend)||(c&&c.state==='locked'))
+    return head+`<section class="k-plock" aria-label="Posts are private"><span class="k-plock-ic" aria-hidden="true">${icon('lock',28)}</span><b>This account is private</b><span>Only ${first}’s crew can see ${first}’s posts. Send a request to see them once ${first} accepts.</span></section>`;
+  if(!c||(c.state==='loading'&&!c.list.length)) return head+`<div class="k-pgrid is-loading" role="status" aria-label="Loading posts">${'<span class="k-ptile k-ptile--skel"></span>'.repeat(3)}</div>`;
+  if(c.state==='error'&&!c.list.length) return head+`<p class="k-help" role="status">Couldn’t load ${first}’s posts. Check your connection and open the profile again.</p>`;
+  if(!c.list.length) return head+`<p class="k-help k-pempty">${first} hasn’t posted yet.</p>`;
+  return head+postGridHTML(c.list,uid,first+'’s post');
 }
 export function photoEvent(note,photo,aud){ return {kind:'win',text:(note||'Shared a moment 📸').slice(0,116),photo,aud:F.AUD[aud]?aud:'crew'}; }
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
@@ -633,3 +674,10 @@ async function storyDelete(){
 
 // v4.0.0-alpha.5 (P4): the friend menu in Crew toggles Close friends and Mute with the same code as the Home screens.
 export { setClose, mute as muteFriend, unmute as unmuteFriend, isMuted };
+// Profile counts (v4.2): posts on the wall (not stories or streak notes) and crew members you haven't blocked.
+export const myPostCount=evs=>(evs||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak').length;
+export const crewCount=(friends,blocked)=>(friends||[]).filter(id=>!(blocked||[]).includes(id)).length;
+export function profileStatsHTML(posts,crew){
+  const one=(n,w)=>`<span class="k-pstat"><b class="num">${n}</b> ${w}${n===1?'':'s'}</span>`;
+  return `<div class="k-pstats">${one(posts,'post')}${one(crew,'crew member')}</div>`;
+}

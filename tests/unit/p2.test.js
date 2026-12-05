@@ -175,3 +175,27 @@ test('stories vs posts: the story camera makes a story; old stories expire; the 
   assert.ok(!html.includes('win-b') && !html.includes('win-w1'));
   assert.equal(P.myPostsHTML([{ id: 's', kind: 'story', at: 1 }], []), '');
 });
+
+test('profile counts: posts skip stories and streak notes; crew skips blocked people', async () => {
+  const P = await import('../../src/ui4/p2.js');
+  const now = Date.now();
+  assert.equal(P.myPostCount([{ id: 'a', kind: 'win', at: now }, { id: 'b', kind: 'story', at: now }, { id: 'c', kind: 'streak', at: now }, { id: 'd', kind: 'workout', at: now }]), 2);
+  assert.equal(P.crewCount(['x', 'y', 'z'], ['y']), 2);
+  assert.equal(P.profileStatsHTML(1, 2), '<div class="k-pstats"><span class="k-pstat"><b class="num">1</b> post</span><span class="k-pstat"><b class="num">2</b> crew members</span></div>');
+});
+
+test('visited profile posts: public for everyone, private only for crew, lock card otherwise', async () => {
+  const P = await import('../../src/ui4/p2.js');
+  assert.equal(P.canSeePosts({ name: 'Bob' }, false), true);
+  assert.equal(P.canSeePosts({ name: 'Bob', private: true }, false), false);
+  assert.equal(P.canSeePosts({ name: 'Bob', private: true }, true), true);
+  assert.equal(P.canSeePosts(null, true), false);
+  const lock = P.profilePostsHTML('u9', { name: 'Bob Lee', private: true }, false);
+  assert.match(lock, /class="k-plock"/); assert.match(lock, /This account is private/); assert.match(lock, /Only Bob’s crew can see Bob’s posts/);
+  assert.match(P.profilePostsHTML('u8', { name: 'Ann' }, false), /aria-label="Loading posts"/);
+  const now = Date.now();
+  const rows = P.profileGridList([{ id: 'a', kind: 'win', at: now - 5 }, { id: 'b', kind: 'story', at: now }, { id: 'c', kind: 'streak', at: now }, { id: 'd', kind: 'workout', at: now }]);
+  assert.deepEqual(rows.map(r => r.id), ['d', 'a']);
+  const g = P.postGridHTML(rows, 'u8', 'Ann’s post');
+  assert.match(g, /data-k2="post" data-uid="u8" data-id="d" aria-label="Open Ann’s post/);
+});

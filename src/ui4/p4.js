@@ -217,7 +217,10 @@ REG.clicks.person = async b => {
   if (isFriend(uid)) { openFriend(uid); return; }
   push({ p: 'person', uid });
 };
-REG.views.person = t => { const r = SO().reqIn.find(x => x.from === t.uid) || SO().reqOut.find(x => x.to === t.uid) || {}; return page('Profile', personCard(t.uid, SO().pubs[t.uid], { name: r.fromName || r.toName })); };
+REG.views.person = t => { const r = SO().reqIn.find(x => x.from === t.uid) || SO().reqOut.find(x => x.to === t.uid) || {}; const pub = SO().pubs[t.uid]; return page('Profile', personCard(t.uid, pub, { name: r.fromName || r.toName }) + (t.uid !== U().uid ? P2.profilePostsHTML(t.uid, pub, isFriend(t.uid)) : '')); };
+// v4.2: load the posts a visitor may see, then redraw once they arrive.
+const loadPosts = t => { if (t.uid === U().uid) return; const pub = SO().pubs[t.uid]; P2.loadProfilePosts(t.uid, pub, isFriend(t.uid)).then(ch => { if (ch && top() && top().uid === t.uid) draw(); }); };
+REG.views.person.after = loadPosts;
 
 // ---------------- friend profile (F7-04) and menu (F7-05) ----------------
 export function openFriend(uid) {
@@ -230,14 +233,14 @@ export function openFriend(uid) {
 REG.clicks.friend = b => openFriend(b.dataset.uid);
 REG.views.friend = t => {
   const uid = t.uid, p = SO().pubs[uid] || { name: 'Friend' }, s = A().statusOf(p), fn = esc(first(p.name)), away = p.away === true, shares = !!p.lastActive;
-  const recent = (SO().feed || []).filter(e => e.uid === uid).slice(0, 3);
   const partner = SO().partner === uid ? ' <span aria-label="partner">💑</span>' : '';
   return page(p.name || 'Friend', `<section class="k-card k4-person">${face(uid, 80, p.name)}<h2>${esc(p.name)}${partner}</h2>${p.username ? `<span class="k-help">@${esc(p.username)}</span>` : ''}${bioLinkHTML(p.bio, p.link)}
       ${away ? `<p class="k-help" role="status">${fn} is taking a break.</p>` : shares ? `<div class="k-stats"><div class="k-stat"><b>${A().liveStreak(p) > 1 ? A().liveStreak(p) : 0}</b><span>day streak</span></div><div class="k-stat"><b>${A().liveWeekMin(p)}</b><span>active min this week</span></div></div><p class="k-help">${esc(s.text)}</p>` : `<p class="k-help">${fn} keeps their activity private.</p>`}
       <div class="k4-stack">${btn('Message', 'dm', { d: { uid }, icon: 'chat' })}<div class="k3-row2">${ghost('Cheer', 'cheer', { d: { uid }, icon: 'heart' })}${!s.on && !p.noNudge && !away ? ghost('Nudge', 'nudge', { d: { uid } }) : ''}</div></div></section>
-    <section aria-label="Recent"><h2 class="k-group-title">Recent</h2>${recent.length ? `<div class="k-list">${recent.map(e => `<div class="k-row k-row--static"><span class="k-row-main">${esc(e.text || 'Shared a moment')}<small>${esc(A().timeLabel(e.at))}</small></span></div>`).join('')}</div>` : `<p class="k-help">Nothing shared recently.</p>`}</section>`,
+    ${P2.profilePostsHTML(uid, p, true)}`,
     { right: ibtn('more', 'More options for ' + (p.name || 'friend'), 'fmenu', { uid }) });
 };
+REG.views.friend.after = loadPosts;
 REG.clicks.dm = async b => { const uid = b.dataset.uid; if (!online()) { toast('Needs internet to start a chat.'); return; } closeAll(); await A().openDM(uid); };
 REG.clicks.cheer = b => openSheet({ t: 'cheer', uid: b.dataset.uid });
 REG.sheets.cheer = s => sheet('Cheer ' + first(nm(s.uid)), `<div class="k-list">${['Great work today!', 'You’re on fire 🔥', 'Proud of you', 'Keep it going 💪'].map(t => `<button type="button" class="k-row is-link" ${act('cheersend', { uid: s.uid, t })}><span class="k-row-main">${esc(t)}</span></button>`).join('')}</div>`);

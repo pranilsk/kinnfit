@@ -2,6 +2,21 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.1 - Speed (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Opens much faster:** the app now opens from the copy saved on the phone instead of downloading about 1.7 MB of files on every launch. New versions still arrive in the background and show the Reload banner.
+- **Less lag:** the screen is no longer rebuilt when nothing on it changed (before, every tap and background update rebuilt the whole Kin feed, photos included).
+- **Lighter glass:** the tab bar, top bars and chat composer use a lighter blur, which is cheaper to draw while scrolling. The tab bar is a little more solid.
+- **Profile counts:** "N posts · N crew members" under your @username.
+- **Posts on other people's profiles:** a public account's posts show to anyone; a private account's posts show only to its accepted crew, and everyone else sees a "This account is private" lock card.
+
+### Technical
+- `sw.js`: saved copy first for same-site files (page opens ignore query text), network only for files not saved yet. VERSION must change with every upload.
+- `app.js`: `setHTML` skips identical redraws; a MutationObserver forces a full redraw if anything changed the screen outside a redraw.
+- Tests: `tests/unit/sw.test.js`, `tests/unit/redraw.test.js`, profile posts and counts in `p2.test.js`.
+
 ## 4.2.0 - UI polish (4 Dec 2026; branch feature/ui-v2-polish)
 Rules publish needed: no. No data, rules or network changes.
 

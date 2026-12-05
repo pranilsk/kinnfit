@@ -20,7 +20,7 @@ import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.0';
+const VERSION = '4.2.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -776,7 +776,7 @@ function vMe(){
   return `<header class="kf-tabhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Profile</h1></div><div class="kf-tabhead-act">${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</div></header>
   <section class="card idcard profhead" aria-label="Your profile">
     <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),96)}<span class="avedit" aria-hidden="true">✎</span></button>
-      <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>${bioLinkHTML(S.bio,S.link)}
+      <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>${P2.profileStatsHTML(P2.myPostCount(Object.values(social.myEv||{})),P2.crewCount(social.friends,S.blocked))}${bioLinkHTML(S.bio,S.link)}
         <span class="pillrow">${S.private?`<span class="pill lock">${ICON.lock} Private</span>`:`<span class="pill pub">Public</span>`}${wins.length?`<span class="pill">${wins.length} win${wins.length>1?'s':''}</span>`:''}</span></div></div>
     <div class="row" style="gap:8px"><button class="cta small ghost" data-act="sheet" data-sheet="profile" style="flex:1;justify-content:center">Edit profile</button><button class="cta small ghost" data-act="shareuser" style="flex:1;justify-content:center">Share @${esc(S.username||'me')}</button></div>
   </section>
@@ -2087,6 +2087,19 @@ function onPopBack(){
   backArmed=true;armBack();toast('Press back again to leave KinnFit');clearTimeout(backT);backT=setTimeout(()=>{backArmed=false;},2000);
 }
 function enableBackGuard(){if(backOn)return;backOn=true;armBack();window.addEventListener('popstate',onPopBack);}
+// v4.2.1 speed: skip a redraw when the screen would come out exactly the same. Rebuilding meant re-reading every photo
+// (about 1 MB of text on Kin) on every tap and every background update. The check also makes sure nothing else replaced
+// the screen in between (same first element and the same number of elements), otherwise it draws as before.
+// Any change made to the screen outside a redraw (a button disabled while saving, a timer, an opened menu) marks it dirty,
+// so the next redraw rebuilds it exactly as before.
+function setHTML(el,html){
+  if(!el.__mo&&typeof MutationObserver==='function'){ el.__mo=new MutationObserver(()=>{el.__dirty=true;}); el.__mo.observe(el,{subtree:true,childList:true,attributes:true,characterData:true}); }
+  if(el.__mo&&el.__mo.takeRecords().length) el.__dirty=true;
+  if(!el.__dirty&&el.__html===html&&el.firstElementChild===el.__first&&el.childElementCount===el.__count) return false;
+  el.innerHTML=html; el.__html=html; el.__first=el.firstElementChild; el.__count=el.childElementCount; el.__dirty=false; return true;
+}
+// Changes the redraw itself makes after drawing (saved field text, the map, focus marks) are part of the redraw, not outside edits.
+function settleHTML(el){ if(el&&el.__mo){ el.__mo.takeRecords(); el.__dirty=false; } }
 function render(){
   applyTheme(); normTab();
   const app=$('#app'), snap=captureInputs(app), tabs=$('#tabs');
@@ -2094,21 +2107,22 @@ function render(){
     if(S.profile) enableBackGuard();
     // Full-screen gates come first: updated terms, the break prompt, then first-time setup.
     const gate=view.reconsent?P1.reconsentHTML():view.breakPrompt?P1.breakPromptHTML():view.setup?P1.setupHTML():null;
-    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?(view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
+    const html=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?(view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
+    const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
+    setHTML(app,bn&&gate==null?bn+html:html);
     tabs.parentElement.hidden=gate!=null;
-    tabs.innerHTML=K.tabBarHTML(view,{club:social.reqIn.length,chats:unreadCount()});
+    setHTML(tabs,K.tabBarHTML(view,{club:social.reqIn.length,chats:unreadCount()}));
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
     try{P5.onRender();}catch(e){console.warn('p5',e);}
-    const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
-    if(bn&&gate==null) app.insertAdjacentHTML('afterbegin',bn);
   } else {
     tabs.parentElement.hidden=true;
-    app.innerHTML=view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():!ls.get('kinn-welcomed')?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome();
+    setHTML(app,view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():!ls.get('kinn-welcomed')?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome());
   }
   if(view.screen!=='loading') hideSplash();
   restoreInputs(app,snap);
   P1.afterRender();
   try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':'clubs')):view.tab):'';}catch(e){}
+  settleHTML(app); settleHTML(tabs);
   if(view.screen==='app') setTimeout(watchSeen,60);
 }
 

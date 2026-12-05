@@ -2,8 +2,8 @@
 // Bump VERSION whenever you upload new files.
 // v4.0: a new version WAITS until the page asks for it ({type:'SKIP_WAITING'} from the Reload banner) or every tab is closed,
 // so a page never runs old JS against a new cache in the middle of a run or workout. The first install activates at once.
-const VERSION = 'kinnfit-v4.2.0';
-const SHELL = ['./', 'index.html', 'style.css?v=4.2.0', 'app.js?v=4.2.0', 'fb.js', 'config.js?v=4.2.0',
+const VERSION = 'kinnfit-v4.2.1';
+const SHELL = ['./', 'index.html', 'style.css?v=4.2.1', 'app.js?v=4.2.1', 'fb.js', 'config.js?v=4.2.1',
   'ui4/icons.js', 'ui4/shell.js', 'ui4/states.js', 'ui4/core/format.js', 'ui4/core/dom.js', 'ui4/core/toast.js', 'ui4/core/dialog.js', 'ui4/core/forms.js',
   'ui4/p1.js', 'ui4/p2.js', 'ui4/storycam.js', 'ui4/p4.js', 'ui4/p4x.js', 'ui4/p4m.js', 'ui4/p5.js', 'ui4/p5x.js', 'ui4/p5h.js', 'ui4/clubs.js', 'ui4/kclub.js', 'ui4/p8.js', 'ui4/city.js', 'ui4/areas.js', 'ui4/p6.js', 'ui4/report.js', 'ui4/p6x.js', 'ui4/p6a.js', 'ui4/p6c.js', 'ui4/safety.js', 'ui4/p7.js', 'ui4/p7x.js', 'ui4/p7o.js', 'ui4/progress.js', 'ui4/challenges.js', 'ui4/couples.js', 'ui4/alerts.js', 'ui4/crew.js', 'ui4/qr.js', 'ui4/p3.js', 'ui4/p3f.js', 'ui4/p3w.js', 'ui4/p3r.js', 'ui4/log.js', 'ui4/kit.js', 'ui4/core/pages.js', 'ui4/core/ctx.js', 'ui4/feed.js', 'ui4/story.js', 'ui4/auth.js', 'ui4/setup.js', 'ui4/settings.js', 'ui4/account.js', 'ui4/identity.js', 'ui4/legal.js',
   'ui4/art.js', 'ui4/kf.js', 'ui4/motion.js', 'assets/kinni/kinni-wave.webp', 'assets/kinni/kinni-curious.webp',
@@ -12,11 +12,19 @@ const SHELL = ['./', 'index.html', 'style.css?v=4.2.0', 'app.js?v=4.2.0', 'fb.js
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL))); });
 self.addEventListener('message', (e) => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))); self.clients.claim(); });
-// Network first so updates show straight away, but on a very slow connection fall back to the saved copy after 3 seconds.
-// Always check with the server (cache: 'no-cache'), so the browser's own 4-hour cache can never serve an old app.
+// v4.2.1 (speed): the saved copy first. Every file of this version is saved at install, so the app opens from the phone
+// without waiting for the network. New versions still arrive: the browser checks sw.js on every open (no-cache), installs the
+// new version in the background, and the page shows the Reload banner. So: bump VERSION with every upload, or phones keep the old files.
+// Anything not saved yet comes from the network (checked with the server, never the browser's 4-hour cache) and is saved for next time.
 function fromNetwork(req) {
   const fresh = req.mode === 'navigate' ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(req, { cache: 'no-cache' });
   return fetch(fresh).then((r) => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then((x) => x.put(req, c)); } return r; });
+}
+// A page open (navigation) ignores ?as=, ?add= and other query text and opens the saved page; the app reads the query itself.
+async function savedCopy(req, url) {
+  const c = await caches.open(VERSION);
+  if (req.mode !== 'navigate') return c.match(req);
+  return (await c.match(req, { ignoreSearch: true })) || (url.pathname === '/' ? (await c.match('index.html')) : undefined);
 }
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
@@ -25,14 +33,10 @@ self.addEventListener('fetch', (e) => {
   const font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!same && !font) return; // never touch Firebase traffic
   if (same) {
-    e.respondWith(new Promise((resolve) => {
-      let done = false;
-      const net = fromNetwork(e.request);
-      const fallback = () => caches.match(e.request).then((hit) => hit || caches.match('index.html'));
-      const t = setTimeout(() => { fallback().then((hit) => { if (hit && !done) { done = true; resolve(hit); } }); }, 3000);
-      net.then((r) => { if (!done) { done = true; clearTimeout(t); resolve(r); } })
-        .catch(() => { clearTimeout(t); fallback().then((hit) => { if (!done) { done = true; resolve(hit || Response.error()); } }); });
-    }));
+    e.respondWith(savedCopy(e.request, url).then((hit) => hit || fromNetwork(e.request).catch(async () => {
+      const page = e.request.mode === 'navigate' ? await caches.match('index.html') : null;
+      return page || Response.error();
+    })));
     return;
   }
   e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
