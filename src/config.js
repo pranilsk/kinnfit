@@ -21,5 +21,5 @@ window.KINN_CONFIG = {
   // Login emails that can open the owner dashboard (must match the email in firestore.rules).
   admins: ["khandelwalpranil86@gmail.com"],
   city: "Bengaluru, Karnataka, India",
-  legalUpdated: "4 December 2026 (v4.1.0)"
+  legalUpdated: "4 December 2026 (UI polish: profile bio and link, stories)"
 };

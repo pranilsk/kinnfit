@@ -43,9 +43,12 @@ test('recap never includes weight unless it was turned on', () => {
   assert.ok(!html.includes('-0.4'));
   assert.ok(html.includes('role="switch"') && html.includes('aria-checked="false"'));
 });
-test('feed card: audience label, owner-only Seen by, hidden numbers stay hidden', () => {
+// v4.2 (owner, 4 Dec 2026): no "Seen by" anywhere, not even for the owner.
+test('feed card: audience label, no Seen by (owner or not), hidden numbers stay hidden', () => {
   const mine = F.feedCardHTML(ev({ uid: 'me', name: 'You', aud: 'close', seen: { x: 1, y: 2 } }), ctx);
-  assert.ok(mine.includes('Close friends') && mine.includes('Seen by 2'));
+  assert.ok(mine.includes('Close friends') && !mine.includes('Seen by'));
+  const rx = F.reactorsHTML({ mine: true, name: 'You', tab: 'seen', reacts: [], seen: [{ uid: 'x', name: 'X', at: 1 }], face: () => '', when: () => '' });
+  assert.ok(!/Seen by|data-v="seen"/.test(rx));
   const theirs = F.feedCardHTML(ev({ seen: { me: 1 }, win: { type: 'run' } }), ctx);
   assert.ok(!theirs.includes('Seen by'));
   assert.ok(!theirs.includes('class="k-postnums"'), 'no numbers when the win has none');
@@ -56,11 +59,31 @@ test('feed card escapes user text and names', () => {
   const html = F.feedCardHTML(ev({ name: '<img src=x onerror=alert(1)>', text: '"><script>alert(1)</script>' }), ctx);
   assert.ok(!html.includes('<script>') && !html.includes('<img src=x'));
 });
-test('reaction buttons say Needs internet when offline and show counts', () => {
+// v4.2 (owner, 4 Dec 2026): on posts, "N reactions" opens the four reactions (plus "See who"); my reaction shows in front.
+test('reactions: "N reactions" opens them; offline says Needs internet; my reaction in front; See who only when anyone reacted', () => {
   const html = F.reactBar({ uid: 'u1', id: 'e1', reactions: { a: '🔥', b: '🔥', me: '💪' } }, { myUid: 'me', online: false });
+  assert.match(html, /^<details class="k-reactpick"><summary class="k-postcount" aria-label="Your reaction: [^"]+\. 3 reactions\. Open reactions"><span aria-hidden="true">💪<\/span> 3 reactions<\/summary>/);
+  assert.match(html, /data-k2="reactors"[^>]*>See who</);
   assert.ok(html.includes('Needs internet'));
-  assert.ok(html.includes('<b>2</b>'));
+  assert.ok(html.includes(', 2'));
   assert.ok(html.includes('aria-pressed="true"'));
+  const none = F.reactBar({ uid: 'u1', id: 'e1' }, { myUid: 'me', online: true });
+  assert.match(none, /<summary class="k-postcount"[^>]*>React<\/summary>/);
+  assert.ok(!none.includes('See who'));
+});
+test('post footer reads "N reactions · N comments"; a photo post has no "Shared a moment" line', () => {
+  const o = { myUid: 'me', online: true, face: () => '', when: () => 'now' };
+  const ev = { uid: 'u1', id: 'e1', name: 'Bob', at: 1, nc: 5, photo: 'data:image/jpeg;base64,x', text: 'Shared a moment 📸', reactions: { a: '🔥', b: '👏' } };
+  const h = F.feedCardHTML(ev, o);
+  assert.match(h, />2 reactions<\/summary>/);
+  // v4.2.6 (owner's request): on a feed card, "N comments" opens the comments sheet; inside the post page it stays on the post.
+  assert.match(h, /data-k2="cmts"[^>]*>5 comments<\/button>/);
+  assert.match(F.feedCardHTML(ev, { ...o, inDetail: true }), /data-k2="post"[^>]*>5 comments<\/button>/);
+  assert.ok(!h.includes('Shared a moment'));
+  assert.ok(!h.includes('k-posttext'));
+  const cap = F.feedCardHTML({ ...ev, text: 'Sunday 10k', nc: 1 }, o);
+  assert.match(cap, /k-posttext--caption">Sunday 10k</);
+  assert.match(cap, />1 comment<\/button>/);
 });
 test('audience picker: three radios, one checked, Close friends disabled while the list is empty', () => {
   const html = F.audiencePickerHTML('me', { closeCount: 0 });
@@ -102,7 +125,7 @@ test('story queue: advance moves through stories and people, ends with null, nev
   assert.deepEqual(SV.advance({ ...st, ui: 1, si: 0 }, -1), { ui: 0, si: 1 });
   assert.deepEqual(SV.advance(st, -1), { ui: 0, si: 0 });
 });
-test('story viewer: Pause button when it autoplays, none (and a hint) under reduced motion; owner sees Seen by and Delete', () => {
+test('story viewer: Pause button when it autoplays, none (and a hint) under reduced motion; owner sees Delete, never Seen by', () => {
   const c = { uid: 'a', id: 'e', name: 'Asha', mine: false, when: 'Today', text: 'ran', nc: 0, seen: 0 };
   const base = { c, list: [1, 2], pos: 0, count: 2, paused: false, manual: false, online: true, face };
   const auto = SV.storyViewerHTML(base);
@@ -110,7 +133,7 @@ test('story viewer: Pause button when it autoplays, none (and a hint) under redu
   const manual = SV.storyViewerHTML({ ...base, manual: true });
   assert.ok(!manual.includes('Pause stories') && !manual.includes('animation-duration') && manual.includes('Reduce motion'));
   const mine = SV.storyViewerHTML({ ...base, c: { ...c, mine: true, uid: 'me', nc: 3, seen: 5 } });
-  assert.ok(mine.includes('Seen by 5') && mine.includes('Delete') && mine.includes('3 comments'));
+  assert.ok(!mine.includes('Seen by') && mine.includes('Delete') && mine.includes('3 comments'));
   const confirm = SV.storyViewerHTML({ ...base, c: { ...c, mine: true, uid: 'me', nc: 3 }, confirmDel: true });
   assert.ok(confirm.includes('Its 3 comments will be deleted too.'));
 });
@@ -127,4 +150,54 @@ test('shout-out and nudge sheets: consent copy, limit message, offline disables 
   const n = F.nudgeHTML({ name: 'Asha Rao', presets: F.NUDGE_PRESETS, pick: 0 });
   assert.ok(n.includes('Asha allows nudges. You can send one a day.'));
   assert.ok(F.nudgeHTML({ name: 'Asha Rao', presets: [], done: true }).includes('You nudged Asha today. Try again tomorrow.'));
+});
+
+// v4.2 (owner, 4 Dec 2026): Kin has no greeting or title, only the bell and profile (top right); the heading is for screen readers.
+test('Kin header: the KinnFit name on the left, the icons on the right, no greeting', async () => {
+  const F = await import('../../src/ui4/feed.js');
+  const h = F.homeHeaderHTML({ bare: true, icons: '<i class="icons"></i>' });
+  assert.match(h, /^<header class="kf-tabhead kf-tabhead--bare" data-page="kin"><h1 class="kf-wordmark kf-greet" tabindex="-1">KinnFit<span class="k-sr">, Kin<\/span><\/h1><i class="icons"><\/i><\/header>$/);
+  assert.ok(!/Good (morning|afternoon|evening)|crew is moving/.test(h));
+});
+// v4.2 (owner): a story lasts 24 hours and never shows on the wall; posts stay on the wall and the profile for good.
+test('stories vs posts: the story camera makes a story; old stories expire; the profile lists posts only', async () => {
+  const P = await import('../../src/ui4/p2.js');
+  const ev = P.photoEvent('Sunday 10k', 'data:image/jpeg;base64,x', 'crew');
+  assert.equal(ev.kind, 'win');
+  assert.equal(P.asStory(ev, true).kind, 'story');
+  assert.equal(P.asStory(ev, false), ev);
+  const now = Date.parse('2026-12-04T12:00:00Z');
+  assert.equal(P.storyExpired({ kind: 'story', at: now - 25 * 3600e3 }, now), true);
+  assert.equal(P.storyExpired({ kind: 'story', at: now - 23 * 3600e3 }, now), false);
+  assert.equal(P.storyExpired({ kind: 'win', at: now - 400 * 864e5 }, now), false);
+
+  const html = P.myPostsHTML([{ id: 'win-a', kind: 'win', at: 3, text: 'PR' }, { id: 'win-b', kind: 'story', at: 4 }, { id: 'win-c', kind: 'win', at: 5, photo: 'data:image/jpeg;base64,y', text: 'Run' }, { id: 'win-w1', kind: 'win', at: 6 }], ['win-w1'], 'me');
+  assert.match(html, /<h2 class="sechead k-ptitle">Posts<\/h2>/);
+  assert.ok(html.indexOf('win-c') < html.indexOf('win-a'));
+  assert.ok(!html.includes('win-b') && !html.includes('win-w1'));
+  assert.equal(P.myPostsHTML([{ id: 's', kind: 'story', at: 1 }], []), '');
+});
+
+test('profile counts: posts skip stories and streak notes; crew skips blocked people', async () => {
+  const P = await import('../../src/ui4/p2.js');
+  const now = Date.now();
+  assert.equal(P.myPostCount([{ id: 'a', kind: 'win', at: now }, { id: 'b', kind: 'story', at: now }, { id: 'c', kind: 'streak', at: now }, { id: 'd', kind: 'workout', at: now }]), 2);
+  assert.equal(P.crewCount(['x', 'y', 'z'], ['y']), 2);
+  assert.equal(P.profileStatsHTML(1, 2), '<div class="k-pstats"><span class="k-pstat"><b class="num">1</b> post</span><span class="k-pstat"><b class="num">2</b> crew members</span></div>');
+});
+
+test('visited profile posts: public for everyone, private only for crew, lock card otherwise', async () => {
+  const P = await import('../../src/ui4/p2.js');
+  assert.equal(P.canSeePosts({ name: 'Bob' }, false), true);
+  assert.equal(P.canSeePosts({ name: 'Bob', private: true }, false), false);
+  assert.equal(P.canSeePosts({ name: 'Bob', private: true }, true), true);
+  assert.equal(P.canSeePosts(null, true), false);
+  const lock = P.profilePostsHTML('u9', { name: 'Bob Lee', private: true }, false);
+  assert.match(lock, /class="k-plock"/); assert.match(lock, /This account is private/); assert.match(lock, /Only Bob’s crew can see Bob’s posts/);
+  assert.match(P.profilePostsHTML('u8', { name: 'Ann' }, false), /aria-label="Loading posts"/);
+  const now = Date.now();
+  const rows = P.profileGridList([{ id: 'a', kind: 'win', at: now - 5 }, { id: 'b', kind: 'story', at: now }, { id: 'c', kind: 'streak', at: now }, { id: 'd', kind: 'workout', at: now }]);
+  assert.deepEqual(rows.map(r => r.id), ['d', 'a']);
+  const g = P.postGridHTML(rows, 'u8', 'Ann’s post');
+  assert.match(g, /data-k2="post" data-uid="u8" data-id="d" aria-label="Open Ann’s post/);
 });

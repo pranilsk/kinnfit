@@ -1,5 +1,5 @@
 import * as fb from './fb.js';
-import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago} from './ui4/core/format.js';
+import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
 import {$,ls,announce} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
@@ -8,6 +8,7 @@ import * as ST from './ui4/states.js';
 import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS} from './ui4/core/toast.js';
 import * as P1 from './ui4/p1.js';
 import * as P2 from './ui4/p2.js';
+import * as SC from './ui4/storycam.js';
 import * as P3 from './ui4/p3.js';
 import * as P4 from './ui4/p4.js';
 import * as CR4 from './ui4/crew.js';
@@ -17,14 +18,16 @@ import * as P7 from './ui4/p7.js';
 import * as SF from './ui4/safety.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
+import {morph} from './ui4/core/morph.js';
+import {watchKeyboard} from './ui4/core/keyboard.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.1.0';
+const VERSION = '4.2.6';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
 // v4.1.0: bumped so everyone agrees once to the clubs, Discover, levels and monthly report text (owner decision, 4 Dec 2026).
-const TERMS_VERSION = '2026-12-04';
+const TERMS_VERSION = '2026-12-04.2'; // v4.2: privacy notice adds profile bio and link, 24-hour stories, posts that stay
 
 // ---------------- food list (approximate values per typical serving; check against the Indian Food Composition Tables) ----------------
 const FOODS = [
@@ -298,6 +301,7 @@ function publish(){
   if(S.away===true) body.away=true;
   if(lastAtPub) body.lastAt=lastAtPub;
   if(S.shareBday===true&&S.profile&&S.profile.dob) body.bday=S.profile.dob.slice(5);
+  if(S.bio) body.bio=S.bio; if(S.link) body.link=S.link; // v4.2: profile bio and link (anyone who opens your profile can see them)
   const key=JSON.stringify(Object.assign({},body,{lastAt:0,photo:S.photo?'y':''}))+'|'+today();
   if(key===lastPub) return; lastPub=key;
   fb.set(`public/${U.uid}`, Object.assign(body,{updatedAt:fb.now()})).catch(()=>{});
@@ -370,7 +374,7 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[];S.kclubs=Array.isArray(u.kclubs)?u.kclubs:[];S.cposts=Array.isArray(u.cposts)?u.cposts.filter(x=>x&&typeof x.p==='string'):[];S.kasks=Array.isArray(u.kasks)?u.kasks:[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
+  S.flags=u.flags||{}; S.bio=typeof u.bio==='string'?cleanBio(u.bio):''; S.link=(typeof u.link==='string'&&cleanLink(u.link))||''; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[];S.kclubs=Array.isArray(u.kclubs)?u.kclubs:[];S.cposts=Array.isArray(u.cposts)?u.cposts.filter(x=>x&&typeof x.p==='string'):[];S.kasks=Array.isArray(u.kasks)?u.kasks:[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 function addDayRow(r){
@@ -600,7 +604,7 @@ function statusOf(p){
   if(!p||!p.lastActive) return {text:'Not active yet', on:false, moved:false};
   const last=lastDayOf(p), mv=movedDayOf(p), t=today(), y=addDays(t,-1);
   if(mv===t||(mv&&mv>=t)) return {text:'Moved today', on:true, moved:true};
-  if(last>=t) return {text:'Checked in today', on:false, checked:true, moved:false};
+  if(last>=t) return {text:'Opened the app today, no workout yet', on:false, checked:true, moved:false}; // v4.2.2 (U3): reads clearly next to Nudge
   if(mv===y) return {text:'Moved yesterday', on:false, moved:false};
   if(last===y) return {text:'Checked in yesterday', on:false, moved:false};
   return {text:'Last active '+short(last), on:false, moved:false, days:Math.round((new Date(t)-new Date(last))/864e5)};
@@ -715,7 +719,7 @@ const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function weekStrip(){
   const t=today(); let h='';
   for(let i=6;i>=0;i--){const k=addDays(t,-i), dt=new Date(k+'T12:00:00'), on=activeOn(k);
-    h+=KF.kfWeekDay({weekday:WD[dt.getDay()],date:String(dt.getDate()),state:i===0?'today':on?'logged':'missed',logged:on,selected:i===0,label:(i===0?'Today':WD[dt.getDay()]+' '+dt.getDate())+(on?', logged':', not logged')});}
+    h+=KF.kfWeekDay({weekday:WD[dt.getDay()],date:String(dt.getDate()),state:i===0?'today':on?'logged':'missed',logged:on,selected:i===0,label:WD[dt.getDay()]+' '+dt.getDate()}); /* v4.2.2 (A1): the component adds the state once */}
   return `<div class="kf-week kf-trackweek" role="group" aria-label="Last 7 days">${h}</div>`;
 }
 function caloriesHero(T,d){
@@ -769,18 +773,19 @@ const GEAR_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 // Profile = your achievements only. Everything else lives behind the gear (Settings).
 function vMe(){
   const p=S.profile, wins=(S.wins||[]).slice().reverse();
+  // v4.2 (owner): once you have posted, the empty "Your achievements live here" card goes; the Achievements section only shows when it has some.
+  const posts=P2.myPostsHTML(Object.values(social.myEv||{}),wins.map(w=>'win-'+w.id),U.uid), showAch=wins.length>0||!posts;
   return `<header class="kf-tabhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Profile</h1></div><div class="kf-tabhead-act">${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</div></header>
   <section class="card idcard profhead" aria-label="Your profile">
     <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),96)}<span class="avedit" aria-hidden="true">✎</span></button>
-      <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>
+      <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>${P2.profileStatsHTML(P2.myPostCount(Object.values(social.myEv||{})),P2.crewCount(social.friends,S.blocked))}${bioLinkHTML(S.bio,S.link)}
         <span class="pillrow">${S.private?`<span class="pill lock">${ICON.lock} Private</span>`:`<span class="pill pub">Public</span>`}${wins.length?`<span class="pill">${wins.length} win${wins.length>1?'s':''}</span>`:''}</span></div></div>
     <div class="row" style="gap:8px"><button class="cta small ghost" data-act="sheet" data-sheet="profile" style="flex:1;justify-content:center">Edit profile</button><button class="cta small ghost" data-act="shareuser" style="flex:1;justify-content:center">Share @${esc(S.username||'me')}</button></div>
   </section>
-  ${P6.coupleCard()}
-  ${P2.closeRow()}
-  <div class="row between" style="margin:6px 4px 0"><h2 class="sechead" style="margin:0">Achievements</h2><button class="chip" data-act="sheet" data-sheet="achieve">+ Add</button></div>
-  ${wins.length?`<div class="achgrid">${wins.map(achReelCard).join('')}</div><p class="small-note" style="text-align:center">${S.private?'Only your crew can see these while your profile is private.':'Your crew — and anyone, while your profile is public — can see these.'} They stay here until you delete them.</p>`
-    :`<section class="card emptyach"><span class="emptyachic" aria-hidden="true">${gi('trophy')}</span><b>Your achievements live here</b><span class="small-note">Share a win with a photo — a bench PR, a first 5k — and it stays on your profile until you delete it.</span><button class="cta accent" data-act="sheet" data-sheet="achieve" style="justify-content:center;max-width:220px">Add your first</button></section>`}`;
+  ${!showAch?'':`<div class="row between" style="margin:6px 4px 0"><h2 class="sechead" style="margin:0">Achievements</h2><button class="chip" data-act="sheet" data-sheet="achieve">+ Add</button></div>`}
+  ${!showAch?'':wins.length?`<div class="achgrid">${wins.map(achReelCard).join('')}</div><p class="small-note" style="text-align:center">${S.private?'Only your crew can see these while your profile is private.':'Your crew — and anyone, while your profile is public — can see these.'} They stay here until you delete them.</p>`
+    :`<section class="card emptyach"><span class="emptyachic" aria-hidden="true">${gi('trophy')}</span><b>Your achievements live here</b><span class="small-note">Share a win with a photo — a bench PR, a first 5k — and it stays on your profile until you delete it.</span><button class="cta accent" data-act="sheet" data-sheet="achieve" style="justify-content:center;max-width:220px">Add your first</button></section>`}
+  ${posts}`;
 }
 // A reel-ratio (9:16) achievement card: your photo if there is one, otherwise a tinted card.
 function achReelCard(w){
@@ -906,9 +911,9 @@ function sheetHTML(){
       <button class="cta" data-act="addact">Add ${s.min} minutes ${ICON.arrow}</button>`;
   } else if(s.type==='profile'||s.type==='onboard'){
     const p=s.draft;
-    inner=`<h2>${s.type==='onboard'?'Let’s set your targets':'Edit profile'}</h2><span class="sub">Only your first name is shared with friends.</span>
+    inner=`<h2>${s.type==='onboard'?'Let’s set your targets':'Edit profile'}</h2><span class="sub">${s.type==='profile'?'Only your name, bio and link are shared. Your body details stay private.':'Only your first name is shared with friends.'}</span>
       <form id="pform" class="stack">
-      <label class="label" for="pn">First name</label><input class="input" id="pn" value="${esc(p.name)}" maxlength="40" required>
+      <label class="label" for="pn">First name</label><input class="input" id="pn" value="${esc(p.name)}" maxlength="40" required>${s.type==='profile'?`<label class="label" for="pbio">Bio (optional)</label><textarea class="input k-biofield" id="pbio" maxlength="150" rows="2" placeholder="For example: Morning runner, learning to lift" aria-describedby="pbioh">${esc(S.bio||'')}</textarea><label class="label" for="plink">Link (optional)</label><input class="input" id="plink" type="text" inputmode="url" maxlength="100" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yoursite.com" value="${esc(S.link||'')}" aria-describedby="pbioh"><span class="small-note" id="pbioh">Anyone who opens your profile can see your bio and link.</span>`:''}
       <div class="grid2"><div><label class="label" for="pdob">Date of birth</label><input class="input" id="pdob" type="date" value="${p.dob||S.pendingDob||ls.get('kinn-dob')||''}" min="1925-01-01" required></div>
       <div><label class="label" for="ps">Sex (for the formula)</label><select class="input" id="ps"><option value="m" ${p.sex==='m'?'selected':''}>Male</option><option value="f" ${p.sex==='f'?'selected':''}>Female</option></select></div></div>
       <div class="grid2"><div><label class="label" for="ph">Height (cm)</label><input class="input" id="ph" inputmode="numeric" value="${p.height}" required></div><div><label class="label" for="pw">Weight (kg)</label><input class="input" id="pw" inputmode="decimal" value="${p.weight}" required></div></div>
@@ -916,7 +921,7 @@ function sheetHTML(){
       <label class="label" for="pg">Goal</label><select class="input" id="pg">${GOALS.map(g=>`<option value="${g[0]}" ${p.goal===g[0]?'selected':''}>${g[1]}</option>`).join('')}</select>
       <label class="label" for="ptw">Target weight in kg (optional)</label><input class="input" id="ptw" inputmode="decimal" placeholder="For example 78" value="${p.targetWeight||''}">
       <p class="formmsg" id="perr" role="alert"></p>
-      <button class="cta" type="submit">Save ${ICON.arrow}</button></form>`;
+      <button class="cta" type="submit">Save ${ICON.arrow}</button></form>${s.type==='profile'?`<h3 class="sechead k-edpeople">People</h3>${P6.coupleCard()}${P2.closeRow()}`:''}`;
   } else if(s.type==='bgoal'){
     inner=bgoalSheet(s);
   } else if(s.type==='feedback'){
@@ -938,16 +943,23 @@ function sheetHTML(){
   } else if(s.type==='settings'){
     inner=settingsSheet(s);
   }
-  return `<div class="sheet-back" ${closable?'data-act="closesheet"':''}><div class="sheet" role="dialog" aria-modal="true"><span class="grab" aria-hidden="true"></span>${inner}${closable?`<button class="sheetclose" data-act="closesheet">${s.type==='winshare'||s.type==='reactors'?'Done':s.type==='pushask'?'Not now':'Cancel'}</button>`:''}</div></div>`;
+  if(isStoryEditor(s)) return `<div class="sheet-back is-story"><div class="sheet sheet--story" role="dialog" aria-modal="true" aria-label="Share to your story">${inner}</div></div>`;
+  return `<div class="sheet-back" ${closable?'data-act="closesheet"':''}><div class="sheet" role="dialog" aria-modal="true"><span class="grab" aria-hidden="true"></span>${inner}${closable&&s.type==='settings'?`<button class="sheetclose" data-act="setback">Back to Settings</button>`:closable?`<button class="sheetclose" data-act="closesheet">${s.type==='winshare'||s.type==='reactors'?'Done':s.type==='pushask'?'Not now':'Cancel'}</button>`:''}</div></div>`;
 }
 // Sheets: focus moves in when one opens and returns to the opener when it closes (WCAG 2.4.3).
 let layerOpener=null;
 function renderLayer(){
   const L=$('#layer'), had=!!L.firstElementChild;
-  L.innerHTML=sheetHTML(); bindLayerForms();
+  // v4.2.5: an open post is updated in place (its forms use document-level handlers), so sending a comment does not
+  // redraw the photo or drop the keyboard. Every other sheet is drawn fresh as before.
+  const html=sheetHTML(); const pf=L.querySelector('form.k-composer[data-uid]'),pt=view.sheet&&view.sheet.type,same=had&&(pt==='k2post'&&L.querySelector('.k-postpage')&&html.indexOf('k-postpage')>0||pt==='cmts'&&L.querySelector('.k-cmtsheet')&&html.indexOf('k-cmtsheet')>0);if(same&&pf&&pf.dataset.uid===view.sheet.uid&&pf.dataset.id===view.sheet.id){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
+  bindLayerForms();
+  // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
+  // the sheet layer goes on top of it and the page waits behind until the sheet closes.
+  try{const kp=document.getElementById('k3page'),kl=document.getElementById('k3layer'),over=!!(L.firstElementChild&&kp&&kp.firstElementChild);L.classList.toggle('over-k3',over);if(over)L.inert=false;if(kl)kl.inert=over;}catch(e){}
   const sh=L.querySelector('.sheet,.k-page');
   // A full-screen settings page makes the screen behind it inert, so keyboard focus and screen readers stay inside it.
-  try{const full=!!L.querySelector('.k-page');const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
+  try{const kp=document.getElementById('k3page'),full=!!L.querySelector('.k-page')||!!(kp&&kp.firstElementChild);const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
   if(sh&&!had){layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
   else if(!sh&&had){const o=layerOpener;layerOpener=null;if(o&&o.isConnected&&o.focus&&!view.sheet){try{o.focus({preventScroll:true});}catch(e){}}}
 }
@@ -1583,7 +1595,7 @@ function dailyCard(){
       <div class="row" style="gap:6px"><button class="stepbtn" data-act="water" data-d="-1" aria-label="One glass less">−</button><button class="stepbtn wide" data-act="water" data-d="1" aria-label="Add a glass">+ Glass</button></div></div>
     <div class="stack" style="gap:6px"><span class="label">Sleep last night</span><span class="num" style="font-size:22px;font-weight:800">${sl!=null?sl+' <span class="label">hours</span>':'<span class="label" style="font-size:15px">Not logged</span>'}</span>
       <div class="bar" style="height:6px"><span style="width:${sl?Math.min(100,sl/8*100):0}%;background:#8E7CF0"></span></div>
-      <div class="row" style="gap:6px"><button class="stepbtn" data-act="sleep" data-d="-0.5" aria-label="Half an hour less">−</button><button class="stepbtn wide" data-act="sleep" data-d="0.5" aria-label="Half an hour more">${sl!=null?'+ ½ hour':'Log 7 h'}</button></div></div>
+      <div class="row" style="gap:6px"><button class="stepbtn" data-act="sleep" data-d="-0.5" aria-label="Half an hour less">−</button><button class="stepbtn wide" data-act="sleep" data-d="0.5" aria-label="Half an hour more">${sl!=null?'+ ½ hour':'Log 7 h'}</button></div>${sl!=null?'<button class="linkbtn" data-act="k3" data-k3="log" data-q="sleep" style="align-self:flex-start;min-height:44px">Edit or clear sleep</button>':''}</div>
   </div></section>`;
 }
 
@@ -1648,16 +1660,21 @@ function winSummary(w){
   const noun={run:'run',swim:'swim',cycle:'ride',walk:'walk'}[t], verb={run:'ran',swim:'swam',cycle:'cycled',walk:'walked'}[t];
   return {title:dstr+' '+noun,stat:sec?fmtTime(sec):dstr,sub:pace,text:verb+' '+dstr+(sec?' in '+fmtTime(sec):'')+(pace?' · '+pace:'')};
 }
+const isStoryEditor=s=>!!(s&&s.type==='achieve'&&s.story&&!s.editId&&typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/');
 function achieveSheet(s){
   const t=s.wtype||'', cardio=['run','swim','cycle','walk'].includes(t), hasPhoto=typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/', showAch=s.showAch||!!t;
   const exs=myGym().concat(EXERCISES.filter(e=>!myGym().includes(e))).concat((S.customEx||[]).filter(e=>!myGym().includes(e)));
-  const photoBlock=hasPhoto
+  const photoBlock=isStoryEditor(s)
+    ? `<img class="storyed-bg" src="${esc(s.photo)}" alt="Your story photo"><div class="storyed-top"><button type="button" class="storyed-btn" data-act="closesheet" aria-label="Close">${K_ICON('close',22)}</button><button type="button" class="storyed-btn storyed-pill" data-act="storyretake">${K_ICON('camera',20)}Retake</button></div>`
+    : hasPhoto
     ? `<div class="winphoto"><img class="winphotoimg" src="${esc(s.photo)}" alt="Your story photo"><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="chip" data-act="winphotocam">📷 Retake</button><button type="button" class="chip" data-act="winphoto">🖼 Change</button><button type="button" class="chip" data-act="winphotodel">Remove</button></div></div>`
     : `<div class="winphoto nophoto"><span style="font-size:36px" aria-hidden="true">📷</span><span class="label" style="text-align:center">Add a photo</span><div class="row" style="gap:8px;width:100%"><button type="button" class="cta ghost" data-act="winphotocam" style="flex:1">📷 Camera</button><button type="button" class="cta ghost" data-act="winphoto" style="flex:1">🖼 Gallery</button></div></div>`;
-  return `<h2>${s.editId?'Edit achievement':'Share a win'}</h2>
+  const sed=isStoryEditor(s);
+  return `${sed?photoBlock:''}<h2${sed?' class="k-sr"':''}>${s.editId?'Edit achievement':'Share a win'}</h2>
     <form id="winform" class="stack">
-    ${photoBlock}
+    ${sed?'':photoBlock}
     <label class="label" for="wnote">Say something (optional)</label><input class="input" id="wnote" maxlength="80" placeholder="Sunday long run with the crew" value="${esc(s.note||'')}">
+    ${sed?`<details class="storyed-more"${showAch?' open':''}><summary>More options</summary><div class="stack">`:''}
     ${showAch?`<div class="card" style="gap:10px;margin:2px 0"><div class="row between"><span class="label" style="margin:0">🏆 Achievement</span><button type="button" class="linkbtn" data-act="winachoff" style="font-size:12.5px">Remove</button></div>
       <div class="chips" role="group" aria-label="Type">${WIN_TYPES.map(x=>`<button type="button" class="chip" data-act="wintype" data-v="${x[0]}" aria-pressed="${t===x[0]}">${winIcon(x[0])} ${x[1]}</button>`).join('')}</div>
       ${cardio?`<div class="grid2"><div><label class="label" for="wdist">Distance (${t==='swim'?'m':'km'})</label><input class="input" id="wdist" inputmode="decimal" placeholder="${t==='swim'?'1000':'5'}" value="${esc(s.dist||'')}"></div><div><label class="label" for="wtime">Time (optional)</label><input class="input" id="wtime" inputmode="numeric" placeholder="27:30" value="${esc(s.time||'')}"></div></div>`:''}
@@ -1665,13 +1682,15 @@ function achieveSheet(s){
       ${t==='other'?`<label class="label" for="wtitle">What did you do?</label><input class="input" id="wtitle" maxlength="80" placeholder="First 10 pull-ups, finished a trek…" value="${esc(s.title||'')}">`:''}
       ${!t?`<span class="small-note">Pick a type above to add your stats.</span>`:''}</div>`
      :`<button type="button" class="cta ghost small" data-act="winachon" style="justify-content:center">${gi('trophy')} Add an achievement (optional)</button>`}
-    ${s.editId?'':P2.composeExtras(s)}
+    ${s.editId?'':P2.composeExtras(s)}${sed?'</div></details>':''}
     <p class="formmsg" id="winerr" role="alert">${s.msg?esc(s.msg):''}</p>
     <button class="cta" type="submit"${!online&&!s.editId?' disabled':''}>${s.editId?'Save changes':'Post to '+P2.audLabel(P2.chosenAud(s))} ${ICON.arrow}</button>${s.editId?'':`<button type="button" class="cta ghost" data-act="winsaveonly">Save without posting</button>`}</form>`;
 }
 // Story-first: open the camera/gallery straight away, then show the compose sheet with the photo.
 // v4.0.0-alpha.3: the camera and photos never open by themselves; the person taps Camera or Gallery.
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
+// v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
+function openStoryCam(){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{max:1080,maxBytes:150000,quality:0.72}).then(d=>{view.sheet={type:'achieve',photo:d,story:true};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'))}); }
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
   ['dist','time','kg','reps','title','note'].forEach(k=>{const v=g('w'+k);if(v!==undefined)s[k]=v;});
@@ -2068,6 +2087,8 @@ let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
+  // v4.2.4: a post open on top of a full-screen page closes first, the same as Esc.
+  if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
   if(P4.isOpen()){P4.back();armBack();return;}
   if(P3.isOpen()){P3.back();armBack();return;}
   if(view.confirm||view.sheet||view.fmenu||view.hmenu){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
@@ -2076,6 +2097,21 @@ function onPopBack(){
   backArmed=true;armBack();toast('Press back again to leave KinnFit');clearTimeout(backT);backT=setTimeout(()=>{backArmed=false;},2000);
 }
 function enableBackGuard(){if(backOn)return;backOn=true;armBack();window.addEventListener('popstate',onPopBack);}
+// v4.2.1 speed: skip a redraw when the screen would come out exactly the same. Rebuilding meant re-reading every photo
+// (about 1 MB of text on Kin) on every tap and every background update. The check also makes sure nothing else replaced
+// the screen in between (same first element and the same number of elements), otherwise it draws as before.
+// Any change made to the screen outside a redraw (a button disabled while saving, a timer, an opened menu) marks it dirty,
+// so the next redraw rebuilds it exactly as before.
+function setHTML(el,html){
+  if(!el.__mo&&typeof MutationObserver==='function'){ el.__mo=new MutationObserver(()=>{el.__dirty=true;}); el.__mo.observe(el,{subtree:true,childList:true,attributes:true,characterData:true}); }
+  if(el.__mo&&el.__mo.takeRecords().length) el.__dirty=true;
+  if(!el.__dirty&&el.__html===html&&el.firstElementChild===el.__first&&el.childElementCount===el.__count) return false;
+  // v4.2.3 (flicker): after the first draw the screen is updated in place, so unchanged photos are not drawn again.
+  if(el.__html==null||!el.firstChild) el.innerHTML=html; else { try{ morph(el,html); }catch(e){ console.warn('morph',e); el.innerHTML=html; } }
+  el.__html=html; el.__first=el.firstElementChild; el.__count=el.childElementCount; el.__dirty=false; return true;
+}
+// Changes the redraw itself makes after drawing (saved field text, the map, focus marks) are part of the redraw, not outside edits.
+function settleHTML(el){ if(el&&el.__mo){ el.__mo.takeRecords(); el.__dirty=false; } }
 function render(){
   applyTheme(); normTab();
   const app=$('#app'), snap=captureInputs(app), tabs=$('#tabs');
@@ -2083,21 +2119,22 @@ function render(){
     if(S.profile) enableBackGuard();
     // Full-screen gates come first: updated terms, the break prompt, then first-time setup.
     const gate=view.reconsent?P1.reconsentHTML():view.breakPrompt?P1.breakPromptHTML():view.setup?P1.setupHTML():null;
-    app.innerHTML=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?(view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
+    const html=gate!=null?gate:!S.profile?header('Welcome!','Set up your profile to get your daily targets.')+`<button class="cta" data-act="sheet" data-sheet="onboardagain">Set up my profile ${ICON.arrow}</button>`:view.tab==='home'?vHome():view.tab==='track'?(view.trackSeg==='progress'?vProgress():vToday()):view.tab==='people'?vClub():view.tab==='friends'?vFriends():view.tab==='chats'?P4.crewPage('chats'):view.tab==='admin'?vAdmin():view.tab==='alerts'?P6.alertsPage():view.tab==='couple'?P6.couplePage():view.tab==='notfound'?ST.notFound(view.nfWhat):vMe();
+    const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
+    setHTML(app,bn&&gate==null?bn+html:html);
     tabs.parentElement.hidden=gate!=null;
-    tabs.innerHTML=K.tabBarHTML(view,{club:social.reqIn.length,chats:unreadCount()});
+    setHTML(tabs,K.tabBarHTML(view,{club:social.reqIn.length,chats:unreadCount()}));
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
     try{P5.onRender();}catch(e){console.warn('p5',e);}
-    const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
-    if(bn&&gate==null) app.insertAdjacentHTML('afterbegin',bn);
   } else {
     tabs.parentElement.hidden=true;
-    app.innerHTML=view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():!ls.get('kinn-welcomed')?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome();
+    setHTML(app,view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():!ls.get('kinn-welcomed')?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome());
   }
   if(view.screen!=='loading') hideSplash();
   restoreInputs(app,snap);
   P1.afterRender();
   try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':'clubs')):view.tab):'';}catch(e){}
+  settleHTML(app); settleHTML(tabs);
   if(view.screen==='app') setTimeout(watchSeen,60);
 }
 
@@ -2141,7 +2178,7 @@ function bindLayerForms(){
       else {const ti=(s.title||'').trim().slice(0,80);if(!ti){err.textContent='Say what you did.';busy.delete('win');return;}w.title=ti;}
       // Post first: if it fails the form and text are kept (Retry), and nothing is saved twice.
       const aud=P2.chosenAud(s), posting=s.post!==false;
-      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),{city:!!s.pubCity});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
+      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story),{city:!!s.pubCity});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
@@ -2152,7 +2189,7 @@ function bindLayerForms(){
       // "Save without posting" on a photo keeps it on your profile with the audience Only me.
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
       if(saveOnly&&!online){err.textContent='A photo needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
-      const r=await P2.publishEvent('win-'+id,P2.photoEvent(note,s.photo,aud),{city:!!s.pubCity});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
+      const r=await P2.publishEvent('win-'+id,P2.asStory(P2.photoEvent(note,s.photo,aud),!!s.story&&!saveOnly),{city:!!s.pubCity&&!s.story});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
       busy.delete('win');view.sheet=null;renderLayer();render();
       if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
     }});}
@@ -2161,7 +2198,10 @@ function bindLayerForms(){
   const pf=$('#pform'); if(pf){pf.addEventListener('submit',e=>{e.preventDefault();
     const dob=$('#pdob').value; const p={name:$('#pn').value.trim().slice(0,40),dob:dob,age:dob&&validDay(dob)?ageOn(dob):NaN,sex:$('#ps').value,height:num($('#ph').value),weight:num($('#pw').value),activity:parseInt($('#pact').value,10),goal:$('#pg').value,targetWeight:num($('#ptw').value)||null,pace:(S.profile&&S.profile.goal===$('#pg').value&&S.profile.pace)||null};
     const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height in centimetres, for example 175.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
+    const lk=$('#plink')?cleanLink($('#plink').value):'';
+    if(!err&&lk===null){$('#perr').textContent='Enter a web link that starts with https://, for example https://yoursite.com.';$('#plink').focus();return;}
     if(err){$('#perr').textContent=err;return;}
+    if($('#pbio')){S.bio=cleanBio($('#pbio').value);S.link=lk;saveUser({bio:S.bio,link:S.link});}
     const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob'); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
   const bgf=$('#bgform'); if(bgf){bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
   const fbf=$('#fbform'); if(fbf){fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;
@@ -2189,7 +2229,7 @@ document.addEventListener('click',async e=>{
   if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){location.reload();return;}
-  if(a==='tab'){view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
+  if(a==='tab'){if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}
@@ -2225,7 +2265,7 @@ document.addEventListener('click',async e=>{
   if(a==='tmrreset'){if(tmr){tmr.running=false;tmr.acc=0;stopTmrIv();renderLayer();}return;}
   if(a==='notifopen'){const n=(social.notifs||[]).find(x=>x.id===b.dataset.id);if(!n)return;if(P6.openNotice(n)){render();return;}
     if(n.kind==='reaction'&&n.ref){loadMyEvents(true);view.sheet={type:'reactors',uid:U.uid,id:n.ref};renderLayer();}
-    else if(n.kind==='comment'&&n.ref){const own=(social.myEv||{})[n.ref]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===n.ref);const ouid=own?U.uid:((social.feed||[]).find(x=>x.id===n.ref)||{}).uid||U.uid;view.sheet={type:'cmts',uid:ouid,id:n.ref};renderLayer();loadComments(ouid,n.ref);}
+    else if(n.kind==='comment'&&n.ref){const own=(social.myEv||{})[n.ref]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===n.ref);const ouid=own?U.uid:((social.feed||[]).find(x=>x.id===n.ref)||{}).uid||U.uid;view.sheet={type:'k2post',uid:ouid,id:n.ref};renderLayer();loadComments(ouid,n.ref);}
     else if(n.kind==='plan'){const cid=n.ref&&n.ref.startsWith('chat:')?n.ref.slice(5):null;if(cid&&social.chats.find(c=>c.id===cid))openChat(cid);else{view.tab='chats';render();}}
     else if(n.kind==='partnered'){view.tab='couple';onTabEnter();render();}
     else if(n.kind==='partner'){if(social.partnerReq){window.scrollTo(0,0);const el=document.querySelector('.couplecard');if(el){el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600);}}else toast('That request was already answered.');}
@@ -2237,6 +2277,7 @@ document.addEventListener('click',async e=>{
   if(a==='wintype'){readWinForm();view.sheet.wtype=b.dataset.v;view.sheet.showAch=true;renderLayer();return;}
   if(a==='winachon'){readWinForm();view.sheet.showAch=true;if(!view.sheet.wtype)view.sheet.wtype='run';renderLayer();return;}
   if(a==='winachoff'){readWinForm();view.sheet.showAch=false;view.sheet.wtype='';renderLayer();return;}
+  if(a==='storyretake'){readWinForm();view.sheet=null;renderLayer();openStoryCam();return;}
   if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{max:1080,maxBytes:150000,quality:0.72}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
   if(a==='winphotodel'){readWinForm();if(view.sheet)view.sheet.photo=null;renderLayer();return;}
   if(a==='winshare'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(w){b.disabled=true;await shareWin(w);b.disabled=false;}return;}
@@ -2306,10 +2347,18 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkNewD
 window.addEventListener('focus',checkNewDay);
 document.addEventListener('input',e=>{P1.input(e);P2.input(e);});
 document.addEventListener('change',e=>P1.input(e));
+try{watchKeyboard(window);}catch(e){} // v4.2.5: text boxes sit on the iPhone keyboard
 document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k4form]');if(k)P1.submit(k.dataset.k4form,k,e);});
 document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k2form]');if(k)P2.submit(k.dataset.k2form,k,e);});
 document.addEventListener('submit',e=>{const f=e.target.closest&&e.target.closest('.cmtform');if(!f)return;e.preventDefault();const i=f.querySelector('.cmtin');postComment(f.dataset.uid,f.dataset.id,i.value,i);});
-// v4.0 (LC-01): pinch-zoom is allowed everywhere. The old gesturestart/touchmove blockers were removed; the map handles its own gestures.
+// v4.2 (owner decision, 4 Dec 2026, ADR 0003): pinch zoom is off on every page. iPhone Safari ignores user-scalable=no, so the
+// page-level pinch is cancelled here too. The map, photo crop and other canvases still get their own two-finger gestures.
+const ZOOM_OK='.maplibregl-map,canvas,#cropcv,[data-pinch]';
+['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>{if(!(e.target.closest&&e.target.closest(ZOOM_OK)))e.preventDefault();},{passive:false}));
+// The reaction picker (one emoji button) closes when you tap anywhere else or press Esc.
+document.addEventListener('click',e=>{document.querySelectorAll('.k-reactpick[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.k-react'))d.open=false;});});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('.k-reactpick[open]');if(d){d.open=false;const s=d.querySelector('summary');if(s)s.focus();e.stopPropagation();}},true);
+document.addEventListener('touchmove',e=>{if(e.touches.length>1&&!(e.target.closest&&e.target.closest(ZOOM_OK)))e.preventDefault();},{passive:false});
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
  document.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)<50)return;const i=view.welcome||0;view.welcome=dx<0?Math.min(2,i+1):Math.max(0,i-1);render();},{passive:true});}
 window.addEventListener('offline',()=>{online=false;try{P3.onNet();}catch(e){}render();});
@@ -2417,7 +2466,7 @@ function handleGo(g){
   if(k==='chat'&&ok(p[1])){ view.tab='chats';normTab();render();
     // Wait (up to 4 s) for the chat list on a cold start, so the header shows the right name.
     let n=0; const go=()=>{ if(social.chats.find(c=>c.id===p[1])||++n>20) openChat(p[1]); else setTimeout(go,200); }; go(); }
-  else if(k==='post'&&ok(p[1])&&ok(p[2])){ view.tab='home';normTab();render();view.sheet={type:'cmts',uid:p[1],id:p[2]};renderLayer();loadComments(p[1],p[2]); }
+  else if(k==='post'&&ok(p[1])&&ok(p[2])){ view.tab='home';normTab();render();view.sheet={type:'k2post',uid:p[1],id:p[2]};renderLayer();loadComments(p[1],p[2]); }
   else if(k==='today'){ view.tab='today';normTab();render();window.scrollTo(0,0); }
   else if(k==='people'){ view.tab='friends';normTab();render();window.scrollTo(0,0); }
   else if(k==='hud'&&ok(p[1])){ openHudById(p[1]); }
@@ -2481,12 +2530,12 @@ function applyUpdate(){
   w.postMessage({type:'SKIP_WAITING'});
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
-P2.init({fb,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
+P2.init({fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
   av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,
   deleteEvent:path=>delEventWithComments(path),sendDMQuiet,
-  openCompose:()=>openStoryCompose(),
+  openCompose:()=>openStoryCompose(),openStoryCam:()=>openStoryCam(),
   shareMyLink:async()=>{const t='Add me on KinnFit: my username is @'+(S.username||'')+'.';try{if(navigator.share){await navigator.share({text:t});}else{await navigator.clipboard.writeText(t);toast('Copied. Paste it in a message.');}}catch(e){}},
   shareWinEvent:id=>{const w=(S.wins||[]).find(x=>'win-'+x.id===id);if(w)shareWin(w);else toast('You can share a picture of your achievements.');},
   openCityReport:(path,uid,text)=>{P7.openReport({title:'Report post',chat:'city',msg:path,about:uid,text:String(text||'').slice(0,200)});},

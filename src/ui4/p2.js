@@ -18,7 +18,7 @@ const first=n=>String(n||'').split(' ')[0];
 const utcDay=()=>{const d=new Date();return d.getUTCFullYear()+'-'+(d.getUTCMonth()+1)+'-'+d.getUTCDate();};
 const reduceMotion=()=>{try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){return false;}};
 const isMuted=uid=>(S().muted||[]).includes(uid);
-const findEv=(uid,id)=>(SO().feed||[]).find(e=>e.uid===uid&&e.id===id)||(uid===U().uid?(SO().myEv||{})[id]&&Object.assign({uid},(SO().myEv||{})[id]):null);
+const findEv=(uid,id)=>(SO().feed||[]).find(e=>e.uid===uid&&e.id===id)||((profPosts[uid]&&profPosts[uid].list)||[]).find(e=>e.id===id)||(uid===U().uid?(SO().myEv||{})[id]&&Object.assign({uid},(SO().myEv||{})[id]):null);
 const evKey=(uid,id)=>uid+'/'+id;
 const ago=ms=>A.timeLabel(ms);
 
@@ -66,9 +66,9 @@ async function amInClose(id){
 }
 async function listEvents(id,aud,cutoff){
   const path=`public/${id}/events`;
-  if(!aud) return A.fb.list(path,{where:[['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:6});
+  if(!aud) return A.fb.list(path,{where:[['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:10});
   if(!idxMissing){
-    try{ return await A.fb.list(path,{where:[['aud','==',aud],['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:6}); }
+    try{ return await A.fb.list(path,{where:[['aud','==',aud],['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:10}); }
     catch(e){ if(!(e&&(e.code==='failed-precondition'||/index/i.test(String(e.message))))) throw e; idxMissing=true; }
   }
   // No composite index yet: equality-only query, newest picked on the phone.
@@ -78,9 +78,9 @@ export async function loadFeed(force){
   const u=U(); if(!u) return;
   if(!force&&Date.now()-feedAt<180000) return; feedAt=Date.now();
   const so=SO(), s=S();
-  const wk=addDays(today(),-7);
-  const ids=[u.uid].concat(so.friends.filter(id=>!s.blocked.includes(id)&&!isMuted(id)&&(!so.pubs[id]||A.lastDayOf(so.pubs[id])>=wk||!so.pubs[id].lastActive)));
-  const cutoff=Date.now()-7*864e5, out=[]; let ok=0, fail=0;
+  // v4.2 (owner): posts stay on the wall for good, so every friend's newest posts load, however old (stories still last 24 h).
+  const ids=[u.uid].concat(so.friends.filter(id=>!s.blocked.includes(id)&&!isMuted(id)));
+  const cutoff=0, out=[]; let ok=0, fail=0;
   await Promise.all(ids.map(async id=>{
     const auds=id===u.uid?[null]:['crew'];
     if(id!==u.uid&&await amInClose(id)) auds.push('close');
@@ -99,7 +99,16 @@ export async function loadFeed(force){
     if(!so.feed||!so.feed.length) so.feed=readCache();
     k.err=online()&&!(so.feed&&so.feed.length);
   } else so.feed=[];
-  so.feedLoaded=true; A.render(); A.loadMyEvents();
+  so.feedLoaded=true; A.render(); A.loadMyEvents(); dropOldStories();
+}
+// A story lasts 24 hours: after that the phone that posted it deletes it (the viewers already stop showing it).
+export const isStory=e=>!!e&&e.kind==='story';
+export const storyExpired=(e,now)=>isStory(e)&&(e.at||0)<(now||Date.now())-864e5;
+function dropOldStories(){
+  const u=U(); if(!u||!online()) return;
+  const mine=Object.values(SO().myEv||{}).concat((SO().feed||[]).filter(e=>e.uid===u.uid));
+  const ids=[...new Set(mine.filter(e=>storyExpired(e)).map(e=>e.id))].slice(0,10);
+  ids.forEach(id=>A.deleteEvent(`public/${u.uid}/events/${id}`).catch(()=>{}));
 }
 function saveCache(){ try{ const rows=(SO().feed||[]).slice(0,30).map(e=>{const c=Object.assign({},e);if(c.photo)delete c.photo;return c;}); A.ls.set(cacheKey(),JSON.stringify(rows)); }catch(e){} }
 function readCache(){ try{ return JSON.parse(A.ls.get(cacheKey())||'[]').filter(e=>e&&e.uid&&e.id); }catch(e){ return []; } }
@@ -113,7 +122,7 @@ export function healAud(rows){
 // ---------------- Home ----------------
 function storyGroups(){
   const cut=Date.now()-864e5, g={}, s=S();
-  (SO().feed||[]).forEach(e=>{ if(e.kind==='win'&&(e.at||0)>cut&&!s.blocked.includes(e.uid)&&!isMuted(e.uid)&&!K().hide.has(evKey(e.uid,e.id))) (g[e.uid]=g[e.uid]||[]).push(e); });
+  (SO().feed||[]).forEach(e=>{ if(isStory(e)&&(e.at||0)>cut&&!s.blocked.includes(e.uid)&&!isMuted(e.uid)&&!K().hide.has(evKey(e.uid,e.id))) (g[e.uid]=g[e.uid]||[]).push(e); });
   Object.values(g).forEach(l=>l.sort((a,b)=>(a.at||0)-(b.at||0)));
   return g;
 }
@@ -125,7 +134,7 @@ function vm(ev){
 }
 function visibleFeed(){
   const s=S(), k=K();
-  return (SO().feed||[]).filter(e=>e.kind!=='streak'&&!s.blocked.includes(e.uid)&&!isMuted(e.uid)&&!k.hide.has(evKey(e.uid,e.id)));
+  return (SO().feed||[]).filter(e=>e.kind!=='streak'&&!isStory(e)&&!s.blocked.includes(e.uid)&&!isMuted(e.uid)&&!k.hide.has(evKey(e.uid,e.id)));
 }
 function weekKey(){ const d=new Date(); const t=new Date(d.getFullYear(),d.getMonth(),d.getDate()); t.setDate(t.getDate()-((t.getDay()+6)%7)); return dayKey(t); }
 function recapData(){
@@ -155,18 +164,16 @@ export function homeHTML(){
   const qd=x=>{const l=x.p&&x.p.lastActive;if(!l)return 0;return Math.round((Date.parse(today()+'T12:00:00')-Date.parse(String(l).slice(0,10)+'T12:00:00'))/864e5)||0;};
   const quietF=friends.map(x=>({uid:x.id,name:x.p.name,days:qd(x)})).filter(x=>x.days>=3&&x.days<=30).sort((a,b)=>b.days-a.days)[0]||null;
   const crew=F.crewHeroHTML({total:friends.length,moved,quiet:quietF,face:(id,n)=>A.av(id,n,28)});
-  const feed=visibleFeed(), shown=F.filterFeed(feed,k.filter);
+  const feed=visibleFeed(), shown=feed; // v4.2 (owner): no All / Wins / Workouts filter on Kin
   const hasCrew=so.friends.length>0, mineOnly=feed.every(e=>e.uid===u.uid);
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
   let body='';
   const seg=F.kinSegHTML(k.seg||'crew');
-  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({date:F.dateLine(d),greeting:F.greeting(d,A.myName()),icons:A.headerIcons()})}${seg}${cityHTML()}${A.extraBanners()}</div>`;
+  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${seg}${cityHTML()}${A.extraBanners()}</div>`;
   if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')});
   else if(k.err) body=F.feedErrorHTML();
   else {
-    body=F.filterChipsHTML(k.filter);
     if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML();
-    else if(!shown.length) body+=`<section class="k-card k-quiet"><h2>Nothing here</h2><p>${k.filter==='wins'?'No wins':'No workouts'} in the last 7 days.</p></section>`;
     else {
       const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago};
       body+=`<div class="k-feed">${shown.slice(0,k.more).map(e=>F.feedCardHTML(vm(e),ctx)).join('')}</div>`;
@@ -177,9 +184,10 @@ export function homeHTML(){
   if((dow===0||dow===6||dow===1)&&!A.ls.get('kinn-recap-'+weekKey())){ const r=recapData(); recap=F.recapCardHTML(r,{canShare:!!navigator.share,weightOn:s.recapWeight===true,hasWeight:r.weightChange!=null||Object.keys(s.weights||{}).length>1}); }
   const updated=Number(A.ls.get('kinn-feedat-'+u.uid))||0;
   const off=!online()?A.offlineBanner()+F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
-  return `<div class="k-home">${F.homeHeaderHTML({date:F.dateLine(d),greeting:F.greeting(d,A.myName()),icons:A.headerIcons()})}${off}
-    ${F.storiesBarHTML({eyebrow:so.friends.length?'Your crew is moving':'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
-    ${seg}${crew}${recap}${hasCrew&&!k.err?F.crewWinsHead():''}${body}${A.extraBanners()}</div>`;
+  // v4.2 (owner): no greeting or title on Kin; just the bell and your profile, top right.
+  return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off}
+    ${F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
+    ${seg}${crew}${recap}${body}${A.extraBanners()}</div>`;
 }
 export const closeRow=()=>F.closeRowHTML();
 export function afterRender(){ /* seen-by watcher is started by app.js after every render */ }
@@ -203,19 +211,22 @@ export async function react(uid,id,em){
 function refreshViews(){ A.render(); const t=view().sheet&&view().sheet.type; if(t==='k2post'||t==='reactors') A.renderLayer(); if(st) paintStory(); }
 
 // ---------------- post detail and comments ----------------
-export function openPost(uid,id){
+// type 'cmts' (v4.2.6): only the comments, in a sheet from the bottom; 'k2post': the full post page.
+// The full post page and the comments sheet both show the comments, so comment actions work in either.
+const onPost=sh=>!!sh&&(sh.type==='k2post'||sh.type==='cmts');
+export function openPost(uid,id,type){
   const k=K(); k.cOpen=null; k.draft=''; k.err='';
   const ev=findEv(uid,id);
-  view().sheet={type:'k2post',uid,id,ev:ev||undefined,gone:false};
+  view().sheet={type:type==='cmts'?'cmts':'k2post',uid,id,ev:ev||undefined,gone:false};
   A.renderLayer(); A.loadComments(uid,id);
-  if(!ev) A.fb.get(`public/${uid}/events/${id}`).then(d=>{const sh=view().sheet;if(!sh||sh.type!=='k2post'||sh.id!==id)return;if(d){sh.ev=Object.assign({uid,id},d);}else sh.gone=true;A.renderLayer();}).catch(()=>{const sh=view().sheet;if(sh&&sh.type==='k2post'){sh.gone=true;A.renderLayer();}});
+  if(!ev) A.fb.get(`public/${uid}/events/${id}`).then(d=>{const sh=view().sheet;if(!sh||(sh.type!=='k2post'&&sh.type!=='cmts')||sh.id!==id)return;if(d){sh.ev=Object.assign({uid,id},d);}else sh.gone=true;A.renderLayer();}).catch(()=>{const sh=view().sheet;if(onPost(sh)&&sh.id===id){sh.gone=true;A.renderLayer();}});
 }
-function detailHTML(s){
+function detailHTML(s,sheetOnly){
   const k=K(), ev=findEv(s.uid,s.id)||s.ev;
   if(!ev||s.gone) return F.postGoneHTML();
   const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
   const mine=s.uid===U().uid;
-  return F.postDetailHTML({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago,owner:mine,
+  return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago,owner:mine,
     cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft});
 }
 export async function postComment(form){
@@ -225,13 +236,16 @@ export async function postComment(form){
   if(!online()){k.err='Needs internet to comment.';A.renderLayer();return;}
   if(A.hasBadWords(text)){k.err=A.BAD_MSG;A.renderLayer();focusComposer();return;}
   if(Date.now()-(k.lastC||0)<2000){k.err='You’re commenting fast. Wait a moment.';A.renderLayer();focusComposer();return;}
-  const bk='cm'+uid+id; if(!A.busyStart(bk)) return;
+  const bk='cm'+uid+id; if(!A.busyStart(bk)){k.err='Your last comment is still sending. Send this one in a moment.';A.renderLayer();focusComposer();return;}
   const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), path=`public/${uid}/events/${id}/comments/${cid}`;
+  // v4.2.5: the comment shows at once ("Sending…") and the box clears; the server write used to take 2 to 4 seconds first.
+  const key=uid+'/'+id, mineC={id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true};
+  {const c0=A.cmtCache(); if(!Array.isArray(c0[key])) c0[key]=[]; c0[key].push(mineC);} /* comments still loading: show it on its own */ k.draft=''; k.err=''; A.renderLayer(); scrollCommentsEnd();
   try{
     await A.fb.batch([{op:'set',path,data:{from:u.uid,name:first(A.myName()),text,at:A.fb.now()}},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]);
-    k.lastC=Date.now(); k.draft=''; k.err='';
+    k.lastC=Date.now(); mineC.pending=false;
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
-    const list=A.cmtCache()[uid+'/'+id]; if(list) list.push({id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now()});
+    const list=A.cmtCache()[key]; if(list&&!list.some(c=>c.id===cid)) list.push(mineC); // the list may have reloaded meanwhile
     const s=S(); s.myCmts=(s.myCmts||[]).concat([path]).slice(-300); A.saveUser({myCmts:A.fb.arrAdd(path)});
     if(uid!==u.uid){ A.sendNotif(uid,'cm_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:id}); A.pushSend({t:'cmt',owner:uid,ev:id,c:cid}); A.bumpC('react'); A.bumpStat('reacts'); }
     else {
@@ -240,9 +254,10 @@ export async function postComment(form){
       if(others.length) A.pushSend({t:'cmt',owner:uid,ev:id,c:cid,to:others});
     }
     A.render(); A.renderLayer(); focusComposer();
-  }catch(e){ k.err='Couldn’t post your comment. Your text is kept. Try again.'; A.renderLayer(); focusComposer(); }
+  }catch(e){ const l=A.cmtCache()[key]; if(l){const i=l.indexOf(mineC); if(i>=0) l.splice(i,1);} if(!k.draft) k.draft=text; k.err='Couldn’t post your comment. Your text is kept. Try again.'; A.renderLayer(); focusComposer(); }
   A.busyEnd(bk);
 }
+function scrollCommentsEnd(){ requestAnimationFrame(()=>{const sc=document.querySelector('#layer .k-cmtscroll');if(sc){sc.scrollTop=sc.scrollHeight;return;}const l=document.querySelector('#layer .k-cmtlist');if(l&&l.lastElementChild){try{l.lastElementChild.scrollIntoView({block:'nearest'});}catch(e){}}}); }
 function focusComposer(){ setTimeout(()=>{const i=document.getElementById('k2cin');if(i){try{i.focus();}catch(e){}}},30); }
 function deleteComment(uid,id,cid){
   const k=K(), key='gone:'+cid;
@@ -290,8 +305,11 @@ function unmute(uid,quiet){
 }
 
 // ---------------- reactions and seen-by sheet ----------------
+// v4.2.2 (B3): people who reacted but are not on your friends list showed as ‘A friend’. Their public card is read once, then the sheet redraws with names.
+const nameTried=new Set();
+export function loadReactorNames(ev){ const rx=(ev&&ev.reactions)||{}, need=Object.keys(rx).filter(u=>rx[u]&&u!==U().uid&&!SO().pubs[u]&&!nameTried.has(u)); need.forEach(u=>nameTried.add(u)); if(!need.length||!A.ensurePubs) return false; A.ensurePubs(need).then(()=>{ const sh=view().sheet; if(sh&&sh.type==='reactors') A.renderLayer(); }).catch(()=>{}); return true; }
 function reactorsSheetHTML(s){
-  const ev=findEv(s.uid,s.id)||{}, mine=s.uid===U().uid, rx=ev.reactions||{};
+  const ev=findEv(s.uid,s.id)||{}, mine=s.uid===U().uid, rx=ev.reactions||{}; loadReactorNames(ev);
   const reacts=Object.keys(rx).filter(u=>rx[u]).map(u=>({uid:u,name:nm(u),emoji:rx[u]}));
   const seen=F.seenList(ev,U().uid).map(x=>({uid:x.uid,name:nm(x.uid),at:x.at}));
   return F.reactorsHTML({mine,name:nm(s.uid),tab:mine&&s.tab==='seen'?'seen':'reactions',reacts,seen,face:(id,n)=>A.av(id,n,36),when:ago});
@@ -343,7 +361,7 @@ async function nudgeSend(){
 }
 
 // ---------------- composer additions (the Share a win sheet lives in app.js) ----------------
-export function composeExtras(s){ return F.composeExtrasHTML(s,{defaultAud:defaultAud(),closeCount:closeCount(),city:CT.cityOf(S().homeArea)}); }
+export function composeExtras(s){ return F.composeExtrasHTML(s,{defaultAud:defaultAud(),closeCount:closeCount(),friendCount:SO().friends.length,city:CT.cityOf(S().homeArea)}); }
 export function composeDirty(s){ return !!(s&&((s.note||'').trim()||s.photo||s.wtype||s.showAch)); }
 export const confirmDiscard=()=>confirmDialog({title:'Discard this post?',body:'What you wrote will be lost.',confirmLabel:'Discard',cancelLabel:'Keep editing',danger:true});
 // Build the event body. With "Show numbers" off, distances, times, weights and reps are left out.
@@ -357,6 +375,59 @@ export function winEvent(w,o){
   const evd={kind:'win',text:(base+(w.note?' · '+w.note:'')).slice(0,116)+' '+emoji,win:wd,aud:F.AUD[o.aud]?o.aud:'crew'};
   if(o.photo) evd.photo=o.photo;
   return evd;
+}
+// v4.2 (owner): something shared from the story camera is a 24-hour story; anything else is a post that stays.
+export const asStory=(ev,story)=>story?Object.assign({},ev,{kind:'story'}):ev;
+// Profile: your posts (never stories), newest first, minus ones already in the Achievements grid. Tap opens the post.
+export function myPostsHTML(evs,skipIds,me){
+  const skip=new Set(skipIds||[]);
+  const list=(evs||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak'&&!skip.has(e.id)).sort((a,b)=>(b.at||0)-(a.at||0));
+  if(!list.length) return '';
+
+  return `<h2 class="sechead k-ptitle">Posts</h2>${postGridHTML(list,me,'your post')}`;
+}
+// A 3-column grid of post tiles; each opens the post. who: words for the label ("your post", "Asha's post").
+export function postGridHTML(list,uid,who){
+  const tile=e=>{const pic=typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/';
+    return `<button type="button" class="k-ptile${pic?' has-pic':''}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${pic?`<img src="${esc(e.photo)}" alt="" loading="lazy" decoding="async">`:`<span>${esc(String(e.text||'').slice(0,60))}</span>`}</button>`;};
+  return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}</div>`;
+}
+
+// ---------------- someone else's profile: their posts (v4.2) ----------------
+// Public profile: anyone signed in sees their crew-audience posts. Private profile: only accepted crew; everyone else
+// sees a lock card. Close-friends posts show only to people on their list. Stories and streak notes never show here.
+// The rules already enforce this (public/{uid}/events read); the app only asks for what it may read.
+const profPosts={};
+export const canSeePosts=(pub,friend)=>!!pub&&(friend||pub.private!==true);
+export const profileGridList=rows=>(rows||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak').sort((a,b)=>(b.at||0)-(a.at||0));
+export function profilePostsState(uid){return profPosts[uid]||null;}
+export async function loadProfilePosts(uid,pub,friend,force){
+  if(!pub) return false; // their card has not loaded yet; try again on the next draw
+  const c=profPosts[uid];
+  if(!force&&c&&(c.state==='loading'||Date.now()-c.at<120000)) return false;
+  if(!canSeePosts(pub,friend)){profPosts[uid]={state:'locked',list:[],at:Date.now()};return !c||c.state!=='locked';}
+  profPosts[uid]={state:'loading',list:(c&&c.list)||[],at:Date.now()};
+  try{
+    const auds=['crew']; if(friend&&await amInClose(uid)) auds.push('close');
+    const rows=[]; for(const a of auds){ (await listEvents(uid,a,0)).forEach(r=>rows.push(r)); }
+    const seen=new Set();
+    profPosts[uid]={state:'ok',list:profileGridList(rows.filter(r=>!seen.has(r.id)&&seen.add(r.id))),at:Date.now()};
+  }catch(e){
+    const denied=e&&(e.code==='permission-denied'||/permission/i.test(String(e.message)));
+    profPosts[uid]={state:denied?'locked':'error',list:[],at:Date.now()};
+  }
+  return true;
+}
+export function profilePostsHTML(uid,pub,friend){
+  const first=esc(String((pub&&pub.name)||'They').split(' ')[0]), c=profPosts[uid];
+  const head=`<h2 class="sechead k-ptitle">Posts</h2>`;
+  if(!pub) return '';
+  if(!canSeePosts(pub,friend)||(c&&c.state==='locked'))
+    return head+`<section class="k-plock" aria-label="Posts are private"><span class="k-plock-ic" aria-hidden="true">${icon('lock',28)}</span><b>This account is private</b><span>Only ${first}’s crew can see ${first}’s posts. Send a request to see them once ${first} accepts.</span></section>`;
+  if(!c||(c.state==='loading'&&!c.list.length)) return head+`<div class="k-pgrid is-loading" role="status" aria-label="Loading posts">${'<span class="k-ptile k-ptile--skel"></span>'.repeat(3)}</div>`;
+  if(c.state==='error'&&!c.list.length) return head+`<p class="k-help" role="status">Couldn’t load ${first}’s posts. Check your connection and open the profile again.</p>`;
+  if(!c.list.length) return head+`<p class="k-help k-pempty">${first} hasn’t posted yet.</p>`;
+  return head+postGridHTML(c.list,uid,first+'’s post');
 }
 export function photoEvent(note,photo,aud){ return {kind:'win',text:(note||'Shared a moment 📸').slice(0,116),photo,aud:F.AUD[aud]?aud:'crew'}; }
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
@@ -413,9 +484,10 @@ export const audLabel=compositeAud=>F.compositeLabel(compositeAud);
 // ---------------- sheets router (called from app.js sheetHTML) ----------------
 export function sheetHTML(s){
   switch(s.type){
-    case 'k2post': case 'cmts': if(s.type==='cmts'&&!s.uid) return ''; return detailHTML(s);
+    case 'k2post': return detailHTML(s);
+    case 'cmts': if(!s.uid) return ''; return detailHTML(s,true);
     case 'k2menu': return menuHTML(s);
-    case 'k2aud': return F.changeAudienceHTML(s.aud,{closeCount:closeCount()});
+    case 'k2aud': return F.changeAudienceHTML(s.aud,{closeCount:closeCount(),friendCount:SO().friends.length});
     case 'k2cap': return F.editCaptionHTML(s);
     case 'reactors': return reactorsSheetHTML(s);
     case 'shout': return shoutSheetHTML(s);
@@ -443,10 +515,12 @@ export async function click(name,b,e){
     case 'feedretry': k.err=false; SO().feedLoaded=false; feedAt=0; A.render(); return;
     case 'react': react(d.uid,d.id,d.e); return;
     case 'post': if(st) closeStory(true); openPost(d.uid,d.id); return;
+    case 'cmts': if(st) closeStory(true); openPost(d.uid,d.id,'cmts'); return;
     case 'menu': openMenu(d.uid,d.id); return;
-    case 'reactors': { if(st) closeStory(true); const ev=findEv(d.uid,d.id)||{}; view().sheet={type:'reactors',uid:d.uid,id:d.id,tab:d.tab==='seen'?'seen':'reactions'}; if(d.uid===U().uid) A.ls.set('kinn-rx-'+U().uid,JSON.stringify(A.rxKeys().slice(-500))); A.renderLayer(); A.render(); return; }
+    case 'reactors': { if(st) closeStory(true); const ev=findEv(d.uid,d.id)||{}; view().sheet={type:'reactors',uid:d.uid,id:d.id,tab:d.tab==='seen'?'seen':'reactions'}; if(d.uid===U().uid) A.ls.set('kinn-rx-'+U().uid,JSON.stringify(A.rxKeys().slice(-500))); loadReactorNames(ev); A.renderLayer(); A.render(); return; }
     case 'rtab': if(sh&&sh.type==='reactors'){sh.tab=d.v;A.renderLayer();} return;
     case 'compose': A.openCompose(); return;
+    case 'storycam': A.openStoryCam(); return;
     case 'shareme': A.shareMyLink(); return;
     case 'recapclose': A.ls.set('kinn-recap-'+weekKey(),'1'); A.render(); return;
     case 'recapweight': { const s=S(); s.recapWeight=s.recapWeight!==true; A.saveUser({recapWeight:s.recapWeight}); A.render(); return; }
@@ -478,10 +552,10 @@ export async function click(name,b,e){
     case 'cmtmore': k.cOpen=k.cOpen===d.cid?null:d.cid; A.renderLayer(); return;
     case 'cmtshow': k.cShow.add(d.cid); A.renderLayer(); return;
     case 'cmthide': k.cHide.add(d.cid); k.cShow.delete(d.cid); k.cOpen=null; A.renderLayer(); A.toast('Comment hidden.'); return;
-    case 'cmtdel': if(sh&&sh.type==='k2post') deleteComment(sh.uid,sh.id,d.cid); return;
-    case 'cmtreport': if(sh&&sh.type==='k2post') A.openCommentReport(sh.uid,sh.id,d.cid); return;
+    case 'cmtdel': if(onPost(sh)) deleteComment(sh.uid,sh.id,d.cid); return;
+    case 'cmtreport': if(onPost(sh)) A.openCommentReport(sh.uid,sh.id,d.cid); return;
     case 'cmtblock': A.openBlock(d.uid); return;
-    case 'cmtretry': if(sh&&sh.type==='k2post'){delete A.cmtCache()[sh.uid+'/'+sh.id];A.renderLayer();A.loadComments(sh.uid,sh.id);} return;
+    case 'cmtretry': if(onPost(sh)){delete A.cmtCache()[sh.uid+'/'+sh.id];A.renderLayer();A.loadComments(sh.uid,sh.id);} return;
     // Close friends
     case 'closeopen': view().sheet={type:'k2close'}; A.renderLayer(); return;
     case 'closetoggle': setClose(d.uid,!(S().closeFriends||[]).includes(d.uid)); return;
@@ -612,3 +686,10 @@ async function storyDelete(){
 
 // v4.0.0-alpha.5 (P4): the friend menu in Crew toggles Close friends and Mute with the same code as the Home screens.
 export { setClose, mute as muteFriend, unmute as unmuteFriend, isMuted };
+// Profile counts (v4.2): posts on the wall (not stories or streak notes) and crew members you haven't blocked.
+export const myPostCount=evs=>(evs||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak').length;
+export const crewCount=(friends,blocked)=>(friends||[]).filter(id=>!(blocked||[]).includes(id)).length;
+export function profileStatsHTML(posts,crew){
+  const one=(n,w)=>`<span class="k-pstat"><b class="num">${n}</b> ${w}${n===1?'':'s'}</span>`;
+  return `<div class="k-pstats">${one(posts,'post')}${one(crew,'crew member')}</div>`;
+}

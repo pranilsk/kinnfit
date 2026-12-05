@@ -156,3 +156,13 @@ test('pace groups (Phase E2, spec 30/39): runs and walks only, up to 4 from the 
   assert.deepEqual(K.paceCounts({ paces: ['5:30', '6:00', '6:30'] }, det), [['5:30', 1], ['6:00', 2], ['6:30', 0]]);
   assert.equal(K.paceOf(det, 'c'), '5:30'); assert.equal(K.paceOf(det, 'gone'), ''); assert.equal(K.paceOf({ going: ['a'] }, 'a'), '');
 });
+
+test('Club list art, widen step and short times (Figma 27 and 64)', async () => {
+  const K = await import('../../src/ui4/clubs.js');
+  const { I3D_NAMES } = await import('../../src/ui4/art.js');
+  for (const k of K.KINDS) { const [ic, tint] = K.kindArt(k[0]); assert.ok(I3D_NAMES.includes(ic), k[0] + ' has a 3D icon'); assert.ok(['mint', 'butter', 'rose', 'lavender', 'sky', 'peach'].includes(tint)); }
+  assert.deepEqual(K.kindArt('nope'), K.KIND_ART.other);
+  assert.equal(K.widerKm(2), 5); assert.equal(K.widerKm(20), 50); assert.equal(K.widerKm(50), null);
+  assert.equal(K.shortWhen(new Date(2026, 11, 6, 6, 0).getTime()), 'Sun 6 am');
+  assert.equal(K.shortWhen(new Date(2026, 11, 5, 17, 45).getTime()), 'Sat 5:45 pm');
+});

@@ -1,3 +1,51 @@
+UPDATING TO v4.2.6 (comments open in their own sheet)
+Rules publish: no. No new indexes. Includes everything in v4.2.5.
+1. Upload the site zip (kinnfit-v4.2.6-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).
+2. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.2.6.
+If something goes wrong: upload the v4.2.5 site again.
+
+UPDATING TO v4.2.5 (text box sits on the keyboard, comments show at once)
+Rules publish: no. No new indexes. Includes everything in v4.2.4.
+1. Upload the site zip (kinnfit-v4.2.5-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).
+2. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.2.5.
+If something goes wrong: upload the v4.2.4 site again.
+
+UPDATING TO v4.2.4 (event publishing fixed, club chats in Chats, bigger buttons and text)
+Rules publish: no. No new indexes.
+1. Upload the site zip (kinnfit-v4.2.4-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).
+2. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.2.4.
+If something goes wrong: upload the v4.2.3 site again.
+
+UPDATING TO v4.2.3 (maps show again, no flicker on Kin)
+Rules publish: no. No new indexes.
+1. Upload the site zip (kinnfit-v4.2.3-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).
+2. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.2.3.
+If something goes wrong: upload the v4.2.2 site again.
+
+UPDATING TO v4.2.2 (speed from v4.2.1, plus fixes from the live test)
+Rules publish: no. No new indexes. Includes everything in v4.2.1.
+1. Upload the site zip (kinnfit-v4.2.2-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).
+2. Open https://kinnfit.com and tap Reload when the banner shows (or close and reopen the app). Settings > About shows v4.2.2.
+If something goes wrong: upload the v4.2.0 site again.
+
+UPDATING TO v4.2.1 (speed: faster opening, less lag, profile counts and posts)
+Rules publish: no. No new indexes.
+1. Upload the site zip (kinnfit-v4.2.1-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).
+2. Open https://kinnfit.com and tap Reload when the banner shows (or close and reopen the app). Settings > About shows v4.2.1.
+What people will notice: the app opens faster and lags less; profiles show post and crew counts; visited profiles show a posts grid, or a lock card for private accounts.
+If something goes wrong: upload the v4.2.0 site again.
+
+UPDATING TO v4.2.0 (UI polish: story camera, posts that stay, bio and link) - do these in order
+Rules publish: yes (the public profile card accepts bio and link). No new indexes. Publish the rules BEFORE uploading the site.
+1. Firebase console > Firestore Database > Rules: paste src/firestore.rules, Publish. (Or run the deploy workflow, which publishes the rules first.)
+2. Upload the site zip to Cloudflare Pages project kinnfit (or run the deploy workflow).
+3. Open https://kinnfit.com, close and reopen the app. Check You > Settings > About and legal shows v4.2.0.
+What people will notice:
+- Everyone sees "We've updated our terms" once (privacy notice: bio and link, 24-hour stories, posts that stay).
+- Story + opens the camera; stories last 24 hours; shared wins stay on the Kin wall and on your profile.
+- Cleaner Kin, Crew and profile screens; a bio and link on profiles; pinch zoom is off.
+If something goes wrong: upload the v4.1.0 site again. The new rules only add two optional fields, so they work with v4.1.0 too.
+
 UPDATING TO v4.1.0 (the v2 look, clubs, Discover) - do these in order
 Rules publish: yes. No new indexes. The deploy workflow publishes the rules first, then the site.
 1. Merge the pull request "Release v4.1.0" on GitHub once the "checks" workflow is green. It already holds everything from pull request #11, so close #11 after (or merge #11 first, then this one).

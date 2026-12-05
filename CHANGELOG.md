@@ -2,6 +2,141 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.6 - Comments open in their own sheet (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Tapping Comment opens just the comments** in a sheet that slides up from the bottom, with a Comments title, a count, an X to close and the comment box at its foot. The post page no longer opens behind it, so you don't see a different post while typing. Tapping the post itself still opens the full post.
+- **Nothing shows through the iPhone keyboard:** on iOS 26 the keyboard is see-through, and the feed behind it showed through and looked broken. The sheet and open pages now paint their background behind the keyboard.
+- A new comment scrolls into view at the bottom of the sheet.
+
+### Technical
+- `feed.js`: new `commentsSheetHTML` (shares `cmtParts` with `postDetailHTML`); the feed card Comment button opens `cmts`, inside the post page it stays `post`.
+- `p2.js`: `openPost(uid,id,type)` opens the `cmts` sheet or the `k2post` page; comment notifications and post links still open the full post. `app.js` `renderLayer()` also updates an open comments sheet in place, so the box and keyboard stay.
+- `style.css`: the sheet is a fixed-height column (list scrolls, box stays), fits the visible area when the keyboard is open, and its `::after` and `html.kb-open .k-page` paint below the visible area.
+- From the code review: Delete, Report and Retry on a comment work in the sheet too (they only worked on the post page); only the comments sheet moves with the keyboard, so other sheets are unchanged; dark full-screen pages paint dark under the keyboard and see-through pages are left alone; the sheet keeps the notch safe areas, and its fill under the keyboard covers the full width on iPad. Two follow-ups logged as BUG-003 and BUG-004.
+- Tests: `tests/unit/comments426.test.js` (6, including a behaviour test of Delete, Report and Retry in the sheet); `p2.test.js` and `keyboard425.test.js` updated for the new Comment button and in-place update. Checked on the local stand-in at 375 x 812 with a simulated keyboard; not yet checked on a real iPhone.
+
+## 4.2.5 - Text box sits on the keyboard, comments show at once (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Chats and comments on iPhone:** the text box sits right on top of the keyboard, the messages or comments above it scroll, and the page no longer jumps up leaving an empty area at the top and a strip of the page under the box. The white gap under the box is gone.
+- **Comments show as soon as you tap Send** ("Sending…" until saved); before, nothing happened for 2 to 4 seconds while it saved. If it fails, the comment is taken back and your text is put back in the box.
+- **Sending a comment no longer redraws the post:** the photo stays and the keyboard stays open.
+
+### Technical
+- `ui4/core/keyboard.js`: follows `window.visualViewport` and sets `html.kb-open`, `--vvh`, `--vvt`, `--kbh`; `style.css` fits `.k-page`, chat pages, `.k-composer` and `.k-sheet` to them. Android already resizes the page, so it reports no keyboard there.
+- `app.js` `renderLayer()`: an open post (`k2post`) is updated in place with `morph`; `p2.js` `postComment` adds the comment before the write.
+- From the code review: the keyboard counts as open from how much of the screen is hidden (iPhone often scrolls the whole way, which the first version missed); pinch zoom is not taken for a keyboard; only the same open post is updated in place; a comment sent while comments are still loading still shows; a second send while one is sending says so; a failed send does not overwrite newer typing.
+- Tests: `tests/unit/keyboard425.test.js` (9, including behaviour tests of sending a comment). Checked on the local stand-in with a simulated 312 px keyboard (the real keyboard can't open there).
+- A custom in-app keyboard was considered and not built: a web app can't replace the phone keyboard, and a drawn one would lose autocorrect, other languages, voice typing and accessibility.
+
+## 4.2.4 - Event publishing fixed, club chats in Chats, bigger buttons and text (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Publishing an event no longer gets stuck.** The event was saved, but the screen stayed on "Publishing…" and Close stopped working until the app was restarted. Close or Discard from the last steps did the same.
+- **Posts on a friend's profile open on top of the profile.** They used to open hidden behind it, so tapping a post seemed to do nothing.
+- **Club chats are in Chats** under All and Clubs (with event chats under Clubs), and open from there.
+- **Chat top bars are full width**, so Back sits at the left edge again (it was in the middle of the screen).
+- **Bigger tap targets:** buttons, chips, switches and icon buttons are at least 44 px (they were 32 to 40 px since v4.2.0). The small + on your story has a 44 px tap area.
+- **No text under 12 px:** about 105 labels that were 9 to 11.7 px are now 12 px. Kept small: chart axis labels, unread count badges, the map credit and the calendar day letters.
+- **Kin:** a thin line between posts instead of a wide empty gap.
+- **Progress:** the Trends range chips wrap, so "1 year" is no longer cut off.
+- **Settings:** a long account email wraps instead of being cut off.
+
+### Technical
+- `ui4/p4x.js` `popWhile(pred)`: takes matching pages off the stack, runs their leave hooks and draws once. `p5h.js` `leaveHost()` uses it; before, each `pop()` redrew the step page below after its form was cleared (TypeError reading 'mode' in `clh3`).
+- `app.js` `renderLayer()`: when a full-screen page is open, `#layer` gets `.over-k3` (z-index 96, not inert) and `#k3layer` waits inert behind it. `core/pages.js` leaves that layer alone and lets Esc close it first.
+- `ui4/p8.js` `REG.clubChats()` and `kcchatopen`; `ui4/p4m.js` lists them.
+- `style.css`: v4.2.4 block at the end; `--k-fs-12` back to 12 px.
+- Phone back gesture: a post on top of a page closes first (`onPopBack`), the screen behind stays inert while a page is open, and a club that couldn't be read isn't fetched again on every redraw (from the code review).
+- Tests: `tests/unit/fixes424.test.js` (11). `ui2.test.js` now expects 44 px icon buttons (owner approved the sizing pass).
+- Reports: `docs/test-reports/2026-12-05-live-test-v4.2.3.md`, `docs/test-reports/2026-12-05-ui-ux-review.md`.
+
+## 4.2.3 - Maps show, no more flicker (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Maps show again:** the club map and the event meeting-point map were drawn into a box 0 px tall, so they looked empty. MapLibre's stylesheet loads after ours and overrode the size; the rule is now more specific.
+- **No flicker on Kin:** the screen is updated in place instead of rebuilt. Before, the whole Kin screen (about 1 MB, 16 photos) was rebuilt five times in the first seconds after opening, once per piece of data arriving, and every rebuild reloaded the photos. Now unchanged photos and cards stay as they are.
+
+### Technical
+- `ui4/core/morph.js`: in-place update with keys (id, data-key, data-evu + data-evid); `data-own` boxes (maps) keep their contents.
+- `app.js` `setHTML` uses it after the first draw, with a full rebuild as fallback if it fails.
+- Tests: `tests/unit/morph.test.js`; browser check: after every tab and a reaction, the updated screen is identical to a full rebuild.
+
+## 4.2.2 - Fixes from the live test (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Reactions sheet** shows the names of people who reacted, even when they aren't on your friends list (it showed "A friend").
+- **Club map** shows the area map even when there are no events nearby, with the empty message under it.
+- **Discover** has a "Pick your area" button when no area is set.
+- **Inbox** has a Back button to the tab you opened it from.
+- **Settings:** Plan and targets, Body and BMI, Notifications, and Sharing and nudges end with "Back to Settings" instead of a Cancel that closed all of Settings.
+- **Friend status:** "Checked in today" now reads "Opened the app today, no workout yet", so it makes sense next to Nudge.
+- **Add a friend:** a name like "A!" says "Usernames are 3 to 20 letters, numbers or _." instead of searching for something else.
+- **Host an event:** the rules page no longer repeats "Events are free, public meetups", and Continue without the tick says why.
+- **Sleep:** the Today card has "Edit or clear sleep" once sleep is logged, so an entry can be removed (with Undo).
+- **Close friends:** with friends but an empty list, the audience option says "No one on your list yet. Tap Edit Close friends."
+- **Make your account public?** now says that posts, including their photos, become visible; food, weight and daily logs stay private.
+- **About > What's new** describes this release.
+- **Screen readers:** the Track week strip reads each day once (for example "Sat 5, today, logged").
+
+## 4.2.1 - Speed (5 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Opens much faster:** the app now opens from the copy saved on the phone instead of downloading about 1.7 MB of files on every launch. New versions still arrive in the background and show the Reload banner.
+- **Less lag:** the screen is no longer rebuilt when nothing on it changed (before, every tap and background update rebuilt the whole Kin feed, photos included).
+- **Lighter glass:** the tab bar, top bars and chat composer use a lighter blur, which is cheaper to draw while scrolling. The tab bar is a little more solid.
+- **Profile counts:** "N posts · N crew members" under your @username.
+- **Posts on other people's profiles:** a public account's posts show to anyone; a private account's posts show only to its accepted crew, and everyone else sees a "This account is private" lock card.
+
+### Technical
+- `sw.js`: saved copy first for same-site files (page opens ignore query text), network only for files not saved yet. VERSION must change with every upload.
+- `app.js`: `setHTML` skips identical redraws; a MutationObserver forces a full redraw if anything changed the screen outside a redraw.
+- Tests: `tests/unit/sw.test.js`, `tests/unit/redraw.test.js`, profile posts and counts in `p2.test.js`.
+
+## 4.2.0 - UI polish (4 Dec 2026; branch feature/ui-v2-polish)
+Rules publish needed: no. No data, rules or network changes.
+
+### What changes for people
+- **One size smaller everywhere:** text, buttons, chips, rows, icons and spacing are about 10% smaller. Text boxes stay 16 px so phones do not zoom in.
+- **No borders:** cards, rows, fields and chips use soft fills instead of outlines, and rows no longer have divider lines.
+- **Photos reach the screen edge** in the Kin feed on phones.
+- **Friend request ⋯ works:** it opened nothing before. It now opens its menu over the Crew screen. Post ⋯ menus always sit on top.
+- **Crew redesigned (Figma 58):** Add by @username, up to 3 requests, "Missing from the crew" with Nudge, a short friend list with See all, and one tidy list for close friends, code, invite link and blocked people.
+- **Clubs redesigned (Figma 27/64):** search area, List or Map, one filter line (Filters sheet), the next event as a featured card, "Near you" as compact rows with 3D icons, and a calmer empty state with Kinni, a distance slider and "Widen to X km".
+- **Kin header (Figma 57):** your avatar on the left, the greeting as the small line and "Your crew is moving" as the title.
+- Segmented controls follow Figma: the selected option is a dark pill.
+- **Story camera:** the story + opens a full-screen camera straight away. Swipe up (or tap the gallery button) for the gallery. If the camera is blocked, the screen says so and offers the phone's camera app. The photo stays on the phone until you post.
+- **Glass story editor:** the photo fills the screen; the caption and Post button sit on a glass panel, with audience, achievement and the other options under "More options".
+- **Stories fill the screen:** photos cover the whole viewer, with the header and reply bar floating over them.
+- **Glass tab bar** in light and dark.
+- **Page headers** (Food and others) no longer show a box; content fades under them.
+- **Kinni** now appears on empty screens and on the Kin crew card (cheering you on when nobody has moved yet, celebrating when everyone has).
+
+- **Date fields on iPhone** (Edit profile, sign-up) stay inside their column instead of overlapping the next field.
+- **Post footer as words:** "🔥 10 reactions · 5 comments". Tap the reactions to pick one (and see who reacted); tap the comments to open them. Stories keep a single emoji button that opens the reactions.
+- **No "Seen by" anywhere:** removed from posts, your own story and the reactions sheet.
+- **Partner link and Close friends** moved from your profile into Edit profile (a "People" section at the end).
+- **Crew page is cleaner:** Close friends, My code, Invite link and Blocked people sit behind a ⋯ button next to "Add by @username".
+- **Photo posts** show just the photo, plus the caption when you wrote one (no "Shared a moment" line).
+- **Stories vs posts:** what you share from the story camera is a 24-hour story: it shows only in the stories row and is deleted after 24 hours. What you share with Share a win (an achievement or a photo) is a post: it stays on the Kin wall for good (no more 7-day limit) and never appears as a story. Posts shared before this update show as posts.
+- **Your posts on your profile:** a new Posts grid under Achievements; tap one to open it. The empty "Your achievements live here" card goes away once you have posted.
+- **Profile bio and link:** Edit profile has an optional bio (150 characters) and a link (https only; "yoursite.com" becomes "https://yoursite.com"). They show under your name on your profile, on friends' profile pages and on request previews (hidden from non-friends while the account is private). Links open in a new tab with no referrer. Firestore rules: the public card accepts `bio` and `link`. **Rules publish needed: yes.**
+- **Privacy notice updated:** adds the profile bio and link, says stories last 24 hours and posts stay until deleted, and that post "seen" times are kept but not shown. Everyone is asked to agree again (TERMS_VERSION 2026-12-04.2).
+- **Kin header:** the KinnFit name on the left, the bell and your profile on the right. No greeting.
+- **No Crew wins heading or All / Wins / Workouts filter** on Kin.
+- **Tab bar stays readable** over photos (denser glass, stronger icon colours).
+- **Pinch zoom is off** on every page (owner decision, docs/adr/0003). The map and photo crop still pinch.
+- **No page moves sideways:** the page never scrolls or bounces left and right; rows meant to scroll sideways (stories, chips) still do.
+
+Security header change: Permissions-Policy now allows the camera for kinnfit.com itself (`camera=(self)`, was `camera=()`). The microphone stays off. Needed for the in-app story camera; takes effect with the next site deploy.
+
 ## v4.1.0 - 4 Dec 2026 (the v2 look and new features, branch release/v4.1.0, NOT live)
 Rules publish needed: yes. No new indexes and no new network origin. Everyone sees "We've updated our terms" once and must agree to carry on (TERMS_VERSION 2026-12-04).
 

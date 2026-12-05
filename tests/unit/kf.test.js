@@ -97,6 +97,10 @@ test('week and streak days are never red; missed is grey and said in words', () 
   assert.ok(m.includes('is-missed') && m.includes('Monday 30, not logged'));
   assert.ok(!/danger|rose/.test(m));
   assert.ok(K.kfWeekDay({ weekday: 'T', date: 1, state: 'today' }).includes('is-today'));
+  // v4.2.2 (A1): each day is read once, with its state said once.
+  const t = K.kfWeekDay({ weekday: 'Sat', date: 5, state: 'today', logged: true, label: 'Sat 5' });
+  const said = (t.match(/<span class="sr">([^<]*)</) || [])[1];
+  assert.equal(said, 'Sat 5, today, logged');
   assert.ok(!/danger|rose/.test(K.kfStreakDay({ day: 'M' })));
   assert.ok(K.kfStreakDay({ day: 'M', active: true }).includes('is-on'));
   assert.match(K.kfCalDate({ state: 'empty' }), /aria-hidden="true"/);

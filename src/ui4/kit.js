@@ -2,6 +2,7 @@
 // Every clickable thing is data-act="k3" data-k3="<name>" (plus data-* values); app.js routes those clicks to p3.js.
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
+import {kinni, kinniFor} from './art.js';
 
 export const attrs = d => Object.keys(d || {}).map(k => ` data-${k}="${esc(d[k])}"`).join('');
 export const act = (k, d) => `data-act="k3" data-k3="${esc(k)}"${attrs(d)}`;
@@ -30,6 +31,6 @@ export const seg = (items, cur, k, label) => `<div class="k-seg" role="group" ar
 export const tabs = (items, cur, k, label) => `<div class="k-seg" role="tablist" aria-label="${esc(label)}">${items.map(i => `<button type="button" role="tab" ${act(k, { v: i[0] })} aria-selected="${cur === i[0]}">${esc(i[1])}</button>`).join('')}</div>`;
 export const bar = (pct, label) => `<div class="k-progress" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, Math.max(0, pct)))}"><span style="width:${Math.min(100, Math.max(0, pct))}%"></span></div>`;
 export const stepper = (label, value, kMinus, kPlus, d, unit) => `<div class="k3-stepper" role="group" aria-label="${esc(label)}"><button type="button" class="k-iconbtn k3-step" ${act(kMinus, d)} aria-label="Less ${esc(label.toLowerCase())}">${icon('minus', 24)}</button><span class="k3-stepval" aria-live="polite"><b>${esc(value)}</b>${unit ? `<small>${esc(unit)}</small>` : ''}</span><button type="button" class="k-iconbtn k3-step" ${act(kPlus, d)} aria-label="More ${esc(label.toLowerCase())}">${icon('plus', 24)}</button></div>`;
-export const empty = (ic, title, text, actions) => `<div class="k-empty k3-empty"><span class="k-empty-ic" aria-hidden="true">${icon(ic, 32)}</span><h2>${esc(title)}</h2><p>${esc(text)}</p>${actions || ''}</div>`;
+export const empty = (ic, title, text, actions) => `<div class="k-empty k3-empty">${kinni(kinniFor(ic), { size: 96 })}<h2>${esc(title)}</h2><p>${esc(text)}</p>${actions || ''}</div>`;
 export const sw = (on, k, label, d) => `<button type="button" class="k-switch" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" ${act(k, d)}><i></i></button>`;
 export const swRow = (on, k, title, help, d) => `<div class="k-row k-row--static"><span class="k-row-main">${esc(title)}${help ? `<small>${esc(help)}</small>` : ''}</span>${sw(on, k, title, d)}</div>`;

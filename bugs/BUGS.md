@@ -18,6 +18,7 @@ Format:
 ## Open
 
 ### BUG-001: Pinch zoom is blocked (accessibility)
+- Update 4 Dec 2026: pinch zoom turned off again on purpose by the owner (docs/adr/0003-pinch-zoom-off.md). Revisit before store submission.
 - Severity: medium
 - Found by: pwa-engineer research, 2026-11-28
 - Repro: open kinnfit.com on a phone and pinch to zoom; `src/index.html` line 5 sets `maximum-scale=1, user-scalable=no`
@@ -122,6 +123,22 @@ Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-complia
 
 Standing checks passed: browser API key is referrer-restricted to kinnfit.com (other referrers and no referrer are blocked); admin email matches in rules and config. App Check still off.
 
+### BUG-003: Old comment sender in app.js looks unused
+- Severity: low
+- Found by: code-reviewer, 2026-12-05 (v4.2.6 review)
+- Repro: `src/app.js` around line 1316, the old `postComment` still re-renders only for sheet type `'cmts'`; comments are now sent by `P2.postComment` in `src/ui4/p2.js`
+- Expected: one comment sender
+- Actual: an old copy remains that looks unreachable
+- Status: open (confirm nothing calls it, then remove it)
+
+### BUG-004: Other sheets with a text box on the see-through iPhone keyboard
+- Severity: low
+- Found by: code-reviewer, 2026-12-05 (v4.2.6 review)
+- Repro: on iOS 26, open a tall sheet with a text field (log composer, edit caption, shout-out note) and type
+- Expected: the sheet fits above the keyboard, and nothing from the page shows through the keyboard
+- Actual: not checked on a real iPhone; v4.2.6 fits only the comments sheet to the keyboard (`html.kb-open .k-cmtback`), other sheets keep the v4.2.5 behaviour
+- Status: open (check on an iPhone; if needed, apply the same fit and fill to `.sheet-back` with a `max-height` on `.sheet`)
+
 ## Fixed
 
 _None yet._
@@ -198,3 +215,7 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 | E-07 | low | Push | push Worker | Push texts for meetups still use the old wording | Update the Worker copy with the next Worker change |
 | E-08 | low | F13 | ui4/p7x.js (admin queue) | The owner queue opens club, club message and Discover reports by path, but has no remove button for them yet | Add remove actions to the queue |
 | E-09 | low | rules | firestore.rules (clubs) | The owner may lower the member count by one without removing anyone | Tie the count change to a member delete in the same write |
+
+## UI polish branch (feature/ui-v2-polish, 4 Dec 2026): before release
+- **Fixed (4 Dec 2026):** the privacy notice now covers the profile bio and link, 24-hour stories and posts that stay; TERMS_VERSION is 2026-12-04.2 so everyone agrees again.
+- **Post "seen" times are still stored but no longer shown** (src/ui4/p2.js:566, src/app.js:1282). The privacy notice says so. Data minimisation: stop writing them, then drop the field. Severity: low.

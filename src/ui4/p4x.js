@@ -4,6 +4,7 @@
 import * as PG from './core/pages.js';
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
+import {kinni, kinniFor} from './art.js';
 import * as C from './crew.js';
 
 export const X = { A: null };
@@ -18,7 +19,7 @@ export const lsJson = (k, d) => { try { const v = JSON.parse(ls.get(k)); return 
 
 // ---- state ----
 export const st = {
-  seg: 'friends', q: '', cf: 'all', cq: '',
+  seg: 'friends', q: '', cf: 'all', cq: '', all: false, // all: Club · Crew shows every friend instead of the short list
   stack: [], sheet: null, f: {},            // f = typed field values, kept across redraws
   ginv: [],                                 // group invites addressed to me (ginvites where to == me)
   invs: null, invErr: '', lk: { state: 'idle' }, landing: null, ch: null,
@@ -36,7 +37,7 @@ export const ibtn = (ic, label, k, d) => `<button type="button" class="k-iconbtn
 export const chip = (label, k, on, d) => `<button type="button" class="k-chip" ${act(k, d)} aria-pressed="${!!on}">${esc(label)}</button>`;
 export const err = (m, id) => m ? `<div class="k-error" role="alert"${id ? ` id="${id}"` : ''}>${icon('alert', 16)}<span>${esc(m)}</span></div>` : (id ? `<div class="k-error" role="alert" id="${id}" hidden></div>` : '');
 export const banner = (kind, ic, html, actions) => `<div class="k-banner${kind ? ' k-banner--' + kind : ''}" role="${kind === 'error' ? 'alert' : 'status'}">${icon(ic || 'info', 20)}<span class="k-banner-main"><span>${html}</span>${actions ? `<span class="k-banner-actions">${actions}</span>` : ''}</span></div>`;
-export const empty = (ic, title, text, actions) => `<div class="k-empty k3-empty"><span class="k-empty-ic" aria-hidden="true">${icon(ic, 32)}</span><h2>${esc(title)}</h2><p>${esc(text)}</p>${actions || ''}</div>`;
+export const empty = (ic, title, text, actions) => `<div class="k-empty k3-empty">${kinni(kinniFor(ic), { size: 96 })}<h2>${esc(title)}</h2><p>${esc(text)}</p>${actions || ''}</div>`;
 export const field = (id, label, o = {}) => `<div class="k-field"><label class="k-label" for="${id}">${esc(label)}</label>
   <input class="k-input" id="${id}" type="${o.type || 'text'}"${o.max ? ` maxlength="${o.max}"` : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''} value="${esc(o.value == null ? '' : o.value)}" data-kcin="${o.k || id}" autocomplete="off"${o.min ? ` min="${o.min}"` : ''}${o.maxv ? ` max="${o.maxv}"` : ''}${o.err ? ` aria-invalid="true" aria-describedby="${id}-e"` : o.help ? ` aria-describedby="${id}-h"` : ''}>
   ${o.help && !o.err ? `<span class="k-help" id="${id}-h">${esc(o.help)}</span>` : ''}${o.err ? `<span class="k-error" id="${id}-e" role="alert">${icon('alert', 16)}<span>${esc(o.err)}</span></span>` : ''}</div>`;
@@ -74,11 +75,22 @@ export function pop() {
   st.sheet = null; const t = st.stack.pop();
   if (t && t.p === 'chat' && REG.leaveChat) REG.leaveChat();
   if (t && REG.leaves[t.p]) REG.leaves[t.p](t);
+  while (top() && top().p === 'repbase') st.stack.pop(); // never land back on the empty page that sat under a closed sheet
   draw(); if (!st.stack.length) A_render();
+}
+// v4.2.4: take every page that matches off the stack, then draw once. pop() draws after each page, and a page that sat
+// under a closed form (the event steps) could then be drawn with its form already gone, which froze the screen.
+export function popWhile(pred) {
+  st.sheet = null; let n = 0;
+  while (top() && pred(top())) { const t = st.stack.pop(); n++; if (t.p === "chat" && REG.leaveChat) REG.leaveChat(); if (REG.leaves[t.p]) REG.leaves[t.p](t); }
+  while (top() && top().p === "repbase") st.stack.pop();
+  draw(); if (!st.stack.length) A_render(); return n;
 }
 export const A_render = () => { try { X.A.render(); } catch (e) { /* not ready */ } };
 export function closeAll() { st.sheet = null; while (st.stack.length) { const t = st.stack.pop(); if (t.p === 'chat' && REG.leaveChat) REG.leaveChat(); if (REG.leaves[t.p]) REG.leaves[t.p](t); } PG.close(); }
-export function openSheet(s) { st.sheet = s; draw(); }
+// A sheet opened from the Crew tab itself (no page on screen, e.g. the ⋯ on a friend request) needs the see-through "repbase" page
+// under it, or draw() has nothing to show it on. Closing the sheet takes that page away again (closeSheet).
+export function openSheet(s) { if (!st.stack.length) st.stack.push({ p: 'repbase' }); st.sheet = s; draw(); }
 export function closeSheet() { st.sheet = null; const t = top(); if (t && t.p === 'repbase') { pop(); return; } draw(); }
 export function onEsc() { if (st.sheet) { closeSheet(); return true; } if (st.stack.length) { pop(); return true; } return false; }
 export const isOpen = () => st.stack.length > 0;
@@ -94,4 +106,4 @@ export function download(name, text, type) {
 // The report sheet itself lives in ui4/p7.js (reasons, urgent panel, sending, reference). A report opened with no page on screen (a story, a feed post,
 // a comment) gets an empty see-through "repbase" page under the sheet, and closing the sheet takes the page away again.
 REG.views.repbase = () => '<div class="k-page k7-repbase" aria-hidden="true"></div>';
-export function openReport(o) { st.f.rnote = ''; if (!st.stack.length) { st.sheet = null; st.stack.push({ p: 'repbase' }); } openSheet(Object.assign({ t: 'report' }, o)); }
+export function openReport(o) { st.f.rnote = ''; openSheet(Object.assign({ t: 'report' }, o)); }

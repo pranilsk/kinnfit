@@ -12,6 +12,7 @@ function ensure() {
   pageEl = host.firstChild; sheetEl = host.lastChild;
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !hadPage) return;
+    const L = document.getElementById('layer'); if (L && L.classList.contains('over-k3')) return; // a post sheet on top closes first
     if (cfg.esc && cfg.esc()) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 }
@@ -27,7 +28,7 @@ function keyOf(el) {
 const refind = (root, key) => { try { return key ? root.querySelector(key) : null; } catch (e) { return null; } };
 const focusEl = el => { try { el.focus({ preventScroll: true }); } catch (e) { /* element gone */ } };
 function inertBack(on) {
-  ['app', 'layer', 'chatlayer'].forEach(id => { const n = document.getElementById(id); if (n) n.inert = on; });
+  ['app', 'layer', 'chatlayer'].forEach(id => { const n = document.getElementById(id); if (n && !(id === 'layer' && n.classList.contains('over-k3'))) n.inert = on; });
   const tb = document.querySelector('.k-tabbar'); if (tb) tb.inert = on;
 }
 
@@ -70,7 +71,7 @@ export function show(page, sheet, c) {
 }
 export function close() {
   if (!host) return;
-  pageEl.innerHTML = ''; sheetEl.innerHTML = ''; pageEl.inert = false;
+  pageEl.innerHTML = ''; sheetEl.innerHTML = ''; pageEl.inert = false; host.inert = false; const L = document.getElementById('layer'); if (L) L.classList.remove('over-k3');
   const was = hadPage; hadPage = false; hadSheet = false; cfg = {};
   document.body.classList.remove('noscroll'); inertBack(false);
   const o = pageOpener; pageOpener = null; sheetOpener = null;

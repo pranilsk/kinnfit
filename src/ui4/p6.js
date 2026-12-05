@@ -166,7 +166,7 @@ export function progressHTML() {
   const chips = G.RANGES.map(r => chip(r[1], 'pgrange', ps.range === r[0], {v: r[0]})).join(''), mchips = G.METRICS.map(m => chip(m[1], 'pgmetric', ps.metric === m[0], {v: m[0]})).join('');
   return `<div class="k4-body">${streakCard()}${levelCard()}${challengeEntry()}
     <section class="k-card" aria-label="Trends"><h2 class="k6-h2">Trends</h2>
-      <div class="k-chips k5-scroll" role="group" aria-label="Range">${chips}</div><div class="k-chips k5-scroll" role="group" aria-label="What to chart">${mchips}</div>
+      <div class="k-chips" role="group" aria-label="Range">${chips}</div><div class="k-chips k5-scroll" role="group" aria-label="What to chart">${mchips}</div>
       ${progressChart()}</section>${prCard()}${reportCard()}</div>`;
 }
 REG.clicks.pgrange = b => { ps.range = +b.dataset.v; ps.table = false; if (ps.range === 365) X.loadYear(); redraw(); A().announce(b.textContent + ' range'); };

@@ -6,7 +6,7 @@ import {confirmDialog} from './core/dialog.js';
 import * as C from './crew.js';
 import * as K from './clubs.js';
 import {AREAS, searchAreas, nearestArea} from './areas.js';
-import {REG, st, U, S, online, first, face, ls, act, btn, ghost, small, ibtn, err, banner, empty, page, sheet, push, pop, replace, draw, top, openSheet, closeSheet, closeAll, openReport} from './p4x.js';
+import {REG, st, U, S, online, first, face, ls, act, btn, ghost, small, ibtn, err, banner, empty, page, sheet, push, pop, popWhile, replace, draw, top, openSheet, closeSheet, closeAll, openReport} from './p4x.js';
 import * as X from './p5x.js';
 import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 
@@ -35,13 +35,14 @@ export async function startHosting(o) {
 }
 REG.clicks.clrules = () => push({ p: 'clrules', first: false });
 REG.views.clrules = t => {
-  const rules = ['Events are free, public meetups. Asking for money or selling isn’t allowed.', 'Meet at a public place such as a park gate, gym or cafe. Never at a home.', 'Be respectful. Everyone is here to move.', 'You can remove someone from your event. They’re told and can’t rejoin.', 'People can report you or your event. We review reports and remove events that break these rules.'];
+  const rules = ['No charging, collecting money or selling anything.', 'Meet at a public place such as a park gate, gym or cafe. Never at a home.', 'Be respectful. Everyone is here to move.', 'You can remove someone from your event. They’re told and can’t rejoin.', 'People can report you or your event. We review reports and remove events that break these rules.'];
   return page('Before you host', `<div class="k-block k-block--lav"><h2 class="k5-title">Events are free, public meetups</h2><span>Asking for money, selling or meeting at a home isn’t allowed.</span></div>
     <ul class="k4-list k5-tips">${rules.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-    ${t.first ? `<label class="k-check-item"><input type="checkbox" id="clrulesok" data-kcin="clrulesok"${t.ok ? ' checked' : ''}><span>I’ll follow these rules.</span></label><div class="k4-stack">${btn('Continue', 'clrulesgo', { dis: !t.ok })}</div>` : `<div class="k4-stack">${ghost('Close', 'back')}</div>`}`);
+    ${t.first ? `<label class="k-check-item"><input type="checkbox" id="clrulesok" data-kcin="clrulesok"${t.ok ? ' checked' : ''}><span>I’ll follow these rules.</span></label>${t.err && !t.ok ? `<p class="k-error" role="alert" id="clrules-e">Tick the box to agree to the rules first.</p>` : ''}<div class="k4-stack">${btn('Continue', 'clrulesgo')}</div>` : `<div class="k4-stack">${ghost('Close', 'back')}</div>`}`);
 };
 REG.inputs.clrulesok = v => { const t = top(); if (t && t.p === 'clrules') { t.ok = !!v; draw(); } };
-REG.clicks.clrulesgo = () => { const t = top(); if (!t || !t.ok) return; X.markRules(); replace({ p: 'clh1' }); };
+REG.clicks.clrulesgo = () => { const t = top(); if (!t) return; if (!t.ok) { t.err = true; draw(); return; } // v4.2.2 (U5): say why Continue did nothing
+  X.markRules(); replace({ p: 'clh1' }); };
 
 // ---------------- common step frame ----------------
 const stepTop = (n, title) => `<p class="k-help k5-step" id="k5step">Step ${n} of 3</p>`;
@@ -64,7 +65,10 @@ REG.clicks.clhback = async () => {
   grab(); pop();
 };
 REG.clicks.clhclose = async () => { const t = top(); grab(); if (cs.hdirty && !(await confirmDialog({ title: 'Discard this event?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; leaveHost(); };
-function leaveHost() { destroyPin(); cs.hf = null; cs.hedit = null; cs.hdirty = false; while (st.stack.length && ['clh1', 'clh2', 'clh3', 'clreview', 'cledit', 'clrules'].includes(top().p)) pop(); }
+const HOST_PAGES = ['clh1', 'clh2', 'clh3', 'clreview', 'cledit', 'clrules'];
+// v4.2.4: all the event pages come off together and the page below is drawn once. Popping them one by one redrew each
+// step page after its form was cleared, which threw and left the screen stuck on "Publishing…".
+function leaveHost() { destroyPin(); cs.hf = null; cs.hedit = null; cs.hdirty = false; popWhile(t => HOST_PAGES.includes(t.p)); }
 
 // ---------------- step 1: what ----------------
 REG.views.clh1 = () => {
@@ -83,7 +87,7 @@ REG.views.clh2 = () => {
   const min = C.dayInput(now), max = C.dayInput(now + DAYS60);
   return frame(2, 'Where and when?', `<div class="k-banner" role="note">${icon('info', 20)}<span class="k-banner-main"><span>Pick a public place like a park gate, gym or cafe. Never a home.</span></span></div>
     <div class="k4-actions">${small('Pick an area', 'clharea', { icon: 'search' })}${small(cs.hlocating ? 'Finding you…' : 'Use my location', 'clhloc', { icon: 'map-pin', dis: cs.hlocating })}</div>${cs.hdenied ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area or move the pin instead.') : ''}
-    ${cs.hpinFail ? banner('warn', 'alert', 'The map didn’t load. Pick an area and say where exactly below.') : `<div class="k5-pinwrap"><div class="k5-hpin" id="k5hpin" tabindex="0" role="application" aria-label="Meeting point map. The pin is at the centre. Use arrow keys, or the buttons below, to move the map under the pin."><span class="k-help k5-maploading">Loading the map…</span></div><span class="k5-cross" aria-hidden="true">${icon('map-pin', 36)}</span>
+    ${cs.hpinFail ? banner('warn', 'alert', 'The map didn’t load. Pick an area and say where exactly below.') : `<div class="k5-pinwrap"><div class="k5-hpin" id="k5hpin" data-own="1" tabindex="0" role="application" aria-label="Meeting point map. The pin is at the centre. Use arrow keys, or the buttons below, to move the map under the pin."><span class="k-help k5-maploading">Loading the map…</span></div><span class="k5-cross" aria-hidden="true">${icon('map-pin', 36)}</span>
       <div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clhzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clhzoom', { v: -1 })}</div></div>
       <div class="k5-dpad" role="group" aria-label="Move the pin">${ibtn('chevron', 'Move pin north', 'clhpan', { x: 0, y: 1 })}<span><button type="button" class="k-iconbtn k5-w" ${act('clhpan', { x: -1, y: 0 })} aria-label="Move pin west">${icon('back', 24)}</button><button type="button" class="k-iconbtn" ${act('clhpan', { x: 0, y: -1 })} aria-label="Move pin south">${icon('chevron', 24)}</button><button type="button" class="k-iconbtn" ${act('clhpan', { x: 1, y: 0 })} aria-label="Move pin east">${icon('chevron', 24)}</button></span></div>`}
     <p class="k5-chip" id="k5chip" role="status">${icon('eye', 16)} ${esc(previewText(f))}</p>${fieldErr(e, 'area', 'k5chip')}${fieldErr(e, 'pin', 'k5chip')}
@@ -111,7 +115,7 @@ export function destroyPin() { try { if (cs.hmap) cs.hmap.remove(); } catch (e) 
 REG.leaves.clh2 = () => destroyPin(); REG.leaves.cledit = () => destroyPin();
 function pinAfter() {
   const box = document.getElementById('k5hpin'), f = cs.hf; if (!box || !f || cs.hpinFail) return;
-  if (cs.hmap && cs.hmapEl) { box.innerHTML = ''; box.appendChild(cs.hmapEl); try { cs.hmap.resize(); } catch (e) { /* ignore */ } return; }
+  if (cs.hmap && cs.hmapEl) { if (box.firstChild !== cs.hmapEl || box.childNodes.length !== 1) { box.innerHTML = ''; box.appendChild(cs.hmapEl); } try { cs.hmap.resize(); } catch (e) { /* ignore */ } return; }
   if (cs.hmapEl) return;
   const inner = document.createElement('div'); inner.className = 'k5-mapinner'; box.innerHTML = ''; box.appendChild(inner); cs.hmapEl = inner;
   A().makeMap(inner, { lat: f.lat, lng: f.lng }, 15.5).then(m => {
@@ -179,7 +183,7 @@ REG.views.cledit = t => {
     <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips">${K.DURS.map(d => `<label class="k-chip${f.dur === d[0] ? ' is-on' : ''}"><input type="radio" name="hfd" value="${d[0]}" data-kcin="hf_dur" class="k-sr"${f.dur === d[0] ? ' checked' : ''}>${esc(d[1])}</label>`).join('')}</div></fieldset>
     <div class="k5-two">${inp('hf_day', 'Day', f.day, { type: 'date', min: C.dayInput(Date.now()), maxv: C.dayInput(Date.now() + DAYS60), err: e.when, errs: e, errKey: 'when' })}${inp('hf_time', 'Start time', f.time, { type: 'time' })}</div>
     ${locked ? `<div class="k-card k5-locked">${icon('lock', 20)}<div><b>Meeting point is locked</b><p>${esc(f.place)} · ${esc(f.areaName)}</p><p class="k-help">The meeting point can’t change once people have joined. Cancel and create a new event instead.</p></div></div>`
-      : `<div class="k4-actions">${small('Pick an area', 'clharea', { icon: 'search' })}</div>${cs.hpinFail ? '' : `<div class="k5-pinwrap"><div class="k5-hpin" id="k5hpin" tabindex="0" role="application" aria-label="Meeting point map. The pin is at the centre."><span class="k-help k5-maploading">Loading the map…</span></div><span class="k5-cross" aria-hidden="true">${icon('map-pin', 36)}</span><div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clhzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clhzoom', { v: -1 })}</div></div>
+      : `<div class="k4-actions">${small('Pick an area', 'clharea', { icon: 'search' })}</div>${cs.hpinFail ? '' : `<div class="k5-pinwrap"><div class="k5-hpin" id="k5hpin" data-own="1" tabindex="0" role="application" aria-label="Meeting point map. The pin is at the centre."><span class="k-help k5-maploading">Loading the map…</span></div><span class="k5-cross" aria-hidden="true">${icon('map-pin', 36)}</span><div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clhzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clhzoom', { v: -1 })}</div></div>
       <div class="k5-dpad" role="group" aria-label="Move the pin">${ibtn('chevron', 'Move pin north', 'clhpan', { x: 0, y: 1 })}<span><button type="button" class="k-iconbtn k5-w" ${act('clhpan', { x: -1, y: 0 })} aria-label="Move pin west">${icon('back', 24)}</button><button type="button" class="k-iconbtn" ${act('clhpan', { x: 0, y: -1 })} aria-label="Move pin south">${icon('chevron', 24)}</button><button type="button" class="k-iconbtn" ${act('clhpan', { x: 1, y: 0 })} aria-label="Move pin east">${icon('chevron', 24)}</button></span></div>`}<p class="k5-chip" id="k5chip">${icon('eye', 16)} ${esc(previewText(f))}</p>${inp('hf_place', 'Where exactly?', f.place, { max: 80, err: e.place, errs: e, errKey: 'place' })}`}
     <fieldset class="k3-fs"><legend class="k-label">How do people join?</legend>${[['open', 'Anyone, instantly'], ['ask', 'I approve each person']].map(m => `<label class="k-opt"><input type="radio" name="hfm" value="${m[0]}" data-kcin="hf_mode"${f.mode === m[0] ? ' checked' : ''}><span class="k-opt-main"><b>${esc(m[1])}</b></span></label>`).join('')}</fieldset>
     <div class="k-field"><label class="k-label" for="hf_cap">Max people (2 to 50)</label><div class="k5-step-in"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: -1 })} aria-label="Fewer people">${icon('minus', 20)}</button><input class="k-input k5-capin" id="hf_cap" type="number" inputmode="numeric" min="2" max="50" value="${f.cap}" data-kcin="hf_cap"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: 1 })} aria-label="More people">${icon('plus', 20)}</button></div>${fieldErr(e, 'cap', 'hf_cap')}</div>

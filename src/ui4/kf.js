@@ -230,7 +230,7 @@ export function kfStat(o = {}) {
 // 23. Week day: weekday, date circle, a dot (peach logged, grey missed, none future). Never red.
 export function kfWeekDay(o = {}) {
   const st = pick(o.state, ['logged', 'missed', 'today', 'future'], 'future');
-  const words = { logged: 'logged', missed: 'not logged', today: 'today', future: '' }[st];
+  const words = { logged: 'logged', missed: 'not logged', today: o.logged ? 'today, logged' : 'today', future: '' }[st];
   const tag = o.act ? 'button' : 'span';
   return `<${tag}${tag === 'button' ? ' type="button"' : ''} class="${cls('kf-wd', 'is-' + st, o.logged && 'is-logged', o.selected && 'is-sel', o.act && 'kf-press')}"${A(o.act)}${o.selected ? ' aria-current="date"' : ''}><span class="kf-wd-name" aria-hidden="true">${esc(o.weekday)}</span><span class="kf-wd-date" aria-hidden="true">${esc(o.date)}</span><i aria-hidden="true"></i><span class="sr">${esc(o.label || `${o.weekday} ${o.date}`)}${words ? ', ' + words : ''}</span></${tag}>`;
 }

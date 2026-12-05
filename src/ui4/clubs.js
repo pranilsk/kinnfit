@@ -245,3 +245,16 @@ export function slotToClaim(slots, byId, now) {
 export const liveSlotIds = (slots, byId, now) => slotKeys.map(k => (slots || {})[k]).filter(id => id && byId[id] !== null && byId[id] && byId[id].status !== 'off' && (byId[id].when || 0) >= now);
 // Where the area text for a pin comes from: the nearest listed area.
 export function areaFor(lat, lng) { const r = nearestArea(lat, lng); return r ? 'Near ' + r.area[0] + ', ' + r.area[1] : ''; }
+
+// v4.2 (Figma 27): each kind's 3D icon and its tile tint in the Club list. Unknown kinds fall back to "other".
+export const KIND_ART = { run: ['run', 'mint'], walk: ['walk', 'butter'], gym: ['dumbbell', 'rose'], yoga: ['yoga', 'lavender'], cycle: ['bike', 'sky'],
+  sport: ['trophy', 'mint'], hike: ['tree', 'mint'], dance: ['sparkles', 'lavender'], other: ['fire', 'peach'] };
+export const kindArt = k => KIND_ART[k] || KIND_ART.other;
+// The next distance up for "Widen to 5 km" (Figma 64); null when already at the widest.
+export const widerKm = km => DISTANCES.find(d => d > km) || null;
+// Short day and time for a tag: "Sun 6 am", "Sat 5:45 am".
+export function shortWhen(ms) {
+  const d = new Date(ms); if (isNaN(d)) return '';
+  const h = d.getHours(), m = d.getMinutes(), ap = h < 12 ? 'am' : 'pm', h12 = h % 12 || 12;
+  return d.toLocaleDateString('en-IN', { weekday: 'short' }) + ' ' + h12 + (m ? ':' + String(m).padStart(2, '0') : '') + ' ' + ap;
+}
