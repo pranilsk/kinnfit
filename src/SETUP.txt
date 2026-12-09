@@ -1,4 +1,4 @@
-UPDATING TO v4.2.10 (Club chat pings, reminder and time-zone fixes, people you blocked can't see your card)
+UPDATING TO v4.2.10 (smoother saving, Club chat pings, reminder and time-zone fixes, people you blocked can't see your card)
 Rules publish: YES (one rule change). Push Worker deploy: YES. No new indexes.
 1. Publish src/firestore.rules (Firebase console > Firestore Database > Rules > paste > Publish), or run the deploy workflow, which publishes rules first.
 2. Deploy the push Worker: in worker/kinnfit-push run "npx wrangler deploy" (or paste worker.js into the Cloudflare dashboard Worker kinnfit-push).

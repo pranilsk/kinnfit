@@ -2,10 +2,11 @@
 
 All notable changes to KinnFit. Newest first.
 
-## 4.2.10 - Club chat pings, reminder and time-zone fixes, people you blocked can't see your card (9 Dec 2026; branch fix/v4.2.10-push-security)
+## 4.2.10 - Smoother saving, Club chat pings, reminder and time-zone fixes, people you blocked can't see your card (9 Dec 2026; branch fix/v4.2.10-push-security)
 **Rules publish needed: yes** (one rule: reading a public card). **Push Worker deploy needed: yes** (`worker/kinnfit-push`).
 
 ### What changes for people
+- **Logging food, water, a workout or a setting is smoother on phones.** Each save used to rebuild the whole screen up to four times: when saving started, when it finished, and twice more when the database sent the same data back. Now it is rebuilt once at most (so "Saving…" can appear), and again only if the data really changed. Screens, text and buttons are unchanged.
 - **Club chat messages now send a phone notification** to the host and everyone going (at most one every 30 seconds per Club, under the "Plans and events" switch, and never from someone you blocked). The app always asked for it, but the push server did not know the message type and refused it.
 - **Reminders set to "None" really send none.** The app told the push server "2 a day" whenever None was chosen.
 - **Reminders arrive at the right hour for people on UTC+0** (UK in winter, Portugal, Ghana, Iceland). Zone 0 was read as "no zone" and replaced with India time.
@@ -17,6 +18,9 @@ All notable changes to KinnFit. Newest first.
 - App: `pushStatus` sends `lim: P6.remLimit(...)` (new `alerts.remLimit`). `p3r.js` clears the wake lock on its `release` event and asks again on return (one request at a time; a lock that arrives after the run ended is released). The push payload now sends everyone you blocked as permanent mutes (Worker `MAX_MUTES` 50 -> 150), so no kind of push from a blocked person reaches you. Club chat sends `{t:'hmsg', h, m}`.
 - Rules: `public/{uid}` get = owner (isAdmin) or verified and (yourself or not blocked by that person). One extra read of `users/{uid}` per card; the app already ignores a refused card.
 - Deploy workflow: the typed confirmation and ref are passed as environment variables (no script injection), wrangler pinned to 4.172.1, and the site is published from a copy of `src/` without `SETUP.txt` and `firestore.rules`.
+- Speed programme 1.5: `fb.onPending(onSaving)`. `onSaving` patches `.syncpill` in place or removes it (`syncPill`); it redraws only when saving starts and no pill is on screen yet (so Saving… still appears). The end of a save never redraws. Offline keeps the old redraw because the banner counts waiting logs.
+- Speed programme 1.6: the days listener applies rows through `daysChanged(rows)` and redraws only if `daySig` (everything `clearDay`/`addDayRow` touch) changed. The profile listener compares `userSig()` (the `USER_KEYS` fields `applyUserDoc` writes; a test keeps the list complete) before and after. The first snapshot of each listener always redraws.
+- Tests: `tests/unit/perf15.test.js`, `tests/unit/perf16.test.js`.
 - Tests: worker hmsg + tzOf, rules test for blocked card reads, `tests/unit/fixes4210.test.js`.
 
 ## 4.2.9 - Updates can't leave the app stuck on the logo; photos can't be saved (9 Dec 2026; branch fix/v4.2.7-speed-food-height)
