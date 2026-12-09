@@ -1,3 +1,12 @@
+UPDATING TO v4.2.10 (Club chat pings, reminder and time-zone fixes, people you blocked can't see your card)
+Rules publish: YES (one rule change). Push Worker deploy: YES. No new indexes.
+1. Publish src/firestore.rules (Firebase console > Firestore Database > Rules > paste > Publish), or run the deploy workflow, which publishes rules first.
+2. Deploy the push Worker: in worker/kinnfit-push run "npx wrangler deploy" (or paste worker.js into the Cloudflare dashboard Worker kinnfit-push).
+3. Upload the site zip (kinnfit-v4.2.10-site.zip) to Cloudflare Pages project kinnfit.
+4. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.2.10.
+Order matters only a little: the old app works with the new Worker and rules, and the new app works with the old Worker (Club chat just stays quiet).
+If something goes wrong: upload the v4.2.9 site again and publish the previous rules (git show v4.2.9:src/firestore.rules).
+
 UPDATING TO v4.2.9 (updates can't leave the app stuck on the logo; photos can't be saved)
 Rules publish: no. No new indexes. Includes everything in v4.2.7 and v4.2.8.
 1. Upload the site zip (kinnfit-v4.2.9-site.zip) to Cloudflare Pages project kinnfit (or run the deploy workflow).

@@ -454,7 +454,7 @@ REG.submits.clsend = async () => {
 };
 async function sendMsg(t, item) {
   item.failed = false; patchChat(t);
-  try { await A().fb.set(`huddles/${t.id}/messages/${item.id}`, { from: me(), text: item.text, at: A().fb.now() }); t.out = t.out.filter(o => o.id !== item.id); A().pushSend({ t: 'hmsg', h: t.id }); }
+  try { await A().fb.set(`huddles/${t.id}/messages/${item.id}`, { from: me(), text: item.text, at: A().fb.now() }); t.out = t.out.filter(o => o.id !== item.id); A().pushSend({ t: 'hmsg', h: t.id, m: item.id }); }
   catch (e) { item.failed = true; A().announce('Message not sent. Tap to retry.'); }
   patchChat(t);
 }

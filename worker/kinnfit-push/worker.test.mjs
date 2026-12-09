@@ -145,6 +145,25 @@ test('Club notices on a v4 Club: recipients come from huddles/{id}/private/detai
   // a Club the host cancelled sends nothing
   club({ status: 'off' }); assert.equal((await call('/send', { t: 'hjoin', h: 'h1' }, 'joiner')).status, 403);
 });
+test('v4.2.10 Club chat (hmsg): everyone going and the host get the message, read with the sender login; strangers and old messages get nothing', async () => {
+  reset(); club({}, { going: ['host', 'joiner', 'third'], names: { host: 'Hema', joiner: 'Jo', third: 'Tia' } });
+  const going = (u) => ['host', 'joiner', 'third'].includes(u);
+  docs.set('huddles/h1/messages/m1', { data: { from: 'joiner', text: 'On my way', at: new Date() }, canRead: going });
+  docs.set('huddles/h1/messages/old', { data: { from: 'joiner', text: 'old', at: new Date(Date.now() - 3600e3) }, canRead: going });
+  for (const u of ['host', 'joiner', 'third', 'stranger']) await call('/sub', { sub: await phone(u), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, u);
+  const r = await call('/send', { t: 'hmsg', h: 'h1', m: 'm1' }, 'joiner');
+  assert.equal(r.status, 200); assert.equal(r.json.sent, 2);
+  assert.deepEqual(pushes.slice(-2).map((p) => p.endpoint.split('/').pop()).sort(), ['host', 'third']);   // never the sender
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h1', m: 'm1' }, 'joiner')).json.sent, 0);          // the same message twice: one ping
+  const n = pushes.length;
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h1', m: 'm1' }, 'third')).status, 403);   // not their message
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h1', m: 'm1' }, 'stranger')).status, 403); // cannot read Club chat: rules say no
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h1', m: 'old' }, 'joiner')).status, 403);  // too old
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h1' }, 'joiner')).status, 400);            // 4.2.9 app sent no message id
+  club({ status: 'off' }, { going: ['host', 'joiner', 'third'] });
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h1', m: 'm1' }, 'joiner')).status, 403);  // cancelled Club
+  assert.equal(pushes.length, n);
+});
 test('Club ask on a v4 Club still works (host from the public summary) and honours the host switches', async () => {
   reset(); club(); docs.set('huddles/h1/asks/asker', { data: { name: 'Asha', at: new Date() }, canRead: (u) => u === 'asker' || u === 'host' });
   await call('/sub', { sub: await phone('host'), off: [], alerts: { off: ['plans'], mute: {}, quiet: null, pause: 0 } }, 'host');
@@ -190,4 +209,52 @@ test('reminders (cron) follow pause, Reminders switch and quiet hours; stale rem
     [{ off: [], mute: {}, quiet: null, pause: 0 }, 1, 'nothing in the way']
   ]) { rows = [mk()]; pushes.length = 0; set(al); await run(); assert.equal(pushes.length, expect, why); }
   assert.ok(sql.some((s) => /DELETE FROM rem WHERE opened < \?/.test(s.q)));
+});
+
+test('v4.2.10 time zone: UTC+0 (tz 0) is a real zone, not "missing"; only a missing zone falls back to India', async () => {
+  const { tzOf } = await import('./worker.js');
+  assert.equal(tzOf({ tz: 0 }), 0);
+  assert.equal(tzOf({ tz: -300 }), -300);
+  assert.equal(tzOf({ tz: 330 }), 330);
+  assert.equal(tzOf({}), 330);
+  assert.equal(tzOf({ tz: null }), 330);
+  assert.equal(tzOf({ tz: 'x' }), 330);
+  const { readFileSync } = await import('node:fs');
+  assert.ok(!/tz \|\| 330/.test(readFileSync(new URL('./worker.js', import.meta.url), 'utf8')), 'no `tz || 330` left');
+});
+
+test('v4.2.10 Club chat: a person you blocked in the same Club does not reach your phone; a burst of messages pings once per 30 s', async () => {
+  // its own Club (h2): the Worker remembers pings per Club for 30 s, and the earlier test already pinged h1
+  reset();
+  const going = (u) => ['host', 'joiner', 'third'].includes(u);
+  docs.set('huddles/h2', { data: { v: 2, by: 'host', byName: 'Hema', title: 'Evening ride', status: 'on', when: future(3600e3), n: 3 }, canRead: () => true });
+  docs.set('huddles/h2/private/detail', { data: { by: 'host', going: ['host', 'joiner', 'third'], names: { host: 'Hema', joiner: 'Jo', third: 'Tia' } }, canRead: going });
+  for (const id of ['a', 'b']) docs.set('huddles/h2/messages/' + id, { data: { from: 'joiner', text: 'hi ' + id, at: new Date() }, canRead: going });
+  await call('/sub', { sub: await phone('host'), off: [], alerts: { off: [], mute: { joiner: 0 }, quiet: null, pause: 0 } }, 'host');   // host blocked joiner
+  await call('/sub', { sub: await phone('third'), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, 'third');
+  const r = await call('/send', { t: 'hmsg', h: 'h2', m: 'a' }, 'joiner');
+  assert.equal(r.json.sent, 1); assert.ok(pushes.at(-1).endpoint.endsWith('/third'));
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h2', m: 'b' }, 'joiner')).json.sent, 0);   // second message within 30 s: no new ping
+});
+
+test('v4.2.10 Club chat: the host can send, old-shape Clubs work, and the Plans and events switch silences it', async () => {
+  reset();
+  const going = (u) => ['host', 'joiner'].includes(u);
+  const mk = (id, extra = {}) => {
+    docs.set('huddles/' + id, { data: Object.assign({ v: 2, by: 'host', byName: 'Hema', title: 'Club ' + id, status: 'on', when: future(3600e3), n: 2 }, extra), canRead: () => true });
+    if (extra.v !== 1) docs.set(`huddles/${id}/private/detail`, { data: { by: 'host', going: ['host', 'joiner'], names: { joiner: 'Jo' } }, canRead: going });
+  };
+  await call('/sub', { sub: await phone('host'), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, 'host');
+  await call('/sub', { sub: await phone('joiner'), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, 'joiner');
+  // host sends: the joiner gets it, with the host's name
+  mk('h3'); docs.set('huddles/h3/messages/x', { data: { from: 'host', text: 'Start at 6', at: new Date() }, canRead: going });
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h3', m: 'x' }, 'host')).json.sent, 1); assert.ok(pushes.at(-1).endpoint.endsWith('/joiner'));
+  // old-shape Club (no private detail): going and names on the Club itself
+  docs.set('huddles/h4', { data: { by: 'host', byName: 'Hema', title: 'Old', status: 'on', when: future(3600e3), going: ['host', 'joiner'], names: { joiner: 'Jo' } }, canRead: () => true });
+  docs.set('huddles/h4/messages/y', { data: { from: 'joiner', text: 'hi', at: new Date() }, canRead: going });
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h4', m: 'y' }, 'joiner')).json.sent, 1); assert.ok(pushes.at(-1).endpoint.endsWith('/host'));
+  // host switched off Plans and events: no ping
+  await call('/sub', { sub: await phone('host'), off: [], alerts: { off: ['plans'], mute: {}, quiet: null, pause: 0 } }, 'host');
+  mk('h5'); docs.set('huddles/h5/messages/z', { data: { from: 'joiner', text: 'hey', at: new Date() }, canRead: going });
+  assert.equal((await call('/send', { t: 'hmsg', h: 'h5', m: 'z' }, 'joiner')).json.sent, 0);
 });

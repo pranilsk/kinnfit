@@ -11,7 +11,7 @@ export const GROUPS = [
   {id: 'rem', label: 'Reminders', help: 'Gentle nudges to log food or move', legacy: ['rem']},
   {id: 'safety', label: 'Safety updates', help: 'Updates on reports you sent', legacy: []}
 ];
-const GROUP_OF = {reaction: 'crew', comment: 'crew', shoutout: 'crew', nudge: 'crew', accepted: 'crew', msg: 'chats', group_invite: 'chats', plan: 'plans', plan_new: 'plans', plan_change: 'plans', plan_cancel: 'plans',
+const GROUP_OF = {hmsg: 'plans', reaction: 'crew', comment: 'crew', shoutout: 'crew', nudge: 'crew', accepted: 'crew', msg: 'chats', group_invite: 'chats', plan: 'plans', plan_new: 'plans', plan_change: 'plans', plan_cancel: 'plans',
   hudinvite: 'plans', kcinvite: 'plans', partner: 'partner', partnered: 'partner', partner_end: 'partner', report: 'safety', report_update: 'safety', rem: 'rem'};
 export function groupOf(kind) {
   const k = String(kind || ''); if (GROUP_OF[k]) return GROUP_OF[k];
@@ -59,7 +59,15 @@ export function shouldPush(o) {
   return {push: true, why: ''};
 }
 // What the app sends the Worker on /sub and /status (small, no names). The inbox is unaffected by any of it.
-export function pushPayload(prefs, nowMs) { const p = pruneMutes(prefs, nowMs || Date.now()); return {off: p.off, mute: p.mutedP, quiet: p.quiet.on ? {from: p.quiet.from, to: p.quiet.to} : null, pause: p.pause || 0}; }
+// v4.2.10: people you blocked go to the push server as permanent mutes (0), ahead of ordinary mutes, so a blocked person never reaches your
+// phone (Club chat, group chat, comments...). The server keeps at most MAX_PUSH_MUTES (worker/kinnfit-push/filter.mjs MAX_MUTES).
+export const MAX_PUSH_MUTES = 150;
+export function pushPayload(prefs, nowMs, blocked) {
+  const p = pruneMutes(prefs, nowMs || Date.now()), mute = {};
+  for (const u of (Array.isArray(blocked) ? blocked : []).slice(0, MAX_PUSH_MUTES)) if (typeof u === 'string' && u) mute[u] = 0;
+  for (const [u, v] of Object.entries(p.mutedP || {})) { if (Object.keys(mute).length >= MAX_PUSH_MUTES) break; if (!(u in mute)) mute[u] = v; }
+  return {off: p.off, mute, quiet: p.quiet.on ? {from: p.quiet.from, to: p.quiet.to} : null, pause: p.pause || 0};
+}
 
 // ---------------- the inbox ----------------
 export const isUnread = (n, seenAt) => n.rd === false || (n.rd !== true && (n.at || 0) > (seenAt || 0));
@@ -119,6 +127,9 @@ export const kindLabel = k => ({reaction: 'reactions', comment: 'comments', shou
 // ---------------- reminders that skip when you have already logged ----------------
 // Local to the device (the free plan has no scheduled jobs): checked when the app opens, comes back to the front, and once a minute while it is open.
 export const REMINDER_WINDOW_MIN = 180;
+// v4.2.10: how many reminders a day the push server may send. None (remN 0), the Reminders group off, or a break = 0. (The app used to send
+// S.remN||2, and S.remN only holds 1 or 2, so None still meant 2 a day.)
+export function remLimit(p, away) { if (!p || away || p.remN === 0 || p.off.includes('rem')) return 0; return p.remN === 1 ? 1 : 2; }
 export function missingFor(day) { if (!day.food) return 'food'; if (!day.moved) return 'move'; return null; } // day = {food: entries today, moved: bool}
 export function dueReminder(o) {
   const p = o.prefs, d = o.now; if (!p || p.remN === 0 || p.off.includes('rem')) return null;

@@ -59,7 +59,8 @@ export function savePrefs(p) {
   try { A().pushRefresh(); } catch (e) { /* push not on */ }
   return sig;
 }
-export const pushPayload = () => AL.pushPayload(prefs(), Date.now());
+export const pushPayload = () => AL.pushPayload(prefs(), Date.now(), blockedList());
+export const remLimit = (away) => AL.remLimit(prefs(), away);
 export const blockedList = () => S().blocked || [];
 export const notifs = () => (SO().notifs || []).filter(n => !ps.hidden[n.id]);
 export const alertCount = () => AL.counts(notifs(), {blocked: blockedList(), prefs: prefs(), seenAt: S().notifSeenAt || 0, nowMs: Date.now()}) + CH.invitesFor(ps.inv, me(), Date.now()).length;

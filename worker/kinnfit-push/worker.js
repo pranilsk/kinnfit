@@ -110,6 +110,8 @@ function okPushHost(ep) {
 
 // ---------- what happened ----------
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
+// v4.2.10: a person's UTC offset in minutes. 0 (UK in winter, Ghana, Iceland...) is a real zone; the old falsy-means-missing fallback turned it into India time.
+export const tzOf = (r) => { const t = r && r.tz != null && r.tz !== '' ? Number(r.tz) : NaN; return Number.isFinite(t) ? t : 330; };
 function need(...v) { for (const x of v) if (typeof x !== 'string' || !ID.test(x)) throw httpErr(400, 'bad id'); }
 const fresh = (t) => t && Date.now() - t < FRESH_MS && t - Date.now() < 60000;
 const first = (n) => String(n || 'A friend').trim().split(/\s+/)[0].slice(0, 20) || 'A friend';
@@ -177,6 +179,21 @@ async function send(env, token, me, b) {
     to = [h.by];
     note = { title: 'Request to join ' + cut(h.title, 40), body: first(a.name) + ' wants to join. Tap to say yes or no.', tag: 'hud-' + b.h, url: '/?go=hud:' + b.h };
     kind = 'hud'; key = 'ha/' + b.h + '/' + me;
+  } else if (t === 'hmsg') {
+    // v4.2.10: a Club chat message (the app sent this type since v4.0 but nothing handled it, so Club chat never pinged phones).
+    // Reading the message with the sender's own login is the membership proof: the rules let only people going read Club chat.
+    need(b.h, b.m);
+    const m = await fsGet(token, `huddles/${b.h}/messages/${b.m}`);
+    if (m.from !== me || !fresh(m.at)) throw httpErr(403, 'not yours or too old');
+    const h = await fsGet(token, 'huddles/' + b.h);
+    if (h.status !== 'on') throw httpErr(403, 'huddle closed');
+    const det = h.v === 2 ? await fsGet(token, `huddles/${b.h}/private/detail`) : h;
+    if (h.v === 2 && det.by !== h.by) throw httpErr(403, 'club mismatch');
+    to = [...new Set([h.by, ...(det.going || [])])].slice(0, 51);   // a Club holds at most 50 going (rules: cap <= 50) plus the host
+    const who = me === h.by ? first(h.byName) : first((det.names || {})[me]);
+    note = { title: cut(h.title, 40), body: who + ': ' + cut(m.text, 120), tag: 'hchat-' + b.h, url: '/?go=hud:' + b.h };
+    // One ping per Club per person every 30 s: a burst of messages (or a spammer) stacks into one notification. The first message still pings.
+    kind = 'hmsg'; key = 'hm/' + b.h + '/' + Math.floor(Date.now() / 30000);   // 'hmsg' = the Plans and events switch, like other Club notices
   } else if (t === 'hok' || t === 'hjoin') {
     need(b.h);
     const h = await fsGet(token, 'huddles/' + b.h);
@@ -295,7 +312,7 @@ async function saveStatus(env, uid, b) {
     ON CONFLICT(uid) DO UPDATE SET name = ?2, tz = ?3, lim = ?4, day = ?5, meals = ?6, water = ?7, moved = ?8, streak = ?9, prot = ?10, opened = ?11,
       cbn = CASE WHEN ?12 > lastwo THEN 0 ELSE cbn END,
       lastwo = CASE WHEN ?12 > lastwo THEN ?12 ELSE lastwo END`)
-    .bind(uid, name, n(b.tz, -720, 840), n(b.lim, 0, 2), day, meals, n(b.water, 0, 30), b.moved ? 1 : 0, n(b.streak, 0, 3650), n(b.p, 0, 400), now, woAt).run();
+    .bind(uid, name, b.tz == null || b.tz === '' ? null : n(b.tz, -720, 840), n(b.lim, 0, 2), day, meals, n(b.water, 0, 30), b.moved ? 1 : 0, n(b.streak, 0, 3650), n(b.p, 0, 400), now, woAt).run();
   return { ok: true };
 }
 
@@ -354,7 +371,7 @@ function fill(t, r) { return t.replace(/\{name\}/g, r.name || 'you').replace(/\{
 // Decide whether this person gets a reminder right now. Returns { slot, title, body, url } or null.
 export function pickReminder(r, now) {
   const lim = Number(r.lim || 0); if (!lim) return null;
-  const L = localOf(now, Number(r.tz || 330));
+  const L = localOf(now, tzOf(r));
   if (L.min < 7 * 60 + 30 || L.min >= 22 * 60) return null;            // quiet hours
   const sent = r.sday === L.day ? String(r.sent || '').split(',').filter(Boolean) : [];
   if (r.last && now - r.last < 3 * 3600e3) return null;                // at least 3 hours apart
@@ -374,7 +391,7 @@ export function pickReminder(r, now) {
   const today = r.day === L.day;
   const meals = today ? String(r.meals || '').split(',').filter(Boolean) : [];
   const moved = today && !!r.moved, water = today ? Number(r.water || 0) : 0;
-  const streak = r.day === L.day || r.day === localOf(now - DAY, Number(r.tz || 330)).day ? Number(r.streak || 0) : 0;
+  const streak = r.day === L.day || r.day === localOf(now - DAY, tzOf(r)).day ? Number(r.streak || 0) : 0;
   const R = Object.assign({}, r, { water, streak });
   for (const s of SLOTS) {
     if (lim < s.minLim || sent.includes(s.id) || L.min < s.at || L.min >= s.at + 60) continue;
@@ -402,8 +419,8 @@ async function runReminders(env, now) {
     const rec = await getRec(env, r.uid);
     if (!rec.subs.length) { await env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(r.uid).run(); continue; }
     // v4: reminders follow the same rules as pushes (pause, Reminders switched off, quiet hours in the person's own time zone); no sender, so no mute.
-    if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'rem', from: '', nowMs: now, tzMin: Number(r.tz || 330) }).push) continue;
-    const L = localOf(now, Number(r.tz || 330));
+    if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'rem', from: '', nowMs: now, tzMin: tzOf(r) }).push) continue;
+    const L = localOf(now, tzOf(r));
     const prev = r.sday === L.day ? String(r.sent || '').split(',').filter(Boolean) : [];
     if (p.slot === 'comeback') await env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, last = ? WHERE uid = ?').bind(now, now, r.uid).run();
     else await env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid).run();

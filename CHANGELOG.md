@@ -2,6 +2,23 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.10 - Club chat pings, reminder and time-zone fixes, people you blocked can't see your card (9 Dec 2026; branch fix/v4.2.10-push-security)
+**Rules publish needed: yes** (one rule: reading a public card). **Push Worker deploy needed: yes** (`worker/kinnfit-push`).
+
+### What changes for people
+- **Club chat messages now send a phone notification** to the host and everyone going (at most one every 30 seconds per Club, under the "Plans and events" switch, and never from someone you blocked). The app always asked for it, but the push server did not know the message type and refused it.
+- **Reminders set to "None" really send none.** The app told the push server "2 a day" whenever None was chosen.
+- **Reminders arrive at the right hour for people on UTC+0** (UK in winter, Portugal, Ghana, Iceland). Zone 0 was read as "no zone" and replaced with India time.
+- **"Keep screen on" during a tracked walk or run works again after you switch apps.** The browser drops the lock when the app is hidden and the app never asked again.
+- **People you blocked can no longer open your public card** (name, photo, streak, last active day). You can still see the names on your own Blocked list, and the owner can still review reported profiles.
+
+### Technical
+- Worker: new `hmsg` send type (`huddles/{h}/messages/{m}`, read with the sender's login as the membership proof; host + going, up to 51; one ping per Club per person every 30 s; kind `hmsg` = Plans and events). `tzOf(r)` replaces four `r.tz || 330`, and a missing zone is stored as NULL instead of 0. The 4.2.9 app sent `hmsg` without a message id; those calls now get a 400 and nothing is sent, as before.
+- App: `pushStatus` sends `lim: P6.remLimit(...)` (new `alerts.remLimit`). `p3r.js` clears the wake lock on its `release` event and asks again on return (one request at a time; a lock that arrives after the run ended is released). The push payload now sends everyone you blocked as permanent mutes (Worker `MAX_MUTES` 50 -> 150), so no kind of push from a blocked person reaches you. Club chat sends `{t:'hmsg', h, m}`.
+- Rules: `public/{uid}` get = owner (isAdmin) or verified and (yourself or not blocked by that person). One extra read of `users/{uid}` per card; the app already ignores a refused card.
+- Deploy workflow: the typed confirmation and ref are passed as environment variables (no script injection), wrangler pinned to 4.172.1, and the site is published from a copy of `src/` without `SETUP.txt` and `firestore.rules`.
+- Tests: worker hmsg + tzOf, rules test for blocked card reads, `tests/unit/fixes4210.test.js`.
+
 ## 4.2.9 - Updates can't leave the app stuck on the logo; photos can't be saved (9 Dec 2026; branch fix/v4.2.7-speed-food-height)
 Rules publish needed: no. No data or rules changes.
 
