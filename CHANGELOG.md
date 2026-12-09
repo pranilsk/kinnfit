@@ -2,6 +2,49 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.9 - Updates can't leave the app stuck on the logo; photos can't be saved (9 Dec 2026; branch fix/v4.2.7-speed-food-height)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **A new version can no longer leave the app stuck on the kinnfit logo.** On 9 Dec, Cloudflare kept handing browsers week-old copies of some app files, and the old and new files didn't fit together (BUG-005). Every app file is now loaded under an address that includes the version, so an old copy is never used with a new release.
+- **Photos can't be saved with long-press (Android "Download image"), right-click "Save image as" or by dragging them out.** iPhone's "Save to Photos" menu was already off. Screenshots can't be blocked by any web app; who can see a photo at all is still decided by the database rules.
+
+### Technical
+- `index.html` has an import map that sends every module (`fb.js` and all of `ui4/`) to `<file>?v=<version>`. The module files and their `import` lines are unchanged. Cloudflare keeps the query text in its cache key (checked: a new `?v=` is a MISS), so a new version always fetches new files. Browsers without import maps (Safari before 16.4) load the plain addresses as before.
+- `sw.js`: modules are listed once in `MODS` and saved under their versioned addresses; install fetches every file with `cache: 'reload'`, so it never copies an old file from the browser's own cache.
+- `guardPhotos()` in `ui4/core/photo.js` blocks the context menu and dragging on `img`, `video`, `picture` and photo backgrounds; text fields keep their menu. `style.css`: `img,video` get no touch callout, no drag, no selection.
+- Tests: `tests/unit/modver429.test.js` (import map covers every module with the current version, comes before any module load, imports stay relative, the service worker saves versioned addresses with `cache: 'reload'`, photo guard on and off cases).
+- Release check: fetch files with an `Origin` header, the way a browser loads modules; plain downloads can get a different cached copy.
+
+## 4.2.8 - The Kin feed with photos stays fast on phones (5 Dec 2026; branch fix/v4.2.7-speed-food-height)
+Rules publish needed: no. No data or rules changes; photos are stored exactly as before.
+
+### What changes for people
+- **Kin is quicker on phones when friends share photos.** Each photo was put into the page as its full text (about 100-300 KB), so a feed with a few photo posts was megabytes of page, and every reaction, comment or notification redrew all of it. Photos now go into the page as short links, so the same feed is about 60 times smaller.
+
+### Technical
+- New `ui4/core/photo.js`: `photoSrc()` turns a stored JPEG, PNG, WebP, GIF or AVIF photo (2 KB or more, base64) into a `blob:` link once and reuses it. SVG and any other type stay as `data:` links as before (a `blob:` link belongs to kinnfit.com, so an SVG opened in its own tab could run script; found in the security review). Links are keyed by length, start, end and two hashes, so old photo text is not kept alive. Links are released a second after a redraw, oldest first, only when more than 150 are kept and only if nothing on the page shows them (so a long chat never loses a photo). A photo that cannot be read shows as before. `pic()` is the escaped form for templates.
+- The 12 places that show a stored photo now use `pic()`: posts and win photos (`feed.js`, `kf.js`, `p2.js`, where it is imported as `photoPic` because of a local `pic`), stories (`story.js`), chat photos and the send preview (`p4m.js`), avatars, the story editor, the profile photo preview and achievement cards (`app.js`). The page CSP already allows `blob:` images.
+- Measured with six months of logs and 20 photo posts (264 KB each) at 6x CPU slowdown: Kin page 2.4 MB to 38 KB of HTML; Kin tap 240 to 64 ms; a notification arriving while on Kin 783 to 241 ms (part of what is left is the test stand-in copying its data). Track 41 ms, Chats 26 ms, Club 28 ms.
+- Tests: `tests/unit/photo428.test.js` (6; fail on 4.2.7). Code review and security review: 0 blockers after fixes.
+
+## 4.2.7 - Taps react at once on phones, quicker food logging, height in feet and inches (5 Dec 2026; branch fix/v4.2.7-speed-food-height)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **Taps no longer freeze on phones.** Every redraw worked out your streak, pass, XP and starter checklist by scanning all your workouts and activities once for each of the last 180 days, several times over, and one tap could cause several redraws. With months of logs this took seconds on a phone (a PC is several times faster, so it felt instant there). On the test copy, adding a food went from 45 seconds of frozen screen to 13 ms; Track, + Glass, Food and Add food take 4 to 13 ms. Reactions and comments use the same redraw, so they are faster too.
+- **Log food opens food search straight away with the keyboard up.** It used to open the day first, then Add food opened search, and on phones the keyboard didn't open. Back from search shows the day.
+- **Food search shows nothing until you type** (with a hint, and Add your own dish and Quick add calories). Recent, Favourites and Mine still list your foods.
+- **Height in feet and inches** in setup and Edit profile, with a switch to cm. Height is still saved in cm; your choice of unit is remembered on the phone.
+
+### Technical
+- `app.js`: `render()` now wraps `renderNow()` and, during a redraw, `activeOn()` reads a set of active workout and activity days built once (`actDays()`); outside a redraw it reads the logs as before. `keepBest()` and `p6.js` `myXp()` save after the redraw (`setTimeout`), so a save can't start a redraw inside a redraw.
+- `ui4/core/format.js`: `addDays()` remembers answers (up to 20,000).
+- `ui4/p3.js` and `p3f.js`: Log food opens `search`; the search box is focused right after drawing, in the same tap (it was skipped on touch phones and done on a timer, which iPhone ignores).
+- New `ui4/core/height.js` (`heightField`, `wireHeight`, `ftInToCm`, `cmToFtIn`); the cm box stays in the form and is kept in step, so saving is unchanged.
+- From the code review (0 blockers): inches must be 0 to 11 (5 ft 14 in was saved as 6 ft 2 in; now the form asks again); the error names 4 ft 0 in as the lowest height (3 ft 11 in is 119 cm); only the visible height boxes are marked invalid; empty search no longer searches the whole list; the XP save reads the latest value when it runs.
+- Tests: `tests/unit/speed427.test.js` (10, including behaviour tests of the height boxes, the unit switch and the redraw wrapper resetting after an error). Measured with the browser profiler on the local stand-in; not yet checked on a real iPhone.
+
 ## 4.2.6 - Comments open in their own sheet (5 Dec 2026; branch feature/ui-v2-polish)
 Rules publish needed: no. No data or rules changes.
 

@@ -37,7 +37,7 @@ export function click(name, b, e) {
 function route(q) {
   closeLogSheet();
   switch (q) {
-    case 'food': closeOthers('f'); F.open('diary'); return;
+    case 'food': closeOthers('f'); F.open('search'); return; // v4.2.7: Log food goes straight to search with the keyboard up; Back shows the day
     case 'water': case 'sleep': case 'weight': closeOthers('f'); F.open(q); return;
     case 'gym': closeOthers('w'); if (W.active()) W.openLive(); else W.open(); return;
     case 'run': closeOthers('r'); R.open(); return;

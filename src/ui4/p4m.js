@@ -4,6 +4,7 @@
 import * as PG from './core/pages.js';
 import {icon} from './icons.js';
 import {esc, today, short} from './core/format.js';
+import {pic} from './core/photo.js';
 import {confirmDialog} from './core/dialog.js';
 import * as C from './crew.js';
 import {X, st, REG, U, S, SO, online, nm, first, face, blocked, isFriend, ls, lsJson, act, btn, ghost, small, ibtn, chip, err, banner, empty, field, swRow, navRow, page, sheet, offlineNote,
@@ -205,7 +206,7 @@ const require_dayKey = ms => { const x = new Date(ms); return x.getFullYear() + 
 function bubble(m, c, mine) {
   const ch = st.ch, q = m.rt ? `<span class="k4-quote"><b>${esc(first(m.rf === U().uid ? 'You' : (c.members.includes(m.rf) ? A().memberName(c, m.rf) : 'Someone')))}</b> ${esc(m.rt)}</span>` : '';
   let body = '';
-  if (m.photo) body = mine || ch.shown[m.id] ? `<img class="k4-img" src="${esc(m.photo)}" alt="Photo" draggable="false">` : `<span class="k4-photo-blur" ${act('reveal', { id: m.id })} role="button" tabindex="0">${icon('eye', 22)}<span>Tap to view</span></span>`;
+  if (m.photo) body = mine || ch.shown[m.id] ? `<img class="k4-img" src="${pic(m.photo)}" alt="Photo" draggable="false">` : `<span class="k4-photo-blur" ${act('reveal', { id: m.id })} role="button" tabindex="0">${icon('eye', 22)}<span>Tap to view</span></span>`;
   else body = esc(mine ? m.text : A().maskBad(m.text));
   return `<button type="button" class="k4-bub${mine ? ' mine' : ''}" ${act('msg', { id: m.id })} aria-label="${esc((mine ? 'You' : A().memberName(c, m.from)) + ': ' + (m.photo ? 'photo' : C.clip(m.text, 80)) + '. Message actions')}">${q}${body}<span class="k4-t">${esc(tnow(m.at))}</span></button>`;
 }
@@ -274,7 +275,7 @@ REG.clicks.photo = () => {
   const c = chatDoc(st.ch.id); if (!c || c.type !== 'dm') return; if (!online()) { toast('Needs internet to send a photo.'); return; }
   A().pickImage(f => { toast('Preparing your photo…'); A().shrinkImage(f, { max: 1080, maxBytes: 150000, quality: 0.72 }).then(d => openSheet({ t: 'photo', data: d })).catch(er => toast((er && er.message) || 'Couldn’t use that image.')); });
 };
-REG.sheets.photo = s => sheet('Send this photo?', `<img class="k4-prev" src="${esc(s.data)}" alt="Preview of your photo"><p class="k-help">Photos can only be sent in 1-to-1 chats.</p><div class="k4-stack">${btn('Send', 'photosend')}${ghost('Choose another', 'photo')}${ghost('Cancel', 'sheetclose')}</div>`);
+REG.sheets.photo = s => sheet('Send this photo?', `<img class="k4-prev" src="${pic(s.data)}" alt="Preview of your photo"><p class="k-help">Photos can only be sent in 1-to-1 chats.</p><div class="k4-stack">${btn('Send', 'photosend')}${ghost('Choose another', 'photo')}${ghost('Cancel', 'sheetclose')}</div>`);
 REG.clicks.photosend = async () => { const s = st.sheet; if (!s || !st.ch) return; const item = { id: A().rid(), text: '', at: Date.now(), failed: false, photo: s.data }; st.ch.out.push(item); st.ch.stick = true; closeSheet(); await dispatchMsg(item, s.data); };
 
 // ---- message actions (F8-04) ----

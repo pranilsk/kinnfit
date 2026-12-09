@@ -7,6 +7,7 @@ import * as CT from './city.js'; // v2 E6: Discover city feed
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
+import {pic as photoPic} from './core/photo.js'; // named photoPic here: the post grid already has a local "pic"
 
 let A=null;
 export function init(api){ A=api; try{ window.addEventListener('pagehide',flushPending); document.addEventListener('keydown',onKey); document.addEventListener('focusin',onFocus); document.addEventListener('focusout',onFocus);}catch(e){} }
@@ -389,7 +390,7 @@ export function myPostsHTML(evs,skipIds,me){
 // A 3-column grid of post tiles; each opens the post. who: words for the label ("your post", "Asha's post").
 export function postGridHTML(list,uid,who){
   const tile=e=>{const pic=typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/';
-    return `<button type="button" class="k-ptile${pic?' has-pic':''}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${pic?`<img src="${esc(e.photo)}" alt="" loading="lazy" decoding="async">`:`<span>${esc(String(e.text||'').slice(0,60))}</span>`}</button>`;};
+    return `<button type="button" class="k-ptile${pic?' has-pic':''}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:`<span>${esc(String(e.text||'').slice(0,60))}</span>`}</button>`;};
   return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}</div>`;
 }
 

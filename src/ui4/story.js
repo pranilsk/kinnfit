@@ -3,6 +3,7 @@
 // prefers-reduced-motion stories never advance on their own (the person taps Next).
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
+import {pic} from './core/photo.js';
 import {AUD,audOf,REACTS,REACT_NAMES,reactPicker} from './feed.js';
 
 export const STORY_MS=6000;
@@ -24,7 +25,7 @@ function bars(list,si,o){
 }
 function content(c,o){
   if(c.removed) return `<div class="k-sv-card"><span class="k-sv-big">This story was removed.</span><button type="button" class="k-btn k-btn--volt k-btn--small is-auto" data-act="k2" data-k2="storynext">Next</button></div>`;
-  if(c.photo) return `<img class="k-sv-photo" src="${esc(c.photo)}" alt="Photo from ${esc(c.name)}’s story" draggable="false">${c.card?`<div class="k-sv-overlay">${c.card.stat?`<span class="k-sv-stat">${esc(c.card.stat)}</span>`:''}${c.card.sub?`<span class="k-sv-sub">${esc(c.card.sub)}</span>`:''}</div>`:''}`;
+  if(c.photo) return `<img class="k-sv-photo" src="${pic(c.photo)}" alt="Photo from ${esc(c.name)}’s story" draggable="false">${c.card?`<div class="k-sv-overlay">${c.card.stat?`<span class="k-sv-stat">${esc(c.card.stat)}</span>`:''}${c.card.sub?`<span class="k-sv-sub">${esc(c.card.sub)}</span>`:''}</div>`:''}`;
   return `<div class="k-sv-card" style="--sv-bg:${esc(c.bg||'#FFC6B4')}"><span class="k-sv-ic" aria-hidden="true">${c.iconHTML||icon('trophy',48)}</span><span class="k-sv-big">${esc(c.card&&c.card.title?c.card.title:c.text)}</span>${c.card&&c.card.stat?`<span class="k-sv-stat">${esc(c.card.stat)}</span>`:''}${c.card&&c.card.sub?`<span class="k-sv-sub">${esc(c.card.sub)}</span>`:''}${c.note?`<span class="k-sv-note">“${esc(c.note)}”</span>`:''}</div>`;
 }
 function footMine(c,o){

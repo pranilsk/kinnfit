@@ -5,6 +5,7 @@ import {icon} from './icons.js';
 import {esc,num,fmt} from './core/format.js';
 import {field,withError,stepHeader,banner,btn,switchRow,radios} from './core/forms.js';
 import {i3d} from './art.js';
+import {heightField} from './core/height.js';
 import {kfTile,kfStat} from './kf.js';
 
 export const GOAL_OPTS=[['lose','Lose fat','A gentle calorie deficit, protein first.'],['keep','Stay where I am','Keep my weight steady and stay active.'],['gain','Build muscle','A small surplus with plenty of protein.']];
@@ -25,7 +26,7 @@ export const stepsFor=standalone=>['goal','body','targets','crew','notif','start
 export function checkBody(s,bmiOf,minHealthyKg){
   const err={}, h=num(s.h), w=num(s.w), tw=s.tw?num(s.tw):null;
   if(!['m','f','x'].includes(s.sex)) err.sex='Choose one. “Prefer not to say” uses an average formula.';
-  if(!(h>=120&&h<=230)) err.h='Enter your height in centimetres, between 120 and 230. For example 175.';
+  if(!(h>=120&&h<=230)) err.h='Enter your height, between 120 and 230 cm (4 ft 0 in to 7 ft 6 in). For example 5 ft 9 in or 175 cm.';
   if(!(w>=30&&w<=300)) err.w='Enter your weight in kilograms, between 30 and 300. For example 72.4.';
   if(s.act===''||s.act==null||!['0','1','2','3'].includes(String(s.act))) err.act='Pick how active you are.';
   if(tw!=null&&!(tw>=30&&tw<=300)) err.tw='Enter a target weight in kilograms, or leave it empty.';
@@ -63,7 +64,7 @@ export function setupHTML(s,steps,ctx){
     <form class="k-stack" data-k4form="setbody" novalidate>
     ${radios('sex','Sex for the formula',[['f','Female'],['m','Male'],['x','Prefer not to say','Uses an average of the two formulas']],s.sex||'','set.sex')}
     ${e.sex?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(e.sex)}</span></span>`:''}
-    ${field(withError({id:'sb-h',label:'Height (cm)',value:s.h,inputmode:'numeric',k4in:'set.h',required:true,maxlength:3},e.h))}
+    ${heightField({id:'sb-h',value:s.h,k4in:'set.h',error:e.h?icon('alert',16)+'<span>'+esc(e.h)+'</span>':''})}
     ${field(withError({id:'sb-w',label:'Weight (kg)',value:s.w,inputmode:'decimal',k4in:'set.w',required:true,maxlength:5},e.w))}
     ${actRadios(s.act==null?'':s.act)}
     ${e.act?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(e.act)}</span></span>`:''}

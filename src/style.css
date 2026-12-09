@@ -2644,3 +2644,17 @@ html.kb-open .k-cmtsheet .k-composer{padding-bottom:var(--k-sp-2)}
 /* Full-screen pages paint their background past their edges while the keyboard is up, for the same reason. */
 html.kb-open .k-page:not(.k3-dark):not(.k7-repbase){box-shadow:0 0 0 100vmax var(--k-bg)}
 html.kb-open .k-page.k3-dark{box-shadow:0 0 0 100vmax var(--kf-imm-bg)}
+
+/* v4.2.7 (5 Dec 2026): height in feet and inches, food search hint */
+.k-hhead{display:flex;align-items:center;justify-content:space-between;gap:var(--k-sp-2)}
+.k-hseg{flex:none}
+.k-hseg button{min-width:64px;padding:0 var(--k-sp-3)}
+.k-hft{display:flex;gap:var(--k-sp-2)}
+.k-hpart{flex:1;display:flex;align-items:center;gap:var(--k-sp-1)}
+.k-hpart input{flex:1;min-width:0}
+.k-hpart span{color:var(--kf-label-2);font-weight:600}
+.k-hft[hidden],.k-hcm[hidden]{display:none}
+.k3-typehint{padding:var(--k-sp-3) 0}
+
+/* v4.2.9: no iPhone "Save to Photos" menu, no text-selecting and no dragging photos out (see guardPhotos in ui4/core/photo.js) */
+img,video{-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-user-select:none;user-select:none}

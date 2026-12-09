@@ -55,7 +55,11 @@ export function open(area, opts) {
   f = Object.assign(base, { page: area }, o);
   A().armBack();
   draw();
+  if (area === 'search') focusSearch();
 }
+// v4.2.7: the search box gets the keyboard at once. iPhone opens the keyboard only when focus happens in the same tap,
+// so this runs right after drawing (no timer), on phones too.
+function focusSearch() { const i = document.getElementById('k3q'); if (i) { try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } } }
 export function close() { f = null; PG.close(); }
 export function back() {
   if (!f) return false;
@@ -116,9 +120,11 @@ const SLOTS_ORDER = () => L.SLOTS;
 
 // ---------------- search (F3-03) ----------------
 function resultsHTML() {
+  const q = f.q.trim();
+  // v4.2.7: All shows nothing until you type, so a long list doesn't fill the screen first (and nothing is searched). Recent, Favourites and Mine still list.
+  if (f.tab === 'all' && !q) return `<p class="k-help k3-typehint">Type a food, for example roti, dal or idli.</p><div class="k3-row2">${K.small('Add your own dish', 'f.custom')}${K.small('Quick add calories', 'f.quick')}</div>`;
   const ctx = { recent: recentIds(), favs: S().favFoods || [], mine: S().custom || [] };
   const list = L.searchFoods(allFoods(), f.q, f.tab, ctx).slice(0, 40);
-  const q = f.q.trim();
   if (!list.length) {
     if (f.tab === 'recent' && !q) return K.empty('clock', 'Nothing recent yet', 'Foods you log show up here so you can add them again in one tap.');
     if (f.tab === 'favs' && !q) return K.empty('star', 'No favourites yet', 'Open any food and tap the star to keep it here.');
@@ -481,7 +487,7 @@ export function click(name, b) {
     case 'cal': { const dt = new Date(f.day + 'T00:00'); f.sheet = { type: 'cal', y: dt.getFullYear(), m: dt.getMonth() }; draw(); return; }
     case 'calnav': if (sh) { const dt = new Date(sh.y, sh.m + (+d.v), 1); sh.y = dt.getFullYear(); sh.m = dt.getMonth(); draw(); } return;
     case 'calpick': setDay(d.day); return;
-    case 'add': f.slot = d.slot; f.page = 'search'; f.q = ''; f.tab = 'all'; draw(); setTimeout(() => { const i = document.getElementById('k3q'); if (i && !('ontouchstart' in window)) i.focus(); }, 30); return;
+    case 'add': f.slot = d.slot; f.page = 'search'; f.q = ''; f.tab = 'all'; draw(); focusSearch(); return;
     case 'tab': f.tab = d.v; draw(); return;
     case 'pick': openPortion(d.id); return;
     case 'edit': { const e = entriesOf(f.day).find(x => x.id === d.id); if (e) { f.slot = e.slot; openPortion(e.food, e); } return; }
