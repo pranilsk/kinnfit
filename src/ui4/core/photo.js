@@ -61,3 +61,15 @@ export function sweep(E) {
 export const pic = u => esc(photoSrc(u));
 export const _photoCacheSize = () => cache.size;
 export const _resetPhotos = () => { cache = new Map(); if (sweepTimer) clearTimeout(sweepTimer); sweepTimer = null; };
+
+// v4.2.9: photos can't be saved through the long-press menu (Android "Download image"), right-click "Save image as"
+// or by dragging them out. iPhone's long-press menu is off through CSS (img,video in style.css). Text fields keep their
+// menu, so copy and paste still work. This does not stop screenshots: no web app can. Who can see a photo at all is
+// decided by the Firestore rules.
+const PHOTO = 'img,video,picture,[style*="background-image"]';
+function isPhoto(t) { return !!(t && typeof t.closest === 'function' && t.closest(PHOTO)); }
+export function guardPhotos(doc) {
+  const stop = (e) => { if (isPhoto(e.target)) e.preventDefault(); };
+  doc.addEventListener('contextmenu', stop, true);
+  doc.addEventListener('dragstart', stop, true);
+}

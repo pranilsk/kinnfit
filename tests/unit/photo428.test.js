@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { photoSrc, pic, _resetPhotos, _photoCacheSize } from '../../src/ui4/core/photo.js';
 import * as F from '../../src/ui4/feed.js';
 
@@ -87,6 +88,9 @@ test('PH3: every place that shows a stored photo uses the short link', () => {
     assert.ok(!/url('${(?:photo|[a-z]+.photo)}')/.test(s), f + ' has no background photo left as text');
   }
   assert.ok(src('sw.js').includes("'ui4/core/photo.js'"), 'works offline');
-  assert.ok(readFileSync(new URL('../../package.json', import.meta.url), 'utf8').includes('node --check src/ui4/core/photo.js'));
+  // syntax-checked: "npm run check" runs tools/check-syntax.js, which checks every .js under src/ui4 (photo.js included)
+  assert.ok(readFileSync(new URL('../../package.json', import.meta.url), 'utf8').includes('"check": "node tools/check-syntax.js"'));
+  const syn = execFileSync(process.execPath, ['tools/check-syntax.js'], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' });
+  assert.match(syn, /syntax check: (\d+)\/\1 files OK/);
   assert.match(src('_headers'), /img-src[^;]*blob:/, 'the security policy allows blob: images');
 });

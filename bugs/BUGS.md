@@ -31,8 +31,8 @@ Format:
 - Found by: cloudflare-engineer research, 2026-11-28
 - Repro: `src/_headers` line 6, `script-src 'self' 'unsafe-inline' …`
 - Expected: no inline script execution, which blocks most injected-script attacks
-- Actual: any injected inline script would run; the only inline script is the splash timeout in `src/index.html` line 27
-- Status: open (move the splash timeout into a file or pin it with a sha256 hash, then remove `'unsafe-inline'`)
+- Actual: any injected inline script would run; the inline scripts are the splash timeout in `src/index.html` and, since v4.2.9, the import map (its text changes every release because it holds the version)
+- Status: open (move the splash timeout into a file; the import map needs a sha256 hash regenerated each release by the check script, because external import maps are not widely supported; then remove `'unsafe-inline'`)
 
 ### Secure-phase review of v3.11.0 (2026-11-28)
 Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-compliance (PR). File:line refers to v3.11.0 (`releases/v3.11.0/`). Repro for each = the exploit scenario in the review; fixers write a failing test or check first.
@@ -138,6 +138,14 @@ Standing checks passed: browser API key is referrer-restricted to kinnfit.com (o
 - Expected: the sheet fits above the keyboard, and nothing from the page shows through the keyboard
 - Actual: not checked on a real iPhone; v4.2.6 fits only the comments sheet to the keyboard (`html.kb-open .k-cmtback`), other sheets keep the v4.2.5 behaviour
 - Status: open (check on an iPhone; if needed, apply the same fit and fill to `.sheet-back` with a `max-height` on `.sheet`)
+
+### BUG-005: Cloudflare served browsers old app modules, so the app stuck on the logo
+- Severity: high (anyone without the offline copy, including new visitors, could not open the app)
+- Found by: owner report (Mac app stuck on the kinnfit logo), 2026-12-05, after the v4.2.8 deploy
+- Repro (before the purge): fetch `https://kinnfit.com/ui4/p4x.js` with an `Origin: https://kinnfit.com` header, as browsers do for module scripts
+- Expected: the deployed file
+- Actual: `cf-cache-status: HIT`, `Age` about 82,000 s, `s-maxage=604800`, `x-robots-tag: noindex`: an older copy without `popWhile`; 17 of 65 scripts were stale this way, so `p5h.js` failed to import and startup stopped. Requests without `Origin` got the fresh file, so checks with plain curl looked fine
+- Status: worked around. The owner purged the kinnfit.com cache on 2026-12-09, and all 72 files now match the repo when fetched as a browser does; the app starts in a clean browser. Still open: find the Cloudflare setting that cached these responses for 7 days and outside Pages' own deploy purge, and consider versioned module URLs (`?v=`) so mixed versions cannot load. Release checks should fetch files with an `Origin` header
 
 ## Fixed
 

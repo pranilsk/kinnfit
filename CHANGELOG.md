@@ -2,6 +2,20 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.2.9 - Updates can't leave the app stuck on the logo; photos can't be saved (9 Dec 2026; branch fix/v4.2.7-speed-food-height)
+Rules publish needed: no. No data or rules changes.
+
+### What changes for people
+- **A new version can no longer leave the app stuck on the kinnfit logo.** On 9 Dec, Cloudflare kept handing browsers week-old copies of some app files, and the old and new files didn't fit together (BUG-005). Every app file is now loaded under an address that includes the version, so an old copy is never used with a new release.
+- **Photos can't be saved with long-press (Android "Download image"), right-click "Save image as" or by dragging them out.** iPhone's "Save to Photos" menu was already off. Screenshots can't be blocked by any web app; who can see a photo at all is still decided by the database rules.
+
+### Technical
+- `index.html` has an import map that sends every module (`fb.js` and all of `ui4/`) to `<file>?v=<version>`. The module files and their `import` lines are unchanged. Cloudflare keeps the query text in its cache key (checked: a new `?v=` is a MISS), so a new version always fetches new files. Browsers without import maps (Safari before 16.4) load the plain addresses as before.
+- `sw.js`: modules are listed once in `MODS` and saved under their versioned addresses; install fetches every file with `cache: 'reload'`, so it never copies an old file from the browser's own cache.
+- `guardPhotos()` in `ui4/core/photo.js` blocks the context menu and dragging on `img`, `video`, `picture` and photo backgrounds; text fields keep their menu. `style.css`: `img,video` get no touch callout, no drag, no selection.
+- Tests: `tests/unit/modver429.test.js` (import map covers every module with the current version, comes before any module load, imports stay relative, the service worker saves versioned addresses with `cache: 'reload'`, photo guard on and off cases).
+- Release check: fetch files with an `Origin` header, the way a browser loads modules; plain downloads can get a different cached copy.
+
 ## 4.2.8 - The Kin feed with photos stays fast on phones (5 Dec 2026; branch fix/v4.2.7-speed-food-height)
 Rules publish needed: no. No data or rules changes; photos are stored exactly as before.
 

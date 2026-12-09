@@ -2655,3 +2655,6 @@ html.kb-open .k-page.k3-dark{box-shadow:0 0 0 100vmax var(--kf-imm-bg)}
 .k-hpart span{color:var(--kf-label-2);font-weight:600}
 .k-hft[hidden],.k-hcm[hidden]{display:none}
 .k3-typehint{padding:var(--k-sp-3) 0}
+
+/* v4.2.9: no iPhone "Save to Photos" menu, no text-selecting and no dragging photos out (see guardPhotos in ui4/core/photo.js) */
+img,video{-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-user-select:none;user-select:none}
