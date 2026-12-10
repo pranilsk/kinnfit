@@ -207,7 +207,7 @@ const require_dayKey = ms => { const x = new Date(ms); return x.getFullYear() + 
 function bubble(m, c, mine) {
   const ch = st.ch, q = m.rt ? `<span class="k4-quote"><b>${esc(first(m.rf === U().uid ? 'You' : (c.members.includes(m.rf) ? A().memberName(c, m.rf) : 'Someone')))}</b> ${esc(m.rt)}</span>` : '';
   let body = '';
-  if (m.photo) body = mine || ch.shown[m.id] ? `<img class="k4-img" src="${pic(m.photo)}" alt="Photo" draggable="false">` : `<span class="k4-photo-blur" ${act('reveal', { id: m.id })} role="button" tabindex="0">${icon('eye', 22)}<span>Tap to view</span></span>`;
+  if (m.photo) body = mine || ch.shown[m.id] ? `<img class="k4-img" src="${pic(m.photo)}" alt="Photo" decoding="async" draggable="false">` : `<span class="k4-photo-blur" ${act('reveal', { id: m.id })} role="button" tabindex="0">${icon('eye', 22)}<span>Tap to view</span></span>`;
   else body = esc(mine ? m.text : A().maskBad(m.text));
   return `<button type="button" class="k4-bub${mine ? ' mine' : ''}" data-key="m:${esc(m.id)}" ${act('msg', { id: m.id })} aria-label="${esc((mine ? 'You' : A().memberName(c, m.from)) + ': ' + (m.photo ? 'photo' : C.clip(m.text, 80)) + '. Message actions')}">${q}${body}<span class="k4-t">${esc(tnow(m.at))}</span></button>`;
 }

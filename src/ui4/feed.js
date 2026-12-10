@@ -147,7 +147,7 @@ const audBadge=a=>`<span class="k-aud" title="${esc(AUD[a].label)}">${icon(AUD[a
 function body(ev){
   const k=kindOf(ev), w=ev.win||{}, text=esc(ev.text||'');
   const ic={run:'run',workout:'dumbbell',meal:'food',win:'trophy',photo:'camera'}[k];
-  const photo=k==='photo'?`<img class="k-postphoto" src="${pic(ev.photo)}" alt="Photo shared by ${esc(ev.name)}" loading="lazy" width="600" height="600" draggable="false">`:'';
+  const photo=k==='photo'?`<img class="k-postphoto" src="${pic(ev.photo)}" alt="Photo shared by ${esc(ev.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">`:'';
   const nums=k==='run'&&w.dist!=null?`<div class="k-postnums"><span class="k-postnum"><b>${esc(String(w.dist))}</b> ${w.type==='swim'?'m':'km'}</span>${w.sec?`<span class="k-postnum"><b>${esc(fmtT(w.sec))}</b></span>`:''}</div>`:k==='workout'&&w.kg!=null&&w.reps!=null?`<div class="k-postnums"><span class="k-postnum"><b>${esc(String(w.kg||'Bodyweight'))}</b>${w.kg?' kg':''} × <b>${esc(String(w.reps))}</b></span></div>`:'';
   // v4.2 (owner): a photo post shows just the photo, plus the caption only when the person wrote one (no icon, no "Shared a moment").
   if(k==='photo') return `${photo}${ev.text&&!/^Shared a moment\b/.test(ev.text)?`<p class="k-posttext k-posttext--caption">${text}</p>`:''}`;

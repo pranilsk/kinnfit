@@ -2658,3 +2658,10 @@ html.kb-open .k-page.k3-dark{box-shadow:0 0 0 100vmax var(--kf-imm-bg)}
 
 /* v4.2.9: no iPhone "Save to Photos" menu, no text-selecting and no dragging photos out (see guardPhotos in ui4/core/photo.js) */
 img,video{-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-user-select:none;user-select:none}
+
+/* Speed programme phase 3 (v4.3.0): lighter look on phones. Background blur (backdrop-filter) is costly on Android, so the
+   bars that are always on screen keep their look with a near-opaque background instead of a blur. The tab bar keeps one
+   light blur (12px), and none when the phone asks for less transparency. Camera and story overlays are unchanged. */
+.k-page-head::before{-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
+.kf-nav,.kf-composer,.k-reactpick>.k-reacts{-webkit-backdrop-filter:none;backdrop-filter:none;background:color-mix(in srgb,var(--kf-bg) 94%,transparent)}
+@media (prefers-reduced-transparency:reduce){.kf-tabbar{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--kf-surface)}}
