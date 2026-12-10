@@ -258,3 +258,24 @@ test('v4.2.10 Club chat: the host can send, old-shape Clubs work, and the Plans 
   mk('h5'); docs.set('huddles/h5/messages/z', { data: { from: 'joiner', text: 'hey', at: new Date() }, canRead: going });
   assert.equal((await call('/send', { t: 'hmsg', h: 'h5', m: 'z' }, 'joiner')).json.sent, 0);
 });
+
+test('speed 6.1: at most 25 people are handled at once, and every one gets their turn', async () => {
+  const { pool, REM_PARALLEL } = await import('./worker.js');
+  let live = 0, peak = 0; const done = [];
+  await pool(Array.from({ length: 80 }, (_, i) => i), REM_PARALLEL, async (x) => { live++; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 1)); live--; done.push(x); });
+  assert.equal(REM_PARALLEL, 25); assert.ok(peak <= 25 && peak > 1, 'peak ' + peak); assert.equal(done.length, 80);
+});
+test('speed 6.1: reminder-row updates go to D1 in one batch (not one write per person)', async () => {
+  reset();
+  const now = Date.now(), utcMin = Math.floor(now / 60000) % 1440;
+  const tz = (((480 - utcMin) % 1440) + 1440 + 720) % 1440 - 720;
+  const mk = (uid) => ({ uid, name: uid, tz, lim: 2, day: '', meals: '', water: 0, moved: 0, streak: 0, prot: 90, opened: now - 3 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: now - 3600e3 });
+  for (const u of ['p1', 'p2', 'p3']) await call('/sub', { sub: await phone(u), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, u);
+  rows = ['p1', 'p2', 'p3'].map(mk); pushes.length = 0;
+  const batches = []; DB.batch = async (st) => { batches.push(st.length); };
+  try { const ps = []; await worker.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); }
+  finally { delete DB.batch; }
+  assert.equal(pushes.length, 3, 'all three reminded');
+  assert.deepEqual(batches, [3], 'one batch with the three updates');
+  assert.ok(!sql.some((s) => /^UPDATE rem/.test(s.q)), 'no single writes');
+});
