@@ -88,6 +88,15 @@ export async function resolve(r, kind) {
   } catch (e) { console.warn('resolve', e); toast('Couldn’t save that (' + ((e && e.code) || 'error') + ').'); return false; }
 }
 // ---------------- suspension ----------------
+// v4.4.0 (audit security 4): who wrote the reported item, read from the item itself, never from the reporter's form.
+// A report on a person (profile, nearby) is about that person. '' = can't tell (the item is gone or unreadable).
+export async function reportedAuthor(r, get) {
+  get = get || (p => fb().get(p));
+  const path = SF.reportPath(r), c = String((r && r.chat) || '');
+  if (!path) return (c === 'nearby' || c === 'profile') && SF.uidOk(r.about) ? r.about : '';
+  const m = /^public\/([A-Za-z0-9_-]+)(\/events\/[A-Za-z0-9_-]+)?$/.exec(path); if (m) return m[1];
+  try { const d = await get(path); if (!d) return ''; const a = d.from || d.by || d.createdBy || ''; return SF.uidOk(a) ? a : ''; } catch (e) { return ''; }
+}
 export async function suspendedDoc(uid) { try { return await fb().get('suspended/' + uid); } catch (e) { return undefined; } }
 export async function markSuspended(uid, refId) {
   if (!SF.uidOk(uid)) { toast('That is not a user id.'); return false; }

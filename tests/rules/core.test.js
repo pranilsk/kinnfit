@@ -676,12 +676,25 @@ test('P4 requests: a sender can still cancel a pending (not declined) request', 
 
 // Group invites (SEC-17)
 const seedGroup = async (o = {}) => seed('chats/g1', { type: 'group', name: 'Crew', members: ['alice'], admins: ['alice'], createdBy: 'alice', ...o });
+// v4.4.0: a new group needs the app's 20-character random id (rid()); this makes one from a short label.
+const gid = (label) => (label + 'Z'.repeat(20)).slice(0, 20);
 const gcard = (to, o = {}) => ({ chat: 'g1', to, by: 'alice', byName: 'Alice', gname: 'Crew', n: 1, at: ago(1), ...o });
 test('P4 groups: a new group can only start with its creator and no invited list', async () => {
   const g = { type: 'group', name: 'Crew', members: ['alice'], names: { alice: 'Alice' }, admins: ['alice'], createdBy: 'alice', lastText: '', lastAt: 1, lastBy: '', at: 1 };
-  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/g1'), g));
-  await assertFails(setDoc(doc(verified('alice'), 'chats/g2'), { ...g, invited: ['bob'] }));
-  await assertFails(setDoc(doc(verified('alice'), 'chats/g3'), { ...g, members: ['alice', 'bob'] }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/' + gid('g1')), g));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/' + gid('g2')), { ...g, invited: ['bob'] }));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/' + gid('g3')), { ...g, members: ['alice', 'bob'] }));
+});
+test('v4.4.0 audit security 3: a group cannot take a 1-to-1 chat id (or any id that is not 20 letters and digits); the owner can delete a chat', async () => {
+  const g = { type: 'group', name: 'Crew', members: ['alice'], names: { alice: 'Alice' }, admins: ['alice'], createdBy: 'alice', lastText: '', lastAt: 1, lastBy: '', at: 1 };
+  await assertFails(setDoc(doc(verified('alice'), 'chats/bob_carol'), g));   // would block Bob and Carol's chat
+  await assertFails(setDoc(doc(verified('alice'), 'chats/alice_bob'), g));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/short'), g));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/' + 'a'.repeat(19) + '_'), g));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/aB3dE5gH7jK9mN1pQ3sT'), g));
+  await seed('chats/bob_carol', { type: 'group', name: 'Squat', members: ['alice'], admins: ['alice'], createdBy: 'alice' });
+  await assertFails(deleteDoc(doc(verified('alice'), 'chats/bob_carol')));
+  await assertSucceeds(deleteDoc(doc(owner(), 'chats/bob_carol')));
 });
 test('P4 groups: an admin invites a friend (invited list plus card); the old direct add is closed', async () => {
   await friends('alice', 'bob');
@@ -1525,7 +1538,7 @@ test('P7 suspended: posts, comments, reactions and comment counts are refused (a
   await assertSucceeds(updateDoc(doc(verified('zed'), 'public/bob/events/e1'), { nc: 0 })); // taking a comment away (account deletion) is allowed
 });
 test('P7 suspended: chats, messages, plans, group invites, requests and friendships are refused', async () => {
-  await bothWays(async () => {}, (u) => setDoc(doc(verified(u), 'chats/g' + u), { type: 'group', name: 'Crew', members: [u], admins: [u], createdBy: u }));
+  await bothWays(async () => {}, (u) => setDoc(doc(verified(u), 'chats/' + gid('g' + u)), { type: 'group', name: 'Crew', members: [u], admins: [u], createdBy: u }));
   const dm = (u) => `chats/${u < 'bob' ? u + '_bob' : 'bob_' + u}`;
   const dms = () => Promise.all([friends('alice', 'bob'), friends('zed', 'bob'), seed('chats/alice_bob', { type: 'dm', members: ['alice', 'bob'] }), seed('chats/bob_zed', { type: 'dm', members: ['bob', 'zed'] })]);
   await bothWays(dms, (u) => setDoc(doc(verified(u), dm(u) + '/messages/m1'), { from: u, text: 'hi', at: serverTimestamp() }));

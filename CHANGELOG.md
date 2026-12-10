@@ -2,6 +2,22 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.4.0 - Audit fixes, first batch (10 Dec 2026; branch fix/v4.4.0-audit)
+Rules publish needed: yes. Push Worker deploy needed: yes.
+
+### What changes for people
+- Signing out or deleting your account now leaves nothing personal on the phone (location, run backup, meals, friends' posts, drafts).
+- The story camera turns off properly if you close it or flip twice quickly.
+- Chats open faster (last 25 messages) and stay read on your other phones after "Load earlier".
+- The food page moves to the new day after midnight.
+- An app update no longer reloads the phone during a run or workout; the exercise timer stops when closed.
+- Very long routes keep their end (thinned evenly instead of cut off).
+
+### Safety and server
+- Rules: a group chat can't take two people's 1-to-1 chat id; the owner can delete a chat.
+- Moderation: "Suspend" applies to the author of the reported item, not whoever the reporter named.
+- Push Worker: senders no longer learn whether they were muted; made-up key ids can't force key refetches; push topics no longer collide; oversized bodies refused before reading; internal errors are not echoed.
+
 ## 4.3.1 - Every tap answers at once (10 Dec 2026; branch feat/tap-feedback)
 Rules publish needed: no. Push Worker deploy needed: no.
 

@@ -1,3 +1,10 @@
+UPDATING TO v4.4.0 (audit fixes, first batch)
+Rules publish: YES (group chat ids, owner can delete a chat). Push Worker deploy: YES. No new indexes.
+1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes the rules, then the site.
+2. Deploy the push Worker: in worker/kinnfit-push run "npx wrangler deploy".
+3. Open https://kinnfit.com and tap Reload. Settings > About shows v4.4.0.
+If something goes wrong: run the deploy workflow on the v4.3.1 tag.
+
 UPDATING TO v4.3.1 (every tap answers at once)
 Rules publish: no. Push Worker deploy: no. No new indexes.
 1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy).

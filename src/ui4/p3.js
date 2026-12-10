@@ -4,6 +4,8 @@
 import * as F from './p3f.js';
 import * as W from './p3w.js';
 import * as R from './p3r.js';
+// v4.4.0: is a run or workout going? (the update waits for it)
+export const liveNow = () => { try { return R.isLive() || W.isLive(); } catch (e) { return false; } };
 import * as PG from './core/pages.js';
 import {icon} from './icons.js';
 import {esc} from './core/format.js';

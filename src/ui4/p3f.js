@@ -49,9 +49,18 @@ function checkDayComplete(k) {
   setTimeout(() => { A().toast('Day complete. You logged your meals and landed in your range.'); if (!reduceMotion()) { try { A().confetti(); } catch (e) { /* decorative */ } } }, 600);
 }
 
+// v4.4.0 (audit client 8): a page left open on "today" moves to the new day after midnight, so food logged after midnight
+// goes to the right day. A day you picked yourself stays.
+export function rollDay(now) {
+  if (!f) return false; const t = now || today();
+  if (f.opened && f.opened !== t && f.day === f.opened) { f.day = t; f.opened = t; return true; }
+  if (!f.opened) f.opened = t;
+  return false;
+}
+
 // ---------------- entry points ----------------
 export function open(area, opts) {
-  const o = opts || {}, base = { day: today(), slot: slotNow(), q: '', tab: 'all', sheet: null, cf: null, err: '' };
+  const o = opts || {}, base = { day: today(), opened: today(), slot: slotNow(), q: '', tab: 'all', sheet: null, cf: null, err: '' };
   f = Object.assign(base, { page: area }, o);
   A().armBack();
   draw();
@@ -69,6 +78,7 @@ export function back() {
 }
 export function draw() {
   if (!f) return;
+  rollDay();
   let pg = '', sh = null;
   switch (f.page) { case 'diary': pg = diaryPage(); break; case 'search': pg = searchPage(); break; case 'water': pg = waterPage(); break; case 'sleep': pg = sleepPage(); break; case 'weight': pg = weightPage(); break; }
   if (f.sheet) sh = sheetHTML(f.sheet);
@@ -480,6 +490,7 @@ function setDay(k) { if (!k) return; f.day = k; f.sd = null; f.wv = null; f.wn =
 // ---------------- router ----------------
 export function click(name, b) {
   if (!f) return;
+  if (rollDay()) draw(); // first tap after midnight: the page moves to the new day before anything is added
   const d = b.dataset, sh = f.sheet;
   switch (name) {
     case 'day': setDay(addDays(f.day, +d.v)); return;

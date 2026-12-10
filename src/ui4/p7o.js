@@ -105,9 +105,12 @@ REG.clicks.ores = async b => {
   draw();
 };
 REG.clicks.osusp = async b => {
-  const r = X.queueRow(b.dataset.id); if (!r || !SF.uidOk(r.about)) return;
+  const r = X.queueRow(b.dataset.id); if (!r) return;
+  // v4.4.0 (audit security 4): suspend the person who wrote the item, not whoever the reporter named.
+  const who = await X.reportedAuthor(r);
+  if (!who) { toast('Could not tell who wrote this (it may be deleted). Check the account in the Firebase console before suspending.'); return; }
   const ok = await confirmDialog({title: 'Mark this account as suspended?', body: 'Do this after you disable the account in the Firebase console. They will see a suspended screen and cannot post, message or join anything, and their public card is removed. They can still download or delete their data.', confirmLabel: 'Mark as suspended', cancelLabel: 'Not yet', danger: true}); if (!ok) return;
-  if (await X.markSuspended(r.about, r.id)) { rev(r.id).susp = {}; toast('Marked as suspended.'); draw(); }
+  if (await X.markSuspended(who, r.id)) { rev(r.id).susp = {}; toast(who === r.about ? 'Marked as suspended.' : 'Marked as suspended: the person who wrote it (the report named someone else).'); draw(); }
 };
 REG.clicks.ounsusp = async b => {
   const r = X.queueRow(b.dataset.id); if (!r || !SF.uidOk(r.about)) return;

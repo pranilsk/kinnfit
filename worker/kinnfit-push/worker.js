@@ -39,6 +39,7 @@ export default {
     const uid = await verifyToken(token);
     if (!uid) return out({ error: 'login' }, 401);
     let body;
+    if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return out({ error: 'too big' }, 413); // v4.4.0 (audit Worker 15): checked before reading
     try { const raw = await req.text(); if (raw.length > MAX_BODY) return out({ error: 'too big' }, 413); body = JSON.parse(raw); } catch (e) { return out({ error: 'bad json' }, 400); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return out({ error: 'bad json' }, 400);
     try {
@@ -48,14 +49,26 @@ export default {
       if (url.pathname === '/send') {
         if (!rateOk(uid)) return out({ error: 'slow down' }, 429);
         const r = await send(env, token, uid, body);
-        return out(r);
+        // v4.4.0 (audit Worker 8): the sender learns nothing about the people it was for (muted, no phone, how many phones).
+        return out(env.SEND_DETAIL ? r : { ok: true });
       }
       return out({ error: 'not found' }, 404);
     } catch (e) {
-      return out({ error: String(e && e.message || e).slice(0, 200) }, e && e.status || 500);
+      // v4.4.0 (audit Worker 15): our own refusals keep their short reason; anything unexpected is logged, not sent back.
+      if (e && e.status) return out({ error: String(e.message || '').slice(0, 200) }, e.status);
+      console.error('fetch', url.pathname, e && e.message);
+      return out({ error: 'server error' }, 500);
     }
   }
 };
+
+// v4.4.0 (audit Worker 11): a push topic may be 32 characters. Tags such as msg-<chat id> are longer, so cutting them made
+// different chats replace each other's waiting notification. The topic is now a hash of the whole tag.
+export async function topicOf(tag) {
+  const t = String(tag || 'kinnfit');
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(t)));
+  return btoa(String.fromCharCode(...d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 32);
+}
 
 // ---------- people's phones ----------
 async function subscribe(env, token, uid, b) {
@@ -272,7 +285,7 @@ async function verifyToken(tok) {
     if (p.aud !== PROJECT || p.iss !== 'https://securetoken.google.com/' + PROJECT) return null;
     if (!p.exp || p.exp * 1000 < now || (p.iat && p.iat * 1000 > now + 300000)) return null;
     if (typeof p.sub !== 'string' || !ID.test(p.sub)) return null;
-    if (!jwks || now - jwksAt > 3600e3 || !jwks[h.kid]) {
+    if (!jwks || now - jwksAt > 3600e3 || (!jwks[h.kid] && now - jwksAt > 60e3)) { // v4.4.0 (audit Worker 10): a made-up key id can't make us re-fetch Google's keys more than once a minute
       const r = await fetch(JWKS_URL); if (!r.ok) return null;
       const j = await r.json(); jwks = {}; for (const k of j.keys || []) jwks[k.kid] = k; jwksAt = now;
     }
@@ -513,7 +526,7 @@ async function pushTo(env, sub, note, urgency) {
     const bodyBytes = await encrypt(sub, JSON.stringify(note));
     const r = await fetch(sub.endpoint, {
       method: 'POST',
-      headers: { Authorization: await vapid(env, sub.endpoint), TTL: '86400', Urgency: urgency, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Topic: (note.tag || 'kinnfit').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) },
+      headers: { Authorization: await vapid(env, sub.endpoint), TTL: '86400', Urgency: urgency, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Topic: await topicOf(note.tag) },
       body: bodyBytes
     });
     console.log('push', new URL(sub.endpoint).hostname, r.status);

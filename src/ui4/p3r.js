@@ -18,8 +18,17 @@ let run = null;        // the live run {kind, status, pts, dist, startedAt, paus
 let pendingDel = {};   // deletes waiting out their Undo window
 let wake = null;
 export const isOpen = () => !!r;
+// v4.4.0 (audit client 14): app.js holds the update back while a run is going (live, paused or counting in).
+export const isLive = () => !!(run && (run.status === 'live' || run.status === 'paused' || run.status === 'pre'));
 export const active = () => (run && (run.status === 'live' || run.status === 'paused' || run.status === 'finding')) ? run : null;
 const KEY = () => uk('kinn-run');
+// v4.4.0 (audit client 21): a very long route is thinned evenly to 6,000 points (first and last kept) instead of losing its end.
+export function thinRoute(pts, max = 6000) {
+  if (!Array.isArray(pts) || pts.length <= max) return pts;
+  const out = [], step = (pts.length - 1) / (max - 1);
+  for (let i = 0; i < max; i++) out.push(pts[Math.round(i * step)]);
+  return out;
+}
 const KINDS = [['run', 'Run', 'run'], ['walk', 'Walk', 'run'], ['cycle', 'Cycle', 'run'], ['skip', 'Skip', 'timer']];
 const kindName = k => (KINDS.find(x => x[0] === k) || [k, String(k).charAt(0).toUpperCase() + String(k).slice(1)])[1];
 const MET = { walk: 3.8, run: 9.8, cycle: 7.5, skip: 12.3 };
@@ -278,7 +287,7 @@ function saveRun(asTimed) {
   if (gps) raw.rp = m;
   S().acts.push({ date: day, kind, min: raw.min, id, _raw: raw });
   A().dayWrite(day, { acts: A().fb.arrAdd(raw) });
-  if (gps && pts.length > 1) A().fb.set(`users/${U().uid}/routes/${id}`, { path: L.flatRoute(pts).slice(0, 12000), spath: L.flatRoute(spts).slice(0, 12000), at: endedAt, kind }, false).catch(() => { /* queued offline by Firestore, or A().toast on real failure */ });
+  if (gps && pts.length > 1) A().fb.set(`users/${U().uid}/routes/${id}`, { path: L.flatRoute(thinRoute(pts)).slice(0, 12000), spath: L.flatRoute(thinRoute(spts)).slice(0, 12000), at: endedAt, kind }, false).catch(() => { /* queued offline by Firestore, or A().toast on real failure */ });
   routeMem[id] = { pts, spts };
   try { A().countArea(raw.min); } catch (e) { /* optional */ }
   try { if (A().chLevel && A().chLevel(kind) > before) A().toast('Challenge level ' + A().chLevel(kind) + ' cleared. Open Challenges to see it.'); } catch (e) { /* optional */ }

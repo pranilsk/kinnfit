@@ -20,6 +20,8 @@ let iv = null;         // interval timer state
 const KEY = () => uk('kinn-wk');
 const r2 = n => Math.round(n * 100) / 100;
 export const isOpen = () => !!g;
+// v4.4.0 (audit client 14): a workout in progress holds the update back.
+export const isLive = () => !!w;
 export const active = () => w;
 
 // ---------------- storage ----------------
