@@ -1,6 +1,7 @@
 // KinnFit 4.0 P3 core: one full-screen page plus one bottom sheet on top of it, mounted in #k3layer.
 // The logging screens (food, workouts, runs) draw into this host. It owns focus (move in, return on close), inert background,
 // Esc, and the scroll position of the page across redraws, so a controller can just call show(pageHTML, sheetHTML) again.
+import { morph } from './morph.js';
 let host = null, pageEl = null, sheetEl = null, cfg = {};
 let pageOpener = null, sheetOpener = null, hadSheet = false, hadPage = false;
 
@@ -41,17 +42,21 @@ export function show(page, sheet, c) {
   if (page == null) { close(); return; }
   const first = !hadPage;
   if (first) pageOpener = document.activeElement;
-  pageEl.innerHTML = page; hadPage = true;
+  // Speed 1.1: the first open builds the page; every later redraw changes only what differs (the same inputs, rows and
+  // photos stay), so typing, scroll and focus are kept and nothing flashes.
+  if (first) pageEl.innerHTML = page; else morph(pageEl, page);
+  hadPage = true;
   const pg = pageEl.firstElementChild;
-  document.body.classList.add('noscroll'); inertBack(true);
+  // Speed 1.8: lock the background only on the first open (doing it on every redraw forced a whole-app style check).
+  if (first) { document.body.classList.add('noscroll'); inertBack(true); }
   if (!first && pg) pg.style.animation = 'none'; // a redraw must not replay the fade-in
-  if (first) { const h = pg.querySelector('h1'); if (h) focusEl(h); }
+  if (first) { const h = pg.querySelector('h1'); if (h) requestAnimationFrame(() => { const a = document.activeElement; if (h.isConnected && (!a || a === document.body || a === pageOpener)) focusEl(h); }); }
   else if (pg) pg.scrollTop = scroll;
   const opening = !!sheet && !hadSheet;
   if (opening) sheetOpener = active && active !== document.body ? active : null;
   const sheetKey = opening ? keyOf(sheetOpener) : null;
   if (opening) cfg._sheetKey = sheetKey;
-  sheetEl.innerHTML = sheet || '';
+  if (opening || !sheet) sheetEl.innerHTML = sheet || ''; else morph(sheetEl, sheet);
   if (sheet && !opening) sheetEl.querySelectorAll('.k-scrim,.k-sheet').forEach(n => { n.style.animation = 'none'; });
   pageEl.inert = !!sheet;
   if (sheet) {
@@ -75,9 +80,13 @@ export function close() {
   const was = hadPage; hadPage = false; hadSheet = false; cfg = {};
   document.body.classList.remove('noscroll'); inertBack(false);
   const o = pageOpener; pageOpener = null; sheetOpener = null;
+  if (was && closeHook) { try { closeHook(); } catch (e) { /* the redraw reports its own errors */ } }
   if (was && o && o.isConnected && o.focus) focusEl(o); else if (was) { const m = document.getElementById('app'); if (m) focusEl(m); }
 }
 export const isOpen = () => hadPage;
+// Speed 1.7: the main screen is not redrawn while a full-screen page covers it; the app redraws it once when the page closes.
+let closeHook = null;
+export const onClose = fn => { closeHook = fn; };
 export const hasSheet = () => hadSheet;
 // Set text of one region without redrawing the page (search results, timers); returns false when the region is gone.
 export function patch(id, html) { const el = document.getElementById(id); if (!el) return false; el.innerHTML = html; return true; }

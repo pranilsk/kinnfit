@@ -20,6 +20,7 @@ import * as SF from './ui4/safety.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
+import {isOpen as pageOpen,onClose as onPageClose} from './ui4/core/pages.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
@@ -477,7 +478,7 @@ function startListeners(){
     const pd=social.partnerDoc||social.partnerOut||social.partnerReq, po=pd&&pd.members.find(m=>m!==U.uid); if(po&&prevF.includes(po)&&!social.friends.includes(po)) fb.del('partners/'+pd.id).catch(()=>{});
     refreshPubs(true); loadFeed(true);
   },err));
-  unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();render();},err));
+  unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();renderSoon();},err));
   watchNotifs();
   unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
   setTimeout(()=>{try{P2.cleanCity(false);}catch(e){}},4000); // v2 E6: delete my Discover copies whose 30 days are up
@@ -485,21 +486,21 @@ function startListeners(){
   unsubs.push(P7.start()); // v4.0.0-alpha.8: checks suspended/{me} again at most every 20 minutes while the app is open
   unsubs.push(P6.start()); // v4.0.0-alpha.7: challenges (invites), alert reminders, and the Alerts settings live in ui4/p6*.js
   watchPartner();
-  unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();render();},err));
+  unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();renderSoon();},err));
   unsubs.push(fb.watch('chats',{where:[['members','array-contains',U.uid]]},rows=>{
     social.chats=rows.sort((a,b)=>(b.lastAt||0)-(a.lastAt||0));
-    render(); refreshAllPlans(false);
+    renderSoon(); refreshAllPlans(false);
   },err));
   // Changes made on your other phone or tab show up here too.
   unsubs.push(fb.watch(`users/${U.uid}/days`,{idFrom:addDays(today(),-2)},rows=>{
-    if(deleting) return; const ch=daysChanged(rows); if(dayFirst||ch){dayFirst=false;render();}
+    if(deleting) return; const ch=daysChanged(rows); if(dayFirst||ch){dayFirst=false;renderSoon();}
   },err));
-  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))render();userFirst=false;},err));
+  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))renderSoon();userFirst=false;},err));
 }
 let notifLimit=60;
 function watchNotifs(){
   if(social.notifUnsub){try{social.notifUnsub();}catch(e){}}
-  social.notifUnsub=fb.watch(`notifs/${U.uid}/items`,{orderBy:['at','desc'],limit:notifLimit},rows=>{social.notifs=rows;render();},e=>console.warn(e));
+  social.notifUnsub=fb.watch(`notifs/${U.uid}/items`,{orderBy:['at','desc'],limit:notifLimit},rows=>{social.notifs=rows;renderSoon();},e=>console.warn(e));
   unsubs.push(social.notifUnsub);
 }
 // Two people who add each other at the same moment become friends straight away.
@@ -517,7 +518,7 @@ async function refreshPubs(force){
   social.pubsAt=Date.now();
   const ids=[...new Set(social.friends.concat(social.reqOut.map(r=>r.to)))];
   await Promise.all(ids.map(async id=>{try{const p=await fb.get('public/'+id);if(p)social.pubs[id]=p;}catch(e){}}));
-  render();
+  renderSoon();
 }
 
 // ---------------- calculations ----------------
@@ -967,11 +968,16 @@ function sheetHTML(){
 }
 // Sheets: focus moves in when one opens and returns to the opener when it closes (WCAG 2.4.3).
 let layerOpener=null;
+// What makes a sheet "the same sheet": its kind plus the post or person it is about.
+let lastLayer='';
+function layerKey(){const s=view.sheet;if(s)return [s.type,s.uid||'',s.id||'',s.chat||'',s.step||'',s.page||''].join('|');return view.hmenu?'hmenu':view.fmenu?'fmenu':'';}
 function renderLayer(){
   const L=$('#layer'), had=!!L.firstElementChild;
-  // v4.2.5: an open post is updated in place (its forms use document-level handlers), so sending a comment does not
-  // redraw the photo or drop the keyboard. Every other sheet is drawn fresh as before.
-  const html=sheetHTML(); const pf=L.querySelector('form.k-composer[data-uid]'),pt=view.sheet&&view.sheet.type,same=had&&(pt==='k2post'&&L.querySelector('.k-postpage')&&html.indexOf('k-postpage')>0||pt==='cmts'&&L.querySelector('.k-cmtsheet')&&html.indexOf('k-cmtsheet')>0);if(same&&pf&&pf.dataset.uid===view.sheet.uid&&pf.dataset.id===view.sheet.id){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
+  // Speed 1.2 (was v4.2.5 for posts and comments only): an open sheet whose kind did not change is updated in place, so
+  // typing, scroll and photos stay. A new sheet, a different kind, another post, or the photo crop is drawn fresh.
+  const html=sheetHTML(), key=layerKey();
+  if(had&&html&&key&&key===lastLayer&&view.sheet&&view.sheet.type!=='avcrop'){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
+  lastLayer=html?key:'';;
   bindLayerForms();
   // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
   // the sheet layer goes on top of it and the page waits behind until the sheet closes.
@@ -1480,7 +1486,7 @@ async function loadAreas(force){
   if(!U||(!force&&Date.now()-areasAt<600000)) return; areasAt=Date.now();
   const wk=weekKey(), out=[];
   await Promise.all(AREAS.map(async a=>{try{const d=await fb.get('areas/'+a[0].replace(/[^A-Za-z]/g,'')+'_'+wk);if(d)out.push({name:a[0],w:d.w||0,m:d.m||0});}catch(e){}}));
-  social.areas=out.sort((a,b)=>b.w-a.w); render();
+  social.areas=out.sort((a,b)=>b.w-a.w); renderSoon();
 }
 // ---------------- Club: host or join a meet-up near you ----------------
 // A Club is a public meet-up (run, walk, gym, yoga…) at a public place. Anyone signed in can find Clubs
@@ -1996,7 +2002,7 @@ async function loadMyEvents(force){
   try{const rows=await fb.list(`public/${U.uid}/events`,{orderBy:['at','desc'],limit:60});social.myEv={};rows.forEach(r=>social.myEv[r.id]=r);P2.healAud(rows);
     // Achievement photos now stay forever on your profile (until you delete the achievement).
     // The Kin stories row still only shows them for 24h; that's handled by storyGroups, not by dropping the photo.
-    render();}catch(e){}
+    renderSoon();}catch(e){}
 }
 function rxKeys(){const out=[];Object.values(social.myEv||{}).forEach(ev=>{const rx=ev.reactions||{};Object.keys(rx).forEach(u=>{if(u!==U.uid&&rx[u])out.push(ev.id+'|'+u+'|'+rx[u]);});});return out;}
 // ---------------- 24-hour stories (achievements) ----------------
@@ -2074,7 +2080,7 @@ async function loadPartner(force){
     rows.forEach(r=>{const k=r.id;if(r.food&&r.food.length)P.food[k]=r.food;if(r.weight!=null)P.weights[k]=r.weight;if(r.sets&&r.sets.length)P.sessions.push({date:k,sets:r.sets});(r.acts||[]).forEach(a=>P.acts.push({date:k,kind:a.kind,min:a.min}));if(r.water)P.water[k]=Number(r.water)||0;if(r.sleep!=null)P.sleep[k]=Number(r.sleep)||0;});
     P.sessions.sort((a,b)=>a.date<b.date?-1:1); Object.assign(P,P6.partnerExtras(u,rows)); social.partnerData=P; social.partnerErr=null;
   }catch(e){social.partnerErr=(e&&e.code)||'error';}
-  render();
+  renderSoon();
 }
 function withData(D,fn){const keep=S;S=Object.assign({},keep,D,{blocked:keep.blocked});try{return fn();}finally{S=keep;}}
 function daySummary(){
@@ -2131,8 +2137,18 @@ function setHTML(el,html){
 }
 // Changes the redraw itself makes after drawing (saved field text, the map, focus marks) are part of the redraw, not outside edits.
 function settleHTML(el){ if(el&&el.__mo){ el.__mo.takeRecords(); el.__dirty=false; } }
+// Speed 1.7: while a full-screen page (Food, Gym, Run, Chats) covers the main screen, the main screen is not rebuilt;
+// it is redrawn once when the page closes. The Chats page still gets its own update check (P4.onRender).
+let pendingMain=false, soon=0, soonLayer=0;
 function render(){ inRender++; actIdx=null; try{ renderNow(); } finally { inRender--; actIdx=null; } }
+onPageClose(()=>{ if(pendingMain) render(); });
+// Speed 1.4: data that arrives from the database (listeners, loaders) asks for one redraw in the next frame, so several
+// arrivals together cost one redraw. Taps still call render() straight away (the code after them reads the screen).
+function renderSoon(){ if(soon) return; soon=requestAnimationFrame(()=>{ soon=0; render(); }); }
+function renderLayerSoon(){ if(soonLayer) return; soonLayer=requestAnimationFrame(()=>{ soonLayer=0; renderLayer(); }); }
 function renderNow(){
+  if(view.screen==='app'&&pageOpen()){ pendingMain=true; try{P4.onRender();}catch(e){console.warn('p4',e);} return; }
+  pendingMain=false;
   applyTheme(); normTab();
   const app=$('#app'), snap=captureInputs(app), tabs=$('#tabs');
   if(view.screen==='app'){
@@ -2159,9 +2175,11 @@ function renderNow(){
 }
 
 // ---------------- forms ----------------
+// Speed 1.2: sheets are updated in place, so a form can survive a redraw. Each listener is added once per element
+// (a property on the element, which morph leaves alone), never again on the next redraw.
 function bindLayerForms(){
   if(view.sheet&&view.sheet.type==='avcrop'){ initCrop(); }
-  const wf=$('#winform'); if(wf){wf.addEventListener('submit',async e=>{e.preventDefault();readWinForm();const s=view.sheet,t=s.wtype||'',err=$('#winerr');
+  const wf=$('#winform'); if(wf&&!wf._kb){wf._kb=1;wf.addEventListener('submit',async e=>{e.preventDefault();readWinForm();const s=view.sheet,t=s.wtype||'',err=$('#winerr');
     const hasPhoto=typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/', note=(s.note||'').trim().slice(0,80), ach=s.showAch&&t;
     if(!hasPhoto&&!ach){ err.textContent='Add a photo, or add an achievement.'; return; }
     // The caption keeps its text when a word is filtered (inline message, nothing is cleared).
@@ -2214,8 +2232,8 @@ function bindLayerForms(){
       if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
     }});}
   // Auto-insert the colon as you type the time: 2730 -> 27:30, 13045 -> 1:30:45.
-  const wtm=$('#wtime'); if(wtm&&!wtm.dataset.fmt){wtm.dataset.fmt='1';wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}
-  const pf=$('#pform'); if(pf){pf.addEventListener('submit',e=>{e.preventDefault();
+  const wtm=$('#wtime'); if(wtm&&!wtm._kb){wtm._kb=1;wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}
+  const pf=$('#pform'); if(pf&&!pf._kb){pf._kb=1;pf.addEventListener('submit',e=>{e.preventDefault();
     const dob=$('#pdob').value; const p={name:$('#pn').value.trim().slice(0,40),dob:dob,age:dob&&validDay(dob)?ageOn(dob):NaN,sex:$('#ps').value,height:num($('#ph').value),weight:num($('#pw').value),activity:parseInt($('#pact').value,10),goal:$('#pg').value,targetWeight:num($('#ptw').value)||null,pace:(S.profile&&S.profile.goal===$('#pg').value&&S.profile.pace)||null};
     const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height, between 120 and 230 cm (4 ft 0 in to 7 ft 6 in). For example 5 ft 9 in or 175 cm.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
     const lk=$('#plink')?cleanLink($('#plink').value):'';
@@ -2223,8 +2241,8 @@ function bindLayerForms(){
     if(err){$('#perr').textContent=err;return;}
     if($('#pbio')){S.bio=cleanBio($('#pbio').value);S.link=lk;saveUser({bio:S.bio,link:S.link});}
     const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob'); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
-  const bgf=$('#bgform'); if(bgf){bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
-  const fbf=$('#fbform'); if(fbf){fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;
+  const bgf=$('#bgform'); if(bgf&&!bgf._kb){bgf._kb=1;bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
+  const fbf=$('#fbform'); if(fbf&&!fbf._kb){fbf._kb=1;fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;
     const fk='kinn-fb-'+today(),fn=+(ls.get(fk)||0);if(fn>=5){toast('Thanks! You’ve sent 5 today. Send more tomorrow.');return;}
     const b=fbf.querySelector('button');if(b.disabled)return;b.disabled=true;ls.set(fk,String(fn+1));
     try{await fb.add('feedback',{by:U.uid,email:$('#fbcontact').checked?U.email:'',type:view.sheet.kind||'Something else',text:t.slice(0,2000),version:VERSION,screen:view.tab,online:navigator.onLine,ua:navigator.userAgent.slice(0,200),at:fb.now()});
@@ -2552,7 +2570,7 @@ function applyUpdate(){
   w.postMessage({type:'SKIP_WAITING'});
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
-P2.init({fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
+P2.init({renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
   av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,

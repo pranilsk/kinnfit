@@ -35,6 +35,6 @@ test('1.6: every field the profile listener writes is in the comparison list', (
   assert.deepEqual(missing, [], 'add these to USER_KEYS in app.js');
 });
 test('1.6: the listeners redraw only on a change (and always on their first snapshot)', () => {
-  assert.match(SRC, /const ch=daysChanged\(rows\); if\(dayFirst\|\|ch\)\{dayFirst=false;render\(\);\}/);   // apply first, then decide (no short-circuit)
+  assert.match(SRC, /const ch=daysChanged\(rows\); if\(dayFirst\|\|ch\)\{dayFirst=false;renderSoon\(\);\}/);   // 1.4: one redraw in the next frame. Apply first, then decide (no short-circuit)
   assert.match(SRC, /if\(!view\.sheet&&\(userFirst\|\|userSig\(\)!==was\)\)/);
 });

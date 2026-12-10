@@ -1,6 +1,7 @@
 // KinnFit 4.0 P4 Chats (F8): the chat list, 1-to-1 and group conversations, group invites and management, and plans.
 // Screens register into p4x.js (REG) and draw through core/pages.js. The conversation page patches only its message list while messages arrive,
 // so the text being typed is never lost (LC-21).
+import {morph} from './core/morph.js'; // speed 1.3: lists change in place
 import * as PG from './core/pages.js';
 import {icon} from './icons.js';
 import {esc, today, short} from './core/format.js';
@@ -208,7 +209,7 @@ function bubble(m, c, mine) {
   let body = '';
   if (m.photo) body = mine || ch.shown[m.id] ? `<img class="k4-img" src="${pic(m.photo)}" alt="Photo" draggable="false">` : `<span class="k4-photo-blur" ${act('reveal', { id: m.id })} role="button" tabindex="0">${icon('eye', 22)}<span>Tap to view</span></span>`;
   else body = esc(mine ? m.text : A().maskBad(m.text));
-  return `<button type="button" class="k4-bub${mine ? ' mine' : ''}" ${act('msg', { id: m.id })} aria-label="${esc((mine ? 'You' : A().memberName(c, m.from)) + ': ' + (m.photo ? 'photo' : C.clip(m.text, 80)) + '. Message actions')}">${q}${body}<span class="k4-t">${esc(tnow(m.at))}</span></button>`;
+  return `<button type="button" class="k4-bub${mine ? ' mine' : ''}" data-key="m:${esc(m.id)}" ${act('msg', { id: m.id })} aria-label="${esc((mine ? 'You' : A().memberName(c, m.from)) + ': ' + (m.photo ? 'photo' : C.clip(m.text, 80)) + '. Message actions')}">${q}${body}<span class="k4-t">${esc(tnow(m.at))}</span></button>`;
 }
 function reactionsHTML(m) {
   const rx = m.rx || {}, by = {}; Object.keys(rx).forEach(u => { if (rx[u]) (by[rx[u]] = by[rx[u]] || []).push(u); });
@@ -224,9 +225,9 @@ function statusHTML(m, mine) {
 }
 function patchMsgs() {
   const el = document.getElementById('kcmsgs'); if (!el || !st.ch) return;
-  const stick = st.ch.stick; el.innerHTML = msgsHTML(); if (stick) el.scrollTop = el.scrollHeight;
+  const stick = st.ch.stick; morph(el, msgsHTML()); if (stick) el.scrollTop = el.scrollHeight;
 }
-function patchPlans() { const el = document.getElementById('kcplans'); if (el) el.innerHTML = plansHTML(); if (st.sheet || top() && top().p !== 'chat') draw(); }
+function patchPlans() { const el = document.getElementById('kcplans'); if (el) morph(el, plansHTML()); if (st.sheet || top() && top().p !== 'chat') draw(); }
 function plansHTML() {
   const ch = st.ch; if (!ch) return ''; const c = chatDoc(ch.id); if (!c) return '';
   let out = '';

@@ -1,5 +1,6 @@
 // KinnFit 4.0 P5 controller, part 1: the Clubs tab (Discover list and map, My Clubs), the Club page, joining, the safety card, Club chat and the
 // after-Club check (F9-01 to F9-07, F9-16 to F9-18). Hosting is in p5h.js. Pages and sheets use the same stack as Crew (p4x.js) and are opened with data-act="kc".
+import {morph} from './core/morph.js'; // speed 1.3: lists change in place
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
@@ -434,7 +435,7 @@ function chatBody(t) {
     return `<div class="k4-msg ${mine ? 'mine' : 'theirs'}">${mine ? '' : `<span class="k4-from">${esc(who)}${m.from === (h && h.by) ? ' · Host' : ''}</span>`}<button type="button" class="k4-bub${mine ? ' mine' : ''}" ${act('clmsg', { id: m.id })} aria-label="${esc((mine ? 'You' : who) + ': ' + C.clip(m.text, 80) + '. Message actions')}">${esc(mine ? m.text : A().maskBad(m.text))}<span class="k4-t">${esc(m.at ? tclock(m.at) : '')}</span></button>${fail ? `<span class="k4-fail"><button type="button" class="k-linkbtn" ${act('clretrymsg', { id: m.id })}>${icon('alert', 14)} Not sent. Tap to retry</button></span>` : ''}</div>`;
   }).join('');
 }
-function patchChat(t) { const el = document.getElementById('kcmsgs'); if (!el || top() !== t) return; const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; el.innerHTML = chatBody(t); if (stick) el.scrollTop = el.scrollHeight; }
+function patchChat(t) { const el = document.getElementById('kcmsgs'); if (!el || top() !== t) return; const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; morph(el, chatBody(t)); if (stick) el.scrollTop = el.scrollHeight; }
 REG.views.clubchat = t => {
   const h = cs.byId[t.id]; if (!h) return page('Event chat', '<p class="k-help">This chat isn’t available.</p>');
   const cstate = K.chatState(h, Date.now()), d = detOf(h);

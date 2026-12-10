@@ -100,7 +100,7 @@ export async function loadFeed(force){
     if(!so.feed||!so.feed.length) so.feed=readCache();
     k.err=online()&&!(so.feed&&so.feed.length);
   } else so.feed=[];
-  so.feedLoaded=true; A.render(); A.loadMyEvents(); dropOldStories();
+  so.feedLoaded=true; (A.renderSoon||A.render)(); A.loadMyEvents(); dropOldStories(); // speed 1.4: one redraw per frame
 }
 // A story lasts 24 hours: after that the phone that posted it deletes it (the viewers already stop showing it).
 export const isStory=e=>!!e&&e.kind==='story';
@@ -463,7 +463,7 @@ async function loadCity(force){
   CS.loading=true; CS.err=false;
   try{ const rows=await A.fb.list(`city/${CT.cityKey(city)}/posts`,{orderBy:['at','desc'],limit:CT.MAX_LIST}); CS.list=rows; CS.loaded=city; CS.at=Date.now(); }
   catch(e){ CS.err=true; }
-  CS.loading=false; A.render();
+  CS.loading=false; (A.renderSoon||A.render)();
 }
 const hiddenCity=()=>{ try{ return JSON.parse(A.ls.get('kinn-cityhide-'+U().uid))||[]; }catch(e){ return []; } };
 const cityRows=()=>CT.visible(CS.list,{now:Date.now(),blocked:S().blocked||[],away:uid=>{const p=SO().pubs&&SO().pubs[uid];return !!p&&p.away===true;},hidden:hiddenCity()});
