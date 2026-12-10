@@ -21,11 +21,12 @@ import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
 import {isOpen as pageOpen,onClose as onPageClose} from './ui4/core/pages.js';
+import * as TAP from './ui4/core/tap.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.3.0';
+const VERSION = '4.3.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -2274,13 +2275,13 @@ function bindLayerForms(){
 }
 
 // ---------------- clicks ----------------
-document.addEventListener('click',async e=>{
+async function onActClick(e){
   const b=e.target.closest('[data-act]'); if(!b) return;
   const a=b.dataset.act;
-  if(a==='k4'){ if(b.tagName==='A'||b.dataset.k4==='legal') e.preventDefault(); P1.click(b.dataset.k4,b,e); return; }
-  if(a==='k2'){ P2.click(b.dataset.k2,b,e); return; }
-  if(a==='kc'){ P4.click(b.dataset.kc,b,e); return; } // v4.0.0-alpha.5: Crew and Chats
-  if(a==='k3'){ P3.click(b.dataset.k3,b,e); return; } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
+  if(a==='k4'){ if(b.tagName==='A'||b.dataset.k4==='legal') e.preventDefault(); return P1.click(b.dataset.k4,b,e); }
+  if(a==='k2'){ return P2.click(b.dataset.k2,b,e); }
+  if(a==='kc'){ return P4.click(b.dataset.kc,b,e); } // v4.0.0-alpha.5: Crew and Chats
+  if(a==='k3'){ return P3.click(b.dataset.k3,b,e); } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
   if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
@@ -2396,7 +2397,10 @@ document.addEventListener('click',async e=>{
   if(a==='decline'){try{await fb.del(`requests/${b.dataset.uid}_${U.uid}`);toast('Request declined.');}catch(err){}return;}
   if(a==='friend'){P4.openFriend(b.dataset.uid);return;}
   // TS-01: report comments, posts/stories and friend profiles too.
-});
+}
+// v4.3.1: a tap whose work is still running after a moment shows it is busy (ui4/core/tap.js).
+TAP.initTap(document,window);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]'); const p=onActClick(e); if(b) TAP.trackBusy(b,p);});
 
 // ---------------- start ----------------
 window.addEventListener('online',()=>{online=true;try{P3.onNet();}catch(e){}if(view.screen==='offline'){loadAll();return;}render();});

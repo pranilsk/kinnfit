@@ -450,8 +450,9 @@ export function click(name, b, e) {
   const h = REG.clicks[name];
   if (name === 'back') { pop(); return; }
   if (name === 'sheetclose') { closeSheet(); return; }
-  if (h) { const r = h(b, e); if (r && r.catch) r.catch(er => console.warn('kc', name, er)); return; }
+  if (h) { const r = h(b, e); if (r && r.catch) r.catch(er => console.warn('kc', name, er)); return r; }
   const m = M.click(name, b, e); if (m && m.catch) m.catch(er => console.warn('kc', name, er));
+  return m;
 }
 function input(e) {
   const t = e.target; if (!t || !t.dataset || t.dataset.kcin == null) return;

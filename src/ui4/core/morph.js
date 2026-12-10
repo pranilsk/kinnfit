@@ -13,10 +13,14 @@ export function keyOf(n) {
   return '';
 }
 
+// v4.3.1: the tap highlight and busy mark (ui4/core/tap.js) are not part of the markup; they survive the redraw the tap causes.
+const TAP_CLASSES = ['is-tap', 'is-busy'];
 function syncAttrs(a, b) {
-  const want = b.attributes;
-  for (let i = a.attributes.length - 1; i >= 0; i--) { const at = a.attributes[i]; if (!b.hasAttribute(at.name)) a.removeAttribute(at.name); }
+  const want = b.attributes, cl = a.classList, keep = cl ? TAP_CLASSES.filter(c => cl.contains(c)) : [];
+  const busy = a.hasAttribute('data-tap-busy');
+  for (let i = a.attributes.length - 1; i >= 0; i--) { const at = a.attributes[i]; if (busy && (at.name === 'data-tap-busy' || at.name === 'aria-busy')) continue; if (!b.hasAttribute(at.name)) a.removeAttribute(at.name); }
   for (let i = 0; i < want.length; i++) { const at = want[i]; if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value); }
+  for (const c of keep) cl.add(c);
 }
 
 // Form fields come out as a fresh field would: the value and ticks from the markup. render() then puts back what the
