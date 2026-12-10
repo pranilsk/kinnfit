@@ -93,7 +93,7 @@ const hero = k => {
 function entryRow(e, k, locked) {
   const fd = foodOf(e.food); if (!fd) return '';
   const meta = `${e.qty} × ${fd.serving} · ${fmt(fd.kcal * e.qty)} kcal · ${r1(fd.p * e.qty)} g protein`;
-  return `<div class="k-row k3-entry"><button type="button" class="k3-entry-main" ${locked ? 'disabled' : K.act('f.edit', { id: e.id })}><span class="k-row-main">${esc(fd.name)}<small>${esc(meta)}</small></span></button>${locked ? '' : K.iconBtn('trash', 'Remove ' + fd.name, 'f.rm', { id: e.id })}</div>`;
+  return `<div class="k-row k3-entry" data-key="f:${esc(e.id)}"><button type="button" class="k3-entry-main" ${locked ? 'disabled' : K.act('f.edit', { id: e.id })}><span class="k-row-main">${esc(fd.name)}<small>${esc(meta)}</small></span></button>${locked ? '' : K.iconBtn('trash', 'Remove ' + fd.name, 'f.rm', { id: e.id })}</div>`;
 }
 function mealCard(slot, k) {
   const es = entriesOf(k).filter(e => e.slot === slot), locked = !editable(k);
@@ -133,7 +133,7 @@ function resultsHTML() {
       <div class="k-stack">${f.tab !== 'all' && q ? K.btn('Search all foods', 'f.tab', { cls: 'k-btn--ghost', d: { v: 'all' } }) : ''}${K.btn('Add it yourself', 'f.custom', { cls: 'k-btn--primary', d: { name: q } })}${K.btn('Quick add calories', 'f.quick', { cls: 'k-btn--ghost' })}</div></div>`;
   }
   const fav = new Set(S().favFoods || []);
-  const rows = list.map(fd => `<div class="k-row k3-entry"><button type="button" class="k3-entry-main" ${K.act('f.pick', { id: fd.id })} aria-label="${esc(fd.name + ', ' + fd.serving + ', ' + fmt(fd.kcal) + ' kilocalories. Choose portion')}"><span class="k-row-main">${fav.has(fd.id) ? icon('star', 14) + ' ' : ''}${esc(fd.name)}<small>${esc(fd.serving)} · ${fmt(fd.kcal)} kcal · ${r1(fd.p)} g protein</small></span></button>${f.tab === 'mine' ? K.iconBtn('edit', 'Edit ' + fd.name, 'f.cedit', { id: fd.id }) + K.iconBtn('trash', 'Delete ' + fd.name, 'f.cdel', { id: fd.id }) : `<span class="k3-plus" aria-hidden="true">${icon('plus', 20)}</span>`}</div>`).join('');
+  const rows = list.map(fd => `<div class="k-row k3-entry" data-key="s:${esc(fd.id)}"><button type="button" class="k3-entry-main" ${K.act('f.pick', { id: fd.id })} aria-label="${esc(fd.name + ', ' + fd.serving + ', ' + fmt(fd.kcal) + ' kilocalories. Choose portion')}"><span class="k-row-main">${fav.has(fd.id) ? icon('star', 14) + ' ' : ''}${esc(fd.name)}<small>${esc(fd.serving)} · ${fmt(fd.kcal)} kcal · ${r1(fd.p)} g protein</small></span></button>${f.tab === 'mine' ? K.iconBtn('edit', 'Edit ' + fd.name, 'f.cedit', { id: fd.id }) + K.iconBtn('trash', 'Delete ' + fd.name, 'f.cdel', { id: fd.id }) : `<span class="k3-plus" aria-hidden="true">${icon('plus', 20)}</span>`}</div>`).join('');
   return `<div class="k-list">${rows}</div><div class="k3-row2">${K.small('Not listed? Add your own', 'f.custom', { d: { name: q } })}${K.small('Quick add calories', 'f.quick')}</div>`;
 }
 function searchPage() {

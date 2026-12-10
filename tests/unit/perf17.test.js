@@ -108,10 +108,12 @@ test('1.4: listeners and loaders use renderSoon', () => {
 });
 test('1.7: with a full-screen page open the main screen is not built; closing the page redraws it once', () => {
   const body = SRC.slice(SRC.indexOf('function renderNow(){'), SRC.indexOf('applyTheme(); normTab();', SRC.indexOf('function renderNow(){')));
-  const ctx = { rgen: 0, view: { screen: 'app' }, open: true, built: 0, p4: 0, pendingMain: false, pageOpen: () => ctx.open, P4: { onRender() { ctx.p4++; } }, console };
+  const ctx = { rgen: 0, view: { screen: 'app' }, open: true, built: 0, p4: 0, pendingMain: false, pageOpen: () => ctx.open, P4: { onRender() { ctx.p4++; } }, console, afterT: 0, afterDraw() {}, timers: 0 };
+  ctx.setTimeout = () => { ctx.timers++; return 1; };
   vm.runInNewContext(body + ' ctx.built++; }\nfunction render(){ renderNow(); }\n' + line('onPageClose(()=>'), Object.assign(ctx, { ctx, onPageClose: (f) => { ctx.hook = f; } }));
   ctx.render(); ctx.render();
   assert.equal(ctx.built, 0); assert.equal(ctx.p4, 2, 'the Chats page still checks for new data');
+  assert.equal(ctx.timers, 1, 'review: starter and XP checks still run (once) while a page is open');
   ctx.open = false; ctx.hook(); assert.equal(ctx.built, 1); ctx.hook(); assert.equal(ctx.built, 1, 'no second redraw when nothing was skipped');
 });
 

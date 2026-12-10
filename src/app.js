@@ -530,8 +530,8 @@ async function refreshPubs(force){
 // Speed 2.1: during one redraw the logs cannot change (saves wait until it is over), so each scan of the history runs
 // once per redraw and is reused: food lookups, day totals, exercise history, week minutes, the latest workout day.
 // Outside a redraw every helper reads the logs directly, exactly as before (nothing can go stale between redraws).
-let rgen=0, rcGen=-1, rc=null;
-function rmemo(k,fn){ if(!inRender) return fn(); if(rcGen!==rgen){rc=new Map();rcGen=rgen;} if(!rc.has(k)) rc.set(k,fn()); return rc.get(k); }
+let rgen=0, rcGen=-1, rc=null, rcS=null;
+function rmemo(k,fn){ if(!inRender) return fn(); if(rcGen!==rgen||rcS!==S){rc=new Map();rcGen=rgen;rcS=S;} if(!rc.has(k)) rc.set(k,fn()); return rc.get(k); }
 function foodOf(id){ if(!inRender) return FOODS.find(f=>f.id===id)||S.custom.find(f=>f.id===id); const m=rmemo('foods',()=>{const x=new Map();FOODS.forEach(f=>{if(!x.has(f.id))x.set(f.id,f);});S.custom.forEach(f=>{if(!x.has(f.id))x.set(f.id,f);});return x;}); return m.get(id); }
 function dayTotals(k){return {...rmemo('dt'+k,()=>dayTotalsNow(k))};}
 function dayTotalsNow(k){const t={kcal:0,p:0,c:0,f:0};(S.food[k]||[]).forEach(e=>{const f=foodOf(e.food);if(!f)return;t.kcal+=f.kcal*e.qty;t.p+=f.p*e.qty;t.c+=f.c*e.qty;t.f+=f.f*e.qty;});return t;}
@@ -2101,7 +2101,9 @@ async function loadPartner(force){
   }catch(e){social.partnerErr=(e&&e.code)||'error';}
   renderSoon();
 }
-function withData(D,fn){const keep=S;S=Object.assign({},keep,D,{blocked:keep.blocked});try{return fn();}finally{S=keep;}}
+// v4.3.0 (review): someone else's data is read with every per-redraw cache switched off (rmemo, actDays), so the partner
+// column can never show your own numbers; your caches are untouched and come back after.
+function withData(D,fn){const keep=S,ir=inRender,ai=actIdx;S=Object.assign({},keep,D,{blocked:keep.blocked});inRender=0;actIdx=null;try{return fn();}finally{S=keep;inRender=ir;actIdx=ai;}}
 function daySummary(){
   const T=S.profile?targets():null, d=dayTotals(today()), sess=S.sessions.find(s=>s.date===today());
   return {T:T, kcal:d.kcal, p:d.p, sets:sess?sess.sets.length:0, mins:weekMinutes(), water:(S.water||{})[today()]||0, sleep:(S.sleep||{})[today()], w7:avg7(today()), streak:activity().streak, active:activeOn(today())};
@@ -2167,7 +2169,7 @@ function renderSoon(){ if(soon) return; soon=requestAnimationFrame(()=>{ soon=0;
 function renderLayerSoon(){ if(soonLayer) return; soonLayer=requestAnimationFrame(()=>{ soonLayer=0; renderLayer(); }); }
 function renderNow(){
   rgen++; // a new redraw: the per-redraw caches (rmemo) start empty
-  if(view.screen==='app'&&pageOpen()){ pendingMain=true; try{P4.onRender();}catch(e){console.warn('p4',e);} return; }
+  if(view.screen==='app'&&pageOpen()){ pendingMain=true; try{P4.onRender();}catch(e){console.warn('p4',e);} if(!afterT) afterT=setTimeout(afterDraw,0); return; }
   pendingMain=false;
   applyTheme(); normTab();
   const app=$('#app'), snap=captureInputs(app), tabs=$('#tabs');

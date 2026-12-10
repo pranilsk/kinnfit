@@ -247,7 +247,6 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 | P6.2 | database | App Check on, and `request.query.limit` in rules for lists | App Check is owner setup (reCAPTCHA key); several app listeners have no limit today, so a rules limit would break them first |
 | P6.4 | offline cache | Single-tab Firestore cache | Needs a rebuilt fb.js bundle (ADR 0001) |
 | P6.1b | push | Cloudflare Queue when more than ~500 people are due in one slot | Needs a Queue binding (owner); 25-at-a-time is enough until then |
-| P1.1b | pages | `data-key` on food rows, set rows and routine cards | Position matching already keeps rows; keys only help when a middle row is removed |
 | P1.7b | pages | `content-visibility` on the covered main screen | Would collapse the page height and lose scroll; skipping the redraw already removes the work |
 | P7 | vitals | Real-phone INP measurement (web-vitals to a Worker) | Needs a privacy notice update and owner review |
 | SEC-430a | rules | Host update of a Club detail (`listsOk`) checks only the keys of `names`/`wnames`, not the values, so a host could set any display name for an attendee (no okName). Older than 4.3.0 | Require okName on changed values, or keep existing values unchanged |

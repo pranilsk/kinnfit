@@ -294,3 +294,16 @@ test('speed 6.1 (review): one person failing does not stop the others or lose th
   assert.equal(pushes.length, 2, 'q1 and q3 still reminded');
   assert.deepEqual(batches, [2], 'their two rows are saved');
 });
+
+test('speed 6.1 (review): a failing D1 batch falls back to one write per person, so no one is left unmarked', async () => {
+  reset();
+  const now = Date.now(), utcMin = Math.floor(now / 60000) % 1440;
+  const tz = (((480 - utcMin) % 1440) + 1440 + 720) % 1440 - 720;
+  const mk = (uid) => ({ uid, name: uid, tz, lim: 2, day: '', meals: '', water: 0, moved: 0, streak: 0, prot: 90, opened: now - 3 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: now - 3600e3 });
+  for (const u of ['b1', 'b2']) await call('/sub', { sub: await phone(u), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, u);
+  rows = ['b1', 'b2'].map(mk); pushes.length = 0;
+  DB.batch = async () => { throw new Error('D1 busy'); };
+  try { const ps = []; await worker.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); }
+  finally { delete DB.batch; }
+  assert.equal(sql.filter((s) => /^UPDATE rem SET sday/.test(s.q)).length, 2, 'both rows written one by one');
+});

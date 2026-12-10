@@ -31,7 +31,7 @@ function chatRow(c) {
   const who = c.lastBy === me ? 'You: ' : (c.type === 'group' && c.lastBy ? (c.members.includes(c.lastBy) ? first(A().memberName(c, c.lastBy)) : 'Former member') + ': ' : '');
   const t = titleOf(c);
   const lead = c.type === 'group' ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t[0] || 'G').toUpperCase())}</span>` : face(otherOf(c), 44, t);
-  return `<button type="button" class="k-row is-link k4-chatrow${unread ? ' is-unread' : ''}" ${act('openchat', { id: c.id })}>${lead}<span class="k-row-main"><b>${esc(t)}</b><small>${c.lastText ? esc(who + C.clip(c.lastText, 60)) : 'No messages yet'}</small></span>
+  return `<button type="button" class="k-row is-link k4-chatrow${unread ? ' is-unread' : ''}" data-key="c:${esc(c.id)}" ${act('openchat', { id: c.id })}>${lead}<span class="k-row-main"><b>${esc(t)}</b><small>${c.lastText ? esc(who + C.clip(c.lastText, 60)) : 'No messages yet'}</small></span>
     <span class="k4-meta">${esc(A().timeLabel(c.lastAt))}${muted ? `<span class="k4-muted" aria-label="Muted">${icon('volume', 14)}</span>` : unread ? '<span class="k4-dot" aria-label="Unread"></span>' : ''}</span></button>`;
 }
 function inviteStrip() {
@@ -194,12 +194,12 @@ function msgsHTML() {
   let out = ch.more ? `<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto k4-more" ${act('moremsgs')}>Load earlier messages</button>` : '', day = '';
   list.forEach((m, i) => {
     const key = m.at ? require_dayKey(m.at) : today();
-    if (key !== day) { day = key; out += `<div class="k4-day">${key === today() ? 'Today' : short(key)}</div>`; }
+    if (key !== day) { day = key; out += `<div class="k4-day" data-key="d:${key}">${key === today() ? 'Today' : short(key)}</div>`; }
     const mine = m.from === me, prev = list[i - 1];
     if (C.collapsedMsg(m, me, blocked())) { out += `<div class="k4-msg"><button type="button" class="k4-collapsed" ${act('showblocked', { id: m.id })}>${ch.shown['b' + m.id] ? '' : 'Message from someone you blocked. <u>Show</u>'}</button>${ch.shown['b' + m.id] ? bubble(m, c, false) : ''}</div>`; return; }
     const showName = c.type === 'group' && !mine && (!prev || prev.from !== m.from);
     const nmx = c.members.includes(m.from) ? A().memberName(c, m.from) : 'Former member';
-    out += `<div class="k4-msg ${mine ? 'mine' : 'theirs'}">${showName ? `<span class="k4-from">${esc(nmx)}</span>` : ''}${bubble(m, c, mine)}${reactionsHTML(m)}${statusHTML(m, mine)}</div>`;
+    out += `<div class="k4-msg ${mine ? 'mine' : 'theirs'}" data-key="m:${esc(m.id)}">${showName ? `<span class="k4-from">${esc(nmx)}</span>` : ''}${bubble(m, c, mine)}${reactionsHTML(m)}${statusHTML(m, mine)}</div>`;
   });
   return out;
 }
@@ -209,7 +209,7 @@ function bubble(m, c, mine) {
   let body = '';
   if (m.photo) body = mine || ch.shown[m.id] ? `<img class="k4-img" src="${pic(m.photo)}" alt="Photo" decoding="async" draggable="false">` : `<span class="k4-photo-blur" ${act('reveal', { id: m.id })} role="button" tabindex="0">${icon('eye', 22)}<span>Tap to view</span></span>`;
   else body = esc(mine ? m.text : A().maskBad(m.text));
-  return `<button type="button" class="k4-bub${mine ? ' mine' : ''}" data-key="m:${esc(m.id)}" ${act('msg', { id: m.id })} aria-label="${esc((mine ? 'You' : A().memberName(c, m.from)) + ': ' + (m.photo ? 'photo' : C.clip(m.text, 80)) + '. Message actions')}">${q}${body}<span class="k4-t">${esc(tnow(m.at))}</span></button>`;
+  return `<button type="button" class="k4-bub${mine ? ' mine' : ''}" ${act('msg', { id: m.id })} aria-label="${esc((mine ? 'You' : A().memberName(c, m.from)) + ': ' + (m.photo ? 'photo' : C.clip(m.text, 80)) + '. Message actions')}">${q}${body}<span class="k4-t">${esc(tnow(m.at))}</span></button>`;
 }
 function reactionsHTML(m) {
   const rx = m.rx || {}, by = {}; Object.keys(rx).forEach(u => { if (rx[u]) (by[rx[u]] = by[rx[u]] || []).push(u); });

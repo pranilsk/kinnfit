@@ -401,9 +401,9 @@ function chatBody(t) {
   const ids = new Set(t.msgs.map(m => m.id)), list = t.msgs.concat(t.out.filter(o => !ids.has(o.id)).map(o => ({ id: o.id, from: me(), text: o.text, at: o.at, out: o })));
   if (!list.length) return '<p class="k-help k4-hi">Say hi 👋 Plan your next run or walk here.</p>';
   return list.map(m => {
-    if (blocked().includes(m.from)) return '<div class="k4-msg"><span class="k4-collapsed">Message from someone you blocked.</span></div>';
+    if (blocked().includes(m.from)) return `<div class="k4-msg" data-key="m:${esc(m.id)}"><span class="k4-collapsed">Message from someone you blocked.</span></div>`;
     const mine = m.from === me(), who = nameOf(c, m.from), fail = m.out && m.out.failed, at = KC.ms_(m.at);
-    return `<div class="k4-msg ${mine ? 'mine' : 'theirs'}">${mine ? '' : `<span class="k4-from">${esc(who)}${m.from === c.by ? ' · Owner' : ''}</span>`}<button type="button" class="k4-bub${mine ? ' mine' : ''}" ${act('kcmsg', { id: m.id })} aria-label="${esc((mine ? 'You' : who) + ': ' + String(m.text).slice(0, 80) + '. Message actions')}">${esc(mine ? m.text : A().maskBad(m.text))}<span class="k4-t">${esc(at ? tclock(at) : '')}</span></button>${fail ? `<span class="k4-fail"><button type="button" class="k-linkbtn" ${act('kcretry', { id: m.id })}>${icon('alert', 14)} Not sent. Tap to retry</button></span>` : ''}</div>`;
+    return `<div class="k4-msg ${mine ? 'mine' : 'theirs'}" data-key="m:${esc(m.id)}">${mine ? '' : `<span class="k4-from">${esc(who)}${m.from === c.by ? ' · Owner' : ''}</span>`}<button type="button" class="k4-bub${mine ? ' mine' : ''}" ${act('kcmsg', { id: m.id })} aria-label="${esc((mine ? 'You' : who) + ': ' + String(m.text).slice(0, 80) + '. Message actions')}">${esc(mine ? m.text : A().maskBad(m.text))}<span class="k4-t">${esc(at ? tclock(at) : '')}</span></button>${fail ? `<span class="k4-fail"><button type="button" class="k-linkbtn" ${act('kcretry', { id: m.id })}>${icon('alert', 14)} Not sent. Tap to retry</button></span>` : ''}</div>`;
   }).join('');
 }
 function patch(t) { const el = document.getElementById('kcmsgs'); if (!el || top() !== t) return; const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80; morph(el, chatBody(t)); if (stick) el.scrollTop = el.scrollHeight; }

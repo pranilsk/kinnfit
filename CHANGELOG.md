@@ -6,8 +6,8 @@ All notable changes to KinnFit. Newest first.
 **Rules publish needed: yes** (two small rules). **Push Worker deploy needed: yes** (`worker/kinnfit-push`, reminders).
 
 ### What changes for people
-- **Food, Gym, Run and Chats pages no longer rebuild on every change.** Only the number or row that changed is updated, so typing, scroll position and photos stay put and nothing flashes.
-- **Bottom sheets (comments, settings, forms) update in place too**, so what you typed and where you scrolled stay when something else changes.
+- **Food, Gym, Run and Chats pages no longer rebuild on every change.** Only the number or row that changed is updated, so scroll position and photos stay put and nothing flashes.
+- **Bottom sheets (comments, settings, forms) update in place too**, so where you scrolled stays when something else changes.
 - **New chat messages are added at the bottom** instead of redrawing every message (and every photo) in the conversation.
 - **Several updates arriving together cost one redraw**, and the main screen is not redrawn at all while a full-screen page covers it; it is redrawn once when you close the page.
 - **Track works out each day's totals, exercise history and week minutes once per redraw** instead of many times, and never saves anything while drawing (XP and the starter challenge are checked right after).
@@ -20,14 +20,14 @@ All notable changes to KinnFit. Newest first.
 ### Technical
 - 1.1 `ui4/core/pages.js`: `show()` builds a page on first open and uses `morph` after that (sheet too: `innerHTML` only when it opens or closes). 1.8: `noscroll`/`inert` set on the first open only; the heading is focused in the next frame and only if nothing else took focus.
 - 1.2 `renderLayer`: a sheet with the same `layerKey()` (type|uid|id|chat|step|page) is morphed (not the photo crop). `bindLayerForms` adds each form listener once (an element property, which morph leaves alone).
-- 1.3 chat (`p4m`, `p5`, `p8`), the reports list (`p7`) and the owner queue (`p7o`) use `morph`; chat bubbles carry `data-key="m:<id>"`.
+- 1.3 chat (`p4m`, `p5`, `p8`), the reports list (`p7`) and the owner queue (`p7o`) use `morph`; messages carry `data-key="m:<id>"` and day dividers `d:<day>`; chat rows `c:<id>`, food entries `f:<id>` and food search results `s:<id>` are keyed too, so focus and taps stay on the same item.
 - 1.4 `renderSoon()` / `renderLayerSoon()` (one `requestAnimationFrame`); used by the requests, chats, days, profile and notification listeners and by `refreshPubs`, `loadMyEvents`, `loadPartner`, `loadAreas`, `loadFeed` and the city feed.
 - 1.7 `renderNow` returns early while `pageOpen()` (the Chats page still runs `P4.onRender`); `PG.onClose` redraws once if something was skipped.
 - 2.1 per-redraw caches (`rmemo`, reset by `rgen` at the start of each redraw): `foodOf` map, `dayTotals` (copy returned), `exHistory` (copy), `weekMinutes`, `lastWorkoutDay`. Outside a redraw nothing is cached. `fmt` reuses one `Intl.NumberFormat`.
-- 2.2 `myXp` is pure; `P6.syncXp()` and `starterCheck()` run in `afterDraw` (a timer after the redraw).
+- 2.2 `myXp` is pure; `P6.syncXp()` and `starterCheck()` run in `afterDraw` (a timer after the redraw, also while a page is open). `withData` (partner view) turns the per-redraw caches off while it runs.
 - 3 `style.css`: blur removed from `.k-page-head::before`, `.kf-nav`, `.kf-composer`, `.k-reactpick>.k-reacts`; reduced-transparency fallback for the tab bar. `decoding="async"` on feed and chat photos.
 - 5.1 `onTabEnter`: `loadMyEvents(false)`, `loadPartner(false)`. 5.3 `refreshPubs`: per-card 5-minute freshness, 6 reads at a time (`pool`).
-- 6.1 Worker `runReminders`: due people first (no I/O), 25 at a time (`pool`, `REM_PARALLEL`), D1 updates in `env.DB.batch` groups of 100.
+- 6.1 Worker `runReminders`: due people first (no I/O), 25 at a time (`pool`, `REM_PARALLEL`), D1 updates saved as the run goes (groups of 25 via `env.DB.batch`, one by one if a batch fails); one person failing does not stop the others.
 - Rules: `public/{uid}/events` read adds `!blockedBy(uid)` for friends and close friends (R10-01); Club join/waitlist names pass `okName` (R10-02). CI: actions pinned to commit SHAs (R10-03).
 - Not in this release (see bugs/BUGS.md "4.3.0 deferred"): photos to R2 (phase 4, next), feed "only friends who posted" (5.2), start-up summary (5.5), App Check and list limits in rules (6.2), fb.js single-tab cache (6.4), reminder queue for 500+ people.
 - Tests: `tests/unit/perf17.test.js`, `perf2.test.js`, `perf3.test.js`, `perf5.test.js`, `wake43.test.js`, worker reminder tests, two rules tests.

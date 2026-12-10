@@ -59,3 +59,15 @@ test('2.2: no drawing function writes to the database', () => {
   assert.deepEqual(bad, []);
   assert.ok(SRC.includes('function starterCheck(){') && SRC.includes('try{P6.syncXp();}'), 'the checks run after the redraw instead');
 });
+
+test('review blocker: inside a redraw, the partner column gets the partner\'s numbers, not yours', () => {
+  const c = setup(); c.actIdx = null;
+  vm.runInNewContext(line('function withData(D,fn){'), c);
+  c.inRender = 1; c.rgen = 1;
+  const mine = c.dayTotals('2026-12-10');
+  const theirs = c.withData({ food: { '2026-12-10': [{ food: 'dal', qty: 1 }] }, custom: [] }, () => c.dayTotals('2026-12-10'));
+  assert.equal(Math.round(mine.kcal), 560);
+  assert.equal(Math.round(theirs.kcal), 116, 'partner total');
+  assert.equal(Math.round(c.dayTotals('2026-12-10').kcal), 560, 'yours again after');
+  assert.equal(c.inRender, 1, 'redraw state restored');
+});
