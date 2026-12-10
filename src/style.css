@@ -2287,7 +2287,14 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kf-btn--primary.is-tap,.k-btn--primary.is-tap,.k-btn.primary.is-tap,.cta.is-tap{box-shadow:inset 0 0 0 100vmax rgba(0,0,0,.24)!important}
 .k-row.is-tap,.kf-row.is-tap,.kf-chatrow.is-tap,.k4-chatrow.is-tap,.k3-entry-main.is-tap{transform:scale(.99)}
 .k-row.is-tap:not(:focus-visible),.kf-row.is-tap:not(:focus-visible),.kf-chatrow.is-tap:not(:focus-visible),.k4-chatrow.is-tap:not(:focus-visible),.k3-entry-main.is-tap:not(:focus-visible){outline:0!important}
-.kf-tabbar .is-tap,.kf-tab.is-tap{box-shadow:none!important;transform:scale(.88)}
+/* v4.4.1: the bottom bar never shrinks the button itself, only what is drawn inside it. A shrinking button (scale .88
+   from the first touch) moved its edges away from the finger, so a tap near the label or the edge landed on the empty bar
+   and needed a second tap. The tap area also covers the whole bar height and the gap between tabs (::after below). */
+.kf-tabbar .is-tap,.kf-tab.is-tap{box-shadow:none!important;transform:none!important}
+.kf-tabbar .kf-press:active{transform:none}
+.kf-tabbar .is-tap>*,.kf-tabbar .kf-press:active>*{transform:scale(.88);transition:transform 90ms}
+.kf-tab::after,.kf-tab-plus::after{content:"";position:absolute;inset:-13px -8px}
+.kf-tab-plus{position:relative}
 .kf-tabbar .is-tap:not(:focus-visible),.kf-tab.is-tap:not(:focus-visible){outline:0!important}
 .kf-tabbar .is-tap svg,.kf-tab.is-tap svg{color:var(--kf-accent)}
 /* Busy: the tap's work (saving, loading) is still running after a quarter of a second. */

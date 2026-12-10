@@ -2,6 +2,11 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.4.1 - One tap on the bottom bar switches tab (10 Dec 2026; branch fix/v4.4.1-tabbar)
+Rules publish needed: no. Push Worker deploy needed: no.
+
+- Fixed: a tab in the bottom bar sometimes needed two taps. Since v4.3.1 the pressed button shrank under the finger, so a tap near its label or edge landed on the empty bar. The button now keeps its size (only the icon and label inside shrink), and each tab's tap area covers the whole bar height and the gap to the next tab.
+
 ## 4.4.0 - Audit fixes, first batch (10 Dec 2026; branch fix/v4.4.0-audit)
 Rules publish needed: yes. Push Worker deploy needed: yes.
 
