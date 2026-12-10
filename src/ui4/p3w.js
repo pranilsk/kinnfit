@@ -21,7 +21,8 @@ const KEY = () => uk('kinn-wk');
 const r2 = n => Math.round(n * 100) / 100;
 export const isOpen = () => !!g;
 // v4.4.0 (audit client 14): a workout in progress holds the update back.
-export const isLive = () => !!w;
+// A workout left untouched for 8 hours (abandoned) does not hold updates back forever.
+export const isLive = (now = Date.now()) => !!(w && w.startedAt && now - (Number(w.startedAt) || 0) < 8 * 3600e3);
 export const active = () => w;
 
 // ---------------- storage ----------------

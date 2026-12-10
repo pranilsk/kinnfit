@@ -2000,3 +2000,21 @@ test('E7: a Discover copy needs your matching crew post, and the city key must m
   await assertSucceeds(setDoc(doc(db, 'city/bengaluru/posts/alice_e1'), cp()));
   await assertSucceeds(setDoc(doc(db, 'city/new-delhi/posts/alice_e_3'), cp({ city: 'New Delhi' })));
 });
+
+test('v4.4.0 security review: a new 1-to-1 chat starts empty with no admins; only group admins or the owner cancel plans by other people', async () => {
+  await friends('alice', 'bob');
+  const dm = { type: 'dm', name: '', members: ['alice', 'bob'], names: { alice: 'Alice', bob: 'Bob' }, admins: [], createdBy: 'alice', lastText: '', lastAt: 1, lastBy: '', at: 1 };
+  await assertFails(setDoc(doc(verified('alice'), 'chats/alice_bob'), { ...dm, admins: ['alice'] }));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/alice_bob'), { ...dm, lastText: 'fake preview', lastBy: 'bob' }));
+  await assertFails(setDoc(doc(verified('alice'), 'chats/alice_bob'), { ...dm, names: { alice: 'Alice', bob: 'Bob', carol: 'X' } }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/alice_bob'), dm));
+  // an old-style 1-to-1 chat that still lists an admin: that admin can't cancel the other person's plan
+  await seed('chats/alice_carol', { type: 'dm', members: ['alice', 'carol'], admins: ['alice'] });
+  await seed('chats/alice_carol/plans/p1', { by: 'carol', title: 'Run' });
+  await assertFails(deleteDoc(doc(verified('alice'), 'chats/alice_carol/plans/p1')));
+  await assertSucceeds(deleteDoc(doc(owner(), 'chats/alice_carol/plans/p1')));
+  // a group admin still can
+  await seed('chats/' + gid('g9'), { type: 'group', members: ['alice', 'carol'], admins: ['alice'] });
+  await seed('chats/' + gid('g9') + '/plans/p2', { by: 'carol', title: 'Run' });
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'chats/' + gid('g9') + '/plans/p2')));
+});

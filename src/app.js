@@ -1073,19 +1073,33 @@ async function signOut(){
   // This phone stops getting the account's notifications.
   await disablePush(true); deleting=true;
   // Nothing personal stays behind on this browser for the next person.
-  wipeLocal();
+  ls.set('kinn-wipe-pending','1'); wipeLocal();
   try{await fb.logOut();}catch(e){}
   try{await fb.clearCache();}catch(e){}
+  wipeLocal(); // a run backup saved during the awaits above goes too
   if(fb.isMock){deleting=false;hideBlocker();return;}
   location.reload();
 }
 // Returns {ok:true}, {wrongPassword:true,err}, or {err}. onStep(i) reports progress for the checklist (F12-14 step 3).
 // v4.4.0 (audit client 4): sign-out and account deletion leave nothing personal on this browser: no "Near me" location, run or
 // workout backup, today's meals, friends' posts, drafts or email. Only device settings (theme, sounds, dismissed tips) stay.
-const KEEP_LS=['kinn-theme','kinn-install-dismiss','kinn-push-dismiss','kinn-run-voice','kinn-run-keepon','kinn-rest-sound','kinn-loc-primed','kinn-welcomed'];
+// Also kept: the under-18 lock, the change-email hand-over to the sign-up screen (cleared when read), the wipe-pending mark,
+// and kinn-share-purge-* (a partner-share clear still to retry after the next sign-in).
+const KEEP_LS=['kinn-theme','kinn-install-dismiss','kinn-push-dismiss','kinn-run-voice','kinn-run-keepon','kinn-rest-sound','kinn-loc-primed','kinn-welcomed',
+  'kinn-u18-until','kinn-auth-next','kinn-prefill-email','kinn-wipe-pending'];
+const keepLs=k=>KEEP_LS.includes(k)||k.startsWith('kinn-share-purge-');
+// v4.4.0 (security review): Firestore's offline copy (chats, food, weight, friends' posts) can survive sign-out when another
+// tab still had it open. Sign-out leaves kinn-wipe-pending; the next start deletes the database before Firestore opens it
+// (the browser runs a pending delete before any later open of the same database).
+function dropFsCache(pid,st,idb){
+  st=st||(typeof localStorage!=='undefined'?localStorage:null); idb=idb||(typeof indexedDB!=='undefined'?indexedDB:null);
+  if(!st||!idb||!pid||st.getItem('kinn-wipe-pending')!=='1') return false;
+  try{const r=idb.deleteDatabase('firestore/[DEFAULT]/'+pid+'/main');r.onsuccess=()=>{try{st.removeItem('kinn-wipe-pending');}catch(e){}};}catch(e){return false;}
+  return true;
+}
 function wipeLocal(st){
   st=st||(typeof localStorage!=='undefined'?localStorage:null); if(!st) return;
-  try{const ks=[];for(let i=0;i<st.length;i++){const k=st.key(i);if(k&&k.startsWith('kinn-')&&!KEEP_LS.includes(k))ks.push(k);}ks.forEach(k=>st.removeItem(k));}catch(e){}
+  try{const ks=[];for(let i=0;i<st.length;i++){const k=st.key(i);if(k&&k.startsWith('kinn-')&&!keepLs(k))ks.push(k);}ks.forEach(k=>st.removeItem(k));}catch(e){}
   try{sessionStorage.removeItem('kinn-add');}catch(e){}
 }
 async function deleteAccount(pw,onStep){
@@ -1157,7 +1171,7 @@ async function deleteAccount(pw,onStep){
     await fb.del('users/'+uid);
     ls.del('kinn-was-in');
     await fb.deleteAuthUser();
-    wipeLocal();
+    ls.set('kinn-wipe-pending','1'); wipeLocal();
     await fb.clearCache();
     deleting=false;
     return {ok:true};
@@ -2585,10 +2599,11 @@ applyTheme();
 const keyMissing=!CFG.firebase||!CFG.firebase.apiKey||/PASTE/.test(CFG.firebase.apiKey);
 if(keyMissing&&!fb.isMock){view.screen='setup';render();}
 else{
+  dropFsCache(CFG.firebase&&CFG.firebase.projectId);
   fb.init(CFG.firebase, CFG.appCheckKey);
   fb.onPending(onSaving);
   fb.onUser(u=>{
-    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();Object.keys(pubAt).forEach(k=>delete pubAt[k]);social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;wipeLocal();ls.set('kinn-wipe-pending','1');} /* signed out in another tab or by the server: wipe here too */stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();Object.keys(pubAt).forEach(k=>delete pubAt[k]);social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
@@ -2647,7 +2662,7 @@ P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});
 if('serviceWorker' in navigator && !fb.isMock){
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;if(liveFlow()){view.reloadAfter=true;return;}reloading=true;location.reload();}); // another tab tapped Reload: a run or workout here is not cut off
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;if(liveFlow())return; /* the Reload banner stays up for after the run */reloading=true;location.reload();}); // another tab tapped Reload: a run or workout here is not cut off
   window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(reg=>{
     swReg=reg;
     const watch=w=>w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)markUpdate();});

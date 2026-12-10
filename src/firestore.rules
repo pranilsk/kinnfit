@@ -1,7 +1,8 @@
 rules_version = '2';
 // KinnFit security rules (v4.4.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
 // v4.3.0: posts are hidden from people the owner blocked (R10-01); Club join and waitlist names pass okName (R10-02).
-// v4.4.0: group chat ids must be random (no 1-to-1 id squatting); the owner can delete a chat.
+// v4.4.0: group chat ids must be random (no 1-to-1 id squatting); the owner can delete a chat and its plans; a new 1-to-1 chat
+// starts empty with no admins; only group admins (not 1-to-1 chats) can cancel someone else's plan.
 // v4.2.10: public/{uid} can no longer be read by people its owner blocked (blockedBy); the owner (isAdmin) still can.
 // Unreleased (UI polish): the public card may carry bio (150 characters) and link (https only, 100 characters).
 // v4.1.0 (v2 reskin): persistent clubs (clubs/{owner}_{1|2|3} with private/detail, members carrying kg = the club generation, asks, invites, nope, messages);
@@ -473,7 +474,10 @@ service cloud.firestore {
         && (
           (newData().type == 'dm' && newData().members.size() == 2
             && chatId == pairId(newData().members[0], newData().members[1])
-            && isFriend(otherOf(newData().members)))
+            && isFriend(otherOf(newData().members))
+            // v4.4.0 (security review): a 1-to-1 chat starts empty, with no admins and names only for its two people
+            && newData().get('admins', []).size() == 0 && newData().get('lastBy', '') == '' && newData().get('lastText', '') == ''
+            && newData().get('names', {}).keys().hasOnly(newData().members))
           ||
           (newData().type == 'group' && newData().members == [me()] && newData().admins == [me()]
             && str(newData().name, 40) && newData().name.size() > 0
@@ -546,7 +550,6 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/ginvites/$(chatId + '_' + me()))
         && get(/databases/$(database)/documents/ginvites/$(chatId + '_' + me())).data.at > request.time - duration.value(14, 'd')
         && !blockedEither(get(/databases/$(database)/documents/ginvites/$(chatId + '_' + me())).data.by);
-      allow delete: if false;
 
       // Plans: anyone in the chat can see them and say "I'm in" (adding or removing only themselves).
       // The creator can edit; the creator or a group admin can cancel.
@@ -572,7 +575,8 @@ service cloud.firestore {
             && str(newData().title, 40) && newData().title.size() > 0 && str(newData().place, 60)
             && (!('when' in changed()) || planWhenOk(newData().when))
             && (!('edited' in newData()) || newData().edited is bool)));
-        allow delete: if verified() && (resource.data.by == me() || me() in chatOf().get('admins', []));
+        // v4.4.0: only a group's admins (never a 1-to-1 chat's) can cancel someone else's plan; the owner can clean up.
+        allow delete: if isAdmin() || (verified() && (resource.data.by == me() || (chatOf().type == 'group' && me() in chatOf().get('admins', []))));
       }
 
       match /messages/{msgId} {

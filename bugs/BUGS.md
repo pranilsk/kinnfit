@@ -17,6 +17,12 @@ Format:
 
 ## Open
 
+### BUG-040: /send reply timing can still hint that someone muted you (v4.4.0 security review, low)
+A muted person or one with no phone answers faster than one whose phones are pushed. Fix: after the checks pass, push inside ctx.waitUntil and reply at once. Worker change only.
+
+### BUG-041: Remaining audit items (see docs/AUDIT-STATUS.md)
+Cost 2-3, 5-14; security 1 (birthday and last-active on the public card), 2, 5-12, 14; Worker 5-7, 9, 12-14; client 6-7, 9-13, 15-17, 19-20, 22-23. Worked in batches after v4.4.0.
+
 ### BUG-001: Pinch zoom is blocked (accessibility)
 - Update 4 Dec 2026: pinch zoom turned off again on purpose by the owner (docs/adr/0003-pinch-zoom-off.md). Revisit before store submission.
 - Severity: medium

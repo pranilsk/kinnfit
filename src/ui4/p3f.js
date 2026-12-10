@@ -53,7 +53,10 @@ function checkDayComplete(k) {
 // goes to the right day. A day you picked yourself stays.
 export function rollDay(now) {
   if (!f) return false; const t = now || today();
-  if (f.opened && f.opened !== t && f.day === f.opened) { f.day = t; f.opened = t; return true; }
+  if (f.opened && f.opened !== t && f.day === f.opened) {
+    // An open sheet belongs to yesterday's entries: close it rather than save or edit into the wrong day.
+    f.day = t; f.opened = t; f.sheet = null; f.sd = null; f.err = ''; return true;
+  }
   if (!f.opened) f.opened = t;
   return false;
 }
@@ -532,6 +535,7 @@ export function click(name, b) {
   }
 }
 export function submit(name, form) {
+  if (f && rollDay()) { A().toast('It’s a new day. Your food page moved to today.'); draw(); return; }
   if (!f) return;
   if (name === 'f.portion') commitPortion(form);
   else if (name === 'f.custom') saveCustom(form);

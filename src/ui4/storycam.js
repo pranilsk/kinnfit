@@ -54,7 +54,7 @@ async function start() {
     const v = st.el.querySelector('video'); v.srcObject = st.stream; v.classList.toggle('is-front', st.facing === 'user');
     try { await v.play(); } catch (e) { /* autoplay muted normally works */ }
   } catch (e) {
-    if (!st) return;
+    if (!st || st !== me || gen !== camGen) return; // an older start failing must not cover the newer one
     paint(e && e.name === 'NotAllowedError' ? 'You said no to camera access. Allow it in your browser settings, or pick from your gallery.' : 'The camera could not start. Pick a photo from your gallery instead.');
   }
 }

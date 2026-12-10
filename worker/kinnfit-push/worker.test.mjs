@@ -2,7 +2,7 @@
 // Nothing leaves this machine and no real key is used: the keys are generated here. Run: node --test worker/kinnfit-push/worker.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { topicOf } from './worker.js';
+import worker, { topicOf, readCapped } from './worker.js';
 
 const subtle = globalThis.crypto.subtle;
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -34,7 +34,7 @@ const sql = []; let rows = [];
 const DB = { prepare: (q) => ({ run: async () => { sql.push({ q, a: [] }); return {}; }, bind: (...a) => ({ run: async () => { sql.push({ q, a }); return {}; }, all: async () => ({ results: rows }) }) }) };
 // SEND_DETAIL: test-only switch so the older tests can still read how many phones were reached. Production leaves it unset,
 // and the v4.4.0 test below checks the plain answer.
-const env = { VAPID_JWK, SUBS, DB, SEND_DETAIL: '1' };
+const env = { VAPID_JWK, SUBS, DB, SEND_DETAIL: '1', DEV_ORIGIN: 'http://localhost:4173' };
 
 // ---- fake Firestore: the same idea as the rules, a document is readable only by the people named in `canRead` ----
 const docs = new Map();   // path -> { data, canRead(uid) }
@@ -336,4 +336,21 @@ test('v4.4.0 audit Worker 15: an oversized body is refused before reading; unexp
   const orig = console.error; console.error = () => {};
   try { const r = await call('/sub', { sub: await phone('bob') }, 'bob'); assert.equal(r.status, 500); assert.deepEqual(r.json, { error: 'server error' }); }
   finally { SUBS.get = realGet; console.error = orig; }
+});
+
+test('v4.4.0 review: send detail needs SEND_DETAIL exactly "1" in a dev setup; "0" or a production setup gets the plain answer', async () => {
+  reset();
+  await call('/sub', { sub: await phone('bob'), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, 'bob');
+  const keep = { d: env.SEND_DETAIL, o: env.DEV_ORIGIN };
+  try {
+    env.SEND_DETAIL = '0'; assert.deepEqual((await call('/send', await chatMsg('carol', 'bob', 'r1'), 'carol')).json, { ok: true });
+    env.SEND_DETAIL = '1'; delete env.DEV_ORIGIN; assert.deepEqual((await call('/send', await chatMsg('carol', 'bob', 'r2'), 'carol')).json, { ok: true });
+  } finally { env.SEND_DETAIL = keep.d; env.DEV_ORIGIN = keep.o; }
+});
+
+test('v4.4.0 review: a body is cut off past the limit even when sent in chunks with no Content-Length', async () => {
+  const chunked = (parts) => new Request('https://x/', { method: 'POST', body: new ReadableStream({ start(c) { parts.forEach((p) => c.enqueue(new TextEncoder().encode(p))); c.close(); } }), duplex: 'half' });
+  assert.equal(await readCapped(chunked(['a'.repeat(10), 'b'.repeat(10)]), 15), null);
+  assert.equal(await readCapped(chunked(['{"a":', '"é"}']), 100), '{"a":"é"}');
+  assert.equal(await readCapped(chunked(['é'.repeat(8)]), 10), null);   // 16 bytes, 8 characters
 });

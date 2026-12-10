@@ -16,6 +16,10 @@ Rules publish needed: yes. Push Worker deploy needed: yes.
 ### Safety and server
 - Rules: a group chat can't take two people's 1-to-1 chat id; the owner can delete a chat.
 - Moderation: "Suspend" applies to the author of the reported item, not whoever the reporter named.
+- Moderation screen: shows, suspends and lifts the author of the reported item. When the item is gone, or the report is about a person, group or challenge, it shows the account the reporter named as an unchecked claim and names the account in the confirm.
+- Rules: a new 1-to-1 chat starts empty with no admins; only group admins (or the owner) can cancel someone else's plan.
+- Sign-out also deletes Firestore's offline copy on the next start, even if another tab held it open; a sign-out in another tab wipes this tab too.
+- To remove a chat made to block two people's 1-to-1 chat, delete it with its messages and plans (Firebase console: delete the document and its subcollections), or the next real chat at that id would show them.
 - Push Worker: senders no longer learn whether they were muted; made-up key ids can't force key refetches; push topics no longer collide; oversized bodies refused before reading; internal errors are not echoed.
 
 ## 4.3.1 - Every tap answers at once (10 Dec 2026; branch feat/tap-feedback)

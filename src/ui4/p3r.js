@@ -19,7 +19,7 @@ let pendingDel = {};   // deletes waiting out their Undo window
 let wake = null;
 export const isOpen = () => !!r;
 // v4.4.0 (audit client 14): app.js holds the update back while a run is going (live, paused or counting in).
-export const isLive = () => !!(run && (run.status === 'live' || run.status === 'paused' || run.status === 'pre'));
+export const isLive = () => !!(active() || (run && run.status === 'pre'));
 export const active = () => (run && (run.status === 'live' || run.status === 'paused' || run.status === 'finding')) ? run : null;
 const KEY = () => uk('kinn-run');
 // v4.4.0 (audit client 21): a very long route is thinned evenly to 6,000 points (first and last kept) instead of losing its end.
