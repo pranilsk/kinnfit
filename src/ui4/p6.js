@@ -24,7 +24,7 @@ export function start() {
 export function stop() { PA.stopAlerts && PA.stopAlerts(); }
 export function reset() { X.reset(); }
 export const isOpen = () => st.stack.some(t => ['chlist', 'chnew', 'chdet', 'cpask', 'cppick', 'cpin', 'cpset', 'alset', 'almore'].includes(t.p));
-export const alertCount = X.alertCount, onLog = X.onLog, purgeMine = X.purgeMine, pushPayload = X.pushPayload, flushDeletes = X.flushDeletes;
+export const alertCount = X.alertCount, onLog = X.onLog, purgeMine = X.purgeMine, pushPayload = X.pushPayload, flushDeletes = X.flushDeletes, remLimit = X.remLimit;
 export const coupleCard = PC.coupleCard, couplePage = PC.couplePage, openRequest = PC.openRequest, partnerExtras = PC.partnerExtras;
 export const alertsPage = PA.alertsPage, openNotice = PA.openNotice, openAlertSettings = PA.openSettings;
 export const passInfo = X.passInfo;

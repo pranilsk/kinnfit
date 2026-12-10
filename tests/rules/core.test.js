@@ -114,6 +114,21 @@ test('TS-06: a blocked person cannot send a friend request to the person who blo
   await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), request('alice', 'bob')));
   await assertSucceeds(setDoc(doc(verified('carol'), 'requests/carol_bob'), request('carol', 'bob')));
 });
+test('v4.2.10: people you blocked cannot read your public card; you, others, the owner and the person who blocks still can', async () => {
+  await seed('public/bob', card('Bob'));
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(getDoc(doc(verified('alice'), 'public/bob')));      // bob blocked alice: she can't see his card
+  await assertSucceeds(getDoc(doc(verified('carol'), 'public/bob')));   // anyone else still can
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/bob')));     // and bob himself
+  await seed('public/alice', card('Alice'));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/alice')));   // bob can still see who he blocked (his Blocked list shows names)
+  await seed('public/dan', card('Dan'));                                // no users doc (old account): readable as before
+  await assertSucceeds(getDoc(doc(verified('alice'), 'public/dan')));
+  await assertFails(getDoc(doc(unverified('carol'), 'public/bob')));    // unchanged: email not verified
+  await seed('users/bob', { blocked: ['alice', 'owner'] });
+  const owner = env.authenticatedContext('owner', { email: 'khandelwalpranil86@gmail.com', email_verified: true }).firestore();
+  await assertSucceeds(getDoc(doc(owner, 'public/bob')));                // the owner reviews reported profiles even if blocked
+});
 test('TS-06: you cannot send a friend request to someone you blocked', async () => {
   await seed('users/alice', { blocked: ['bob'] });
   await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), request('alice', 'bob')));

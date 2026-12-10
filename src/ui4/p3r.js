@@ -165,9 +165,21 @@ function onSec() {
   if (run.src === 'gps' && run.status === 'live' && run.gps.at && Date.now() - run.gps.at > 20000 && run.gps.state !== 'lost') { run.gps.state = 'lost'; updateGps(); announce('GPS signal lost. Still timing.'); }
   updateStats(); if (Math.round(elapsedS()) % 15 === 0) persist();
 }
-function requestWake() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wake = l; }).catch(() => { /* needs a visible page */ }); } catch (e) { /* unsupported */ } }
+let wakeAsk = false; // v4.2.10: one request at a time; a lock that arrives after the run stopped is let go at once
+function requestWake() {
+  if (wakeAsk) return;
+  try {
+    if (!navigator.wakeLock) return;
+    wakeAsk = true;
+    navigator.wakeLock.request('screen').then(l => {
+      wakeAsk = false;
+      if (!run) { l.release().catch(() => {}); return; }
+      wake = l; l.addEventListener('release', () => { if (wake === l) wake = null; });
+    }).catch(() => { wakeAsk = false; /* needs a visible page */ });
+  } catch (e) { wakeAsk = false; /* unsupported */ }
+}
 function releaseWake() { try { if (wake) wake.release(); } catch (e) { /* ignore */ } wake = null; }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && run && active() && r && r.keepOn !== false && !wake) requestWake(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && run && active() && r && r.keepOn !== false && (!wake || wake.released)) requestWake(); }); // v4.2.10: the browser drops the lock when the app is hidden; ask again on return
 function voiceCheck() {
   if (!run.voice || run.dist < run.nextKm * 1000) return;
   const km = run.nextKm++; try { if (window.speechSynthesis) { const t = L.mmss(elapsedS()); const u = new SpeechSynthesisUtterance(`${km} ${km === 1 ? 'kilometre' : 'kilometres'}. Time ${t}.`); window.speechSynthesis.speak(u); } } catch (e) { /* no voice */ }

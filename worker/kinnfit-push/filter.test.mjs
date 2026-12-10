@@ -111,3 +111,15 @@ test('sanitizeAlerts: shape and size are enforced', () => {
   assert.equal(alertsTooBig({ mute: huge }), true);
   assert.equal(clampTz(99999), 840); assert.equal(clampTz('abc'), null); assert.equal(clampTz(-330.4), -330);
 });
+test('v4.2.10: people you blocked travel as permanent mutes, ahead of ordinary mutes, and the Worker keeps them', () => {
+  const prefs = APP.normPrefs({ mutedP: { m1: NOW + 1000 } });
+  const sent = JSON.parse(JSON.stringify(APP.pushPayload(prefs, NOW, ['b1', 'b2'])));
+  const kept = sanitizeAlerts(sent, NOW);
+  assert.deepEqual(kept.mute, { b1: 0, b2: 0, m1: NOW + 1000 });
+  assert.equal(shouldPush({ alerts: kept, kind: 'msg', from: 'b1', nowMs: NOW }).push, false);
+  // a long block list still fits: every blocked person is kept, and the payload stays under the size limit
+  const many = Array.from({ length: MAX_MUTES }, (_, i) => 'blocked_user_id_' + String(i).padStart(12, '0'));
+  const big = JSON.parse(JSON.stringify(APP.pushPayload(APP.normPrefs({ mutedP: { late: 0 } }), NOW, many)));
+  assert.equal(alertsTooBig(big), false);
+  assert.equal(Object.keys(sanitizeAlerts(big, NOW).mute).filter((u) => u.startsWith('blocked_')).length, MAX_MUTES);
+});

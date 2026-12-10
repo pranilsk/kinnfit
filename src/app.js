@@ -24,7 +24,7 @@ import {watchKeyboard} from './ui4/core/keyboard.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.9';
+const VERSION = '4.2.10';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -379,6 +379,12 @@ function applyUserDoc(u){
   S.flags=u.flags||{}; S.bio=typeof u.bio==='string'?cleanBio(u.bio):''; S.link=(typeof u.link==='string'&&cleanLink(u.link))||''; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[];S.kclubs=Array.isArray(u.kclubs)?u.kclubs:[];S.cposts=Array.isArray(u.cposts)?u.cposts.filter(x=>x&&typeof x.p==='string'):[];S.kasks=Array.isArray(u.kasks)?u.kasks:[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
+// Speed 1.6: Firestore echoes the app's own saves back (local copy, then the server's confirmation). Redraw only when the data the app holds
+// actually changed. daySig = everything clearDay/addDayRow touch for one day; USER_KEYS = every S field applyUserDoc writes (a test keeps it complete).
+function daySig(k){return JSON.stringify([S.food[k],S.weights[k],S.water[k],S.sleep[k],S.sleepd[k],S.wnote[k],S.wmeta[k],S.sessions.filter(s=>s.date===k).map(s=>s.sets),S.acts.filter(a=>a.date===k).map(a=>a._raw)]);}
+function daysChanged(rows){const ks=[...new Set(rows.map(r=>r.id))],was=ks.map(daySig).join('|');rows.forEach(r=>{clearDay(r.id);addDayRow(r);});S.sessions.sort((a,b)=>a.date<b.date?-1:1);return ks.map(daySig).join('|')!==was;}
+const USER_KEYS=['alerts','avatar','away','bgoal','bio','blocked','challenge','chatMute','closeFriends','consentHist','cposts','custom','customEx','favFoods','favFriends','flags','gym','hAsks','hMine','hWait','homeArea','hrules','hsafe','kasks','kclubs','link','muted','myCmts','noNudge','notifSeenAt','photo','private','profile','pushOff','reads','recapWeight','remN','restSec','routePriv','sentN','shareBday','shareCats','shareFeed','sharePaused','shareWeight','templates','theme','username','usernameChangedAt','wins','xp'];
+function userSig(){return JSON.stringify(USER_KEYS.map(k=>S[k]));}
 function addDayRow(r){
   const k=r.id;
   if(r.food&&r.food.length) S.food[k]=r.food;
@@ -461,6 +467,7 @@ async function changeUsername(next){
 function workoutKey(){return 'kinn-workout-'+(U?U.uid:'')+'-'+today();}
 function stopListeners(){unsubs.forEach(f=>{try{f();}catch(e){}});unsubs=[];partnerUnsubs.forEach(f=>{try{f();}catch(e){}});partnerUnsubs=[];if(msgUnsub){msgUnsub();msgUnsub=null;}}
 function startListeners(){
+  let dayFirst=true,userFirst=true; // the first snapshot of each listener always redraws (speed 1.6)
   stopListeners();
   const err=e=>console.warn('listener',e);
   unsubs.push(fb.watch('friends',{where:[['members','array-contains',U.uid]]},rows=>{
@@ -485,9 +492,9 @@ function startListeners(){
   },err));
   // Changes made on your other phone or tab show up here too.
   unsubs.push(fb.watch(`users/${U.uid}/days`,{idFrom:addDays(today(),-2)},rows=>{
-    if(deleting) return; rows.forEach(r=>{clearDay(r.id);addDayRow(r);}); S.sessions.sort((a,b)=>a.date<b.date?-1:1); render();
+    if(deleting) return; const ch=daysChanged(rows); if(dayFirst||ch){dayFirst=false;render();}
   },err));
-  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;const keepDob=S.pendingDob;applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet)render();},err));
+  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))render();userFirst=false;},err));
 }
 let notifLimit=60;
 function watchNotifs(){
@@ -690,6 +697,11 @@ function vSetup(){
 
 // ---------------- app views ----------------
 function syncText(){if(!online)return '';if(pendingWrites>0)return 'Saving…';return '';}
+// Speed 1.5: saving starts or ends -> patch only the "Saving…" pill. The one redraw left is when saving starts and no pill is on screen yet
+// (so "Saving…" still appears); the end of a save never redraws the whole screen (was: a redraw at the start and another at the end).
+function syncPill(){const el=document.querySelector('.syncpill'),t=syncText();if(!el){if(t)render();return;}if(t)el.textContent=t;else el.remove();}
+// Offline, the banner counts the logs still waiting, so that one case still redraws (as before).
+function onSaving(n){const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)===(n>0)||view.screen!=='app')return;if(!online){render();return;}syncPill();}
 // v2 reskin (C1): every tab root gets the tab header: eyebrow + Large Title, bell (Inbox) and avatar (Profile).
 function meInfo(){return {uid:U&&U.uid,name:myName(),photo:S.photo||null};}
 function headIcons(){return K.headerIconsHTML(view,unreadNotifs(),meInfo());}
@@ -2438,7 +2450,7 @@ async function pushStatus(force){
   try{
     const k=today(), meals=[...new Set((S.food[k]||[]).map(f=>f.slot).filter(Boolean))], off=S.pushOff||[];
     const wd=lastWorkoutDay();
-    const body={day:k,meals,water:S.water[k]||0,moved:movedOn(k),streak:activity().streak,name:firstName(myName()),p:targets().p,tz:-new Date().getTimezoneOffset(),lim:(off.includes('rem')||S.away===true)?0:(S.remN||2),woAt:wd?Date.parse(wd+'T12:00:00'):0,alerts:P6.pushPayload()};
+    const body={day:k,meals,water:S.water[k]||0,moved:movedOn(k),streak:activity().streak,name:firstName(myName()),p:targets().p,tz:-new Date().getTimezoneOffset(),lim:P6.remLimit(off.includes('rem')||S.away===true),woAt:wd?Date.parse(wd+'T12:00:00'):0,alerts:P6.pushPayload()};
     const sig=JSON.stringify(body), at=+(ls.get('kinn-pst-at')||0);
     if(!force&&sig===ls.get('kinn-pst')&&Date.now()-at<30*60000) return;
     await pushCall('/status',body); ls.set('kinn-pst',sig); ls.set('kinn-pst-at',String(Date.now()));
@@ -2517,7 +2529,7 @@ const keyMissing=!CFG.firebase||!CFG.firebase.apiKey||/PASTE/.test(CFG.firebase.
 if(keyMissing&&!fb.isMock){view.screen='setup';render();}
 else{
   fb.init(CFG.firebase, CFG.appCheckKey);
-  fb.onPending(n=>{const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)!==(n>0)&&view.screen==='app'){const el=document.querySelector('.syncpill');if(!el||!n)render();}});
+  fb.onPending(onSaving);
   fb.onUser(u=>{
     if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;

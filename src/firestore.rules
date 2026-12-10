@@ -1,5 +1,6 @@
 rules_version = '2';
-// KinnFit security rules (v4.1.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.2.10). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.2.10: public/{uid} can no longer be read by people its owner blocked (blockedBy); the owner (isAdmin) still can.
 // Unreleased (UI polish): the public card may carry bio (150 characters) and link (https only, 100 characters).
 // v4.1.0 (v2 reskin): persistent clubs (clubs/{owner}_{1|2|3} with private/detail, members carrying kg = the club generation, asks, invites, nope, messages);
 //          the Discover city feed (city/{key}/posts/{uid}_{postId}, tied to your own crew post, 30 days); event check-in and pace groups; kcinvite notices.
@@ -277,8 +278,11 @@ service cloud.firestore {
     }
 
     // Public activity card. Fetched one at a time by id (no listing).
+    // v4.2.10: people you blocked cannot read your card (it carries your name, photo, streak and last active day). You can still read the cards
+    // of the people you blocked (your Blocked list shows their names), and the owner can read any card to review reports. Each card read also
+    // reads users/{uid} (exists + get on the same document).
     match /public/{uid} {
-      allow get: if verified();
+      allow get: if isAdmin() || (verified() && (me() == uid || !blockedBy(uid)));
       allow create: if verified() && me() == uid && myDobAdult() && cardOk();
       allow update: if verified() && me() == uid && cardOk();
       function cardOk() { return newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away', 'bio', 'link'])
