@@ -1,3 +1,6 @@
+UPDATING TO v4.4.1 (bottom bar: one tap switches tab)
+- Rules publish: no. Push Worker deploy: no. Site only (style.css and the version bump).
+
 UPDATING TO v4.4.0 (audit fixes, first batch)
 Rules publish: YES (group chat ids, owner can delete a chat). Push Worker deploy: YES. No new indexes.
 1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes the rules, then the site.
