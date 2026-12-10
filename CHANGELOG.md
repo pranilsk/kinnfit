@@ -2,6 +2,20 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.3.1 - Every tap answers at once (10 Dec 2026; branch feat/tap-feedback)
+Rules publish needed: no. Push Worker deploy needed: no.
+
+### What changes for people
+- **Whatever you tap lights up the moment your finger touches it** (darker, pressed in, with a blue ring) and stays lit until the screen has changed, so a slow phone no longer looks like it missed your tap. Rows and the tab bar get a softer version.
+- **If a tap takes a moment (saving, loading), the button shows it is busy and a thin blue bar runs along the top** until it is done. Quick taps show nothing extra.
+- With "Reduce motion" on, nothing moves: the highlight and the bar stay still.
+
+### Technical
+- New `ui4/core/tap.js`: `initTap` adds `is-tap` on `pointerdown` (capture, passive) and removes it two animation frames after `pointerup` (at least 180 ms), so it stays through the redraw the tap causes; scroll and `pointercancel` clear it. `trackBusy(el, promise)` adds `is-busy`/`aria-busy` and shows `#kf-busy` when the tap's work runs longer than 250 ms.
+- `app.js`: the `[data-act]` click handler is now `onActClick`; its result (and `P1`-`P4` `click`'s, now returned) goes to `trackBusy`. Nothing about what a tap does or when it runs changed.
+- Styles at the end of `style.css` (inset-shadow tint follows each button's shape and colour in light and dark).
+- Tests: `tests/unit/tap431.test.js`.
+
 ## 4.3.0 - Faster screens: pages, sheets and chats update in place, less work per tap, lighter look on phones (10 Dec 2026; branch perf/final)
 **Rules publish needed: yes** (two small rules). **Push Worker deploy needed: yes** (`worker/kinnfit-push`, reminders).
 

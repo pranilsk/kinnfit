@@ -1,3 +1,9 @@
+UPDATING TO v4.3.1 (every tap answers at once)
+Rules publish: no. Push Worker deploy: no. No new indexes.
+1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy).
+2. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.3.1.
+If something goes wrong: run the deploy workflow on the v4.3.0 tag.
+
 UPDATING TO v4.3.0 (faster screens, lighter look on phones, posts hidden from people you blocked)
 Rules publish: YES (two small rules). Push Worker deploy: YES (reminders). No new indexes.
 1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes src/firestore.rules, then the site, then checks kinnfit.com serves v4.3.0.

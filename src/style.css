@@ -2279,6 +2279,21 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .kc-cityhead .k-row-main{flex:1;min-width:0;display:flex;flex-direction:column}
 .kc-cityhead small{font:400 12px/1.3 var(--kf-font-body);color:var(--kf-label-2)}
 .kc-citytext{margin:0;font:400 1rem/1.5 var(--kf-font-body);color:var(--kf-label);overflow-wrap:anywhere}
+/* v4.3.1 tap feedback (ui4/core/tap.js): whatever you touch lights up at once and stays lit until the screen has changed. The tint is an
+   inset shadow, so it follows the button's own shape and colour in light and dark, and needs no background change. */
+:where(button,a[href],[data-act],[role="button"],[role="tab"],summary,label.k-chip,.kf-press){-webkit-tap-highlight-color:transparent}
+.is-tap{box-shadow:inset 0 0 0 100vmax color-mix(in srgb,currentColor 18%,transparent)!important;outline:2px solid var(--kf-accent)!important;outline-offset:2px;transform:scale(.95);transition:transform 90ms ease-out,box-shadow 0s!important}
+.kf-btn--primary.is-tap,.k-btn--primary.is-tap,.k-btn.primary.is-tap,.cta.is-tap{box-shadow:inset 0 0 0 100vmax rgba(0,0,0,.24)!important}
+.k-row.is-tap,.kf-row.is-tap,.kf-chatrow.is-tap,.k4-chatrow.is-tap,.k3-entry-main.is-tap{transform:scale(.99);outline:0!important}
+.kf-tabbar .is-tap,.kf-tab.is-tap{box-shadow:none!important;outline:0!important;transform:scale(.88)}
+.kf-tabbar .is-tap svg,.kf-tab.is-tap svg{color:var(--kf-accent)}
+/* Busy: the tap's work (saving, loading) is still running after a quarter of a second. */
+.is-busy{opacity:.72;cursor:progress}
+#kf-busy{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0);height:3px;z-index:2147483000;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .15s}
+#kf-busy.on{opacity:1}
+#kf-busy::before{content:"";position:absolute;top:0;bottom:0;left:-40%;width:40%;background:var(--kf-accent);border-radius:3px;animation:kf-busy 1s ease-in-out infinite}
+@keyframes kf-busy{0%{left:-40%}100%{left:100%}}
+@media (prefers-reduced-motion:reduce){.is-tap,.kf-tabbar .is-tap,.kf-tab.is-tap,.k-row.is-tap,.kf-row.is-tap{transform:none}#kf-busy::before{animation:none;left:0;width:100%;opacity:.6}}
 @media (prefers-reduced-motion:reduce){
   .k-ptile--skel{animation:none}
   .kf-press,.kf-press:active,.k-btn,.k-btn:active,.k-chip,.k-chip:active,.k-tab,.k-tab:active,.k-iconbtn,.k-iconbtn:active,.chip,.chip:active,.k-react,.k-react:active,.k-row.is-link,.k-row.is-link:active{transform:none;transition:none}
@@ -2665,3 +2680,4 @@ img,video{-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-user-select:
 .k-page-head::before{-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
 .kf-nav,.kf-composer,.k-reactpick>.k-reacts{-webkit-backdrop-filter:none;backdrop-filter:none;background:color-mix(in srgb,var(--kf-bg) 94%,transparent)}
 @media (prefers-reduced-transparency:reduce){.kf-tabbar{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--kf-surface)}}
+
