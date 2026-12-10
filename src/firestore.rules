@@ -336,7 +336,7 @@ service cloud.firestore {
           && (!(me() in newData().get('reactions', {})) || str(newData().reactions[me()], 8))
           && (!(me() in newData().get('seen', {})) || newData().seen[me()] is timestamp);
         // Comment count: the owner or a friend who can see the post can only add or remove 1 at a time.
-        allow update: if verified() && (me() == uid || (isFriend(uid) && audSees(resource.data.get('aud', 'crew'))))
+        allow update: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(resource.data.get('aud', 'crew'))))
           && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
           && ((newData().nc == resource.data.get('nc', 0) + 1 && notSusp()) || newData().nc == resource.data.get('nc', 0) - 1);
         allow delete: if (signedIn() && me() == uid) || isAdmin();
@@ -345,7 +345,7 @@ service cloud.firestore {
         // You can delete your own comments; the owner can delete any comment on their post.
         match /comments/{cid} {
           function parentAud() { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('aud', 'crew'); }
-          allow read: if verified() && (me() == uid || (isFriend(uid) && audSees(parentAud())));
+          allow read: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(parentAud()))); // v4.3.0: not if the owner blocked you
           allow get: if isAdmin(); // P7: one reported comment by id
           allow create: if verified() && notSusp() && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud())))
             && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()

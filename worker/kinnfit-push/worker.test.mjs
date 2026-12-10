@@ -279,3 +279,18 @@ test('speed 6.1: reminder-row updates go to D1 in one batch (not one write per p
   assert.deepEqual(batches, [3], 'one batch with the three updates');
   assert.ok(!sql.some((s) => /^UPDATE rem/.test(s.q)), 'no single writes');
 });
+
+test('speed 6.1 (review): one person failing does not stop the others or lose their "sent" mark', async () => {
+  reset();
+  const now = Date.now(), utcMin = Math.floor(now / 60000) % 1440;
+  const tz = (((480 - utcMin) % 1440) + 1440 + 720) % 1440 - 720;
+  const mk = (uid) => ({ uid, name: uid, tz, lim: 2, day: '', meals: '', water: 0, moved: 0, streak: 0, prot: 90, opened: now - 3 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: now - 3600e3 });
+  for (const u of ['q1', 'q3']) await call('/sub', { sub: await phone(u), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, u);
+  rows = ['q1', 'q2', 'q3'].map(mk); pushes.length = 0;
+  const get0 = SUBS.get; SUBS.get = async (k) => { if (k === 'u:q2') throw new Error('KV hiccup'); return get0(k); };
+  const batches = []; DB.batch = async (st) => { batches.push(st.length); };
+  try { const ps = []; await worker.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); }
+  finally { SUBS.get = get0; delete DB.batch; }
+  assert.equal(pushes.length, 2, 'q1 and q3 still reminded');
+  assert.deepEqual(batches, [2], 'their two rows are saved');
+});

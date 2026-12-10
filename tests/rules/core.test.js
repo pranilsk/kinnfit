@@ -142,6 +142,18 @@ test('v4.3.0 (R10-01): people you blocked cannot read your posts; friends, close
   await seed('users/bob', { blocked: [] });
   await assertSucceeds(getDoc(doc(verified('alice'), 'public/bob/events/e2'))); // unblocked close friend sees close posts again
 });
+test('v4.3.0 (review): the feed list query is refused for a blocked friend; comments under the posts too', async () => {
+  await friends('bob', 'alice'); await friends('bob', 'carol');
+  await seed('public/bob/events/e1', { kind: 'win', text: 'Ran', at: 1, aud: 'crew' });
+  await seed('public/bob/events/e1/comments/c1', { from: 'carol', name: 'Carol', text: 'Nice', at: 1 });
+  await seed('users/bob', { blocked: ['alice'] });
+  const feed = (who) => getDocs(query(collection(verified(who), 'public/bob/events'), where('aud', '==', 'crew')));
+  await assertFails(feed('alice'));
+  await assertSucceeds(feed('carol'));
+  await assertFails(getDoc(doc(verified('alice'), 'public/bob/events/e1/comments/c1')));
+  await assertSucceeds(getDoc(doc(verified('carol'), 'public/bob/events/e1/comments/c1')));
+  await assertFails(updateDoc(doc(verified('alice'), 'public/bob/events/e1'), { nc: 1 }));
+});
 test('v4.3.0 (R10-02): a Club join name must be a real name (not "KinnFit ..." or "admin")', async () => {
   const when = Timestamp.fromMillis(Date.now() + 864e5);
   await seed('huddles/h9', { by: 'bob', byName: 'Bob', title: 'Run', kind: 'run', when, dur: 60, place: 'Park', lat: 12.97, lng: 77.59, cell: '51_310', fee: 0, pay: '', mode: 'open', cap: 10, women: false, going: ['bob'], names: { bob: 'Bob' }, nope: [], note: '', status: 'on', at: 1, edited: false });

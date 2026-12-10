@@ -417,8 +417,10 @@ async function runReminders(env, now) {
   // time instead of one after another, and the reminder-row updates go to D1 in batches of 100 at the end.
   const due = [];
   for (const r of results || []) { const p = pickReminder(r, now); if (p) due.push([r, p]); }
-  let sent = 0; const stmts = [];
-  await pool(due, REM_PARALLEL, async ([r, p]) => {
+  let sent = 0, failed = 0; const stmts = [];
+  // One person's failure (a KV hiccup) must not lose the others: each is caught, and the rows already marked as sent are
+  // saved in finally, so nobody gets the same reminder again on the next run.
+  try { await pool(due, REM_PARALLEL, async ([r, p]) => { try {
     const rec = await getRec(env, r.uid);
     if (!rec.subs.length) { stmts.push(env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(r.uid)); return; }
     // v4: reminders follow the same rules as pushes (pause, Reminders switched off, quiet hours in the person's own time zone); no sender, so no mute.
@@ -431,9 +433,11 @@ async function runReminders(env, now) {
     const dead = [];
     for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) sent++; }
     if (dead.length) { rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + r.uid, JSON.stringify(rec)); else await env.SUBS.delete('u:' + r.uid); }
-  });
-  for (let i = 0; i < stmts.length; i += 100) { const part = stmts.slice(i, i + 100); if (env.DB.batch) await env.DB.batch(part); else for (const st of part) await st.run(); }
-  return { sent, due: due.length };
+  } catch (e) { failed++; console.warn('reminder', r.uid, e && e.message); } });
+  } finally {
+    for (let i = 0; i < stmts.length; i += 100) { const part = stmts.slice(i, i + 100); if (env.DB.batch) await env.DB.batch(part); else for (const st of part) await st.run(); }
+  }
+  return { sent, due: due.length, failed };
 }
 export const REM_PARALLEL = 25;
 // Runs fn over items with at most n running at once.

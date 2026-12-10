@@ -522,7 +522,7 @@ async function refreshPubs(force){
   social.pubsAt=Date.now();
   const now=Date.now(), ids=[...new Set(social.friends.concat(social.reqOut.map(r=>r.to)))].filter(id=>!social.pubs[id]||!pubAt[id]||now-pubAt[id]>PUB_MS);
   if(!ids.length) return;
-  await pool(ids,6,async id=>{try{const p=await fb.get('public/'+id);pubAt[id]=Date.now();if(p)social.pubs[id]=p;}catch(e){}});
+  await pool(ids,6,async id=>{try{const p=await fb.get('public/'+id);pubAt[id]=Date.now();if(p)social.pubs[id]=p;}catch(e){if(e&&/permission/i.test(e.code||e.message||'')){delete social.pubs[id];delete pubAt[id];}}}); // a card you may no longer read goes
   renderSoon();
 }
 
@@ -2570,7 +2570,7 @@ else{
   fb.init(CFG.firebase, CFG.appCheckKey);
   fb.onPending(onSaving);
   fb.onUser(u=>{
-    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();Object.keys(pubAt).forEach(k=>delete pubAt[k]);social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();

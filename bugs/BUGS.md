@@ -250,3 +250,4 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 | P1.1b | pages | `data-key` on food rows, set rows and routine cards | Position matching already keeps rows; keys only help when a middle row is removed |
 | P1.7b | pages | `content-visibility` on the covered main screen | Would collapse the page height and lose scroll; skipping the redraw already removes the work |
 | P7 | vitals | Real-phone INP measurement (web-vitals to a Worker) | Needs a privacy notice update and owner review |
+| SEC-430a | rules | Host update of a Club detail (`listsOk`) checks only the keys of `names`/`wnames`, not the values, so a host could set any display name for an attendee (no okName). Older than 4.3.0 | Require okName on changed values, or keep existing values unchanged |
