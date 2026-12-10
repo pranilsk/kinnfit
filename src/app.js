@@ -513,11 +513,16 @@ async function autoMatchRequests(){
   // A request to someone who is already a friend is left over: tidy it up.
   social.reqOut.filter(o=>social.friends.includes(o.to)).forEach(o=>fb.del(`requests/${U.uid}_${o.to}`).catch(()=>{}));
 }
+// Speed 5.3: a friend's public card is read again only when it is older than 5 minutes (a new friend is read at once),
+// at most 6 reads at a time. It used to read every friend's card each time the friends list changed.
+const pubAt={}, PUB_MS=300000;
+async function pool(items,n,fn){let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const x=items[i++];await fn(x);}}));}
 async function refreshPubs(force){
   if(!force && Date.now()-social.pubsAt<60000) return;
   social.pubsAt=Date.now();
-  const ids=[...new Set(social.friends.concat(social.reqOut.map(r=>r.to)))];
-  await Promise.all(ids.map(async id=>{try{const p=await fb.get('public/'+id);if(p)social.pubs[id]=p;}catch(e){}}));
+  const now=Date.now(), ids=[...new Set(social.friends.concat(social.reqOut.map(r=>r.to)))].filter(id=>!social.pubs[id]||!pubAt[id]||now-pubAt[id]>PUB_MS);
+  if(!ids.length) return;
+  await pool(ids,6,async id=>{try{const p=await fb.get('public/'+id);pubAt[id]=Date.now();if(p)social.pubs[id]=p;}catch(e){}});
   renderSoon();
 }
 
@@ -1996,6 +2001,8 @@ function normTab(){
   else if(t==='clubs'){view.tab='people';view.clubSeg='clubs';}
   else if(t==='kin'){view.tab=view.kinSeg==='chats'?'chats':view.kinSeg==='feed'?'home':'friends';normTab();}
 }
+// Speed 5.1: entering a tab uses the loaders' own short caches (30 s); a forced reload is kept for your own post or
+// delete, a notification you open, and pull-to-refresh.
 function onTabEnter(){
   if(view.tab==='home'){loadFeed(false);refreshAllPlans(false);refreshPubs(false);loadHuddles(false);}
   else if(view.tab==='people'&&view.clubSeg==='crew'){refreshPubs(false);loadAreas(false);}
@@ -2003,8 +2010,8 @@ function onTabEnter(){
   else if(view.tab==='friends'){refreshPubs(false);loadAreas(false);}
   else if(view.tab==='admin') loadAdmin();
   else if(view.tab==='alerts'){bumpC('alerts',true);} /* v4.0.0-alpha.7 (F11): opening Alerts marks nothing read; only the alerts you open, or Mark all read */
-  else if(view.tab==='couple') loadPartner(true);
-  else if(view.tab==='me'||(view.tab==='track'&&view.trackSeg==='progress')) loadMyEvents(true);
+  else if(view.tab==='couple') loadPartner(false);
+  else if(view.tab==='me'||(view.tab==='track'&&view.trackSeg==='progress')) loadMyEvents(false);
 }
 
 // ---------------- my posts: reactions and views ----------------
