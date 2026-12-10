@@ -522,8 +522,14 @@ async function refreshPubs(force){
 }
 
 // ---------------- calculations ----------------
-function foodOf(id){return FOODS.find(f=>f.id===id)||S.custom.find(f=>f.id===id);}
-function dayTotals(k){const t={kcal:0,p:0,c:0,f:0};(S.food[k]||[]).forEach(e=>{const f=foodOf(e.food);if(!f)return;t.kcal+=f.kcal*e.qty;t.p+=f.p*e.qty;t.c+=f.c*e.qty;t.f+=f.f*e.qty;});return t;}
+// Speed 2.1: during one redraw the logs cannot change (saves wait until it is over), so each scan of the history runs
+// once per redraw and is reused: food lookups, day totals, exercise history, week minutes, the latest workout day.
+// Outside a redraw every helper reads the logs directly, exactly as before (nothing can go stale between redraws).
+let rgen=0, rcGen=-1, rc=null;
+function rmemo(k,fn){ if(!inRender) return fn(); if(rcGen!==rgen){rc=new Map();rcGen=rgen;} if(!rc.has(k)) rc.set(k,fn()); return rc.get(k); }
+function foodOf(id){ if(!inRender) return FOODS.find(f=>f.id===id)||S.custom.find(f=>f.id===id); const m=rmemo('foods',()=>{const x=new Map();FOODS.forEach(f=>{if(!x.has(f.id))x.set(f.id,f);});S.custom.forEach(f=>{if(!x.has(f.id))x.set(f.id,f);});return x;}); return m.get(id); }
+function dayTotals(k){return {...rmemo('dt'+k,()=>dayTotalsNow(k))};}
+function dayTotalsNow(k){const t={kcal:0,p:0,c:0,f:0};(S.food[k]||[]).forEach(e=>{const f=foodOf(e.food);if(!f)return;t.kcal+=f.kcal*e.qty;t.p+=f.p*e.qty;t.c+=f.c*e.qty;t.f+=f.f*e.qty;});return t;}
 function bmr(p){return 10*p.weight+6.25*p.height-5*p.age+(p.sex==='f'?-161:p.sex==='x'?-78:5);}
 function avg7(k){let s=0,c=0;for(let i=0;i<7;i++){const w=S.weights[addDays(k,-i)];if(w){s+=w;c++;}}return c?s/c:null;}
 function realBurn(){
@@ -570,7 +576,8 @@ function kcalLeft(T,d){
   if(d.kcal<=T.kHi) return 'You’re in your range for today 👍';
   return 'Over by '+fmt(d.kcal-T.kHi)+' kcal. No stress, tomorrow is a new day.';
 }
-function exHistory(id){
+function exHistory(id){return rmemo('ex'+id,()=>exHistoryNow(id)).slice();}
+function exHistoryNow(id){
   const ex=exOf(id)||{kind:'bb'};
   return S.sessions.filter(s=>s.sets.some(x=>x.ex===id)).map(s=>{const sets=s.sets.filter(x=>x.ex===id);const bw=bwMode(ex,sets);return {date:s.date,bw:bw,best:bw?Math.max(...sets.map(x=>x.r)):Math.max(...sets.map(x=>e1rm(x.w,x.r))),sets:sets};});
 }
@@ -588,7 +595,8 @@ function nextFor(ex){
   if(!w&&ex.kind!=='bw') return {w:startW(ex),r:ex.lo,text:'Next time: add the weight you use, like '+startW(ex)+' kg × '+ex.lo};
   return {w:w,r:r,text:'Next time: '+(w?w+' kg × ':'bodyweight × ')+r+u+' on every set'};
 }
-function weekMinutes(){
+function weekMinutes(){return rmemo('wm',weekMinutesNow);}
+function weekMinutesNow(){
   const from=addDays(today(),-6); let m=0;
   S.sessions.forEach(s=>{if(s.date>=from) m+=s.sets.length*3;});
   S.acts.forEach(a=>{if(a.date>=from) m+=a.min;});
@@ -1429,10 +1437,13 @@ function starterEndCard(L){
   return `<section class="card" aria-label="Starter challenge finished"><h2 style="font-size:17px">Your starter challenge has ended</h2><span style="font-weight:700">You finished ${L.tasks} of ${STARTER.length} tasks in ${STARTER_DAYS} days${L.tasks>=12?' 🎉':''}.</span>
     <span class="small-note">${L.tasks>=STARTER.length-2?'Brilliant start.':'The ones you did are the habits that stick. Keep going with your crew.'}</span><button class="chip" data-act="starterend" style="align-self:flex-start">OK</button></section>`;
 }
+// Speed 2.2: drawing never saves. After each redraw (outside drawing) the app checks the starter challenge and XP once.
+function starterCheck(){const L=starterLive(); if(!L||!L.all||L.ch.done) return; L.ch.done=today();saveUser({challenge:L.ch});postEvent('starter','starter','finished the starter challenge 🎉');setTimeout(()=>{toast('🎉 Starter challenge complete! You’ve used everything KinnFit does.');confetti();},300);}
+let afterT=0;
+function afterDraw(){ afterT=0; if(view.screen!=='app'||!S.profile) return; try{starterCheck();}catch(e){console.warn('starter',e);} try{P6.syncXp();}catch(e){console.warn('xp',e);} }
 function starterCard(){
   const L=starterLive(); if(!L) return '';
-  if(L.all&&!L.ch.done){L.ch.done=today();saveUser({challenge:L.ch});postEvent('starter','starter','finished the starter challenge 🎉');setTimeout(()=>{toast('🎉 Starter challenge complete! You’ve used everything KinnFit does.');confetti();},300);}
-  if(L.all&&L.ch.done!==today()) return '';
+  if(L.all&&L.ch.done!==today()&&L.ch.done) return '';
   if(!L.all&&L.dayN>STARTER_DAYS) return starterEndCard(L);
   const seg=view.stSeg||(STARTER_GROUPS.find(g=>L.rows.some(r=>r.t[1]===g[0]&&r.n<STARTER_N))||STARTER_GROUPS[0])[0];
   const next=L.rows.find(r=>r.t[1]===seg&&r.n<STARTER_N);
@@ -1866,7 +1877,8 @@ function crewLeaderboard(){
 }
 
 // ================= inactivity: last-workout helpers + in-app comeback =================
-function lastWorkoutDay(){
+function lastWorkoutDay(){return rmemo('lwd',lastWorkoutDayNow);}
+function lastWorkoutDayNow(){
   let d='';
   (S.sessions||[]).forEach(x=>{if(x.sets&&x.sets.length&&x.date>d)d=x.date;});
   (S.acts||[]).forEach(a=>{if(a.date>d)d=a.date;});
@@ -2147,6 +2159,7 @@ onPageClose(()=>{ if(pendingMain) render(); });
 function renderSoon(){ if(soon) return; soon=requestAnimationFrame(()=>{ soon=0; render(); }); }
 function renderLayerSoon(){ if(soonLayer) return; soonLayer=requestAnimationFrame(()=>{ soonLayer=0; renderLayer(); }); }
 function renderNow(){
+  rgen++; // a new redraw: the per-redraw caches (rmemo) start empty
   if(view.screen==='app'&&pageOpen()){ pendingMain=true; try{P4.onRender();}catch(e){console.warn('p4',e);} return; }
   pendingMain=false;
   applyTheme(); normTab();
@@ -2172,6 +2185,7 @@ function renderNow(){
   try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':'clubs')):view.tab):'';}catch(e){}
   settleHTML(app); settleHTML(tabs);
   if(view.screen==='app') setTimeout(watchSeen,60);
+  if(view.screen==='app'&&!afterT) afterT=setTimeout(afterDraw,0);
 }
 
 // ---------------- forms ----------------

@@ -6,7 +6,9 @@ export const dayKey = d=>{const x=new Date(d);return x.getFullYear()+'-'+String(
 const addMemo = new Map();
 export const addDays = (k,n)=>{n=+n; const key=k+'|'+n; let v=addMemo.get(key); if(v!==undefined) return v; const [y,m,d]=k.split('-').map(Number); v=dayKey(new Date(y,m-1,d+n)); if(addMemo.size>20000) addMemo.clear(); addMemo.set(key,v); return v;};
 export const today = ()=>dayKey(new Date());
-export const fmt = n=>Math.round(n).toLocaleString('en-IN');
+// Speed 2.1: one number formatter, made once (toLocaleString built a new one for every number on screen).
+const NF = new Intl.NumberFormat('en-IN');
+export const fmt = n=>NF.format(Math.round(n));
 export const r1 = n=>Math.round(n*10)/10;
 // Numbers typed with a comma (72,4) are read as 72.4.
 export const num = v=>parseFloat(String(v==null?'':v).trim().replace(',','.'));

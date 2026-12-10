@@ -15,7 +15,11 @@ test('P1: a redraw lists active days once instead of scanning every log for each
 });
 test('P1: saves made while drawing wait until the redraw is over (no redraw inside a redraw)', () => {
   assert.ok(src('app.js').includes("setTimeout(()=>saveUser({flags:{c:{['best_'+k]:v}}}),0);"));
-  assert.ok(src('ui4/p6.js').includes('setTimeout(() => A().saveUser({ xp: { best, seen: st0.seen } }), 0);'));
+  // Speed 2.2 went further: myXp (drawing) never saves; syncXp runs after the redraw and saves a new best.
+  const p6 = src('ui4/p6.js'), xp = p6.slice(p6.indexOf('function myXp('), p6.indexOf('export function syncXp('));
+  assert.ok(!xp.includes('saveUser'), 'drawing XP does not save');
+  assert.ok(p6.includes('if (best > st0.best) { st0.best = best; A().saveUser({ xp: { best, seen: st0.seen } }); }'));
+  assert.ok(src('app.js').includes('afterT=setTimeout(afterDraw,0);'));
 });
 test('P1: remembered dates give the same answers, across months, years and leap days', () => {
   const plain = (k, n) => { const [y, m, d] = k.split('-').map(Number), x = new Date(y, m - 1, d + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
