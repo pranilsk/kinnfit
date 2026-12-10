@@ -49,9 +49,21 @@ function checkDayComplete(k) {
   setTimeout(() => { A().toast('Day complete. You logged your meals and landed in your range.'); if (!reduceMotion()) { try { A().confetti(); } catch (e) { /* decorative */ } } }, 600);
 }
 
+// v4.4.0 (audit client 8): a page left open on "today" moves to the new day after midnight, so food logged after midnight
+// goes to the right day. A day you picked yourself stays.
+export function rollDay(now) {
+  if (!f) return false; const t = now || today();
+  if (f.opened && f.opened !== t && f.day === f.opened) {
+    // An open sheet belongs to yesterday's entries: close it rather than save or edit into the wrong day.
+    f.day = t; f.opened = t; f.sheet = null; f.sd = null; f.err = ''; return true;
+  }
+  if (!f.opened) f.opened = t;
+  return false;
+}
+
 // ---------------- entry points ----------------
 export function open(area, opts) {
-  const o = opts || {}, base = { day: today(), slot: slotNow(), q: '', tab: 'all', sheet: null, cf: null, err: '' };
+  const o = opts || {}, base = { day: today(), opened: today(), slot: slotNow(), q: '', tab: 'all', sheet: null, cf: null, err: '' };
   f = Object.assign(base, { page: area }, o);
   A().armBack();
   draw();
@@ -69,6 +81,7 @@ export function back() {
 }
 export function draw() {
   if (!f) return;
+  rollDay();
   let pg = '', sh = null;
   switch (f.page) { case 'diary': pg = diaryPage(); break; case 'search': pg = searchPage(); break; case 'water': pg = waterPage(); break; case 'sleep': pg = sleepPage(); break; case 'weight': pg = weightPage(); break; }
   if (f.sheet) sh = sheetHTML(f.sheet);
@@ -480,6 +493,7 @@ function setDay(k) { if (!k) return; f.day = k; f.sd = null; f.wv = null; f.wn =
 // ---------------- router ----------------
 export function click(name, b) {
   if (!f) return;
+  if (rollDay()) draw(); // first tap after midnight: the page moves to the new day before anything is added
   const d = b.dataset, sh = f.sheet;
   switch (name) {
     case 'day': setDay(addDays(f.day, +d.v)); return;
@@ -521,6 +535,7 @@ export function click(name, b) {
   }
 }
 export function submit(name, form) {
+  if (f && rollDay()) { A().toast('It’s a new day. Your food page moved to today.'); draw(); return; }
   if (!f) return;
   if (name === 'f.portion') commitPortion(form);
   else if (name === 'f.custom') saveCustom(form);

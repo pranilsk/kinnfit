@@ -49,17 +49,24 @@ REG.views.oq = () => {
 REG.inputs.oqsearch = v => { rs.q.search = v; const el = document.getElementById('oqlist'); if (el) morph(el, listHTML()); };
 
 // ---------------- review one report ----------------
-const rev = id => rs.rev[id] || (rs.rev[id] = {chk: null, checking: false, susp: undefined, busy: ''});
+const rev = id => rs.rev[id] || (rs.rev[id] = {chk: null, checking: false, susp: undefined, busy: '', who: undefined});
+// v4.4.0 (audit security 4): the account this report acts on is the author of the reported item, read from the item itself.
+// Only when the item is gone (or has no author) does it fall back to the account the reporter named, and the panel says so.
+const target = (r, v) => v.who || (SF.uidOk(r.about) ? r.about : '');
 REG.clicks.orep = b => {
   const id = b.dataset.id, r = X.queueRow(id); if (!r) return;
   const v = rev(id); push({p: 'orep', id});
-  if (SF.uidOk(r.about) && v.susp === undefined) X.suspendedDoc(r.about).then(d => { v.susp = d || null; draw(); });
+  if (v.who === undefined) X.reportedAuthor(r).then(w => {
+    v.who = w || ''; const t = target(r, v);
+    if (t) X.suspendedDoc(t).then(d => { v.susp = d || null; draw(); }); else v.susp = null;
+    draw();
+  });
 };
 const copyBtn = (v, label) => `<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('ocopy', {v})} aria-label="Copy ${esc(label)}">${icon('copy', 18)}Copy</button>`;
 REG.clicks.ocopy = async b => { toast((await copyText(b.dataset.v)) ? 'Copied.' : 'Couldn’t copy. Select it and copy by hand.'); };
 REG.views.orep = t => {
   const r = X.queueRow(t.id); if (!r) return page('Report', `<div class="k4-body">${empty('flag', 'Report not found', 'It may have been deleted.', btn('Back', 'back'))}</div>`);
-  const v = rev(r.id), now = Date.now(), path = SF.reportPath(r), child = SF.isChildSafety(r.reason), uid = SF.uidOk(r.about) ? r.about : '';
+  const v = rev(r.id), now = Date.now(), path = SF.reportPath(r), child = SF.isChildSafety(r.reason), uid = v.who === undefined ? '' : target(r, v), named = !!uid && !v.who;
   let stored;
   if (!path) stored = '<p class="k-help">This report does not point to one stored item (for example a profile report from an alert).</p>';
   else if (v.checking) stored = '<div class="k-skel k-skel--block"></div>';
@@ -69,10 +76,11 @@ REG.views.orep = t => {
   else if (v.chk.removed) stored = banner('ok', 'check', 'Removed.');
   else stored = `<p class="k-label">Stored now</p><div class="k7-quote">${esc(clip(v.chk.text, 600))}</div>${SF.removable(path) ? btn('Remove it', 'oremove', {d: {id: r.id}, cls: 'k-btn--danger'}) : '<p class="k-help">A profile, group or challenge is handled by suspending the person, not by deleting it here.</p>'}`;
   let susp;
-  if (!uid) susp = '<p class="k-help">No account id on this report, so there is nobody to suspend from here.</p>';
+  if (v.who === undefined) susp = '<div class="k-skel k-skel--line"></div>';
+  else if (!uid) susp = '<p class="k-help">No account id on this report, so there is nobody to suspend from here.</p>';
   else {
     const on = v.susp;
-    susp = `<p class="k-label">Reported account</p><div class="k7-uid"><code>${esc(uid)}</code>${copyBtn(uid, 'user id')}</div>
+    susp = `<p class="k-label">${named ? 'Account the reporter named' : 'Author of the reported item'}</p>${named ? '<p class="k-help">The item is gone or has no author, so this is the reporter’s claim. Check it in the Firebase console first.</p>' : ''}<div class="k7-uid"><code>${esc(uid)}</code>${copyBtn(uid, 'user id')}</div>
       ${on === undefined ? '<div class="k-skel k-skel--line"></div>' : on ? banner('warn', 'ban', 'This account is marked as suspended.') + btn('Lift the suspension', 'ounsusp', {d: {id: r.id}, cls: 'k-btn--ghost'})
         : `<ol class="k7-steps">${SF.SUSPEND_STEPS.map(s => `<li>${esc(s)}</li>`).join('')}</ol>${btn('Mark as suspended', 'osusp', {d: {id: r.id}, cls: 'k-btn--danger'})}`}`;
   }
@@ -105,12 +113,14 @@ REG.clicks.ores = async b => {
   draw();
 };
 REG.clicks.osusp = async b => {
-  const r = X.queueRow(b.dataset.id); if (!r || !SF.uidOk(r.about)) return;
-  const ok = await confirmDialog({title: 'Mark this account as suspended?', body: 'Do this after you disable the account in the Firebase console. They will see a suspended screen and cannot post, message or join anything, and their public card is removed. They can still download or delete their data.', confirmLabel: 'Mark as suspended', cancelLabel: 'Not yet', danger: true}); if (!ok) return;
-  if (await X.markSuspended(r.about, r.id)) { rev(r.id).susp = {}; toast('Marked as suspended.'); draw(); }
+  const r = X.queueRow(b.dataset.id); if (!r) return;
+  const v = rev(r.id), who = target(r, v); if (!who || v.who === undefined) return;
+  const ok = await confirmDialog({title: 'Mark this account as suspended?', body: 'Account ' + who + (v.who ? ' (author of the reported item). ' : ' (named by the reporter; the item could not be checked). ') + 'Do this after you disable the account in the Firebase console. They will see a suspended screen and cannot post, message or join anything, and their public card is removed. They can still download or delete their data.', confirmLabel: 'Mark as suspended', cancelLabel: 'Not yet', danger: true}); if (!ok) return;
+  if (await X.markSuspended(who, r.id)) { v.susp = {}; toast('Marked as suspended.'); draw(); }
 };
 REG.clicks.ounsusp = async b => {
-  const r = X.queueRow(b.dataset.id); if (!r || !SF.uidOk(r.about)) return;
-  const ok = await confirmDialog({title: 'Lift this suspension?', body: 'They can post and message again once you also enable the account in the Firebase console.', confirmLabel: 'Lift suspension', cancelLabel: 'Keep it', danger: false}); if (!ok) return;
-  if (await X.unsuspend(r.about)) { rev(r.id).susp = null; toast('Suspension lifted. Enable the account in the Firebase console too.'); draw(); }
+  const r = X.queueRow(b.dataset.id); if (!r) return;
+  const v = rev(r.id), who = target(r, v); if (!who) return;
+  const ok = await confirmDialog({title: 'Lift this suspension?', body: 'Account ' + who + '. They can post and message again once you also enable the account in the Firebase console.', confirmLabel: 'Lift suspension', cancelLabel: 'Keep it', danger: false}); if (!ok) return;
+  if (await X.unsuspend(who)) { v.susp = null; toast('Suspension lifted. Enable the account in the Firebase console too.'); draw(); }
 };

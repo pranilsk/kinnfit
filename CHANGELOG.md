@@ -2,6 +2,28 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.4.0 - Audit fixes, first batch (10 Dec 2026; branch fix/v4.4.0-audit)
+Rules publish needed: yes. Push Worker deploy needed: yes.
+
+### What changes for people
+- Signing out now clears the copy of your data saved on the phone (location, meals, friends' posts, drafts). Nothing is deleted from your account: it all comes back when you log in again.
+- Logging out keeps what exists only on this phone: a run or workout still in progress (only you see it after logging back in) and the log from before accounts, waiting to be imported. Deleting your account removes those too.
+- If some changes haven't reached the cloud yet (offline or slow connection), Log out warns you and offers "Stay logged in" instead of losing them.
+- The story camera turns off properly if you close it or flip twice quickly.
+- Chats open faster (last 25 messages) and stay read on your other phones after "Load earlier".
+- The food page moves to the new day after midnight.
+- An app update no longer reloads the phone during a run or workout; the exercise timer stops when closed.
+- Very long routes keep their end (thinned evenly instead of cut off).
+
+### Safety and server
+- Rules: a group chat can't take two people's 1-to-1 chat id; the owner can delete a chat.
+- Moderation: "Suspend" applies to the author of the reported item, not whoever the reporter named.
+- Moderation screen: shows, suspends and lifts the author of the reported item. When the item is gone, or the report is about a person, group or challenge, it shows the account the reporter named as an unchecked claim and names the account in the confirm.
+- Rules: a new 1-to-1 chat starts empty with no admins; only group admins (or the owner) can cancel someone else's plan.
+- Sign-out also deletes Firestore's offline copy on the next start, even if another tab held it open; a sign-out in another tab wipes this tab too.
+- To remove a chat made to block two people's 1-to-1 chat, delete it with its messages and plans (Firebase console: delete the document and its subcollections), or the next real chat at that id would show them.
+- Push Worker: senders no longer learn whether they were muted; made-up key ids can't force key refetches; push topics no longer collide; oversized bodies refused before reading; internal errors are not echoed.
+
 ## 4.3.1 - Every tap answers at once (10 Dec 2026; branch feat/tap-feedback)
 Rules publish needed: no. Push Worker deploy needed: no.
 

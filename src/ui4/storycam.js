@@ -39,17 +39,22 @@ export function closeCam() {
   st = null;
 }
 
+// v4.4.0 (audit client 3): a camera that finishes starting after you closed it, or after a second "Switch camera", is turned
+// off at once. Only the newest start may keep its stream.
+let camGen = 0;
 async function start() {
   const md = navigator.mediaDevices;
   if (!md || !md.getUserMedia) return paint('This browser can’t open the camera here. Pick a photo from your gallery instead.');
+  const gen = ++camGen, me = st;
   try {
     stopStream();
-    st.stream = await md.getUserMedia({ video: { facingMode: st.facing, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false });
-    if (!st) { return; }
+    const stream = await md.getUserMedia({ video: { facingMode: me.facing, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false });
+    if (!st || st !== me || gen !== camGen) { stream.getTracks().forEach(t => t.stop()); return; }
+    st.stream = stream;
     const v = st.el.querySelector('video'); v.srcObject = st.stream; v.classList.toggle('is-front', st.facing === 'user');
     try { await v.play(); } catch (e) { /* autoplay muted normally works */ }
   } catch (e) {
-    if (!st) return;
+    if (!st || st !== me || gen !== camGen) return; // an older start failing must not cover the newer one
     paint(e && e.name === 'NotAllowedError' ? 'You said no to camera access. Allow it in your browser settings, or pick from your gallery.' : 'The camera could not start. Pick a photo from your gallery instead.');
   }
 }

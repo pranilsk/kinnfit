@@ -12,6 +12,9 @@ import {X, st, REG, U, S, SO, online, nm, first, face, blocked, isFriend, ls, ls
   top, draw, push, replace, pop, closeAll, openSheet, closeSheet, copyText, download, openReport, chatMuted} from './p4x.js';
 
 const A = () => X.A, toast = m => A().toast(m);
+// v4.4.0 (audit cost 4, client 5): a chat opens with the last 25 messages (was 80); "Load earlier" adds 25 more and keeps marking
+// the chat read, so it no longer shows as unread on your other phones.
+export const CHAT_PAGE = 25;
 const chatDoc = id => SO().chats.find(c => c.id === id);
 const colorFor = id => A().colorFor(id);
 const titleOf = c => A().chatTitle(c);
@@ -141,7 +144,7 @@ export function openChat(id, fresh) {
   if (!c) { if (ginvOf(id)) { push({ p: 'ginvite', id }); return; } if (fresh) { setTimeout(() => openChat(id), 400); return; } toast('That chat isn’t available.'); return; }
   if (st.ch && st.ch.id === id && top() && top().p === 'chat') return;
   leave(); st.sheet = null;
-  st.ch = { id, msgs: [], more: false, limit: 80, plans: [], reply: null, out: [], pending: {}, shown: {}, delPending: {}, stick: true, draft: '', loaded: false };
+  st.ch = { id, msgs: [], more: false, limit: CHAT_PAGE, plans: [], reply: null, out: [], pending: {}, shown: {}, delPending: {}, stick: true, draft: '', loaded: false };
   const ch = st.ch, fb = A().fb;
   ch.unsub = fb.watch('chats/' + id + '/messages', { orderBy: ['at', 'desc'], limit: ch.limit }, rows => { if (st.ch !== ch) return; ch.msgs = rows.reverse(); ch.more = rows.length >= ch.limit; ch.loaded = true; patchMsgs(); A().markReadId(id); }, () => { ch.loadErr = true; patchMsgs(); });
   ch.punsub = fb.watch('chats/' + id + '/plans', { where: [['when', '>=', new Date(Date.now() - 3 * 3600e3)]], orderBy: ['when', 'asc'] }, rows => { if (st.ch !== ch) return; ch.plans = rows; patchPlans(); }, () => {});
@@ -266,7 +269,7 @@ async function dispatchMsg(item, photo) {
 }
 REG.clicks.retry = b => { const it = st.ch && st.ch.out.find(o => o.id === b.dataset.id); if (it) return dispatchMsg(it, it.photo); };
 REG.clicks.discard = b => { if (!st.ch) return; st.ch.out = st.ch.out.filter(o => o.id !== b.dataset.id); patchMsgs(); };
-REG.clicks.moremsgs = () => { const ch = st.ch; if (!ch) return; ch.limit += 80; try { ch.unsub(); } catch (e) { /* gone */ } ch.stick = false; ch.unsub = A().fb.watch('chats/' + ch.id + '/messages', { orderBy: ['at', 'desc'], limit: ch.limit }, rows => { if (st.ch !== ch) return; ch.msgs = rows.reverse(); ch.more = rows.length >= ch.limit; patchMsgs(); }, () => {}); };
+REG.clicks.moremsgs = () => { const ch = st.ch; if (!ch) return; ch.limit += CHAT_PAGE; try { ch.unsub(); } catch (e) { /* gone */ } ch.stick = false; ch.unsub = A().fb.watch('chats/' + ch.id + '/messages', { orderBy: ['at', 'desc'], limit: ch.limit }, rows => { if (st.ch !== ch) return; ch.msgs = rows.reverse(); ch.more = rows.length >= ch.limit; patchMsgs(); A().markReadId(ch.id); }, () => { ch.loadErr = true; patchMsgs(); }); };
 REG.clicks.cancelreply = () => { if (st.ch) st.ch.reply = null; draw(); };
 REG.clicks.reveal = b => { st.ch.shown[b.dataset.id] = 1; patchMsgs(); };
 REG.clicks.showblocked = b => { st.ch.shown['b' + b.dataset.id] = 1; patchMsgs(); };

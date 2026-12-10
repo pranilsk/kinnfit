@@ -461,7 +461,7 @@ export async function click(name,b,e){
     // re-consent extras
     case 'rcexport': return A.exportData();
     case 'rcdelete': v.sheet={type:'settings4',sec:'delete',st:{step:2,pw:'',txt:''},stack:[],from:'reconsent'}; v.sheet.st.step=1; redraw(); focusSoon('#kpt'); return;
-    case 'rclogout': return A.signOut();
+    case 'rclogout': return A.safeSignOut();
     // setup
     case 'setgoal': { const s=v.setup; s.goal=d.v; s.err={}; persistSetup(); A.render(); focusSoon('[data-k4="setgoal"][aria-checked="true"]'); return; }
     case 'setnext': {
@@ -509,7 +509,6 @@ async function setAway(on){
 async function doLogout(){
   const ok=await confirmDialog({title:'Log out of KinnFit?',body:'You’ll need your email and password to log in again. Anything still saving will finish first.',confirmLabel:'Log out',cancelLabel:'Stay logged in'});
   if(!ok) return;
-  A.showBlocker('Saving your changes…'); await A.waitPending(8000); A.hideBlocker();
-  A.signOut();
+  A.safeSignOut(); // waits for saves, warns if some never reached the cloud (v4.4.0)
 }
 export const _test={newSu,coolLeft};

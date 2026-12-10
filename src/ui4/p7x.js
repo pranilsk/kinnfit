@@ -88,6 +88,20 @@ export async function resolve(r, kind) {
   } catch (e) { console.warn('resolve', e); toast('Couldn’t save that (' + ((e && e.code) || 'error') + ').'); return false; }
 }
 // ---------------- suspension ----------------
+// v4.4.0 (audit security 4): who wrote the reported item, read from the item itself, never from the reporter's form.
+// '' = can't tell, and the moderation screen then shows the account the reporter named as an unchecked claim. That covers:
+// the item is gone; a report on a person (profile, nearby), where the reporter picks the person; and groups and challenges,
+// whose creator is not necessarily who renamed or filled them.
+export async function reportedAuthor(r, get) {
+  get = get || (p => fb().get(p));
+  const path = SF.reportPath(r);
+  if (!path || /^(chats|challenges)\/[A-Za-z0-9_-]+$/.test(path) || /^public\/[A-Za-z0-9_-]+$/.test(path)) return '';
+  try {
+    const d = await get(path); if (!d) return '';
+    const m = /^public\/([A-Za-z0-9_-]+)\/events\/[A-Za-z0-9_-]+$/.exec(path); if (m) return m[1]; // a post lives on its author's card
+    const w = d.from || d.by || ''; return SF.uidOk(w) ? w : '';
+  } catch (e) { return ''; }
+}
 export async function suspendedDoc(uid) { try { return await fb().get('suspended/' + uid); } catch (e) { return undefined; } }
 export async function markSuspended(uid, refId) {
   if (!SF.uidOk(uid)) { toast('That is not a user id.'); return false; }

@@ -23,10 +23,11 @@ import {morph} from './ui4/core/morph.js';
 import {isOpen as pageOpen,onClose as onPageClose} from './ui4/core/pages.js';
 import * as TAP from './ui4/core/tap.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
+import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.3.1';
+const VERSION = '4.4.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -986,6 +987,8 @@ let layerOpener=null;
 let lastLayer='';
 function layerKey(){const s=view.sheet;if(s)return [s.type,s.uid||'',s.id||'',s.chat||'',s.step||'',s.page||''].join('|');return view.hmenu?'hmenu':view.fmenu?'fmenu':'';}
 function renderLayer(){
+  if(tmr&&!(view.sheet&&view.sheet.type==='timer')) stopTmr(); // v4.4.0 (audit client 18): closing the timer any way (Escape, Back, scrim) stops it
+
   const L=$('#layer'), had=!!L.firstElementChild;
   // Speed 1.2 (was v4.2.5 for posts and comments only): an open sheet whose kind did not change is updated in place, so
   // typing, scroll and photos stay. A new sheet, a different kind, another post, or the photo crop is drawn fresh.
@@ -1010,7 +1013,9 @@ let vvFit=null;
 function unfitChat(){const vv=window.visualViewport; if(vv&&vvFit){vv.removeEventListener('resize',vvFit);vv.removeEventListener('scroll',vvFit);} vvFit=null;}
 function closeChat(){unfitChat();view.chat=null;if(msgUnsub){msgUnsub();msgUnsub=null;}if(planUnsub){planUnsub();planUnsub=null;}$('#chatlayer').innerHTML='';document.body.classList.remove('noscroll');render();}
 let readsT=null;
-function markReadId(id){if(!id||!U)return;const t=Date.now();ls.set('kinn-read-'+id,String(t));S.reads=S.reads||{};S.reads[id]=t;clearTimeout(readsT);readsT=setTimeout(()=>saveUser({reads:{[id]:t}}),3000);}
+// v4.4.0 (audit client 5): reads waiting to be saved are collected, so opening chat B within 3 s no longer drops chat A's.
+let pendReads={};
+function markReadId(id){if(!id||!U)return;const t=Date.now();ls.set('kinn-read-'+id,String(t));S.reads=S.reads||{};S.reads[id]=t;pendReads[id]=t;clearTimeout(readsT);readsT=setTimeout(()=>{const r=pendReads;pendReads={};if(Object.keys(r).length)saveUser({reads:r});},3000);}
 function readAt(id){return Math.max(+(ls.get('kinn-read-'+id)||0),(S.reads||{})[id]||0);}
 // ---- Club chat: isolated from the DM/group chat engine. Text-only. huddles/{hid}/messages ----
 let hudMsgUnsub=null, hudMsgs=[], hudMsgsMore=false, hudMsgLimit=60, lastHudSent={t:'',at:0,hid:''};
@@ -1064,18 +1069,58 @@ async function removeFriend(uid){
 }
 
 // ---------------- account ----------------
+// v4.4.0 (owner, 10 Dec 2026): never lose a save silently at log-out. Wait a little for saves still uploading; if some
+// still have not reached the cloud (offline, or a slow line), say so and let the person stay logged in.
+function unsyncedMsg(n,isOnline){
+  return {title:'Log out and lose unsaved changes?',
+    body:(n===1?'1 change hasn’t':n+' changes haven’t')+' reached the cloud yet'+(isOnline?'':' because you’re offline')+'. If you log out now, '+(n===1?'it is':'they are')+' lost. '+(isOnline?'Wait a moment':'Connect to the internet')+', then log out.',
+    confirmLabel:'Log out anyway',cancelLabel:'Stay logged in',danger:true};
+}
+async function safeSignOut(){
+  if(pendingWrites>0){showBlocker('Saving your changes…');await waitPending(8000);hideBlocker();}
+  if(pendingWrites>0&&!(await confirmDialog(unsyncedMsg(pendingWrites,online)))) return false;
+  await signOut(); return true;
+}
 async function signOut(){
   stopVerifyWatch(); cancelTimers(); stopListeners(); closeChat(); view.sheet=null; renderLayer(); showBlocker('Logging out…');
   // This phone stops getting the account's notifications.
   await disablePush(true); deleting=true;
   // Nothing personal stays behind on this browser for the next person.
-  try{ls.del(workoutKey());ls.del('kinn-dob');ls.del('kinn-cell');ls.del('kinn-was-in');if(U)ls.del('kinn-setup-'+U.uid);ls.del('kinn-last-export');}catch(e){}
+  ls.set('kinn-wipe-pending','1'); wipeLocal();
   try{await fb.logOut();}catch(e){}
   try{await fb.clearCache();}catch(e){}
+  wipeLocal(); // anything personal saved during the awaits above goes too
   if(fb.isMock){deleting=false;hideBlocker();return;}
   location.reload();
 }
 // Returns {ok:true}, {wrongPassword:true,err}, or {err}. onStep(i) reports progress for the checklist (F12-14 step 3).
+// v4.4.0 (audit client 4): sign-out and account deletion leave nothing personal on this browser: no "Near me" location,
+// today's meals, friends' posts, drafts or email. Only device settings (theme, sounds, dismissed tips) stay.
+// Your account data is never touched: it lives in the cloud and comes back when you log in again.
+// Also kept: the under-18 lock, the change-email hand-over to the sign-up screen (cleared when read), the wipe-pending mark,
+// and kinn-share-purge-* (a partner-share clear still to retry after the next sign-in).
+// Kept because it exists nowhere else (owner, 10 Dec 2026): the pre-account log (kinn-tracker-v1) and its per-account
+// "already imported" marks, and the backup of a run or workout still in progress. Those backups are per account
+// (kinn-run-<uid>, kinn-wk-<uid>, kinn-workout-<uid>-<day>), so only the same person sees them after logging in again.
+const KEEP_LS=['kinn-theme','kinn-install-dismiss','kinn-push-dismiss','kinn-run-voice','kinn-run-keepon','kinn-rest-sound','kinn-loc-primed','kinn-welcomed',
+  'kinn-u18-until','kinn-auth-next','kinn-prefill-email','kinn-wipe-pending','kinn-tracker-v1'];
+const KEEP_LS_RE=[/^kinn-share-purge-/,/^kinn-imported-[A-Za-z0-9]{6,}$/,/^kinn-(run|wk)-[A-Za-z0-9]{6,}$/,/^kinn-workout-[A-Za-z0-9]{6,}-\d{4}-\d{2}-\d{2}$/];
+// all=true (account deletion): only device settings and the retry marks stay; the old log and run backups go too.
+const keepLs=(k,all)=>all?(k!=='kinn-tracker-v1'&&KEEP_LS.includes(k))||KEEP_LS_RE[0].test(k):KEEP_LS.includes(k)||KEEP_LS_RE.some(r=>r.test(k));
+// v4.4.0 (security review): Firestore's offline copy (chats, food, weight, friends' posts) can survive sign-out when another
+// tab still had it open. Sign-out leaves kinn-wipe-pending; the next start deletes the database before Firestore opens it
+// (the browser runs a pending delete before any later open of the same database).
+function dropFsCache(pid,st,idb){
+  st=st||(typeof localStorage!=='undefined'?localStorage:null); idb=idb||(typeof indexedDB!=='undefined'?indexedDB:null);
+  if(!st||!idb||!pid||st.getItem('kinn-wipe-pending')!=='1') return false;
+  try{const r=idb.deleteDatabase('firestore/[DEFAULT]/'+pid+'/main');r.onsuccess=()=>{try{st.removeItem('kinn-wipe-pending');}catch(e){}};}catch(e){return false;}
+  return true;
+}
+function wipeLocal(st,all){
+  st=st||(typeof localStorage!=='undefined'?localStorage:null); if(!st) return;
+  try{const ks=[];for(let i=0;i<st.length;i++){const k=st.key(i);if(k&&k.startsWith('kinn-')&&!keepLs(k,all))ks.push(k);}ks.forEach(k=>st.removeItem(k));}catch(e){}
+  try{sessionStorage.removeItem('kinn-add');}catch(e){}
+}
 async function deleteAccount(pw,onStep){
   const step=i=>{try{onStep&&onStep(i);}catch(e){}};
   try{ await fb.reauth(pw); }catch(e){ const c=(e&&e.code)||''; return {wrongPassword:!/network|too-many/.test(c),err:c.includes('network')?'No internet. Try again when you’re back online.':c.includes('too-many')?'Too many tries. Wait a few minutes and try again.':'That password isn’t right.'}; }
@@ -1145,7 +1190,7 @@ async function deleteAccount(pw,onStep){
     await fb.del('users/'+uid);
     ls.del('kinn-was-in');
     await fb.deleteAuthUser();
-    ['kinn-tracker-v1','kinn-dob','kinn-add','kinn-cell','kinn-setup-'+uid,'kinn-last-export'].forEach(k=>ls.del(k));
+    ls.set('kinn-wipe-pending','1'); wipeLocal(null,true);
     await fb.clearCache();
     deleting=false;
     return {ok:true};
@@ -1814,7 +1859,7 @@ function openTimer(){ stopTmr(); tmr={mode:'up',running:false,acc:0,startedAt:0,
 function startTmrIv(){ stopTmrIv(); tmrIv=setInterval(()=>{ const el=document.getElementById('tmrtime'); if(el) el.textContent=tmrFmt(tmrDisp()); if(tmr&&tmr.mode==='down'&&tmr.running&&tmrRemain()<=0){ tmr.running=false; tmr.acc=tmr.target; stopTmrIv(); tmrBeep(); if(view.sheet&&view.sheet.type==='timer') renderLayer(); } },200); }
 function stopTmrIv(){ if(tmrIv){clearInterval(tmrIv);tmrIv=null;} }
 function stopTmr(){ stopTmrIv(); if(tmr){tmr.running=false;} }
-function tmrBeep(){ try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){} try{const a=new (window.AudioContext||window.webkitAudioContext)();const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0.001,a.currentTime);g.gain.exponentialRampToValueAtTime(0.4,a.currentTime+0.02);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.6);o.start();o.stop(a.currentTime+0.62);}catch(e){} toast('Time’s up ⏱'); }
+function tmrBeep(){ try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){} try{const a=new (window.AudioContext||window.webkitAudioContext)();const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0.001,a.currentTime);g.gain.exponentialRampToValueAtTime(0.4,a.currentTime+0.02);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.6);o.start();o.stop(a.currentTime+0.62);o.onended=()=>{try{a.close();}catch(e){}};}catch(e){} toast('Time’s up ⏱'); } // each beep's audio is closed when it ends
 function timerSheet(){
   const fresh=tmrElapsed()===0&&!tmr.running;
   return `<h2>${gi('timer')} Exercise timer</h2>
@@ -2286,11 +2331,11 @@ async function onActClick(e){
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
   if(a==='resend'){try{await fb.resendVerify();view.authMsg='Sent again. It can take a minute to arrive. Check Spam too.';view.authOk=true;}catch(err){view.authMsg=authError(err);view.authOk=false;}render();return;}
-  if(a==='signout'){await signOut();return;}
+  if(a==='signout'){await safeSignOut();return;}
   if(a==='suspexport'){try{social.chats=await fb.list('chats',{where:[['members','array-contains',U.uid]]});}catch(e){} await exportData();return;} // v4.0.0-alpha.8
   if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
-  if(a==='reload'){location.reload();return;}
+  if(a==='reload'){if(liveFlow()){toast('Finish your run, workout or message first, then reload.');return;}location.reload();return;}
   if(a==='tab'){if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
@@ -2573,10 +2618,11 @@ applyTheme();
 const keyMissing=!CFG.firebase||!CFG.firebase.apiKey||/PASTE/.test(CFG.firebase.apiKey);
 if(keyMissing&&!fb.isMock){view.screen='setup';render();}
 else{
+  dropFsCache(CFG.firebase&&CFG.firebase.projectId);
   fb.init(CFG.firebase, CFG.appCheckKey);
   fb.onPending(onSaving);
   fb.onUser(u=>{
-    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();Object.keys(pubAt).forEach(k=>delete pubAt[k]);social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;wipeLocal();ls.set('kinn-wipe-pending','1');} /* signed out in another tab or by the server: wipe here too */stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();Object.keys(pubAt).forEach(k=>delete pubAt[k]);social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
@@ -2585,6 +2631,8 @@ else{
 // Update flow (F15-07): the new service worker waits; the page offers a Reload banner and applies it on tap.
 // It is held back during a live run, an active workout or a message being typed.
 function liveFlow(){
+  // v4.4.0 (audit client 14): runs and workouts live in ui4/p3r.js and p3w.js now; the old variables here were never set.
+  if(P3.liveNow()) return true;
   if(run&&(run.status==='live'||run.status==='paused'||run.status==='pre')) return true;
   if(view.workout) return true;
   const m=document.getElementById('msgin'); return !!(m&&m.value&&m.value.trim());
@@ -2612,7 +2660,7 @@ P2.init({renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render
   headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners()});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
-P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
+P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
   online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,getInstallEvt:()=>installEvt,installNow,targets,bmiOf,minHealthyKg,myName,badName,isAdminUser,
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
@@ -2633,7 +2681,7 @@ P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});
 if('serviceWorker' in navigator && !fb.isMock){
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;reloading=true;location.reload();});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;if(liveFlow())return; /* the Reload banner stays up for after the run */reloading=true;location.reload();}); // another tab tapped Reload: a run or workout here is not cut off
   window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(reg=>{
     swReg=reg;
     const watch=w=>w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)markUpdate();});
