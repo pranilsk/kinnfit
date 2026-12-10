@@ -6,7 +6,9 @@ All notable changes to KinnFit. Newest first.
 Rules publish needed: yes. Push Worker deploy needed: yes.
 
 ### What changes for people
-- Signing out or deleting your account now leaves nothing personal on the phone (location, run backup, meals, friends' posts, drafts).
+- Signing out now clears the copy of your data saved on the phone (location, meals, friends' posts, drafts). Nothing is deleted from your account: it all comes back when you log in again.
+- Logging out keeps what exists only on this phone: a run or workout still in progress (only you see it after logging back in) and the log from before accounts, waiting to be imported. Deleting your account removes those too.
+- If some changes haven't reached the cloud yet (offline or slow connection), Log out warns you and offers "Stay logged in" instead of losing them.
 - The story camera turns off properly if you close it or flip twice quickly.
 - Chats open faster (last 25 messages) and stay read on your other phones after "Load earlier".
 - The food page moves to the new day after midnight.

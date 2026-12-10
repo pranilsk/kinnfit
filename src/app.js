@@ -23,6 +23,7 @@ import {morph} from './ui4/core/morph.js';
 import {isOpen as pageOpen,onClose as onPageClose} from './ui4/core/pages.js';
 import * as TAP from './ui4/core/tap.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
+import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
@@ -1068,6 +1069,18 @@ async function removeFriend(uid){
 }
 
 // ---------------- account ----------------
+// v4.4.0 (owner, 10 Dec 2026): never lose a save silently at log-out. Wait a little for saves still uploading; if some
+// still have not reached the cloud (offline, or a slow line), say so and let the person stay logged in.
+function unsyncedMsg(n,isOnline){
+  return {title:'Log out and lose unsaved changes?',
+    body:(n===1?'1 change hasn’t':n+' changes haven’t')+' reached the cloud yet'+(isOnline?'':' because you’re offline')+'. If you log out now, '+(n===1?'it is':'they are')+' lost. '+(isOnline?'Wait a moment':'Connect to the internet')+', then log out.',
+    confirmLabel:'Log out anyway',cancelLabel:'Stay logged in',danger:true};
+}
+async function safeSignOut(){
+  if(pendingWrites>0){showBlocker('Saving your changes…');await waitPending(8000);hideBlocker();}
+  if(pendingWrites>0&&!(await confirmDialog(unsyncedMsg(pendingWrites,online)))) return false;
+  await signOut(); return true;
+}
 async function signOut(){
   stopVerifyWatch(); cancelTimers(); stopListeners(); closeChat(); view.sheet=null; renderLayer(); showBlocker('Logging out…');
   // This phone stops getting the account's notifications.
@@ -1076,18 +1089,24 @@ async function signOut(){
   ls.set('kinn-wipe-pending','1'); wipeLocal();
   try{await fb.logOut();}catch(e){}
   try{await fb.clearCache();}catch(e){}
-  wipeLocal(); // a run backup saved during the awaits above goes too
+  wipeLocal(); // anything personal saved during the awaits above goes too
   if(fb.isMock){deleting=false;hideBlocker();return;}
   location.reload();
 }
 // Returns {ok:true}, {wrongPassword:true,err}, or {err}. onStep(i) reports progress for the checklist (F12-14 step 3).
-// v4.4.0 (audit client 4): sign-out and account deletion leave nothing personal on this browser: no "Near me" location, run or
-// workout backup, today's meals, friends' posts, drafts or email. Only device settings (theme, sounds, dismissed tips) stay.
+// v4.4.0 (audit client 4): sign-out and account deletion leave nothing personal on this browser: no "Near me" location,
+// today's meals, friends' posts, drafts or email. Only device settings (theme, sounds, dismissed tips) stay.
+// Your account data is never touched: it lives in the cloud and comes back when you log in again.
 // Also kept: the under-18 lock, the change-email hand-over to the sign-up screen (cleared when read), the wipe-pending mark,
 // and kinn-share-purge-* (a partner-share clear still to retry after the next sign-in).
+// Kept because it exists nowhere else (owner, 10 Dec 2026): the pre-account log (kinn-tracker-v1) and its per-account
+// "already imported" marks, and the backup of a run or workout still in progress. Those backups are per account
+// (kinn-run-<uid>, kinn-wk-<uid>, kinn-workout-<uid>-<day>), so only the same person sees them after logging in again.
 const KEEP_LS=['kinn-theme','kinn-install-dismiss','kinn-push-dismiss','kinn-run-voice','kinn-run-keepon','kinn-rest-sound','kinn-loc-primed','kinn-welcomed',
-  'kinn-u18-until','kinn-auth-next','kinn-prefill-email','kinn-wipe-pending'];
-const keepLs=k=>KEEP_LS.includes(k)||k.startsWith('kinn-share-purge-');
+  'kinn-u18-until','kinn-auth-next','kinn-prefill-email','kinn-wipe-pending','kinn-tracker-v1'];
+const KEEP_LS_RE=[/^kinn-share-purge-/,/^kinn-imported-[A-Za-z0-9]{6,}$/,/^kinn-(run|wk)-[A-Za-z0-9]{6,}$/,/^kinn-workout-[A-Za-z0-9]{6,}-\d{4}-\d{2}-\d{2}$/];
+// all=true (account deletion): only device settings and the retry marks stay; the old log and run backups go too.
+const keepLs=(k,all)=>all?(k!=='kinn-tracker-v1'&&KEEP_LS.includes(k))||KEEP_LS_RE[0].test(k):KEEP_LS.includes(k)||KEEP_LS_RE.some(r=>r.test(k));
 // v4.4.0 (security review): Firestore's offline copy (chats, food, weight, friends' posts) can survive sign-out when another
 // tab still had it open. Sign-out leaves kinn-wipe-pending; the next start deletes the database before Firestore opens it
 // (the browser runs a pending delete before any later open of the same database).
@@ -1097,9 +1116,9 @@ function dropFsCache(pid,st,idb){
   try{const r=idb.deleteDatabase('firestore/[DEFAULT]/'+pid+'/main');r.onsuccess=()=>{try{st.removeItem('kinn-wipe-pending');}catch(e){}};}catch(e){return false;}
   return true;
 }
-function wipeLocal(st){
+function wipeLocal(st,all){
   st=st||(typeof localStorage!=='undefined'?localStorage:null); if(!st) return;
-  try{const ks=[];for(let i=0;i<st.length;i++){const k=st.key(i);if(k&&k.startsWith('kinn-')&&!keepLs(k))ks.push(k);}ks.forEach(k=>st.removeItem(k));}catch(e){}
+  try{const ks=[];for(let i=0;i<st.length;i++){const k=st.key(i);if(k&&k.startsWith('kinn-')&&!keepLs(k,all))ks.push(k);}ks.forEach(k=>st.removeItem(k));}catch(e){}
   try{sessionStorage.removeItem('kinn-add');}catch(e){}
 }
 async function deleteAccount(pw,onStep){
@@ -1171,7 +1190,7 @@ async function deleteAccount(pw,onStep){
     await fb.del('users/'+uid);
     ls.del('kinn-was-in');
     await fb.deleteAuthUser();
-    ls.set('kinn-wipe-pending','1'); wipeLocal();
+    ls.set('kinn-wipe-pending','1'); wipeLocal(null,true);
     await fb.clearCache();
     deleting=false;
     return {ok:true};
@@ -2312,7 +2331,7 @@ async function onActClick(e){
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
   if(a==='resend'){try{await fb.resendVerify();view.authMsg='Sent again. It can take a minute to arrive. Check Spam too.';view.authOk=true;}catch(err){view.authMsg=authError(err);view.authOk=false;}render();return;}
-  if(a==='signout'){await signOut();return;}
+  if(a==='signout'){await safeSignOut();return;}
   if(a==='suspexport'){try{social.chats=await fb.list('chats',{where:[['members','array-contains',U.uid]]});}catch(e){} await exportData();return;} // v4.0.0-alpha.8
   if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
@@ -2641,7 +2660,7 @@ P2.init({renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render
   headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners()});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
-P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
+P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
   online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,getInstallEvt:()=>installEvt,installNow,targets,bmiOf,minHealthyKg,myName,badName,isAdminUser,
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});

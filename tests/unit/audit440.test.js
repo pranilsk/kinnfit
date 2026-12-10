@@ -16,8 +16,8 @@ function lift(text, head) {
 const app = src('app.js');
 
 test('client 4: sign-out wipes every personal kinn- key but keeps device settings', () => {
-  const keep = /const KEEP_LS=\[[^\]]*\];/.exec(app)[0] + '\n' + /const keepLs=[^\n]*/.exec(app)[0];
-  const code = keep + '\n' + lift(app, 'function wipeLocal(st){') + '\nwipeLocal(store);';
+  const keep = /const KEEP_LS=\[[^\]]*\];/.exec(app)[0] + '\n' + /const KEEP_LS_RE=[^\n]*/.exec(app)[0] + '\n' + /const keepLs=[^\n]*/.exec(app)[0];
+  const code = keep + '\n' + lift(app, 'function wipeLocal(st,all){') + '\nwipeLocal(store);';
   const m = new Map([['kinn-hcenter', '{"lat":1}'], ['kinn-pst', 'x'], ['kinn-feedc-abc', '[]'], ['kinn-run-abc', '{}'], ['kinn-prefill-email', 'a@b.c'],
     ['kinn-read-chat1', '1'], ['kinn-theme', 'dark'], ['kinn-rest-sound', '0'], ['other-app', 'stay'],
     ['kinn-share-purge-abc', '1'], ['kinn-auth-next', 'signup'], ['kinn-u18-until', '9'], ['kinn-wipe-pending', '1']]);
@@ -26,8 +26,56 @@ test('client 4: sign-out wipes every personal kinn- key but keeps device setting
   // kept: device settings, the under-18 lock, the change-email hand-over (address removed once sign-up succeeds), a partner-share clear to retry, the wipe mark
   assert.deepEqual([...m.keys()].sort(), ['kinn-auth-next', 'kinn-prefill-email', 'kinn-rest-sound', 'kinn-share-purge-abc', 'kinn-theme', 'kinn-u18-until', 'kinn-wipe-pending', 'other-app']);
   // sign-out (twice), account deletion and a sign-out from another tab all wipe, and leave the wipe-pending mark
-  assert.ok((app.match(/wipeLocal\(\);/g) || []).length >= 4);
+  assert.ok((app.match(/wipeLocal\(\);/g) || []).length >= 3 && /wipeLocal\(null,true\);/.test(app));
   assert.match(lift(app, 'async function signOut(){'), /ls\.set\('kinn-wipe-pending','1'\); wipeLocal\(\);/);
+});
+
+// Owner, 10 Dec 2026: logging out must never lose data that exists nowhere else.
+const UID = 'Ab12Cd34Ef56Gh78Ij90Kl12Mn34';
+function wipeWith(keys, all) {
+  const keep = /const KEEP_LS=\[[^\]]*\];/.exec(app)[0] + '\n' + /const KEEP_LS_RE=[^\n]*/.exec(app)[0] + '\n' + /const keepLs=[^\n]*/.exec(app)[0];
+  const code = keep + '\n' + lift(app, 'function wipeLocal(st,all){') + '\nwipeLocal(store,' + (all ? 'true' : 'false') + ');';
+  const m = new Map(keys.map(k => [k, 'x']));
+  const store = { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, removeItem: (k) => m.delete(k) };
+  vm.runInNewContext(code, { store, localStorage: store, sessionStorage: { removeItem() {} } });
+  return [...m.keys()].sort();
+}
+const ONLY_HERE = ['kinn-tracker-v1', 'kinn-imported-' + UID, 'kinn-run-' + UID, 'kinn-wk-' + UID, 'kinn-workout-' + UID + '-2026-12-10'];
+
+test('log-out keeps the pre-account log and a run or workout still in progress', () => {
+  const left = wipeWith([...ONLY_HERE, 'kinn-hcenter', 'kinn-runkind', 'kinn-feedc-' + UID, 'kinn-theme'], false);
+  assert.deepEqual(left, [...ONLY_HERE, 'kinn-theme'].sort());
+});
+
+test('account deletion still removes them, keeping only device settings', () => {
+  const left = wipeWith([...ONLY_HERE, 'kinn-hcenter', 'kinn-theme', 'kinn-share-purge-' + UID], true);
+  assert.deepEqual(left, ['kinn-share-purge-' + UID, 'kinn-theme']);
+  assert.match(lift(app, 'async function deleteAccount('), /wipeLocal\(null,true\)/);
+});
+
+async function runSafe(pend, answer) {
+  const calls = [];
+  const code = lift(app, 'function unsyncedMsg(n,isOnline){') + '\n' + lift(app, 'async function safeSignOut(){') + '\nthis.go=safeSignOut;';
+  const ctx = { pendingWrites: pend, online: false, showBlocker: () => {}, hideBlocker: () => {}, waitPending: async () => {},
+    confirmDialog: async (o) => { calls.push(o); return answer; }, signOut: async () => { calls.push('out'); } };
+  vm.runInNewContext(code, ctx);
+  const r = await ctx.go();
+  return { r, calls };
+}
+
+test('log-out with changes not yet in the cloud warns, and staying logged in keeps them', async () => {
+  const stay = await runSafe(2, false);
+  assert.equal(stay.r, false); assert.equal(stay.calls.length, 1);
+  assert.match(stay.calls[0].body, /2 changes haven.t reached the cloud yet because you.re offline/);
+  const go = await runSafe(1, true);
+  assert.deepEqual(go.calls.slice(1), ['out']);
+  const clean = await runSafe(0, false);
+  assert.deepEqual(clean.calls, ['out']);
+  // every Log out button goes through the warning
+  assert.match(app, /if\(a==='signout'\)\{await safeSignOut\(\);return;\}/);
+  const p1 = src('ui4/p1.js');
+  assert.match(p1, /case 'rclogout': return A\.safeSignOut\(\);/);
+  assert.match(lift(p1, 'async function doLogout(){'), /A\.safeSignOut\(\)/);
 });
 
 test('security review: the next start deletes Firestore\'s offline copy when a sign-out left the mark, and only then', () => {
