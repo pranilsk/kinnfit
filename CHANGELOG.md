@@ -11,7 +11,7 @@ Rules publish needed: no. Push Worker deploy needed: no.
 - With "Reduce motion" on, nothing moves: the highlight and the bar stay still.
 
 ### Technical
-- New `ui4/core/tap.js`: `initTap` adds `is-tap` on `pointerdown` (capture, passive) and removes it two animation frames after `pointerup` (at least 180 ms), so it stays through the redraw the tap causes; scroll and `pointercancel` clear it. `trackBusy(el, promise)` adds `is-busy`/`aria-busy` and shows `#kf-busy` when the tap's work runs longer than 250 ms.
+- New `ui4/core/tap.js`: `initTap` adds `is-tap` on `pointerdown` (capture, passive) and removes it two animation frames after `pointerup` (at least 180 ms), so it stays through the redraw the tap causes (`morph` keeps `is-tap`/`is-busy` on kept nodes), never longer than 1.5 s; a finger scroll and `pointercancel` clear it. Not on backdrops, form fields, the crop canvas, story tap zones, hold buttons or the camera shutter. `trackBusy(el, promise)` adds `is-busy`/`aria-busy` and shows `#kf-busy` when the tap's work runs longer than 250 ms, except while the app waits for the person (a confirm dialog, share sheet, install or notification prompt). Failing taps still log to the console.
 - `app.js`: the `[data-act]` click handler is now `onActClick`; its result (and `P1`-`P4` `click`'s, now returned) goes to `trackBusy`. Nothing about what a tap does or when it runs changed.
 - Styles at the end of `style.css` (inset-shadow tint follows each button's shape and colour in light and dark).
 - Tests: `tests/unit/tap431.test.js`.
