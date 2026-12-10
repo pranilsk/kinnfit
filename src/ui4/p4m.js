@@ -1,6 +1,7 @@
 // KinnFit 4.0 P4 Chats (F8): the chat list, 1-to-1 and group conversations, group invites and management, and plans.
 // Screens register into p4x.js (REG) and draw through core/pages.js. The conversation page patches only its message list while messages arrive,
 // so the text being typed is never lost (LC-21).
+import {morph} from './core/morph.js'; // speed 1.3: lists change in place
 import * as PG from './core/pages.js';
 import {icon} from './icons.js';
 import {esc, today, short} from './core/format.js';
@@ -30,7 +31,7 @@ function chatRow(c) {
   const who = c.lastBy === me ? 'You: ' : (c.type === 'group' && c.lastBy ? (c.members.includes(c.lastBy) ? first(A().memberName(c, c.lastBy)) : 'Former member') + ': ' : '');
   const t = titleOf(c);
   const lead = c.type === 'group' ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t[0] || 'G').toUpperCase())}</span>` : face(otherOf(c), 44, t);
-  return `<button type="button" class="k-row is-link k4-chatrow${unread ? ' is-unread' : ''}" ${act('openchat', { id: c.id })}>${lead}<span class="k-row-main"><b>${esc(t)}</b><small>${c.lastText ? esc(who + C.clip(c.lastText, 60)) : 'No messages yet'}</small></span>
+  return `<button type="button" class="k-row is-link k4-chatrow${unread ? ' is-unread' : ''}" data-key="c:${esc(c.id)}" ${act('openchat', { id: c.id })}>${lead}<span class="k-row-main"><b>${esc(t)}</b><small>${c.lastText ? esc(who + C.clip(c.lastText, 60)) : 'No messages yet'}</small></span>
     <span class="k4-meta">${esc(A().timeLabel(c.lastAt))}${muted ? `<span class="k4-muted" aria-label="Muted">${icon('volume', 14)}</span>` : unread ? '<span class="k4-dot" aria-label="Unread"></span>' : ''}</span></button>`;
 }
 function inviteStrip() {
@@ -193,12 +194,12 @@ function msgsHTML() {
   let out = ch.more ? `<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto k4-more" ${act('moremsgs')}>Load earlier messages</button>` : '', day = '';
   list.forEach((m, i) => {
     const key = m.at ? require_dayKey(m.at) : today();
-    if (key !== day) { day = key; out += `<div class="k4-day">${key === today() ? 'Today' : short(key)}</div>`; }
+    if (key !== day) { day = key; out += `<div class="k4-day" data-key="d:${key}">${key === today() ? 'Today' : short(key)}</div>`; }
     const mine = m.from === me, prev = list[i - 1];
     if (C.collapsedMsg(m, me, blocked())) { out += `<div class="k4-msg"><button type="button" class="k4-collapsed" ${act('showblocked', { id: m.id })}>${ch.shown['b' + m.id] ? '' : 'Message from someone you blocked. <u>Show</u>'}</button>${ch.shown['b' + m.id] ? bubble(m, c, false) : ''}</div>`; return; }
     const showName = c.type === 'group' && !mine && (!prev || prev.from !== m.from);
     const nmx = c.members.includes(m.from) ? A().memberName(c, m.from) : 'Former member';
-    out += `<div class="k4-msg ${mine ? 'mine' : 'theirs'}">${showName ? `<span class="k4-from">${esc(nmx)}</span>` : ''}${bubble(m, c, mine)}${reactionsHTML(m)}${statusHTML(m, mine)}</div>`;
+    out += `<div class="k4-msg ${mine ? 'mine' : 'theirs'}" data-key="m:${esc(m.id)}">${showName ? `<span class="k4-from">${esc(nmx)}</span>` : ''}${bubble(m, c, mine)}${reactionsHTML(m)}${statusHTML(m, mine)}</div>`;
   });
   return out;
 }
@@ -206,7 +207,7 @@ const require_dayKey = ms => { const x = new Date(ms); return x.getFullYear() + 
 function bubble(m, c, mine) {
   const ch = st.ch, q = m.rt ? `<span class="k4-quote"><b>${esc(first(m.rf === U().uid ? 'You' : (c.members.includes(m.rf) ? A().memberName(c, m.rf) : 'Someone')))}</b> ${esc(m.rt)}</span>` : '';
   let body = '';
-  if (m.photo) body = mine || ch.shown[m.id] ? `<img class="k4-img" src="${pic(m.photo)}" alt="Photo" draggable="false">` : `<span class="k4-photo-blur" ${act('reveal', { id: m.id })} role="button" tabindex="0">${icon('eye', 22)}<span>Tap to view</span></span>`;
+  if (m.photo) body = mine || ch.shown[m.id] ? `<img class="k4-img" src="${pic(m.photo)}" alt="Photo" decoding="async" draggable="false">` : `<span class="k4-photo-blur" ${act('reveal', { id: m.id })} role="button" tabindex="0">${icon('eye', 22)}<span>Tap to view</span></span>`;
   else body = esc(mine ? m.text : A().maskBad(m.text));
   return `<button type="button" class="k4-bub${mine ? ' mine' : ''}" ${act('msg', { id: m.id })} aria-label="${esc((mine ? 'You' : A().memberName(c, m.from)) + ': ' + (m.photo ? 'photo' : C.clip(m.text, 80)) + '. Message actions')}">${q}${body}<span class="k4-t">${esc(tnow(m.at))}</span></button>`;
 }
@@ -224,9 +225,9 @@ function statusHTML(m, mine) {
 }
 function patchMsgs() {
   const el = document.getElementById('kcmsgs'); if (!el || !st.ch) return;
-  const stick = st.ch.stick; el.innerHTML = msgsHTML(); if (stick) el.scrollTop = el.scrollHeight;
+  const stick = st.ch.stick; morph(el, msgsHTML()); if (stick) el.scrollTop = el.scrollHeight;
 }
-function patchPlans() { const el = document.getElementById('kcplans'); if (el) el.innerHTML = plansHTML(); if (st.sheet || top() && top().p !== 'chat') draw(); }
+function patchPlans() { const el = document.getElementById('kcplans'); if (el) morph(el, plansHTML()); if (st.sheet || top() && top().p !== 'chat') draw(); }
 function plansHTML() {
   const ch = st.ch; if (!ch) return ''; const c = chatDoc(ch.id); if (!c) return '';
   let out = '';

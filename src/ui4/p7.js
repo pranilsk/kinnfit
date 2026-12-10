@@ -1,5 +1,6 @@
 // KinnFit 4.0 P7 controller, part 1 (people): Safety centre (F13-07), the report flow (F13-01 to F13-03), My reports and a report's status timeline (F13-04, F13-05),
 // and the Privacy checkup. The owner's queue is in p7o.js, data in p7x.js, pure logic in safety.js. app.js calls init(api) once.
+import {morph} from './core/morph.js'; // speed 1.3: lists change in place
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
@@ -47,7 +48,7 @@ function reportSent(s) {
 REG.sheets.report = s => (s.sent ? reportSent(s) : reportForm(s));
 REG.inputs.rreason = v => {
   if (st.sheet) st.sheet.reason = v;
-  const w = document.getElementById('kcurgent'); if (w) w.innerHTML = urgentHTML(v);
+  const w = document.getElementById('kcurgent'); if (w) morph(w, urgentHTML(v));
 };
 REG.clicks.sendreport = async () => {
   const s = st.sheet; if (!s || s.busy || s.sent) return;

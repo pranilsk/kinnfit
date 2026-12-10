@@ -20,11 +20,12 @@ import * as SF from './ui4/safety.js';
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
+import {isOpen as pageOpen,onClose as onPageClose} from './ui4/core/pages.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.2.10';
+const VERSION = '4.3.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -477,7 +478,7 @@ function startListeners(){
     const pd=social.partnerDoc||social.partnerOut||social.partnerReq, po=pd&&pd.members.find(m=>m!==U.uid); if(po&&prevF.includes(po)&&!social.friends.includes(po)) fb.del('partners/'+pd.id).catch(()=>{});
     refreshPubs(true); loadFeed(true);
   },err));
-  unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();render();},err));
+  unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();renderSoon();},err));
   watchNotifs();
   unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
   setTimeout(()=>{try{P2.cleanCity(false);}catch(e){}},4000); // v2 E6: delete my Discover copies whose 30 days are up
@@ -485,21 +486,21 @@ function startListeners(){
   unsubs.push(P7.start()); // v4.0.0-alpha.8: checks suspended/{me} again at most every 20 minutes while the app is open
   unsubs.push(P6.start()); // v4.0.0-alpha.7: challenges (invites), alert reminders, and the Alerts settings live in ui4/p6*.js
   watchPartner();
-  unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();render();},err));
+  unsubs.push(fb.watch('requests',{where:[['from','==',U.uid]]},rows=>{social.reqOut=rows;autoMatchRequests();renderSoon();},err));
   unsubs.push(fb.watch('chats',{where:[['members','array-contains',U.uid]]},rows=>{
     social.chats=rows.sort((a,b)=>(b.lastAt||0)-(a.lastAt||0));
-    render(); refreshAllPlans(false);
+    renderSoon(); refreshAllPlans(false);
   },err));
   // Changes made on your other phone or tab show up here too.
   unsubs.push(fb.watch(`users/${U.uid}/days`,{idFrom:addDays(today(),-2)},rows=>{
-    if(deleting) return; const ch=daysChanged(rows); if(dayFirst||ch){dayFirst=false;render();}
+    if(deleting) return; const ch=daysChanged(rows); if(dayFirst||ch){dayFirst=false;renderSoon();}
   },err));
-  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))render();userFirst=false;},err));
+  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))renderSoon();userFirst=false;},err));
 }
 let notifLimit=60;
 function watchNotifs(){
   if(social.notifUnsub){try{social.notifUnsub();}catch(e){}}
-  social.notifUnsub=fb.watch(`notifs/${U.uid}/items`,{orderBy:['at','desc'],limit:notifLimit},rows=>{social.notifs=rows;render();},e=>console.warn(e));
+  social.notifUnsub=fb.watch(`notifs/${U.uid}/items`,{orderBy:['at','desc'],limit:notifLimit},rows=>{social.notifs=rows;renderSoon();},e=>console.warn(e));
   unsubs.push(social.notifUnsub);
 }
 // Two people who add each other at the same moment become friends straight away.
@@ -512,17 +513,28 @@ async function autoMatchRequests(){
   // A request to someone who is already a friend is left over: tidy it up.
   social.reqOut.filter(o=>social.friends.includes(o.to)).forEach(o=>fb.del(`requests/${U.uid}_${o.to}`).catch(()=>{}));
 }
+// Speed 5.3: a friend's public card is read again only when it is older than 5 minutes (a new friend is read at once),
+// at most 6 reads at a time. It used to read every friend's card each time the friends list changed.
+const pubAt={}, PUB_MS=300000;
+async function pool(items,n,fn){let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const x=items[i++];await fn(x);}}));}
 async function refreshPubs(force){
   if(!force && Date.now()-social.pubsAt<60000) return;
   social.pubsAt=Date.now();
-  const ids=[...new Set(social.friends.concat(social.reqOut.map(r=>r.to)))];
-  await Promise.all(ids.map(async id=>{try{const p=await fb.get('public/'+id);if(p)social.pubs[id]=p;}catch(e){}}));
-  render();
+  const now=Date.now(), ids=[...new Set(social.friends.concat(social.reqOut.map(r=>r.to)))].filter(id=>!social.pubs[id]||!pubAt[id]||now-pubAt[id]>PUB_MS);
+  if(!ids.length) return;
+  await pool(ids,6,async id=>{try{const p=await fb.get('public/'+id);pubAt[id]=Date.now();if(p)social.pubs[id]=p;}catch(e){if(e&&/permission/i.test(e.code||e.message||'')){delete social.pubs[id];delete pubAt[id];}}}); // a card you may no longer read goes
+  renderSoon();
 }
 
 // ---------------- calculations ----------------
-function foodOf(id){return FOODS.find(f=>f.id===id)||S.custom.find(f=>f.id===id);}
-function dayTotals(k){const t={kcal:0,p:0,c:0,f:0};(S.food[k]||[]).forEach(e=>{const f=foodOf(e.food);if(!f)return;t.kcal+=f.kcal*e.qty;t.p+=f.p*e.qty;t.c+=f.c*e.qty;t.f+=f.f*e.qty;});return t;}
+// Speed 2.1: during one redraw the logs cannot change (saves wait until it is over), so each scan of the history runs
+// once per redraw and is reused: food lookups, day totals, exercise history, week minutes, the latest workout day.
+// Outside a redraw every helper reads the logs directly, exactly as before (nothing can go stale between redraws).
+let rgen=0, rcGen=-1, rc=null, rcS=null;
+function rmemo(k,fn){ if(!inRender) return fn(); if(rcGen!==rgen||rcS!==S){rc=new Map();rcGen=rgen;rcS=S;} if(!rc.has(k)) rc.set(k,fn()); return rc.get(k); }
+function foodOf(id){ if(!inRender) return FOODS.find(f=>f.id===id)||S.custom.find(f=>f.id===id); const m=rmemo('foods',()=>{const x=new Map();FOODS.forEach(f=>{if(!x.has(f.id))x.set(f.id,f);});S.custom.forEach(f=>{if(!x.has(f.id))x.set(f.id,f);});return x;}); return m.get(id); }
+function dayTotals(k){return {...rmemo('dt'+k,()=>dayTotalsNow(k))};}
+function dayTotalsNow(k){const t={kcal:0,p:0,c:0,f:0};(S.food[k]||[]).forEach(e=>{const f=foodOf(e.food);if(!f)return;t.kcal+=f.kcal*e.qty;t.p+=f.p*e.qty;t.c+=f.c*e.qty;t.f+=f.f*e.qty;});return t;}
 function bmr(p){return 10*p.weight+6.25*p.height-5*p.age+(p.sex==='f'?-161:p.sex==='x'?-78:5);}
 function avg7(k){let s=0,c=0;for(let i=0;i<7;i++){const w=S.weights[addDays(k,-i)];if(w){s+=w;c++;}}return c?s/c:null;}
 function realBurn(){
@@ -569,7 +581,8 @@ function kcalLeft(T,d){
   if(d.kcal<=T.kHi) return 'You’re in your range for today 👍';
   return 'Over by '+fmt(d.kcal-T.kHi)+' kcal. No stress, tomorrow is a new day.';
 }
-function exHistory(id){
+function exHistory(id){return rmemo('ex'+id,()=>exHistoryNow(id)).slice();}
+function exHistoryNow(id){
   const ex=exOf(id)||{kind:'bb'};
   return S.sessions.filter(s=>s.sets.some(x=>x.ex===id)).map(s=>{const sets=s.sets.filter(x=>x.ex===id);const bw=bwMode(ex,sets);return {date:s.date,bw:bw,best:bw?Math.max(...sets.map(x=>x.r)):Math.max(...sets.map(x=>e1rm(x.w,x.r))),sets:sets};});
 }
@@ -587,7 +600,8 @@ function nextFor(ex){
   if(!w&&ex.kind!=='bw') return {w:startW(ex),r:ex.lo,text:'Next time: add the weight you use, like '+startW(ex)+' kg × '+ex.lo};
   return {w:w,r:r,text:'Next time: '+(w?w+' kg × ':'bodyweight × ')+r+u+' on every set'};
 }
-function weekMinutes(){
+function weekMinutes(){return rmemo('wm',weekMinutesNow);}
+function weekMinutesNow(){
   const from=addDays(today(),-6); let m=0;
   S.sessions.forEach(s=>{if(s.date>=from) m+=s.sets.length*3;});
   S.acts.forEach(a=>{if(a.date>=from) m+=a.min;});
@@ -967,11 +981,16 @@ function sheetHTML(){
 }
 // Sheets: focus moves in when one opens and returns to the opener when it closes (WCAG 2.4.3).
 let layerOpener=null;
+// What makes a sheet "the same sheet": its kind plus the post or person it is about.
+let lastLayer='';
+function layerKey(){const s=view.sheet;if(s)return [s.type,s.uid||'',s.id||'',s.chat||'',s.step||'',s.page||''].join('|');return view.hmenu?'hmenu':view.fmenu?'fmenu':'';}
 function renderLayer(){
   const L=$('#layer'), had=!!L.firstElementChild;
-  // v4.2.5: an open post is updated in place (its forms use document-level handlers), so sending a comment does not
-  // redraw the photo or drop the keyboard. Every other sheet is drawn fresh as before.
-  const html=sheetHTML(); const pf=L.querySelector('form.k-composer[data-uid]'),pt=view.sheet&&view.sheet.type,same=had&&(pt==='k2post'&&L.querySelector('.k-postpage')&&html.indexOf('k-postpage')>0||pt==='cmts'&&L.querySelector('.k-cmtsheet')&&html.indexOf('k-cmtsheet')>0);if(same&&pf&&pf.dataset.uid===view.sheet.uid&&pf.dataset.id===view.sheet.id){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
+  // Speed 1.2 (was v4.2.5 for posts and comments only): an open sheet whose kind did not change is updated in place, so
+  // typing, scroll and photos stay. A new sheet, a different kind, another post, or the photo crop is drawn fresh.
+  const html=sheetHTML(), key=layerKey();
+  if(had&&html&&key&&key===lastLayer&&view.sheet&&view.sheet.type!=='avcrop'){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
+  lastLayer=html?key:'';;
   bindLayerForms();
   // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
   // the sheet layer goes on top of it and the page waits behind until the sheet closes.
@@ -1423,10 +1442,13 @@ function starterEndCard(L){
   return `<section class="card" aria-label="Starter challenge finished"><h2 style="font-size:17px">Your starter challenge has ended</h2><span style="font-weight:700">You finished ${L.tasks} of ${STARTER.length} tasks in ${STARTER_DAYS} days${L.tasks>=12?' 🎉':''}.</span>
     <span class="small-note">${L.tasks>=STARTER.length-2?'Brilliant start.':'The ones you did are the habits that stick. Keep going with your crew.'}</span><button class="chip" data-act="starterend" style="align-self:flex-start">OK</button></section>`;
 }
+// Speed 2.2: drawing never saves. After each redraw (outside drawing) the app checks the starter challenge and XP once.
+function starterCheck(){const L=starterLive(); if(!L||!L.all||L.ch.done) return; L.ch.done=today();saveUser({challenge:L.ch});postEvent('starter','starter','finished the starter challenge 🎉');setTimeout(()=>{toast('🎉 Starter challenge complete! You’ve used everything KinnFit does.');confetti();},300);}
+let afterT=0;
+function afterDraw(){ afterT=0; if(view.screen!=='app'||!S.profile) return; try{starterCheck();}catch(e){console.warn('starter',e);} try{P6.syncXp();}catch(e){console.warn('xp',e);} }
 function starterCard(){
   const L=starterLive(); if(!L) return '';
-  if(L.all&&!L.ch.done){L.ch.done=today();saveUser({challenge:L.ch});postEvent('starter','starter','finished the starter challenge 🎉');setTimeout(()=>{toast('🎉 Starter challenge complete! You’ve used everything KinnFit does.');confetti();},300);}
-  if(L.all&&L.ch.done!==today()) return '';
+  if(L.all&&L.ch.done!==today()&&L.ch.done) return '';
   if(!L.all&&L.dayN>STARTER_DAYS) return starterEndCard(L);
   const seg=view.stSeg||(STARTER_GROUPS.find(g=>L.rows.some(r=>r.t[1]===g[0]&&r.n<STARTER_N))||STARTER_GROUPS[0])[0];
   const next=L.rows.find(r=>r.t[1]===seg&&r.n<STARTER_N);
@@ -1480,7 +1502,7 @@ async function loadAreas(force){
   if(!U||(!force&&Date.now()-areasAt<600000)) return; areasAt=Date.now();
   const wk=weekKey(), out=[];
   await Promise.all(AREAS.map(async a=>{try{const d=await fb.get('areas/'+a[0].replace(/[^A-Za-z]/g,'')+'_'+wk);if(d)out.push({name:a[0],w:d.w||0,m:d.m||0});}catch(e){}}));
-  social.areas=out.sort((a,b)=>b.w-a.w); render();
+  social.areas=out.sort((a,b)=>b.w-a.w); renderSoon();
 }
 // ---------------- Club: host or join a meet-up near you ----------------
 // A Club is a public meet-up (run, walk, gym, yoga…) at a public place. Anyone signed in can find Clubs
@@ -1860,7 +1882,8 @@ function crewLeaderboard(){
 }
 
 // ================= inactivity: last-workout helpers + in-app comeback =================
-function lastWorkoutDay(){
+function lastWorkoutDay(){return rmemo('lwd',lastWorkoutDayNow);}
+function lastWorkoutDayNow(){
   let d='';
   (S.sessions||[]).forEach(x=>{if(x.sets&&x.sets.length&&x.date>d)d=x.date;});
   (S.acts||[]).forEach(a=>{if(a.date>d)d=a.date;});
@@ -1978,6 +2001,8 @@ function normTab(){
   else if(t==='clubs'){view.tab='people';view.clubSeg='clubs';}
   else if(t==='kin'){view.tab=view.kinSeg==='chats'?'chats':view.kinSeg==='feed'?'home':'friends';normTab();}
 }
+// Speed 5.1: entering a tab uses the loaders' own short caches (30 s); a forced reload is kept for your own post or
+// delete, a notification you open, and pull-to-refresh.
 function onTabEnter(){
   if(view.tab==='home'){loadFeed(false);refreshAllPlans(false);refreshPubs(false);loadHuddles(false);}
   else if(view.tab==='people'&&view.clubSeg==='crew'){refreshPubs(false);loadAreas(false);}
@@ -1985,8 +2010,8 @@ function onTabEnter(){
   else if(view.tab==='friends'){refreshPubs(false);loadAreas(false);}
   else if(view.tab==='admin') loadAdmin();
   else if(view.tab==='alerts'){bumpC('alerts',true);} /* v4.0.0-alpha.7 (F11): opening Alerts marks nothing read; only the alerts you open, or Mark all read */
-  else if(view.tab==='couple') loadPartner(true);
-  else if(view.tab==='me'||(view.tab==='track'&&view.trackSeg==='progress')) loadMyEvents(true);
+  else if(view.tab==='couple') loadPartner(false);
+  else if(view.tab==='me'||(view.tab==='track'&&view.trackSeg==='progress')) loadMyEvents(false);
 }
 
 // ---------------- my posts: reactions and views ----------------
@@ -1996,7 +2021,7 @@ async function loadMyEvents(force){
   try{const rows=await fb.list(`public/${U.uid}/events`,{orderBy:['at','desc'],limit:60});social.myEv={};rows.forEach(r=>social.myEv[r.id]=r);P2.healAud(rows);
     // Achievement photos now stay forever on your profile (until you delete the achievement).
     // The Kin stories row still only shows them for 24h; that's handled by storyGroups, not by dropping the photo.
-    render();}catch(e){}
+    renderSoon();}catch(e){}
 }
 function rxKeys(){const out=[];Object.values(social.myEv||{}).forEach(ev=>{const rx=ev.reactions||{};Object.keys(rx).forEach(u=>{if(u!==U.uid&&rx[u])out.push(ev.id+'|'+u+'|'+rx[u]);});});return out;}
 // ---------------- 24-hour stories (achievements) ----------------
@@ -2074,9 +2099,11 @@ async function loadPartner(force){
     rows.forEach(r=>{const k=r.id;if(r.food&&r.food.length)P.food[k]=r.food;if(r.weight!=null)P.weights[k]=r.weight;if(r.sets&&r.sets.length)P.sessions.push({date:k,sets:r.sets});(r.acts||[]).forEach(a=>P.acts.push({date:k,kind:a.kind,min:a.min}));if(r.water)P.water[k]=Number(r.water)||0;if(r.sleep!=null)P.sleep[k]=Number(r.sleep)||0;});
     P.sessions.sort((a,b)=>a.date<b.date?-1:1); Object.assign(P,P6.partnerExtras(u,rows)); social.partnerData=P; social.partnerErr=null;
   }catch(e){social.partnerErr=(e&&e.code)||'error';}
-  render();
+  renderSoon();
 }
-function withData(D,fn){const keep=S;S=Object.assign({},keep,D,{blocked:keep.blocked});try{return fn();}finally{S=keep;}}
+// v4.3.0 (review): someone else's data is read with every per-redraw cache switched off (rmemo, actDays), so the partner
+// column can never show your own numbers; your caches are untouched and come back after.
+function withData(D,fn){const keep=S,ir=inRender,ai=actIdx;S=Object.assign({},keep,D,{blocked:keep.blocked});inRender=0;actIdx=null;try{return fn();}finally{S=keep;inRender=ir;actIdx=ai;}}
 function daySummary(){
   const T=S.profile?targets():null, d=dayTotals(today()), sess=S.sessions.find(s=>s.date===today());
   return {T:T, kcal:d.kcal, p:d.p, sets:sess?sess.sets.length:0, mins:weekMinutes(), water:(S.water||{})[today()]||0, sleep:(S.sleep||{})[today()], w7:avg7(today()), streak:activity().streak, active:activeOn(today())};
@@ -2131,8 +2158,19 @@ function setHTML(el,html){
 }
 // Changes the redraw itself makes after drawing (saved field text, the map, focus marks) are part of the redraw, not outside edits.
 function settleHTML(el){ if(el&&el.__mo){ el.__mo.takeRecords(); el.__dirty=false; } }
+// Speed 1.7: while a full-screen page (Food, Gym, Run, Chats) covers the main screen, the main screen is not rebuilt;
+// it is redrawn once when the page closes. The Chats page still gets its own update check (P4.onRender).
+let pendingMain=false, soon=0, soonLayer=0;
 function render(){ inRender++; actIdx=null; try{ renderNow(); } finally { inRender--; actIdx=null; } }
+onPageClose(()=>{ if(pendingMain) render(); });
+// Speed 1.4: data that arrives from the database (listeners, loaders) asks for one redraw in the next frame, so several
+// arrivals together cost one redraw. Taps still call render() straight away (the code after them reads the screen).
+function renderSoon(){ if(soon) return; soon=requestAnimationFrame(()=>{ soon=0; render(); }); }
+function renderLayerSoon(){ if(soonLayer) return; soonLayer=requestAnimationFrame(()=>{ soonLayer=0; renderLayer(); }); }
 function renderNow(){
+  rgen++; // a new redraw: the per-redraw caches (rmemo) start empty
+  if(view.screen==='app'&&pageOpen()){ pendingMain=true; try{P4.onRender();}catch(e){console.warn('p4',e);} if(!afterT) afterT=setTimeout(afterDraw,0); return; }
+  pendingMain=false;
   applyTheme(); normTab();
   const app=$('#app'), snap=captureInputs(app), tabs=$('#tabs');
   if(view.screen==='app'){
@@ -2156,12 +2194,15 @@ function renderNow(){
   try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':'clubs')):view.tab):'';}catch(e){}
   settleHTML(app); settleHTML(tabs);
   if(view.screen==='app') setTimeout(watchSeen,60);
+  if(view.screen==='app'&&!afterT) afterT=setTimeout(afterDraw,0);
 }
 
 // ---------------- forms ----------------
+// Speed 1.2: sheets are updated in place, so a form can survive a redraw. Each listener is added once per element
+// (a property on the element, which morph leaves alone), never again on the next redraw.
 function bindLayerForms(){
   if(view.sheet&&view.sheet.type==='avcrop'){ initCrop(); }
-  const wf=$('#winform'); if(wf){wf.addEventListener('submit',async e=>{e.preventDefault();readWinForm();const s=view.sheet,t=s.wtype||'',err=$('#winerr');
+  const wf=$('#winform'); if(wf&&!wf._kb){wf._kb=1;wf.addEventListener('submit',async e=>{e.preventDefault();readWinForm();const s=view.sheet,t=s.wtype||'',err=$('#winerr');
     const hasPhoto=typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/', note=(s.note||'').trim().slice(0,80), ach=s.showAch&&t;
     if(!hasPhoto&&!ach){ err.textContent='Add a photo, or add an achievement.'; return; }
     // The caption keeps its text when a word is filtered (inline message, nothing is cleared).
@@ -2214,8 +2255,8 @@ function bindLayerForms(){
       if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
     }});}
   // Auto-insert the colon as you type the time: 2730 -> 27:30, 13045 -> 1:30:45.
-  const wtm=$('#wtime'); if(wtm&&!wtm.dataset.fmt){wtm.dataset.fmt='1';wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}
-  const pf=$('#pform'); if(pf){pf.addEventListener('submit',e=>{e.preventDefault();
+  const wtm=$('#wtime'); if(wtm&&!wtm._kb){wtm._kb=1;wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}
+  const pf=$('#pform'); if(pf&&!pf._kb){pf._kb=1;pf.addEventListener('submit',e=>{e.preventDefault();
     const dob=$('#pdob').value; const p={name:$('#pn').value.trim().slice(0,40),dob:dob,age:dob&&validDay(dob)?ageOn(dob):NaN,sex:$('#ps').value,height:num($('#ph').value),weight:num($('#pw').value),activity:parseInt($('#pact').value,10),goal:$('#pg').value,targetWeight:num($('#ptw').value)||null,pace:(S.profile&&S.profile.goal===$('#pg').value&&S.profile.pace)||null};
     const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height, between 120 and 230 cm (4 ft 0 in to 7 ft 6 in). For example 5 ft 9 in or 175 cm.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
     const lk=$('#plink')?cleanLink($('#plink').value):'';
@@ -2223,8 +2264,8 @@ function bindLayerForms(){
     if(err){$('#perr').textContent=err;return;}
     if($('#pbio')){S.bio=cleanBio($('#pbio').value);S.link=lk;saveUser({bio:S.bio,link:S.link});}
     const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob'); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
-  const bgf=$('#bgform'); if(bgf){bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
-  const fbf=$('#fbform'); if(fbf){fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;
+  const bgf=$('#bgform'); if(bgf&&!bgf._kb){bgf._kb=1;bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
+  const fbf=$('#fbform'); if(fbf&&!fbf._kb){fbf._kb=1;fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;
     const fk='kinn-fb-'+today(),fn=+(ls.get(fk)||0);if(fn>=5){toast('Thanks! You’ve sent 5 today. Send more tomorrow.');return;}
     const b=fbf.querySelector('button');if(b.disabled)return;b.disabled=true;ls.set(fk,String(fn+1));
     try{await fb.add('feedback',{by:U.uid,email:$('#fbcontact').checked?U.email:'',type:view.sheet.kind||'Something else',text:t.slice(0,2000),version:VERSION,screen:view.tab,online:navigator.onLine,ua:navigator.userAgent.slice(0,200),at:fb.now()});
@@ -2531,7 +2572,7 @@ else{
   fb.init(CFG.firebase, CFG.appCheckKey);
   fb.onPending(onSaving);
   fb.onUser(u=>{
-    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
+    if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;ls.del('kinn-was-in');}stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();Object.keys(pubAt).forEach(k=>delete pubAt[k]);social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
     U=u; view.suspended=false;
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
@@ -2552,7 +2593,7 @@ function applyUpdate(){
   w.postMessage({type:'SKIP_WAITING'});
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
-P2.init({fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
+P2.init({renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
   av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,

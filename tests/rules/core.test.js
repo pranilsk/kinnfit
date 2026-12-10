@@ -129,6 +129,38 @@ test('v4.2.10: people you blocked cannot read your public card; you, others, the
   const owner = env.authenticatedContext('owner', { email: 'khandelwalpranil86@gmail.com', email_verified: true }).firestore();
   await assertSucceeds(getDoc(doc(owner, 'public/bob')));                // the owner reviews reported profiles even if blocked
 });
+test('v4.3.0 (R10-01): people you blocked cannot read your posts; friends, close friends and you still can', async () => {
+  await friends('bob', 'alice'); await friends('bob', 'carol');
+  await seed('public/bob/events/e1', { kind: 'win', text: 'Ran 5 km', at: 1, aud: 'crew' });
+  await seed('public/bob/close/alice', { at: 1 });
+  await seed('public/bob/events/e2', { kind: 'win', text: 'Close only', at: 2, aud: 'close' });
+  await seed('users/bob', { blocked: ['alice'] });
+  await assertFails(getDoc(doc(verified('alice'), 'public/bob/events/e1')));   // blocked friend: no crew post
+  await assertFails(getDoc(doc(verified('alice'), 'public/bob/events/e2')));   // and no close-friends post
+  await assertSucceeds(getDoc(doc(verified('carol'), 'public/bob/events/e1'))); // other friends unchanged
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/bob/events/e1')));   // the owner of the posts
+  await seed('users/bob', { blocked: [] });
+  await assertSucceeds(getDoc(doc(verified('alice'), 'public/bob/events/e2'))); // unblocked close friend sees close posts again
+});
+test('v4.3.0 (review): the feed list query is refused for a blocked friend; comments under the posts too', async () => {
+  await friends('bob', 'alice'); await friends('bob', 'carol');
+  await seed('public/bob/events/e1', { kind: 'win', text: 'Ran', at: 1, aud: 'crew' });
+  await seed('public/bob/events/e1/comments/c1', { from: 'carol', name: 'Carol', text: 'Nice', at: 1 });
+  await seed('users/bob', { blocked: ['alice'] });
+  const feed = (who) => getDocs(query(collection(verified(who), 'public/bob/events'), where('aud', '==', 'crew')));
+  await assertFails(feed('alice'));
+  await assertSucceeds(feed('carol'));
+  await assertFails(getDoc(doc(verified('alice'), 'public/bob/events/e1/comments/c1')));
+  await assertSucceeds(getDoc(doc(verified('carol'), 'public/bob/events/e1/comments/c1')));
+  await assertFails(updateDoc(doc(verified('alice'), 'public/bob/events/e1'), { nc: 1 }));
+});
+test('v4.3.0 (R10-02): a Club join name must be a real name (not "KinnFit ..." or "admin")', async () => {
+  const when = Timestamp.fromMillis(Date.now() + 864e5);
+  await seed('huddles/h9', { by: 'bob', byName: 'Bob', title: 'Run', kind: 'run', when, dur: 60, place: 'Park', lat: 12.97, lng: 77.59, cell: '51_310', fee: 0, pay: '', mode: 'open', cap: 10, women: false, going: ['bob'], names: { bob: 'Bob' }, nope: [], note: '', status: 'on', at: 1, edited: false });
+  await assertFails(updateDoc(doc(verified('carol'), 'huddles/h9'), { going: ['bob', 'carol'], names: { bob: 'Bob', carol: 'KinnFit Team' } }));
+  await assertFails(updateDoc(doc(verified('carol'), 'huddles/h9'), { going: ['bob', 'carol'], names: { bob: 'Bob', carol: 'admin' } }));
+  await assertSucceeds(updateDoc(doc(verified('carol'), 'huddles/h9'), { going: ['bob', 'carol'], names: { bob: 'Bob', carol: 'Carol' } }));
+});
 test('TS-06: you cannot send a friend request to someone you blocked', async () => {
   await seed('users/alice', { blocked: ['bob'] });
   await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), request('alice', 'bob')));

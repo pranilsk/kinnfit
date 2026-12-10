@@ -231,9 +231,22 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 ## v4.2.10 reviews (9 Dec 2026): found, not fixed in v4.2.10
 | ID | Severity | Area | Where | Problem | Fix |
 |---|---|---|---|---|---|
-| R10-01 | medium | rules | firestore.rules (public/{uid}/events read) | A public profile's posts (with photos) are still readable by someone the owner blocked; only the card is hidden since v4.2.10 | Add `&& !blockedBy(uid)` to the events read rule (one extra read per post read); rules publish |
-| R10-02 | low | rules | firestore.rules (Club join and waitlist names) | `names[me]` / `wnames[me]` are only length-checked, not `okName`, so a member can appear as "KinnFit: ..." in a Club chat push; the Club title is not okName-checked either | Add okName() to the join/waitlist name writes, or filter names in the Worker |
-| R10-03 | low | CI | .github/workflows/deploy.yml | Actions pinned by tag (`@v4`, `@v2`), not commit SHA; google-github-actions/auth runs with id-token: write | Pin to full commit SHAs with the version in a comment |
+| R10-01 | fixed 4.3.0 | rules | firestore.rules (public/{uid}/events read) | A public profile's posts (with photos) are still readable by someone the owner blocked; only the card is hidden since v4.2.10 | Add `&& !blockedBy(uid)` to the events read rule (one extra read per post read); rules publish |
+| R10-02 | fixed 4.3.0 (names; Club titles still free text) | rules | firestore.rules (Club join and waitlist names) | `names[me]` / `wnames[me]` are only length-checked, not `okName`, so a member can appear as "KinnFit: ..." in a Club chat push; the Club title is not okName-checked either | Add okName() to the join/waitlist name writes, or filter names in the Worker |
+| R10-03 | fixed 4.3.0 | CI | .github/workflows/deploy.yml | Actions pinned by tag (`@v4`, `@v2`), not commit SHA; google-github-actions/auth runs with id-token: write | Pin to full commit SHAs with the version in a comment |
 | R10-04 | low | CI | .github/workflows/deploy.yml | `npx --yes wrangler@4.172.1` is exact but not in package-lock (no integrity hash) | Add wrangler 4.172.1 to devDependencies and call `npx wrangler` |
 | R10-05 | low | push | worker/kinnfit-push/worker.js (rateOk) | The per-sender rate limit is in memory per Worker isolate, and Club chat writes have no throttle in the rules | A KV or Durable Object counter if spam shows up; v4.2.10 already stacks Club chat to one ping per 30 s |
-| R10-06 | low | test | tests/unit/fixes4210.test.js F4 | The "Keep screen on" test reads the source; it does not run the wake lock code | A small behaviour test with a stubbed navigator.wakeLock and document |
+| R10-06 | fixed 4.3.0 (tests/unit/wake43.test.js) | test | tests/unit/fixes4210.test.js F4 | The "Keep screen on" test reads the source; it does not run the wake lock code | A small behaviour test with a stubbed navigator.wakeLock and document |
+
+## 4.3.0 deferred (10 Dec 2026): speed programme items not in this release
+| ID | Area | What | Why not now |
+|---|---|---|---|
+| P4 | photos | Photos out of Firestore into R2 (`img.kinnfit.com`) | Next release; needs the owner to create the R2 bucket and custom domain first, and moves real photos |
+| P5.2 | feed | Query only friends who posted since the last load (`lastPostAt` on the public card) | Cached posts would show stale reaction and comment counts; needs a design for refreshing counts, plus a rules change |
+| P5.5 | start-up | Load the 180 older days only when needed, using a stored summary (`sum`) | Needs a new user-doc field with a rule, and streak/XP read from it; worth its own release |
+| P6.2 | database | App Check on, and `request.query.limit` in rules for lists | App Check is owner setup (reCAPTCHA key); several app listeners have no limit today, so a rules limit would break them first |
+| P6.4 | offline cache | Single-tab Firestore cache | Needs a rebuilt fb.js bundle (ADR 0001) |
+| P6.1b | push | Cloudflare Queue when more than ~500 people are due in one slot | Needs a Queue binding (owner); 25-at-a-time is enough until then |
+| P1.7b | pages | `content-visibility` on the covered main screen | Would collapse the page height and lose scroll; skipping the redraw already removes the work |
+| P7 | vitals | Real-phone INP measurement (web-vitals to a Worker) | Needs a privacy notice update and owner review |
+| SEC-430a | rules | Host update of a Club detail (`listsOk`) checks only the keys of `names`/`wnames`, not the values, so a host could set any display name for an attendee (no okName). Older than 4.3.0 | Require okName on changed values, or keep existing values unchanged |

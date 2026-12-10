@@ -42,7 +42,7 @@ test('S2: Comment on a feed card opens the sheet; tapping the post opens the ful
   assert.ok(p.includes("case 'cmts': if(st) closeStory(true); openPost(d.uid,d.id,'cmts'); return;"));
   assert.ok(p.includes("view().sheet={type:type==='cmts'?'cmts':'k2post',uid,id,ev:ev||undefined,gone:false};"));
   assert.ok(p.includes("case 'cmts': if(!s.uid) return ''; return detailHTML(s,true);"));
-  assert.ok(a.includes("pt==='cmts'&&L.querySelector('.k-cmtsheet')&&html.indexOf('k-cmtsheet')>0"), 'typing in the sheet keeps the same box (in-place update)');
+  assert.ok(a.includes("key===lastLayer&&view.sheet&&view.sheet.type!=='avcrop'){try{morph(L,html);}"), 'typing in the sheet keeps the same box (in-place update, speed 1.2)');
   assert.ok(p.includes("const sc=document.querySelector('#layer .k-cmtscroll');if(sc){sc.scrollTop=sc.scrollHeight;return;}"), 'a new comment scrolls into view');
 });
 test('S3: the sheet sits on the keyboard, and nothing shows through the see-through iPhone keyboard', () => {

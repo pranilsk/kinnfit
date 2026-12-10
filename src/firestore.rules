@@ -1,5 +1,6 @@
 rules_version = '2';
-// KinnFit security rules (v4.2.10). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.3.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.3.0: posts are hidden from people the owner blocked (R10-01); Club join and waitlist names pass okName (R10-02).
 // v4.2.10: public/{uid} can no longer be read by people its owner blocked (blockedBy); the owner (isAdmin) still can.
 // Unreleased (UI polish): the public card may carry bio (150 characters) and link (https only, 100 characters).
 // v4.1.0 (v2 reskin): persistent clubs (clubs/{owner}_{1|2|3} with private/detail, members carrying kg = the club generation, asks, invites, nope, messages);
@@ -316,9 +317,10 @@ service cloud.firestore {
       match /events/{eid} {
         function closeMember() { return exists(/databases/$(database)/documents/public/$(uid)/close/$(me())) && isFriend(uid); }
         function audSees(a) { return a == 'crew' || (a == 'close' && closeMember()); }
+        // v4.3.0 (R10-01): someone the owner blocked can no longer read their posts either (the card was already hidden).
         allow read: if verified() && (me() == uid
-          || (resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)))
-          || (resource.data.get('aud', 'crew') == 'close' && closeMember()));
+          || (resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)) && !blockedBy(uid))
+          || (resource.data.get('aud', 'crew') == 'close' && closeMember() && !blockedBy(uid)));
         allow get: if isAdmin(); // P7: the owner opens one reported post by id (never a list)
         allow create, update: if verified() && notSusp() && me() == uid
           && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud'])
@@ -334,7 +336,7 @@ service cloud.firestore {
           && (!(me() in newData().get('reactions', {})) || str(newData().reactions[me()], 8))
           && (!(me() in newData().get('seen', {})) || newData().seen[me()] is timestamp);
         // Comment count: the owner or a friend who can see the post can only add or remove 1 at a time.
-        allow update: if verified() && (me() == uid || (isFriend(uid) && audSees(resource.data.get('aud', 'crew'))))
+        allow update: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(resource.data.get('aud', 'crew'))))
           && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
           && ((newData().nc == resource.data.get('nc', 0) + 1 && notSusp()) || newData().nc == resource.data.get('nc', 0) - 1);
         allow delete: if (signedIn() && me() == uid) || isAdmin();
@@ -343,7 +345,7 @@ service cloud.firestore {
         // You can delete your own comments; the owner can delete any comment on their post.
         match /comments/{cid} {
           function parentAud() { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('aud', 'crew'); }
-          allow read: if verified() && (me() == uid || (isFriend(uid) && audSees(parentAud())));
+          allow read: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(parentAud()))); // v4.3.0: not if the owner blocked you
           allow get: if isAdmin(); // P7: one reported comment by id
           allow create: if verified() && notSusp() && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud())))
             && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()
@@ -732,7 +734,7 @@ service cloud.firestore {
             && !(me() in resource.data.going) && !(me() in resource.data.nope)
             && newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going) && me() in newData().going
             && newData().going.size() <= resource.data.cap
-            && me() in newData().names && str(newData().names[me()], 20) && womanOrAny(resource.data)
+            && me() in newData().names && str(newData().names[me()], 20) && okName(newData().names[me()]) && womanOrAny(resource.data)
             && !blockedEither(resource.data.by))
           ||
           (me() in resource.data.going
@@ -755,7 +757,7 @@ service cloud.firestore {
         allow get: if verified() && (me() in resource.data.going || resource.data.by == me() || isAdmin());
         allow create: if verified() && !exists(/databases/$(database)/documents/huddles/$(hid)) && existsAfter(/databases/$(database)/documents/huddles/$(hid))
           && newData().keys().hasOnly(['by', 'place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
-          && newData().by == me() && mainA().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()]) && str(newData().names[me()], 20)
+          && newData().by == me() && mainA().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()]) && str(newData().names[me()], 20) && okName(newData().names[me()])
           && newData().nope == [] && newData().waitlist == [] && newData().wnames == {}
           && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
           && newData().plat is number && newData().plng is number && newData().plat > -90 && newData().plat < 90 && newData().plng > -180 && newData().plng < 180
@@ -792,14 +794,14 @@ service cloud.firestore {
           && !(me() in resource.data.going) && !(me() in resource.data.nope) && !(me() in resource.data.get('waitlist', [])) && resource.data.get('waitlist', []).size() == 0
           && newData().going.size() == resource.data.going.size() + 1 && newData().going.hasAll(resource.data.going) && me() in newData().going
           && newData().going.size() <= mainA().cap
-          && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()]) && str(newData().names[me()], 20) && newData().names[me()].size() > 0
+          && newData().names.diff(resource.data.names).affectedKeys().hasOnly([me()]) && str(newData().names[me()], 20) && okName(newData().names[me()]) && newData().names[me()].size() > 0
           && listsOk() && !blockedEither(mainA().by);
         // Join the waiting line of a full open Club.
         allow update: if verified() && resource.data.by != me() && changed().hasOnly(['waitlist', 'wnames']) && openNow()
           && resource.data.going.size() >= mainA().cap
           && !(me() in resource.data.going) && !(me() in resource.data.nope) && !(me() in resource.data.get('waitlist', []))
           && newData().waitlist.size() == resource.data.get('waitlist', []).size() + 1 && newData().waitlist.hasAll(resource.data.get('waitlist', [])) && me() in newData().waitlist
-          && newData().wnames.diff(resource.data.get('wnames', {})).affectedKeys().hasOnly([me()]) && str(newData().wnames[me()], 20) && newData().wnames[me()].size() > 0
+          && newData().wnames.diff(resource.data.get('wnames', {})).affectedKeys().hasOnly([me()]) && str(newData().wnames[me()], 20) && okName(newData().wnames[me()]) && newData().wnames[me()].size() > 0
           && listsOk() && !blockedEither(mainA().by);
         // The first in line takes a free spot themself when nobody promoted them (for example the person who left used an older app).
         allow update: if verified() && resource.data.by != me() && changed().hasOnly(['going', 'names', 'waitlist', 'wnames']) && openNow()

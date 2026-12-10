@@ -413,23 +413,39 @@ async function runReminders(env, now) {
   // v4: forget reminder rows of people who stopped opening the app (they were already ignored after 22 days); the app re-sends on its next open.
   await env.DB.prepare('DELETE FROM rem WHERE opened < ?').bind(now - STALE_ROW_MS).run();
   const { results } = await env.DB.prepare('SELECT * FROM rem WHERE lim > 0 AND opened > ?').bind(now - 22 * DAY).all();
-  let sent = 0;
-  for (const r of results || []) {
-    const p = pickReminder(r, now); if (!p) continue;
+  // Speed 6.1: only people due in this 15-minute slot do any work (pickReminder needs no I/O); they are handled 25 at a
+  // time instead of one after another (Cloudflare itself allows about 6 outgoing connections at once), and the reminder-row
+  // updates go to D1 in batches of up to 25.
+  const due = [];
+  for (const r of results || []) { const p = pickReminder(r, now); if (p) due.push([r, p]); }
+  let sent = 0, failed = 0; const stmts = [];
+  // Sent-marks are saved as the run goes (every 25), so a run that is cut short loses at most the last few, never all.
+  const flush = async () => { const part = stmts.splice(0); if (!part.length) return; try { if (env.DB.batch) await env.DB.batch(part); else for (const st of part) await st.run(); } catch (e) { for (const st of part) { try { await st.run(); } catch (e2) { console.warn('reminder row', e2 && e2.message); } } } };
+  // One person's failure (a KV hiccup) must not lose the others: each is caught, and the rows already marked as sent are
+  // saved in finally, so nobody gets the same reminder again on the next run.
+  try { await pool(due, REM_PARALLEL, async ([r, p]) => { try {
     const rec = await getRec(env, r.uid);
-    if (!rec.subs.length) { await env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(r.uid).run(); continue; }
+    if (!rec.subs.length) { stmts.push(env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(r.uid)); return; }
     // v4: reminders follow the same rules as pushes (pause, Reminders switched off, quiet hours in the person's own time zone); no sender, so no mute.
-    if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'rem', from: '', nowMs: now, tzMin: tzOf(r) }).push) continue;
+    if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'rem', from: '', nowMs: now, tzMin: tzOf(r) }).push) return;
     const L = localOf(now, tzOf(r));
     const prev = r.sday === L.day ? String(r.sent || '').split(',').filter(Boolean) : [];
-    if (p.slot === 'comeback') await env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, last = ? WHERE uid = ?').bind(now, now, r.uid).run();
-    else await env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid).run();
+    if (p.slot === 'comeback') stmts.push(env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, last = ? WHERE uid = ?').bind(now, now, r.uid));
+    else stmts.push(env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid));
     const note = { title: p.title, body: p.body, tag: 'rem', url: p.url };
     const dead = [];
+    if (stmts.length >= 25) await flush(); // marked before the push, as before batching
     for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) sent++; }
     if (dead.length) { rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + r.uid, JSON.stringify(rec)); else await env.SUBS.delete('u:' + r.uid); }
-  }
-  return { sent };
+  } catch (e) { failed++; console.warn('reminder', r.uid, e && e.message); } });
+  } finally { await flush(); }
+  return { sent, due: due.length, failed };
+}
+export const REM_PARALLEL = 25;
+// Runs fn over items with at most n running at once.
+export async function pool(items, n, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const x = items[i++]; await fn(x); } }));
 }
 
 const FS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/`;

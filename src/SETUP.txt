@@ -1,3 +1,12 @@
+UPDATING TO v4.3.0 (faster screens, lighter look on phones, posts hidden from people you blocked)
+Rules publish: YES (two small rules). Push Worker deploy: YES (reminders). No new indexes.
+1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes src/firestore.rules, then the site, then checks kinnfit.com serves v4.3.0.
+   (Or by hand: publish src/firestore.rules in the Firebase console, then upload kinnfit-v4.3.0-site.zip to Cloudflare Pages project kinnfit.)
+2. Deploy the push Worker: in worker/kinnfit-push run "npx wrangler deploy".
+3. Open https://kinnfit.com and tap Reload when the banner shows. Settings > About shows v4.3.0.
+Order matters only a little: the old app works with the new rules and Worker.
+If something goes wrong: run the deploy workflow on the v4.2.10 tag (or upload the v4.2.10 site and publish git show v4.2.10:src/firestore.rules).
+
 UPDATING TO v4.2.10 (smoother saving, Club chat pings, reminder and time-zone fixes, people you blocked can't see your card)
 Rules publish: YES (one rule change). Push Worker deploy: YES. No new indexes.
 1. Publish src/firestore.rules (Firebase console > Firestore Database > Rules > paste > Publish), or run the deploy workflow, which publishes rules first.

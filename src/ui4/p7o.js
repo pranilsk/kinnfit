@@ -1,5 +1,6 @@
 // KinnFit 4.0 P7 controller, part 2 (owner): the report queue (F13-08, F13-09) and a report's review page (F13-10). Only the owner reaches these (the rules say so too).
 // Child-safety reports sort first; the page shows the reporter's copy and, on tap, what is stored now; outcomes tell the reporter; "Mark as suspended" writes suspended/{uid}.
+import {morph} from './core/morph.js'; // speed 1.3: lists change in place
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
@@ -45,7 +46,7 @@ REG.views.oq = () => {
     <p class="k-help">Shows the newest 100 reports. Reports older than 12 months can be deleted from the dashboard.</p></div>`, {right: ibtn('refresh', 'Refresh the queue', 'oqrefresh')});
 };
 // Typing in the search box swaps only the list, so the keyboard and caret stay put.
-REG.inputs.oqsearch = v => { rs.q.search = v; const el = document.getElementById('oqlist'); if (el) el.innerHTML = listHTML(); };
+REG.inputs.oqsearch = v => { rs.q.search = v; const el = document.getElementById('oqlist'); if (el) morph(el, listHTML()); };
 
 // ---------------- review one report ----------------
 const rev = id => rs.rev[id] || (rs.rev[id] = {chk: null, checking: false, susp: undefined, busy: ''});
