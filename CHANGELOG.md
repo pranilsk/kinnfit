@@ -2,6 +2,19 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.5.0 - Discover, people you may know, fire double-tap, camera zoom, report review and bans (11 Dec 2026; branch feat/v4.5.0)
+Rules publish needed: yes. Push Worker deploy needed: no.
+
+- Discover now shows wins, runs, workouts and photos from every public account (newest first, last 30 days). Meals, stories, close-friends posts and private accounts never appear. Going private or deleting the account takes your posts off Discover.
+- People you may know: a side-scrolling row of friends of your friends, most mutual friends first, with Add and a dismiss button.
+- Double-tap a post to add a 🔥 reaction, with a short fire burst.
+- Home: the "Today" crew card is gone.
+- The app stays upright: portrait only, with a "turn your phone upright" card if a phone is turned sideways.
+- Undo bars and small popups use frosted glass.
+- Camera: asks for permission once (the camera stays ready for a minute after closing, and turns off as soon as you leave the app); .5×, 1× and 2× zoom where the phone offers it (1× and 2× on iPhone); photos taken at the camera's full size and saved in very high quality at a moderate size (up to 1440 px, about 200 KB).
+- Reports: when 3 people report a post it is hidden at once (its author sees "being reviewed") and goes to the owner. Reports are anonymous: the post keeps only a count, never who reported it. Keep shows it again and it can't be hidden again; Remove deletes it (and its Discover copy) and gives the account one strike per post. A 2nd strike bans the account and takes its Discover posts down; only the owner can lift a ban, which also clears the strikes.
+- People you may know only lists friends whose own account is public. Privacy notice updated (11 Dec 2026).
+
 ## 4.4.1 - One tap on the bottom bar switches tab (10 Dec 2026; branch fix/v4.4.1-tabbar)
 Rules publish needed: no. Push Worker deploy needed: no.
 

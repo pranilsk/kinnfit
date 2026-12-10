@@ -10,6 +10,7 @@ import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS} from './ui4/core/toa
 import * as P1 from './ui4/p1.js';
 import * as P2 from './ui4/p2.js';
 import * as SC from './ui4/storycam.js';
+import * as DS from './ui4/discover.js';
 import * as P3 from './ui4/p3.js';
 import * as P4 from './ui4/p4.js';
 import * as CR4 from './ui4/crew.js';
@@ -27,7 +28,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.4.1';
+const VERSION = '4.5.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -193,7 +194,30 @@ const REPORT_REASONS = SF.REASON_LABELS; // v4.0.0-alpha.8 (LC-11): one list for
 // Pick an image file from the device.
 function pickImage(cb,opt){const i=document.createElement('input');i.type='file';i.accept='image/*';if(opt&&opt.camera){i.capture='environment';}i.onchange=()=>{const f=i.files&&i.files[0];i.value='';if(f)cb(f);};i.click();}
 // Shrink + compress an image to a small JPEG data URL. Square center-crop for avatars; fit-to-max for photos.
-function shrinkImage(file,opt){opt=opt||{};const square=!!opt.square,max=opt.max||256,maxBytes=opt.maxBytes||0;let q=opt.quality||0.72;
+// v4.5.0 (owner): post and story photos in very high quality at a moderate size. A big camera picture is halved step by
+// step with high-quality smoothing (sharp, no jagged edges), then saved at the best JPEG quality that fits the size limit;
+// only if even 0.6 does not fit does the picture get a little smaller. Profile photos and others keep the simple path.
+const PHOTO_HQ={max:1440,maxBytes:210000};
+function bestFit(img,w,h,max,maxBytes){
+  let sc=Math.min(1,max/Math.max(w,h));
+  for(let round=0;round<5;round++){
+    const tw=Math.max(1,Math.round(w*sc)),th=Math.max(1,Math.round(h*sc));
+    let src=img,sw=w,sh=h;
+    while(sw/2>=tw*1.5){const c=document.createElement('canvas');c.width=Math.round(sw/2);c.height=Math.round(sh/2);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);src=c;sw=c.width;sh=c.height;}
+    const cv=document.createElement('canvas');cv.width=tw;cv.height=th;const ctx=cv.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(src,0,0,tw,th);
+    for(let i=92;i>=60;i-=4){const d=cv.toDataURL('image/jpeg',i/100);if(d.length<=maxBytes)return d;}
+    sc*=0.85;
+  }
+  return null;
+}
+function shrinkImage(file,opt){opt=opt||{};if(opt.hq){return new Promise((resolve,reject)=>{
+    if(!file||!/^image\//.test(file.type)){reject(new Error('Please pick an image.'));return;}
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{URL.revokeObjectURL(url);try{const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h){reject(new Error('Couldn’t read that image.'));return;}
+      const d=bestFit(img,w,h,PHOTO_HQ.max,PHOTO_HQ.maxBytes); if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Couldn’t read that image.'));};
+    img.src=url;});}
+  const square=!!opt.square,max=opt.max||256,maxBytes=opt.maxBytes||0;let q=opt.quality||0.72;
   return new Promise((resolve,reject)=>{
     if(!file||!/^image\//.test(file.type)){reject(new Error('Please pick an image.'));return;}
     const img=new Image(),url=URL.createObjectURL(file);
@@ -306,6 +330,7 @@ function publish(){
   if(S.away===true) body.away=true;
   if(lastAtPub) body.lastAt=lastAtPub;
   if(S.shareBday===true&&S.profile&&S.profile.dob) body.bday=S.profile.dob.slice(5);
+  if(S.private===false){ const pals=DS.palsOf(social.friends,social.pubs); if(pals.length) body.pals=pals; } // v4.5.0: "people you may know"; only friends whose own account is public, never on a private account
   if(S.bio) body.bio=S.bio; if(S.link) body.link=S.link; // v4.2: profile bio and link (anyone who opens your profile can see them)
   const key=JSON.stringify(Object.assign({},body,{lastAt:0,photo:S.photo?'y':''}))+'|'+today();
   if(key===lastPub) return; lastPub=key;
@@ -345,11 +370,11 @@ async function loadAll(){
     rows.forEach(addDayRow);
     S.sessions.sort((a,b)=>a.date<b.date?-1:1);
     // v4.0.0-alpha.8 (US-073): the owner marked this account suspended. Show the suspended screen (export and delete still work); nothing social starts.
-    if(susp){view.suspended=true;view.suspendedIn=true;view.suspDel=false;view.screen='auth';render();return;}
+    if(susp){view.suspended=true;view.banned=susp.ban===true;view.suspendedIn=true;view.suspDel=false;view.screen='auth';render();return;}
     social.myCode=(u.code&&u.codeV===2)?u.code:await claimCode(u.code);
     if(S.profile){try{await claimUsername();}catch(e){}}
     if(S.profile&&(!S.challenge||(S.challenge.v!==2&&!S.challenge.hidden))){S.challenge={start:today(),v:2};saveUser({challenge:S.challenge});}
-    startListeners(); scheduleStats();
+    startListeners(); scheduleStats(); setTimeout(()=>P2.retryUnpublish(),4000); // v4.5.0: finish removing Discover copies after going private
     try{const old=JSON.parse(ls.get('kinn-tracker-v1')||'null');importOffer=!!(old&&!old.sample&&(Object.keys(old.food||{}).length||(old.sessions||[]).length||Object.keys(old.weights||{}).length))&&!ls.get('kinn-imported-'+U.uid);}catch(e){importOffer=false;}
     try{ls.del('kinn-workout-'+today());const wk=JSON.parse(ls.get(workoutKey())||'null');if(wk&&wk.ex)view.workout=wk;}catch(e){}
     try{P3.restore();}catch(e){}
@@ -1079,7 +1104,7 @@ function unsyncedMsg(n,isOnline){
 async function safeSignOut(){
   if(pendingWrites>0){showBlocker('Saving your changes…');await waitPending(8000);hideBlocker();}
   if(pendingWrites>0&&!(await confirmDialog(unsyncedMsg(pendingWrites,online)))) return false;
-  await signOut(); return true;
+  try{SC.dropWarm();}catch(e){} await signOut(); return true;
 }
 async function signOut(){
   stopVerifyWatch(); cancelTimers(); stopListeners(); closeChat(); view.sheet=null; renderLayer(); showBlocker('Logging out…');
@@ -1132,6 +1157,7 @@ async function deleteAccount(pw,onStep){
     const uid=U.uid; stopListeners();
     await disablePush(true,true);
     await clearShare(uid);
+    await P2.unpublishAllDiscover(uid); // v4.5.0: Discover copies go with the account
     const days=await fb.list(`users/${uid}/days`,{});
     for(let i=0;i<days.length;i+=400) await fb.batch(days.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/days/${d.id}`})));
     try{const ivs=await fb.list('invites',{where:[['by','==',uid]],limit:50}); if(ivs.length) await fb.batch(ivs.map(d=>({op:'delete',path:'invites/'+d.id})));}catch(e){} // v4.0.0-alpha.5: my invite links go with the account
@@ -1200,9 +1226,9 @@ async function deleteAccount(pw,onStep){
 function setNudge(noNudge){S.noNudge=noNudge===true;saveUser({noNudge:S.noNudge});lastPub='';publish();render();toast(S.noNudge?'Friends won’t see nudge buttons for you.':'Friends can nudge you again.');}
 function clearArea(){S.homeArea=null;saveUser({homeArea:null});render();toast('Your workouts no longer count for an area.');}
 // The owner marked this account suspended while the app was open: stop everything social and show the suspended screen.
-function suspendedNow(){if(view.suspended||!U)return;cancelTimers();stopListeners();closeChat();try{P7.closePages();}catch(e){}view.sheet=null;renderLayer();view.suspended=true;view.suspendedIn=true;view.suspDel=false;view.screen='auth';render();}
+function suspendedNow(d){if(view.suspended||!U)return;SC.closeCam();SC.dropWarm();view.banned=!!(d&&d.ban===true);cancelTimers();stopListeners();closeChat();try{P7.closePages();}catch(e){}view.sheet=null;renderLayer();view.suspended=true;view.suspendedIn=true;view.suspDel=false;view.screen='auth';render();}
 // Settings helpers (used by ui4/p1.js)
-function setPrivate(on){S.private=on;saveUser({private:on});lastPub='';publish();render();toast(on?'Private: only your crew can see your achievements and posts.':'Public: anyone on KinnFit can see your achievements and posts.');}
+function setPrivate(on){S.private=on;saveUser({private:on});lastPub='';publish();if(on)P2.unpublishAllDiscover().then(ok=>{if(!ok)toast('Some of your Discover posts are still up. KinnFit removes them next time you’re online.');});render();toast(on?'Private: only your crew can see your achievements and posts.':'Public: anyone on KinnFit can see your achievements and posts.');}
 function setBirthday(on){S.shareBday=on;saveUser({shareBday:on});lastPub='';publish();render();toast(on?'Your crew will see your birthday (day and month).':'Your birthday is hidden from your crew.');}
 function setTheme(v){S.theme=v;ls.set('kinn-theme',v);saveUser({theme:v});applyTheme();}
 // Take a break: an away flag on the private doc and on the public card. Others' apps hide you while it is on.
@@ -1777,7 +1803,7 @@ function achieveSheet(s){
 // v4.0.0-alpha.3: the camera and photos never open by themselves; the person taps Camera or Gallery.
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
 // v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
-function openStoryCam(){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{max:1080,maxBytes:150000,quality:0.72}).then(d=>{view.sheet={type:'achieve',photo:d,story:true};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'))}); }
+function openStoryCam(){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{hq:true}).then(d=>{view.sheet={type:'achieve',photo:d,story:true};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'))}); }
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
   ['dist','time','kg','reps','title','note'].forEach(k=>{const v=g('w'+k);if(v!==undefined)s[k]=v;});
@@ -2385,7 +2411,7 @@ async function onActClick(e){
   if(a==='winachon'){readWinForm();view.sheet.showAch=true;if(!view.sheet.wtype)view.sheet.wtype='run';renderLayer();return;}
   if(a==='winachoff'){readWinForm();view.sheet.showAch=false;view.sheet.wtype='';renderLayer();return;}
   if(a==='storyretake'){readWinForm();view.sheet=null;renderLayer();openStoryCam();return;}
-  if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{max:1080,maxBytes:150000,quality:0.72}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
+  if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{hq:true}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
   if(a==='winphotodel'){readWinForm();if(view.sheet)view.sheet.photo=null;renderLayer();return;}
   if(a==='winshare'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(w){b.disabled=true;await shareWin(w);b.disabled=false;}return;}
   if(a==='windel'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(!w)return;S.wins=S.wins.filter(x=>x!==w);saveUser({wins:fb.arrDel(w)});
@@ -2396,7 +2422,7 @@ async function onActClick(e){
     const ev=(social.myEv||{})['win-'+w.id];
     view.sheet={type:'achieve',editId:w.id,wtype:w.type,showAch:true,note:w.note||'',dist:w.dist!=null?String(w.dist):'',time:w.sec?fmtTime(w.sec):'',kg:w.kg!=null?String(w.kg):'',reps:w.reps!=null?String(w.reps):'',title:w.title||'',ex:w.ex,photo:(ev&&typeof ev.photo==='string')?ev.photo:null,post:!!ev};
     renderLayer();return;}
-  if(a==='privacy'){S.private=S.private!==true;saveUser({private:S.private});lastPub='';publish();renderLayer();render();toast(S.private?'Private — only your crew can see your achievements and posts.':'Public — anyone on KinnFit can see your achievements and posts.');return;}
+  if(a==='privacy'){S.private=S.private!==true;saveUser({private:S.private});lastPub='';publish();if(S.private)P2.unpublishAllDiscover().then(ok=>{if(!ok)toast('Some of your Discover posts are still up. KinnFit removes them next time you’re online.');});renderLayer();render();toast(S.private?'Private — only your crew can see your achievements and posts.':'Public — anyone on KinnFit can see your achievements and posts.');return;}
   if(a==='setopen'){if(view.sheet&&view.sheet.type==='settings'){view.sheet.sec=b.dataset.sec;renderLayer();}return;}
   if(a==='setback'){if(view.sheet&&view.sheet.type==='settings'){view.sheet={type:'settings4',sec:'home',st:{},stack:[]};renderLayer();}return;}
   if(a==='shareuser'){const handle='@'+(S.username||''),url=location.origin+location.pathname,text='Add me on KinnFit: '+handle;try{if(navigator.share){await navigator.share({text:text+' '+url});}else{await navigator.clipboard.writeText(handle);toast('Copied '+handle);}}catch(e){}return;}
@@ -2445,6 +2471,9 @@ async function onActClick(e){
 }
 // v4.3.1: a tap whose work is still running after a moment shows it is busy (ui4/core/tap.js).
 TAP.initTap(document,window);
+// v4.5.0 (owner): the app stays upright even with auto-rotate on. Installed apps on Android can be locked; elsewhere the
+// lock is refused and style.css shows a "turn your phone upright" card when the phone is sideways.
+try{if(isStandalone()&&screen.orientation&&screen.orientation.lock)screen.orientation.lock('portrait').catch(()=>{});}catch(e){}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]'); const p=onActClick(e); if(b) TAP.trackBusy(b,p);});
 
 // ---------------- start ----------------
@@ -2653,6 +2682,7 @@ P2.init({renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render
   openCompose:()=>openStoryCompose(),openStoryCam:()=>openStoryCam(),
   shareMyLink:async()=>{const t='Add me on KinnFit: my username is @'+(S.username||'')+'.';try{if(navigator.share){await navigator.share({text:t});}else{await navigator.clipboard.writeText(t);toast('Copied. Paste it in a message.');}}catch(e){}},
   shareWinEvent:id=>{const w=(S.wins||[]).find(x=>'win-'+x.id===id);if(w)shareWin(w);else toast('You can share a picture of your achievements.');},
+  openDiscReport:(path,uid,text)=>{P7.openReport({title:'Report post',chat:'discover',msg:path,about:uid,text:String(text||'').slice(0,200)});},
   openCityReport:(path,uid,text)=>{P7.openReport({title:'Report post',chat:'city',msg:path,about:uid,text:String(text||'').slice(0,200)});},
   openReport:(kind,uid,id,text)=>{P7.openReport({title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))});},
   openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;P7.openReport({title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')});},

@@ -2018,3 +2018,101 @@ test('v4.4.0 security review: a new 1-to-1 chat starts empty with no admins; onl
   await seed('chats/' + gid('g9') + '/plans/p2', { by: 'carol', title: 'Run' });
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'chats/' + gid('g9') + '/plans/p2')));
 });
+
+// ---------------- v4.5.0 (owner): Discover, report auto-hide, strikes and bans ----------------
+const inDays = (d) => Timestamp.fromMillis(Date.now() + d * 864e5);
+const dpost = (by, extra) => Object.assign({ by, name: 'Alice', kind: 'win', text: 'New 5k PR', at: serverTimestamp(), exp: inDays(29), hide: false }, extra || {});
+// A report: my private flag document plus the post's count, in one batch.
+const report = (db, path, data) => { const b = writeBatch(db); b.set(doc(db, path + '/flags/' + db._rid), { at: serverTimestamp() }); b.update(doc(db, path), data); return b.commit(); };
+const as = (uid) => Object.assign(verified(uid), { _rid: uid });
+test('v4.5.0: only a public account copies its crew post to Discover, and anyone signed in can read it', async () => {
+  await seed('public/alice', card('Alice'));
+  await seed('public/alice/events/e1', { kind: 'win', text: 'New 5k PR', aud: 'crew' });
+  await seed('public/alice/events/e2', { kind: 'win', text: 'Secret', aud: 'close' });
+  await seed('public/alice/events/e3', { kind: 'win', text: 'x', aud: 'crew', hide: true });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'discover/alice_e1'), dpost('alice')));
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e2'), dpost('alice')));          // close-friends post
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e3'), dpost('alice')));          // hidden after reports: no fresh copy
+  await assertFails(setDoc(doc(verified('bob'), 'discover/alice_e1'), dpost('alice')));            // someone else's post
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e1'), dpost('alice', { kind: 'meal' })));
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e1'), dpost('alice', { kind: 'story' })));
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e1'), dpost('alice', { hide: true })));
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e1'), dpost('alice', { nf: 1 })));          // can't invent a count
+  await seed('public/alice/events/e4', { kind: 'win', text: 'x', aud: 'crew', nf: 2 });
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e4'), dpost('alice')));                      // review: a re-made copy keeps the post's 2 reports
+  await assertSucceeds(setDoc(doc(verified('alice'), 'discover/alice_e4'), dpost('alice', { nf: 2 })));
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e1'), dpost('alice', { exp: inDays(45) })));
+  await seed('public/carol', Object.assign(card('Carol'), { private: true }));
+  await seed('public/carol/events/e1', { kind: 'win', text: 'x', aud: 'crew' });
+  await assertFails(setDoc(doc(verified('carol'), 'discover/carol_e1'), dpost('carol', { name: 'Carol' }))); // private account
+  await assertSucceeds(getDoc(doc(verified('zed'), 'discover/alice_e1')));
+  await assertSucceeds(getDocs(query(collection(verified('zed'), 'discover'), orderBy('at', 'desc'), limit(40))));
+  await assertFails(getDocs(query(collection(verified('zed'), 'discover'), limit(100))));
+  // someone alice blocked can't open her Discover post; an expired one is gone for others
+  await seed('users/alice', { dob: adultDob, blocked: ['blk'] });
+  await assertFails(getDoc(doc(verified('blk'), 'discover/alice_e1')));
+  await seed('discover/alice_old', { by: 'alice', name: 'Alice', kind: 'win', text: 'x', at: 1, exp: inDays(-1) });
+  await assertFails(getDoc(doc(verified('zed'), 'discover/alice_old')));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'discover/alice_old')));
+});
+test('v4.5.0: reports are counted anonymously; the 3rd must hide a Discover post and take its words and photo off', async () => {
+  await seed('users/alice', { dob: adultDob });
+  await seed('discover/alice_e1', { by: 'alice', name: 'Alice', kind: 'win', text: 'x', photo: 'data:image/jpeg;base64,AAAA', at: 1, exp: inDays(20), hide: false, nf: 2 });
+  await seed('discover/alice_e1/flags/r1', { at: 1 }); await seed('discover/alice_e1/flags/r2', { at: 1 });
+  const r3 = as('r3'), p = 'discover/alice_e1';
+  await assertFails(report(r3, p, { nf: 3 }));                                                   // 3rd without hiding
+  await assertFails(report(r3, p, { nf: 3, hide: true, photo: deleteField() }));                 // words still there
+  await assertFails(report(r3, p, { nf: 4, hide: true, photo: deleteField(), text: '' }));        // counting twice
+  await assertFails(updateDoc(doc(r3, p), { nf: 3, hide: true, photo: deleteField(), text: '' })); // no flag document
+  await assertSucceeds(report(r3, p, { nf: 3, hide: true, photo: deleteField(), text: '' }));
+  await assertFails(report(r3, p, { nf: 4 }));                                                   // only once per person
+  await assertSucceeds(getDoc(doc(r3, p + '/flags/r3')));                                         // I can see that I reported it
+  await assertFails(getDoc(doc(verified('alice'), p + '/flags/r3')));                             // the author can't see who did
+  await assertFails(getDocs(collection(verified('alice'), p + '/flags')));
+  await assertSucceeds(getDoc(doc(owner(), p + '/flags/r3')));
+  await assertFails(getDoc(doc(verified('zed'), p)));      // hidden: not for others
+  await assertSucceeds(getDoc(doc(verified('alice'), p))); // its author still sees it
+  await assertFails(report(as('alice'), p, { nf: 4 }));    // can't report your own
+  await assertSucceeds(updateDoc(doc(owner(), p), { hide: false, ok: true, text: 'x', photo: 'data:image/jpeg;base64,AAAA' })); // owner keeps it
+  await assertFails(report(as('r4'), p, { nf: 4 }));       // kept: no more reports count
+});
+test('v4.5.0: a feed post: viewers report it anonymously, the 3rd report hides it, and its author cannot unhide it', async () => {
+  await friends('alice', 'r1'); await friends('alice', 'r2'); await friends('alice', 'r3');
+  await seed('users/alice', { dob: adultDob });
+  await seed('public/alice', Object.assign(card('Alice'), { private: true }));
+  await seed('public/alice/events/e1', { kind: 'win', text: 'x', aud: 'crew', at: 1 });
+  const p = 'public/alice/events/e1';
+  await assertSucceeds(report(as('r1'), p, { nf: 1 }));
+  await assertFails(report(as('stranger'), p, { nf: 2 }));  // can't see it
+  await assertSucceeds(report(as('r2'), p, { nf: 2 }));
+  await assertFails(report(as('r3'), p, { nf: 3 }));
+  await assertSucceeds(report(as('r3'), p, { nf: 3, hide: true }));
+  await assertFails(getDoc(doc(verified('alice'), p + '/flags/r1')));
+  await assertFails(updateDoc(doc(verified('alice'), p), { hide: false }));
+  await assertFails(updateDoc(doc(verified('alice'), p), { nf: 0 }));
+  await assertFails(setDoc(doc(verified('alice'), p), { kind: 'win', text: 'x', aud: 'crew', at: 1 })); // rewriting drops the count
+  await assertSucceeds(updateDoc(doc(verified('alice'), p), { text: 'edited caption' }));               // other edits still work
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/events/e2'), { kind: 'win', text: 'x', aud: 'crew', at: serverTimestamp(), ok: true })); // can't pre-approve
+  await assertSucceeds(updateDoc(doc(owner(), p), { hide: false, ok: true }));
+  await seed('suspended/r9', { at: 1 }); await friends('alice', 'r9');
+  await seed('public/alice/events/e3', { kind: 'win', text: 'x', aud: 'crew', at: 1 });
+  await assertFails(report(as('r9'), 'public/alice/events/e3', { nf: 1 })); // a suspended account's reports don't count
+});
+test('v4.5.0: strikes and bans are the owner\'s alone; a ban can only be lifted by the owner', async () => {
+  const s = { n: 1, refs: ['r1'], at: serverTimestamp() };
+  await assertFails(setDoc(doc(verified('alice'), 'strikes/alice'), s));
+  await assertFails(setDoc(doc(verified('bob'), 'strikes/alice'), s));
+  await assertSucceeds(setDoc(doc(owner(), 'strikes/alice'), s));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'strikes/alice')));
+  await assertFails(getDoc(doc(verified('bob'), 'strikes/alice')));
+  await assertSucceeds(setDoc(doc(owner(), 'suspended/alice'), { at: serverTimestamp(), ref: 'r1', ban: true }));
+  await assertFails(deleteDoc(doc(verified('alice'), 'suspended/alice')));
+  await assertFails(setDoc(doc(owner(), 'suspended/bob'), { at: serverTimestamp(), ban: 'yes' }));
+  await assertSucceeds(deleteDoc(doc(owner(), 'suspended/alice')));
+});
+test('v4.5.0: a public card may list friend ids for suggestions; a private card may not', async () => {
+  await seed('users/alice', { dob: adultDob });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice'), Object.assign(card('Alice'), { private: false, pals: ['bob', 'carol'] })));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice'), Object.assign(card('Alice'), { private: true, pals: ['bob'] })));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice'), Object.assign(card('Alice'), { pals: Array.from({ length: 151 }, (_, i) => 'u' + i) })));
+});

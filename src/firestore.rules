@@ -1,6 +1,10 @@
 rules_version = '2';
-// KinnFit security rules (v4.4.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.5.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
 // v4.3.0: posts are hidden from people the owner blocked (R10-01); Club join and waitlist names pass okName (R10-02).
+// v4.5.0: Discover (discover/{uid_eid}): public accounts' crew posts, readable by everyone signed in. Reports: each person can
+// add one flag to a post; the 3rd flag hides it (a Discover copy also loses its photo) until the owner reviews it. Owner
+// keeps it (ok, never hidden again) or removes it; strikes/{uid} counts removals and the 2nd strike bans (suspended.ban).
+// The public card can list your friends (pals) for "people you may know", only while the account is public.
 // v4.4.0: group chat ids must be random (no 1-to-1 id squatting); the owner can delete a chat and its plans; a new 1-to-1 chat
 // starts empty with no admins; only group admins (not 1-to-1 chats) can cancel someone else's plan.
 // v4.2.10: public/{uid} can no longer be read by people its owner blocked (blockedBy); the owner (isAdmin) still can.
@@ -87,6 +91,10 @@ service cloud.firestore {
     // 18+ check on the server (by year of birth).
     // Blocking (TS-06): the block list lives in each person's private users doc. Rules can read it; other people can't.
     function blockList(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.get('blocked', []); }
+    // v4.5.0 (review): reports stay anonymous. A post keeps only a count (nf); who reported it is a separate document
+    // <post>/flags/<reporter uid> that only that person and the owner can read. A report writes both in one batch: the count
+    // goes up by exactly one, and only if this person had no flag document before.
+    function flagStep(p) { return !exists(p) && existsAfter(p) && newData().get('nf', 0) == resource.data.get('nf', 0) + 1 && newData().nf <= 1000; }
     function blockedBy(uid) { return exists(/databases/$(database)/documents/users/$(uid)) && me() in blockList(uid); }
     function iBlocked(uid) { return exists(/databases/$(database)/documents/users/$(me())) && uid in blockList(me()); }
     function blockedEither(uid) { return blockedBy(uid) || iBlocked(uid); }
@@ -288,7 +296,7 @@ service cloud.firestore {
       allow get: if isAdmin() || (verified() && (me() == uid || !blockedBy(uid)));
       allow create: if verified() && me() == uid && myDobAdult() && cardOk();
       allow update: if verified() && me() == uid && cardOk();
-      function cardOk() { return newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away', 'bio', 'link'])
+      function cardOk() { return newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away', 'bio', 'link', 'pals'])
         && (!('avatar' in newData()) || str(newData().avatar, 24))
         && (!('photo' in newData()) || okPhoto(newData().photo, 60000))
         && (!('bday' in newData()) || (str(newData().bday, 5) && newData().bday.matches('^[01][0-9]-[0-3][0-9]$')))
@@ -299,6 +307,8 @@ service cloud.firestore {
         && (!('private' in newData()) || newData().private is bool)
         && (!('away' in newData()) || newData().away is bool)
         && (!('bio' in newData()) || str(newData().bio, 150))
+        // v4.5.0: friend ids for "people you may know", only while the account is public, 150 at most.
+        && (!('pals' in newData()) || (newData().pals is list && newData().pals.size() <= 150 && newData().get('private', false) != true))
         // Profile link: https only, no spaces, quotes or angle brackets, 100 characters at most.
         && (!('link' in newData()) || (str(newData().link, 100) && newData().link.matches('https://[A-Za-z0-9.-]+[.][A-Za-z]{2,}(/[!#-;=?-~]*)?')))
         && okName(newData().name) && str(newData().code, 12) && str(newData().lastActive, 10)
@@ -324,8 +334,22 @@ service cloud.firestore {
           || (resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)) && !blockedBy(uid))
           || (resource.data.get('aud', 'crew') == 'close' && closeMember() && !blockedBy(uid)));
         allow get: if isAdmin(); // P7: the owner opens one reported post by id (never a list)
-        allow create, update: if verified() && notSusp() && me() == uid
-          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud'])
+        // v4.5.0: a report adds one to the count (with the reporter's flag document). The 3rd must hide the post. Once the owner
+        // kept it (ok), no more reports count.
+        allow update: if verified() && notSusp() && me() != uid && canSee() && resource.data.get('ok', false) != true
+          && changed().hasOnly(['nf', 'hide'])
+          && flagStep(/databases/$(database)/documents/public/$(uid)/events/$(eid)/flags/$(me()))
+          && ((newData().nf >= 3 && newData().get('hide', false) == true)
+            || (newData().nf < 3 && !('hide' in changed())));
+        allow update: if isAdmin() && changed().hasOnly(['nf', 'hide', 'ok']);
+        // v4.5.0: the report count, the hidden mark and the owner's "ok" are never set or changed by the post's author.
+        function modKeep() { return (request.method == 'create' && !newData().keys().hasAny(['nf', 'hide', 'ok']))
+          || (request.method == 'update' && newData().get('nf', 0) == resource.data.get('nf', 0)
+            && newData().get('hide', false) == resource.data.get('hide', false) && newData().get('ok', false) == resource.data.get('ok', false)); }
+        function canSee() { return !blockedBy(uid) && ((resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)))
+          || (resource.data.get('aud', 'crew') == 'close' && closeMember())); }
+        allow create, update: if verified() && notSusp() && me() == uid && modKeep()
+          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud', 'nf', 'hide', 'ok'])
           && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
           && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
@@ -343,6 +367,13 @@ service cloud.firestore {
           && ((newData().nc == resource.data.get('nc', 0) + 1 && notSusp()) || newData().nc == resource.data.get('nc', 0) - 1);
         allow delete: if (signedIn() && me() == uid) || isAdmin();
 
+        // v4.5.0: who reported this post. Only that person (to know they already did) and the owner read it; never listed.
+        match /flags/{fid} {
+          allow get: if isAdmin() || (verified() && me() == fid);
+          allow create: if verified() && notSusp() && me() == fid && me() != uid && newData().keys().hasOnly(['at']) && newData().at == request.time
+            && getAfter(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('nf', 0) == get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('nf', 0) + 1;
+          allow delete: if isAdmin();
+        }
         // Comments: only the post's owner and friends who can see the post can read or write them.
         // You can delete your own comments; the owner can delete any comment on their post.
         match /comments/{cid} {
@@ -1019,6 +1050,45 @@ service cloud.firestore {
     // ===== Discover city feed (v2 E6, spec 62) =====
     // city/{cityKey}/posts/{uid}_{postId}: a copy of one post its author chose to make public in their city. First name, city and
     // the post's words only (no photo, numbers or place). Expires after 30 days; the author or the admin deletes. No edits.
+    // v4.5.0 (owner): Discover. A public account's crew posts (wins, runs, workouts, photos) are copied here for everyone signed
+    // in. The id is <author uid>_<post id>; the post must exist with audience crew and the account must be public. 30 days.
+    match /discover/{pid} {
+      // v4.5.0 (review): not when hidden after reports, expired, or from someone who blocked you. A list cannot check these per
+      // post, so a hidden copy keeps no words and no photo (below), and the app filters the rest.
+      allow get: if verified() && (isAdmin() || resource.data.by == me()
+        || (resource.data.get('hide', false) != true && resource.data.exp > request.time && !blockedBy(resource.data.by)));
+      allow list: if verified() && request.query.limit <= 40;
+      allow create: if verified() && notSusp() && pid.matches('^' + me() + '_[A-Za-z0-9_-]{1,60}$') && profilePublic(me())
+        && get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.get('aud', 'crew') == 'crew'
+        && get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.get('hide', false) != true
+        && newData().keys().hasOnly(['by', 'name', 'kind', 'text', 'photo', 'at', 'exp', 'hide', 'nf']) && newData().get('hide', false) == false && newData().by == me()
+        && newData().get('nf', 0) == get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.get('nf', 0)
+        && okName(newData().name) && str(newData().name, 40) && newData().kind in ['win', 'run', 'workout', 'photo']
+        && str(newData().text, 120) && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
+        && newData().at == request.time && newData().exp is timestamp && newData().exp > request.time
+        && newData().exp <= request.time + duration.value(30, 'd') + duration.value(1, 'h');
+      // A report: the count goes up by one per person. The 3rd hides it and takes its words and photo off until the owner reviews it.
+      allow update: if verified() && notSusp() && resource.data.by != me() && resource.data.get('ok', false) != true && !blockedBy(resource.data.by)
+        && changed().hasOnly(['nf', 'hide', 'photo', 'text'])
+        && flagStep(/databases/$(database)/documents/discover/$(pid)/flags/$(me()))
+        && ((newData().nf >= 3 && newData().get('hide', false) == true && !('photo' in newData()) && newData().text == '')
+          || (newData().nf < 3 && changed().hasOnly(['nf'])));
+      allow update: if isAdmin() && changed().hasOnly(['nf', 'hide', 'ok', 'photo', 'text']) && str(newData().text, 120);
+      allow delete: if (verified() && resource.data.by == me()) || isAdmin();
+      match /flags/{fid} {
+        allow get: if isAdmin() || (verified() && me() == fid);
+        allow create: if verified() && notSusp() && me() == fid && newData().keys().hasOnly(['at']) && newData().at == request.time
+          && getAfter(/databases/$(database)/documents/discover/$(pid)).data.get('nf', 0) == get(/databases/$(database)/documents/discover/$(pid)).data.get('nf', 0) + 1;
+        allow delete: if isAdmin();
+      }
+    }
+    // v4.5.0 (owner): content the owner removed after review, per account. The 2nd strike bans the account (suspended ban).
+    match /strikes/{uid} {
+      allow read: if isAdmin() || (signedIn() && me() == uid);
+      allow create, update: if isAdmin() && uid != me() && newData().keys().hasOnly(['n', 'refs', 'at'])
+        && newData().n is int && newData().n >= 0 && newData().refs is list && newData().refs.size() <= 20 && newData().at == request.time;
+      allow delete: if isAdmin();
+    }
     match /city/{ck}/posts/{pid} {
       allow get: if verified() && (resource.data.exp > request.time || resource.data.by == me() || isAdmin());
       allow list: if verified() && request.query.limit <= 30;
@@ -1129,7 +1199,8 @@ service cloud.firestore {
     // Suspension (US-073): written only by the owner (after disabling the account in the Firebase console), read by that person for the suspended screen.
     match /suspended/{uid} {
       allow read: if (signedIn() && me() == uid) || isAdmin();
-      allow create, update: if isAdmin() && uid != me() && newData().keys().hasOnly(['at', 'ref']) && newData().at == request.time
+      allow create, update: if isAdmin() && uid != me() && newData().keys().hasOnly(['at', 'ref', 'ban']) && newData().at == request.time
+        && (!('ban' in newData()) || newData().ban is bool)
         && (!('ref' in newData()) || str(newData().ref, 40));
       allow delete: if isAdmin();
     }
