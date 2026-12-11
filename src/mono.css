@@ -499,3 +499,36 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .kf-setval{flex:none;font:400 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
 .kf-setver{margin:24px 0 8px;text-align:center;font:400 12px/16px var(--kf-font-body);color:var(--kf-text-3)}
 .kf-setrow[hidden],.kf-setgroup[hidden]{display:none!important}
+
+/* ---------- 30 · Club · Communities (Figma 6.3) ---------- */
+.kl-bar--mono{display:flex!important;align-items:center;gap:8px;margin:4px 0 4px}
+.kl-bar--mono .kl-area{display:inline-flex;align-items:center;gap:6px;min-height:36px!important;padding:0 14px;border:0;border-radius:999px;background:var(--kf-surface-2);color:var(--kf-text);font:600 13px/18px var(--kf-font-body);max-width:60%;flex:0 1 auto}
+.kl-bar--mono .kl-area span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kl-bar--mono .kl-filter{display:inline-flex;align-items:center;gap:6px;min-height:36px!important;padding:0 8px;border:0;background:none;color:var(--kf-text);font:600 13px/18px var(--kf-font-body)}
+.kf-iconbtn--well{width:36px!important;height:36px!important;border-radius:50%!important;background:var(--kf-surface-2)!important}
+.kl-body .kl-sec{margin-top:16px}
+.kc-rings{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.kc-ringbtn{display:flex;flex-direction:column;align-items:center;gap:6px;flex:none;width:64px;border:0;background:none;color:var(--kf-text);font:400 12px/16px var(--kf-font-body)}
+.kc-ringbtn>span:last-child{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kc-ring{width:56px!important;height:56px!important;border-radius:14px!important;background:var(--kf-surface-2)!important;border:0!important;box-shadow:none!important;display:flex;align-items:center;justify-content:center}
+.kc-ring .i3d{width:26px!important;height:26px!important}
+.kl-h{margin:20px 0 8px!important;font:600 14px/20px var(--kf-font-body)!important;letter-spacing:0!important;text-transform:none!important;color:var(--kf-text)!important}
+.kl-feat{display:flex!important;flex-direction:column!important;align-items:stretch!important;width:100%;padding:0!important;border:1px solid var(--kf-line)!important;border-radius:20px!important;overflow:hidden;background:var(--kf-surface-1)!important;text-align:left}
+.kl-feat-art{display:flex!important;align-items:center;justify-content:center;height:150px;background:var(--kf-surface-2);position:static!important}
+.kl-feat-art .i3d{width:48px!important;height:48px!important;color:var(--kf-icon)}
+.kl-feat-body{display:flex;flex-direction:column;gap:4px;padding:12px 14px 14px}
+.kl-eyebrow{font:600 11px/14px var(--kf-font-body)!important;letter-spacing:.04em;text-transform:uppercase;color:var(--kf-text-2)!important}
+.kl-feat-body b{font:700 18px/24px var(--kf-font-body);color:var(--kf-text)}
+.kl-feat-body small{font:400 12px/16px var(--kf-font-body);color:var(--kf-text-2)}
+.kl-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 8px}
+.kl-head h2{margin:0;font:600 14px/20px var(--kf-font-body)!important;text-transform:none!important;letter-spacing:0!important;color:var(--kf-text)!important}
+.kl-head span{font:400 12px/16px var(--kf-font-body);color:var(--kf-text-3)}
+.kl-list{margin:0 -16px}
+.kl-list>*{border-bottom:1px solid var(--kf-line);padding-left:16px!important;padding-right:16px!important;border-radius:0!important;background:none!important}
+
+/* ---------- 31 · Chat thread (Figma 9.2): both sides dark, 1 px line, r16; time 10/12 under the words ---------- */
+.k4-bub,.k4-bub.mine{max-width:240px;padding:9px 13px!important;border-radius:16px!important;background:var(--kf-surface-2)!important;color:var(--kf-text)!important;border:1px solid var(--kf-line)!important;font:400 14px/20px var(--kf-font-body)!important;gap:2px!important}
+.k4-bub .k4-t{font:500 10px/12px var(--kf-font-body)!important;color:var(--kf-text-3)!important;align-self:flex-start}
+.k4-composer .k-input,.k4-composer textarea{border-radius:999px!important;background:var(--kf-surface-2)!important;border:0!important;min-height:38px;font-size:16px}
+.k4-foot{border-top:1px solid var(--kf-line);background:var(--kf-bg)}
+.k4-day,.k4-sep{font:500 10px/12px var(--kf-font-body)!important;color:var(--kf-text-3)!important;text-transform:none!important;letter-spacing:0!important}

@@ -112,9 +112,11 @@ REG.clicks.kcall = () => { ks.all = true; redraw(); };
 REG.clicks.kcscope = b => { ks.scope = b.dataset.v; redraw(); };
 REG.clicks.kckind = b => { ks.kind = ks.kind === b.dataset.v ? '' : b.dataset.v; redraw(); };
 // Your communities, as a side-scrolling row of icons at the top of the tab.
-export function ringsHTML() {
-  const l = (S().kclubs || []).map(id => ks.byId[id]).filter(visible); if (!l.length) return '';
-  return `<section class="kl-sec" aria-labelledby="kcrings"><h2 id="kcrings" class="kl-h">Your communities</h2><div class="kc-rings">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<button type="button" class="kc-ringbtn kf-press" ${act('kcopen', { id: c.id })}><span class="kc-ring kf-tint--${a[1]}" aria-hidden="true">${i3d(a[0], 34)}</span><span>${esc(c.name)}</span></button>`; }).join('')}</div></section>`;
+// v5.0 (Figma 6.3): "Yours" with See all (your communities and events), square tiles under it.
+export function ringsHTML(nMine) {
+  const l = (S().kclubs || []).map(id => ks.byId[id]).filter(visible);
+  if (!l.length) return nMine ? `<section class="kl-sec" aria-labelledby="kcrings"><div class="kcr-sechead"><h2 id="kcrings">Yours</h2><button type="button" class="kcr-seeall" ${act('clseg', { v: 'mine' })}>See all ${nMine}</button></div></section>` : '';
+  return `<section class="kl-sec" aria-labelledby="kcrings"><div class="kcr-sechead"><h2 id="kcrings">Yours</h2><button type="button" class="kcr-seeall" ${act('clseg', { v: 'mine' })}>See all</button></div><div class="kc-rings">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<button type="button" class="kc-ringbtn kf-press" ${act('kcopen', { id: c.id })}><span class="kc-ring kf-tint--${a[1]}" aria-hidden="true">${i3d(a[0], 34)}</span><span>${esc(c.name)}</span></button>`; }).join('')}</div></section>`;
 }
 
 // ---------------- the club page (spec 29) ----------------

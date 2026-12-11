@@ -181,7 +181,7 @@ REG.views.chat = t => {
     ${!online() ? `<div class="k4-offline">${icon('wifi-off', 16)} Offline. Messages send when you’re back online.</div>` : ''}
     <div id="kcplans" class="k4-plans">${plansHTML()}</div>
     <div id="kcmsgs" class="k4-msgs" role="log" aria-label="Messages" tabindex="0">${msgsHTML()}</div>
-    ${ban || `<div class="k4-foot">${reply}<form data-kcform="send" class="k4-composer" novalidate>${grp ? '' : `<button type="button" class="k-iconbtn" ${act('photo')} aria-label="Send a photo">${icon('camera', 24)}</button>`}
+    ${ban || `<div class="k4-foot">${reply}<form data-kcform="send" class="k4-composer" novalidate>${grp ? '' : `<button type="button" class="k-iconbtn" ${act('photo')} aria-label="Send a photo">${icon('plus', 24)}</button>`}
       <label class="k-sr" for="kcin">Message</label><textarea id="kcin" rows="1" maxlength="1000" placeholder="Message" class="k4-ta" data-kcin="msgdraft"></textarea>
       <button type="submit" class="k-iconbtn k4-send" aria-label="Send">${icon('send', 24)}</button></form><div id="kcerr" class="k-error" role="alert" hidden></div></div>`}</div>`;
 };
