@@ -116,12 +116,12 @@ export function kfNav(o = {}) {
 }
 
 // 11. Tab bar: floating pill, Kin · Club · (+) · Track · Chats. badges: {club, chats}. act(id) returns the attribute string.
-export const TABS = [['kin', 'Kin', 'users'], ['club', 'Club', 'pin'], ['plus', 'Log', 'plus'], ['track', 'Track', 'pulse'], ['chats', 'Chats', 'chat']];
+export const TABS = [['kin', 'Kin', 'kin'], ['club', 'Club', 'club'], ['plus', 'Create', 'plus'], ['track', 'Track', 'track'], ['chats', 'Chats', 'chats']];
 export function kfTabBar(active, o = {}) {
   const b = o.badges || {};
   const act = o.act || (id => `data-act="tab" data-tab="${id}"`);
   return `<nav class="kf-tabbar" aria-label="Main">${TABS.map(([id, label, ic]) => {
-    if (id === 'plus') return `<button type="button" class="kf-tab-plus kf-press" aria-label="Log something"${A(o.plusAct || 'data-act="quick"')}>${icon('plus', 28)}</button>`;
+    if (id === 'plus') return `<button type="button" class="kf-tab-plus kf-press" aria-label="Create"${A(o.plusAct || 'data-act="quick"')}>${icon('plus', 28)}</button>`;
     const on = id === active;
     const n = b[id] | 0;
     return `<button type="button" class="${cls('kf-tab', 'kf-tab--' + id, 'kf-press')}"${on ? ' aria-current="page"' : ''} aria-label="${esc(label)}${n ? `, ${n > 9 ? 'more than 9' : n} new` : ''}"${A(act(id))}><span class="kf-tab-ic">${icon(ic, 24)}${n ? kfBadge(n, { max: 9 }) : ''}</span><span class="kf-tab-label" aria-hidden="true">${esc(label)}</span></button>`;

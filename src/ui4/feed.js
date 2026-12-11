@@ -5,6 +5,7 @@ import {icon} from './icons.js';
 import {esc,fmt} from './core/format.js';
 import {pic} from './core/photo.js';
 import {kinni} from './art.js';
+import {kfLockup} from './brand.js';
 
 // ---------- audience ----------
 // aud on an event: 'crew' (or missing) = owner, friends or a public profile; 'close' = owner + Close friends list; 'me' = owner only.
@@ -84,7 +85,8 @@ export function skeletonHome(){
 }
 export function homeHeaderHTML(o){
   // v4.2 (owner): Kin shows no greeting or title, just the bell and your profile at the top right. The heading stays for screen readers.
-  if(o.bare) return `<header class="kf-tabhead kf-tabhead--bare" data-page="kin"><h1 class="kf-wordmark kf-greet" tabindex="-1">KinnFit<span class="k-sr">, Kin</span></h1>${o.icons||''}</header>`;
+  // v5.0 Monochrome (Figma 3.1): your photo, the kinnfit lockup, then search and the bell.
+  if(o.bare) return `<header class="kf-tabhead kf-tabhead--bare" data-page="kin"><h1 class="kf-wordmark kf-greet" tabindex="-1">${kfLockup(22)}<span class="k-sr">KinnFit, Kin</span></h1>${(o.icons||'').replace('<div class="kf-tabhead-act">',`<div class="kf-tabhead-act"><button type="button" class="kf-iconbtn kf-press kf-search-btn" aria-label="Find friends" data-act="tab" data-tab="friends">${icon('search',24)}</button>`)}</header>`;
   // v2 reskin (C1): the Kin tab header, eyebrow date + greeting as the Large Title.
   // v4.2 (owner, Figma 57): with a crew, your avatar sits left, the greeting is the small line and "Your crew is moving" the title.
   if(o.title) return `<header class="kf-tabhead kf-tabhead--kin" data-page="kin"><div class="kf-tabhead-text"><p class="kf-eyebrow">${esc(o.greeting)}</p><h1 class="t-title3 kf-greet" tabindex="-1">${esc(o.title)}</h1></div>${o.icons}</header>`;

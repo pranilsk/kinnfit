@@ -296,7 +296,7 @@ let importOffer = false;
 
 function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, sleepd:{}, wnote:{}, wmeta:{}, wins:[], favFriends:[], chatMute:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);
-  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{const dark=S.theme==='auto'?/dark/.test(m.media):S.theme==='dark';m.content=dark?'#0D111B':'#F3F6FB';});}
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{const dark=S.theme==='auto'?/dark/.test(m.media):S.theme==='dark';m.content='#08080A'; /* v5.0 Monochrome: one dark theme */});}
 let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(msg):'';clearTimeout(toastT);if(msg)toastT=setTimeout(()=>toast(''),TOAST_MS);}
 
 // ---------------- saving ----------------
@@ -1019,6 +1019,7 @@ function renderLayer(){
   if(tmr&&!(view.sheet&&view.sheet.type==='timer')) stopTmr(); // v4.4.0 (audit client 18): closing the timer any way (Escape, Back, scrim) stops it
 
   const L=$('#layer'), had=!!L.firstElementChild;
+  document.documentElement.classList.toggle('kf-create-open',!!(view.sheet&&view.sheet.type==='quick')); // v5.0: the + turns into an x while Create is open
   // Speed 1.2 (was v4.2.5 for posts and comments only): an open sheet whose kind did not change is updated in place, so
   // typing, scroll and photos stay. A new sheet, a different kind, another post, or the photo crop is drawn fresh.
   const html=sheetHTML(), key=layerKey();

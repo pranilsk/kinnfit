@@ -27,7 +27,7 @@ function home(c){
       +navRow('legacy','bell','Notifications',c.pushOn?'On':'',' data-sec="notif"')
       +navRow('legacy','share','Sharing and nudges','',' data-sec="sharing"'))
     +group('App',
-      navRow('go','sun','Appearance and units',{auto:'Automatic',light:'Light',dark:'Dark'}[c.theme]||'Automatic',' data-sec="appearance"')
+      navRow('go','sun','Units and display','',' data-sec="appearance"')
       +navRow('go','download','Your data',c.away?'On a break':'',' data-sec="data"'))
     +group('Help',
       navRow('go','info','Help and feedback','',' data-sec="help"')
@@ -87,11 +87,10 @@ function privacy(c){
     <p class="k-help">Need help or want to report something? Open the Safety centre or Help and feedback.</p>`,'back');
 }
 
-// ---- F12-11 Appearance and units ----
+// ---- F12-11 Units and display (v5.0 Monochrome: one dark look, so the theme choice is gone) ----
 function appearance(c){
-  return page('Appearance and units',`
-    ${radios('theme','Theme',[['auto','Automatic','Follows your phone'],['light','Light'],['dark','Dark']],c.theme,'ap.theme')}
-    <p class="k-help">Text size and reduced motion follow your phone settings.</p>
+  return page('Units and display',`
+    <p class="k-help">KinnFit has one dark look. Text size and reduced motion follow your phone settings.</p>
     <div class="k-list"><div class="k-row k-row--static"><span class="k-row-main">Units<small>KinnFit uses kilograms, centimetres and kilometres.</small></span></div>
     ${c.standalone?'':navRow('legacy','plus','Add to home screen','',' data-sheet="install"')}</div>`,'back');
 }

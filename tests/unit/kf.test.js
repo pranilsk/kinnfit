@@ -65,7 +65,7 @@ test('tab bar: Kin, Club, plus, Track, Chats; active tab marked; badges capped a
   assert.equal((t.match(/aria-current/g) || []).length, 1);
   assert.ok(t.includes('>9+<') && t.includes('aria-label="Chats, more than 9 new"'));
   assert.ok(t.includes('aria-label="Club, 2 new"'));
-  assert.match(t, /class="kf-tab-plus kf-press" aria-label="Log something" data-act="quick"/);
+  assert.match(t, /class="kf-tab-plus kf-press" aria-label="Create" data-act="quick"/);
   assert.ok(!t.includes('kf-tab--profile'), 'never a 6th tab');
 });
 
@@ -106,10 +106,12 @@ test('week and streak days are never red; missed is grey and said in words', () 
   assert.match(K.kfCalDate({ state: 'empty' }), /aria-hidden="true"/);
 });
 
-test('reactions use the fixed 3D set, never emoji; my reaction is pressed', () => {
+test('reactions use the fixed set as line icons (v5.0 Monochrome), never emoji; my reaction is pressed', async () => {
+  const A = await import('../../src/ui4/art.js');
   const r = K.kfReaction({ icon: 'muscle', count: 3, mine: true });
-  assert.ok(r.includes('assets/3d/muscle.webp') && r.includes('aria-pressed="true"') && r.includes('aria-label="Strong, 3"'));
-  assert.ok(K.kfReaction({ icon: 'poop' }).includes('assets/3d/fire.webp'), 'unknown icons fall back to fire');
+  assert.ok(r.includes(A.i3d('muscle', 16)) && r.includes('aria-pressed="true"') && r.includes('aria-label="Strong, 3"'));
+  assert.ok(K.kfReaction({ icon: 'poop' }).includes(A.i3d('fire', 16)), 'unknown icons fall back to fire');
+  assert.ok(!/<img/.test(r), 'no image files');
 });
 
 test('message: outgoing status, failed retry, incoming sender', () => {
@@ -136,10 +138,11 @@ test('sheets and confirm: dialog with a labelled heading, grabber first, danger 
   assert.ok(c.includes('data-act="rm"') && c.includes('>Keep<'));
 });
 
-test('empty and error states: Kinni curious and rest, Try again', () => {
-  assert.ok(K.kfEmpty({ title: 'No chats yet' }).includes('kinni-curious.webp'));
+test('empty and error states: a line icon in a round well (v5.0), Try again', async () => {
+  const A = await import('../../src/ui4/art.js');
+  assert.ok(K.kfEmpty({ title: 'No chats yet' }).includes(A.kinni('curious', { size: 120 })));
   const e = K.kfErrorState({ retryAct: 'data-act="retry"', code: 'E12' });
-  assert.ok(e.includes('kinni-rest.webp') && e.includes('Your data is safe') && e.includes('>Try again<') && e.includes('Code E12'));
+  assert.ok(e.includes(A.kinni('rest', { size: 120 })) && e.includes('Your data is safe') && e.includes('>Try again<') && e.includes('Code E12'));
 });
 
 // ---- Shell (Reskin C1) and offline banner (Phase D1): ui4/shell.js ----
@@ -157,12 +160,16 @@ test('shell: tabs map to the existing routes and the right tab is active', () =>
   assert.ok(/kf-tab--track"? aria-current="page"|kf-tab--track kf-press" aria-current="page"/.test(bar), 'Track is current');
   assert.ok(bar.includes('9+') && bar.includes('Chats, more than 9 new'), 'badge caps at 9+');
 });
-test('shell: Plus sheet keeps every v4 log route', () => {
+test('shell: Create sheet (v5.0, Figma 5.1) keeps every v4 log route and adds Story, Post, Event and Community', () => {
   const s = SH.logSheetHTML({ online: true });
   for (const q of ['food', 'gym', 'weight', 'water', 'sleep', 'run', 'activity', 'win']) assert.ok(s.includes(`data-q="${q}"`), q);
   assert.ok(s.includes('data-act="opentimer"') && s.includes('data-act="openchallenges"'));
   assert.ok(SH.logSheetHTML({ online: false }).includes('aria-disabled="true"'), 'sharing a win needs internet');
   assert.ok(SH.logSheetHTML({ run: true }).includes('Back to your run'));
+  for (const g of ['Track', 'Log', 'Share', 'Together']) assert.ok(s.includes(`class="kf-cgroup">${g}<`), g);
+  for (const a of ['data-k2="storycam"', 'data-k2="compose"', 'data-k3="clhost"', 'data-k3="kcnew"']) assert.ok(s.includes(a), a);
+  assert.equal((SH.logSheetHTML({ online: false }).match(/ disabled /g) || []).length, 2, 'Story and Post need internet');
+  assert.ok(SH.logSheetHTML({ workout: true }).includes('>Resume<'), 'a running workout shows Resume');
 });
 test('shell: Club segments route through friends / clubs', () => {
   const c = SH.clubSegHTML('crew');
@@ -190,7 +197,9 @@ test('onboarding plan steps use the v2 option cards and the targets hero (Phase 
   assert.equal((body.match(/type="radio" name="act"/g) || []).length, 4);
   assert.match(body, /name="act" value="1"[^>]*checked/);
   assert.ok(body.includes('Only you see your body stats'));
-  assert.ok(body.includes('assets/3d/chair.webp') && body.includes('assets/3d/bolt.webp'));
+  const A = await import('../../src/ui4/art.js');
+  assert.ok(body.includes(A.i3d('chair', 40)), 'resting choice has its icon');
+  assert.ok(body.includes(A.i3d('bolt', 40)), 'very active choice has its icon');
   // 07 Targets: peach hero with DAILY CALORIES and the range, protein as a stat tile, Adjust goes back.
   const tg = SU.setupHTML({ step: 'targets', err: {} }, steps, { T: { kLo: 1710, kHi: 1910, p: 96 } });
   assert.match(tg, /kf-hero kf-tint--peach/);
