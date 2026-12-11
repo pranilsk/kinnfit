@@ -17,6 +17,24 @@ Format:
 
 ## Open
 
+### BUG-042: A feed post hidden after 3 reports can still be read through the database by those who could see it (v4.5.0 review, medium)
+The app hides it everywhere, but the events read rule does not check `hide` (a rule that did would break the feed queries). Its friends, or anyone for a public account, could read its words and photo with their own code. Fix: move hidden posts' photo and text aside (as Discover does) with a restore path for Keep, or add `hide` to the feed queries and the rule together.
+
+### BUG-043: Hidden and expired Discover copies are still listed (name and kind only) (v4.5.0 review, low)
+The list rule can only cap the size. A hidden copy keeps no words or photo, and the app filters hidden, expired and blocked-by-them posts, but a raw list shows the author's first name and post kind. Fix: a TTL policy on `discover.exp` (owner step in the Firebase console) and a `hide` index for a filtered query.
+
+### BUG-046: Expired Discover copies, and copies from someone who blocked you, can still be listed directly (v4.5.0 re-review, medium)
+The get rule refuses them and the app filters them, but the list rule can only cap the size. Fix: the owner turns on a TTL policy for `discover.exp` in the Firebase console; then add `exp > request.time` to the list rule with a matching query and index. Blocked-by stays an app-side filter.
+
+### BUG-047: "Remove from Discover" is undone by editing the post or switching it back to crew (v4.5.0 re-review, low)
+Fix: remember removed ids and skip them in publishDiscover.
+
+### BUG-044: Three throwaway accounts can hide any public post until the owner reviews it (v4.5.0 review, low)
+Each verified, not-suspended account counts once. Watch the hidden-post volume in the moderation queue; if abused, add an account-age minimum for reports that count.
+
+### BUG-045: The author can only replace, not edit, a Discover copy (v4.5.0 review, low)
+Editing a post deletes and re-creates its Discover copy (fresh 30 days, reports on the copy start again from the post's own count). Fix if it matters: a narrow author update rule for text and photo.
+
 ### BUG-040: /send reply timing can still hint that someone muted you (v4.4.0 security review, low)
 A muted person or one with no phone answers faster than one whose phones are pushed. Fix: after the checks pass, push inside ctx.waitUntil and reply at once. Worker change only.
 

@@ -30,11 +30,28 @@ export async function sendReport(o) {
   const body = {by: me(), chat: String(o.chat || '').slice(0, 140), msg: String(o.msg || '').slice(0, 200), about: String(o.about || '').slice(0, 128), text: String(o.text || '').slice(0, 1000),
     reason: String(o.reason || '').slice(0, 40), note: String(o.note || '').trim().slice(0, 1000), at: fb().now(), status: 'open'};
   const id = await fb().add('reports', body);
+  if (SF.flaggable(body.chat, body.msg)) { await flagReported(body.msg); const tw = twinOf(body.msg); if (tw) await flagReported(tw); } // v4.5.0: the 3rd report hides the post and its other copy
   ls.set(sentKey(), JSON.stringify(SF.noteSentReport(lsJson(sentKey(), []), SF.reportKey(o), Date.now())));
   rs.mineAt = 0; // the list is read again next time
   return id;
 }
 
+// v4.5.0: count my report on the post: my private flag document and the count, in one write. If someone else's report
+// landed first, read again and retry (up to 3 tries). The post goes on my phone's "reported by me" list either way.
+const flaggedKey = () => 'kinn-flagged-' + me();
+export const flaggedSet = () => new Set(lsJson(flaggedKey(), []));
+export async function flagReported(path) {
+  if (!path) return;
+  try { ls.set(flaggedKey(), JSON.stringify(lsJson(flaggedKey(), []).filter(p => p !== path).concat([path]).slice(-300))); } catch (e) { /* full */ }
+  const flag = path + '/flags/' + me();
+  for (let i = 0; i < 3; i++) {
+    try {
+      if (await fb().get(flag).catch(() => null)) return; // I reported it before
+      const d = await fb().get(path); const data = SF.flagUpdate(d, /^discover\//.test(path), fb().delField()); if (!data) return;
+      await fb().batch([{op: 'set', path: flag, data: {at: fb().now()}}, {op: 'update', path, data}]); return;
+    } catch (e) { await new Promise(r => setTimeout(r, 300 * (i + 1))); }
+  }
+}
 // ---------------- my reports (reporter) ----------------
 export const byTime = (a, b) => (+b.at || 0) - (+a.at || 0);
 export async function loadMine(force) {
@@ -64,7 +81,7 @@ export const queueRow = id => rs.q.rows.find(r => r.id === id) || null;
 export async function checkStored(r) {
   const path = SF.reportPath(r), out = {path, at: Date.now()};
   if (!path) return Object.assign(out, {none: true});
-  try { const d = await fb().get(path); out.gone = !d; out.text = d ? storedText(d) : ''; }
+  try { const d = await fb().get(path); out.gone = !d; out.text = d ? storedText(d) : ''; if (d) { out.hidden = d.hide === true; out.flags = Number.isInteger(d.nf) ? d.nf : 0; out.ok = d.ok === true; out.photo = d.photo || null; } }
   catch (e) { out.err = (e && e.code) || 'error'; }
   return out;
 }
@@ -102,13 +119,55 @@ export async function reportedAuthor(r, get) {
     const w = d.from || d.by || ''; return SF.uidOk(w) ? w : '';
   } catch (e) { return ''; }
 }
+// v4.5.0 (owner): review a hidden post. Keep: shown again for good (no more hiding), a Discover copy gets its photo back.
+export async function keepStored(path) {
+  try {
+    const ev = (p) => fb().get(p).catch(() => null);
+    const fix = async (p) => { // a Discover copy gets its words and photo back from the original post
+      const data = {hide: false, ok: true};
+      if (/^discover\//.test(p)) { const o = await ev(twinOf(p)); if (o && (o.aud || 'crew') === 'crew') { data.text = String(o.text || '').slice(0, 120); if (o.photo && !/^discover\/[A-Za-z0-9]+_run-/.test(p)) data.photo = o.photo; } }
+      return data;
+    };
+    await fb().update(path, await fix(path));
+    // A Discover report also clears the original post's hidden mark, and the reverse.
+    const twin = twinOf(path); if (twin && await ev(twin)) await fb().update(twin, await fix(twin)).catch(() => {});
+    return true;
+  } catch (e) { toast('Couldn’t keep it (' + ((e && e.code) || 'error') + ').'); return false; }
+}
+// The other copy of a post: the Discover copy of a feed post, or the feed post of a Discover copy.
+export function twinOf(path) {
+  let m = /^public\/([A-Za-z0-9]+)\/events\/([A-Za-z0-9_-]+)$/.exec(path || ''); if (m) return 'discover/' + m[1] + '_' + m[2];
+  m = /^discover\/([A-Za-z0-9]+)_([A-Za-z0-9_-]+)$/.exec(path || ''); if (m) return 'public/' + m[1] + '/events/' + m[2];
+  return null;
+}
+// Remove: the post and its other copy go; the author gets a strike; the 2nd strike bans them. Returns {ok, n, ban}.
+export async function removeWithStrike(path, author, refId) {
+  if (!SF.removable(path)) return {ok: false};
+  // Read it fresh first: a second report about something already removed must not count as a new strike.
+  let cur0 = null; try { cur0 = await fb().get(path); } catch (e) { toast('Couldn’t check it (' + ((e && e.code) || 'error') + ').'); return {ok: false}; }
+  if (!cur0) { toast('It was already removed.'); return {ok: false, gone: true}; }
+  try { await fb().del(path); } catch (e) { toast('Couldn’t remove it (' + ((e && e.code) || 'error') + ').'); return {ok: false}; }
+  const twin = twinOf(path); if (twin) await fb().del(twin).catch(() => {});
+  if (!SF.uidOk(author) || author === me()) return {ok: true, n: 0, ban: false};
+  try {
+    const cur = await fb().get('strikes/' + author).catch(() => null), s = SF.nextStrikes(cur, SF.strikeRef(path));
+    await fb().set('strikes/' + author, {n: s.n, refs: s.refs, at: fb().now()});
+    if (s.ban) await markSuspended(author, refId, true);
+    return {ok: true, n: s.n, ban: s.ban};
+  } catch (e) { toast('Removed, but couldn’t record the strike (' + ((e && e.code) || 'error') + ').'); return {ok: true, n: 0, ban: false}; }
+}
 export async function suspendedDoc(uid) { try { return await fb().get('suspended/' + uid); } catch (e) { return undefined; } }
-export async function markSuspended(uid, refId) {
+export async function markSuspended(uid, refId, ban) {
   if (!SF.uidOk(uid)) { toast('That is not a user id.'); return false; }
-  try { await fb().set('suspended/' + uid, {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}); await fb().del('public/' + uid).catch(() => {}); return true; }   // review fix: also remove their public card (the rules let the owner delete it)
+  try { await fb().set('suspended/' + uid, Object.assign({at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}, ban ? {ban: true} : {})); await fb().del('public/' + uid).catch(() => {}); await dropDiscover(uid); return true; }   // review fix: also remove their public card (the rules let the owner delete it)
   catch (e) { toast('Couldn’t mark them (' + ((e && e.code) || 'error') + ').'); return false; }
 }
-export async function unsuspend(uid) { try { await fb().del('suspended/' + uid); return true; } catch (e) { toast('Couldn’t lift it (' + ((e && e.code) || 'error') + ').'); return false; } }
+// v4.5.0: their Discover posts go too (the owner may delete them).
+async function dropDiscover(uid) {
+  try { for (let i = 0; i < 25; i++) { const rows = await fb().list('discover', {where: [['by', '==', uid]], limit: 40}); if (!rows.length) break; for (const r of rows) await fb().del('discover/' + r.id); } } catch (e) { /* the copies expire in 30 days */ }
+}
+// Lifting a ban also clears the strikes, so the account starts again from 0.
+export async function unsuspend(uid) { try { await fb().del('suspended/' + uid); await fb().del('strikes/' + uid).catch(() => {}); return true; } catch (e) { toast('Couldn’t lift it (' + ((e && e.code) || 'error') + ').'); return false; } }
 
 // Is this signed-in person suspended? Called by app.js at sign-in (it passes the document it already read) and, while the app is open, at most every 20 minutes.
 let watchT = null, onVis = null;

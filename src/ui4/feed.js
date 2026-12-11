@@ -173,10 +173,11 @@ export function reactBar(ev,o){
 export function feedCardHTML(ev,o){
   const a=audOf(ev), nc=Math.max(0,ev.nc|0), rc=reactionCounts(ev), mine=ev.uid===o.myUid;
   const id=`data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"`;
-  return `<article class="k-card k-post" ${mine?'':`data-evu="${esc(ev.uid)}" data-evid="${esc(ev.id)}"`} aria-label="${esc(ev.name==='You'?'Your':ev.name+'’s')} post">
+  return `<article class="k-card k-post" ${mine?'':`data-evu="${esc(ev.uid)}" data-evid="${esc(ev.id)}"`} data-fire-u="${esc(ev.uid)}" data-fire-id="${esc(ev.id)}" aria-label="${esc(ev.name==='You'?'Your':ev.name+'’s')} post">
     <header class="k-posthead">${mine?o.face(ev.uid,ev.name):`<button type="button" class="k-facebtn" data-act="friend" data-uid="${esc(ev.uid)}" aria-label="${esc(ev.name)}’s profile">${o.face(ev.uid,ev.name)}</button>`}
       <span class="k-postwho"><b>${esc(mine?'You':ev.name)}</b><span class="k-postmeta">${esc(o.when(ev.at))} · ${audBadge(a)}</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="menu" ${id} aria-label="More options for this post" aria-haspopup="dialog">${icon('more',24)}</button></header>
+    ${mine&&ev.hide===true?`<p class="k-banner k-banner--warn k-dreview">${icon('flag',18)}<span>Hidden while it’s being reviewed after reports. Only you can see it.</span></p>`:''}
     ${body(ev)}
     <div class="k-postfoot k-postacts">${reactBar(ev,o)}<span class="k-postdot" aria-hidden="true">·</span><button type="button" class="k-postcount" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id}>${countLabel(nc,'comment','comments','Comment')}</button></div></article>`;
 }

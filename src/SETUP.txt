@@ -1,3 +1,10 @@
+UPDATING TO v4.5.0 (Discover, people you may know, fire double-tap, camera zoom, report review and bans)
+Rules publish: YES (new discover and strikes collections, report flags hide a post, ban flag, friend list on public cards). Push Worker deploy: no. No new indexes.
+1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes the rules, then the site.
+2. Open https://kinnfit.com and tap Reload. Settings > About shows v4.5.0.
+3. A banned account still exists in Firebase Auth. To stop sign-in completely too, disable it in the Firebase console (Authentication > Users).
+If something goes wrong: run the deploy workflow on the v4.4.1 tag.
+
 UPDATING TO v4.4.1 (bottom bar: one tap switches tab)
 - Rules publish: no. Push Worker deploy: no. Site only (style.css and the version bump).
 

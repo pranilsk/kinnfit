@@ -132,7 +132,8 @@ test('client 21: a long route keeps its first and last points and is thinned eve
 
 test('client 3: a camera that finishes starting after the camera was closed, or after a second flip, is turned off', async () => {
   const cam = src('ui4/storycam.js');
-  const code = 'let st = null;\n' + lift(cam, 'function stopStream() {') + '\nlet camGen = 0;\n' + lift(cam, 'async function start() {') + '\nthis.start=start; this.set=v=>{st=v;};';
+  // v4.5.0: start() also uses the warm stream and zoom helpers; stand-ins with no warm stream and no zoom
+  const code = 'let st = null;\nlet warm = null; function dropWarm() {} const live = () => false; function zoomStops() { return { hw: false, stops: [1, 2] }; } function repaintZoom() {}\n' + lift(cam, 'function stopStream() {') + '\nlet camGen = 0;\n' + lift(cam, 'async function start() {') + '\nthis.start=start; this.set=v=>{st=v;};';
   const stopped = [], resolvers = [];
   const mkStream = (n) => ({ n, getTracks: () => [{ stop: () => stopped.push(n) }] });
   const video = { classList: { toggle() {} }, play: async () => {} };

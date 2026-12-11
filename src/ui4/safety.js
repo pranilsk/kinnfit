@@ -101,7 +101,7 @@ export const noteSentReport = (sent, key, now) => (Array.isArray(sent) ? sent : 
 // What kind of thing a report is about, in words, for the owner queue.
 export function surfaceOf(r) {
   const c = String((r && r.chat) || '');
-  if (c === 'post') return 'Post'; if (c === 'comment') return 'Comment'; if (c === 'profile') return 'Profile'; if (c === 'group') return 'Group';
+  if (c === 'post') return 'Post'; if (c === 'discover') return 'Discover post'; if (c === 'comment') return 'Comment'; if (c === 'profile') return 'Profile'; if (c === 'group') return 'Group';
   if (c === 'club' || c === 'huddle') return 'Club'; if (c.startsWith('hud:')) return 'Club message'; if (c === 'challenge') return 'Challenge'; if (c === '') return 'Alert';
   return 'Message';
 }
@@ -168,11 +168,37 @@ export function reportPath(r) {
   if (c === 'kclub' && ID.test(m)) return 'clubs/' + m;
   if (c.startsWith('kclub:') && ID.test(c.slice(6)) && ID.test(m)) return 'clubs/' + c.slice(6) + '/messages/' + m;
   if (c === 'city' && /^city\/[a-z]+(-[a-z]+)*\/posts\/[A-Za-z0-9_-]+$/.test(m)) return m;
-  if (!['profile', 'nearby', 'post', 'comment', 'huddle', 'club', 'group', 'challenge', 'kclub', 'city'].includes(c) && ID.test(c) && ID.test(m)) return 'chats/' + c + '/messages/' + m;
+  if (c === 'discover' && /^discover\/[A-Za-z0-9]+_[A-Za-z0-9_-]+$/.test(m)) return m; // v4.5.0
+  if (!['profile', 'nearby', 'post', 'comment', 'huddle', 'club', 'group', 'challenge', 'kclub', 'city', 'discover'].includes(c) && ID.test(c) && ID.test(m)) return 'chats/' + c + '/messages/' + m;
   return null;
 }
 // Paths the owner may remove with one tap (a post, comment, message or Club). A person, a group or a challenge is handled with suspension, not deleted here.
 export const removable = path => !!path && !/^(public\/[A-Za-z0-9_-]+|chats\/[A-Za-z0-9_-]+|challenges\/[A-Za-z0-9_-]+)$/.test(path);
+// v4.5.0 (owner): reports that hide a post. Each person adds one flag; the 3rd hides it until the owner reviews it.
+export const HIDE_AT = 3, BAN_AT = 2;
+// Posts that can be flagged: a feed post or a Discover post.
+export const flaggable = (chat, path) => (chat === 'post' && /^public\/[A-Za-z0-9_-]+\/events\/[A-Za-z0-9_-]+$/.test(path || ''))
+  || (chat === 'discover' && /^discover\/[A-Za-z0-9]+_[A-Za-z0-9_-]+$/.test(path || ''));
+// The update a reporter sends with their private flag document: the count goes up by one, and when theirs is the 3rd the
+// post is hidden (a Discover copy also drops its words and photo). Reports stay anonymous: the post never says who.
+// null when nothing should be sent (the owner already kept it).
+export function flagUpdate(doc, discover, del) {
+  if (!doc || doc.ok === true) return null;
+  const nf = (Number.isInteger(doc.nf) ? doc.nf : 0) + 1, data = {nf};
+  if (nf >= HIDE_AT && doc.hide !== true) { data.hide = true; if (discover) { data.text = ''; if (doc.photo) data.photo = del; } }
+  return data;
+}
+// One strike per piece of content: a Discover copy counts as its original post.
+export function strikeRef(path) {
+  const m = /^discover\/([A-Za-z0-9]+)_([A-Za-z0-9_-]+)$/.exec(path || '');
+  return (m ? 'public/' + m[1] + '/events/' + m[2] : String(path || '')).replace(/[^A-Za-z0-9_\/-]/g, '').slice(0, 120);
+}
+// Strikes after the owner removes content. The 2nd strike bans the account.
+export function nextStrikes(cur, ref) {
+  const refs = ((cur && cur.refs) || []).filter(r => r !== ref).concat([ref]).slice(-20);
+  const n = refs.length;
+  return {n, refs, ban: n >= BAN_AT};
+}
 // A user id that is safe to use as a suspended/{uid} document id.
 export const uidOk = v => typeof v === 'string' && /^[A-Za-z0-9]{6,128}$/.test(v);
 export const SUSPEND_STEPS = ['Open the Firebase console, then Authentication, then Users.', 'Find the user id below and choose Disable account.', 'Come back here and tap Mark as suspended. The app then shows them a suspended screen, stops new posts and messages, and removes their public card.'];

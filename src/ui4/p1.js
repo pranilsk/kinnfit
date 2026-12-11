@@ -31,7 +31,7 @@ function focusInvalid(){ setTimeout(()=>{const el=document.querySelector('[aria-
 export function authHTML(){
   const v=view();
   if(v.suspended&&v.suspDel&&A.getU()) return AUTH.unavailableHTML({deleting:true,susp:true,err:v.fd&&v.fd.err,busy:v.fd&&v.fd.busy});
-  if(v.suspended) return AUTH.unavailableHTML({email:A.supportEmail(),signedIn:!!(A.getU()&&v.suspendedIn)});
+  if(v.suspended) return AUTH.unavailableHTML({email:A.supportEmail(),signedIn:!!(A.getU()&&v.suspendedIn),ban:v.banned===true});
   if(v.finishDelete) return AUTH.unavailableHTML({deleting:true,err:v.fd&&v.fd.err,busy:v.fd&&v.fd.busy});
   const m=v.authMode;
   if(m==='u18'||(m==='signup'&&AUTH.underageLocked(A.ls))) return AUTH.notEligibleHTML();

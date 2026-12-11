@@ -15,6 +15,20 @@ export function fitSize(w, h, max) {
   return { w: Math.round(w * k), h: Math.round(h * k) };
 }
 
+// v4.5.0 (owner): zoom like the phone's own camera. Hardware zoom where the browser offers it (most Android phones; 0.5x
+// only when the phone exposes its ultra-wide lens that way); elsewhere (iPhone) 1x and 2x as a sharp digital crop.
+export function zoomStops(caps) {
+  const z = caps && caps.zoom;
+  if (!z || !(z.max > z.min)) return { hw: false, stops: [1, 2] };
+  const stops = [0.5, 1, 2, 3, 5].filter(s => s >= z.min - 0.01 && s <= z.max + 0.01);
+  if (!stops.includes(1)) stops.unshift(Math.max(1, z.min));
+  return { hw: true, stops: stops.slice(0, 4) };
+}
+export const zoomLabel = s => (s < 1 ? '.' + String(Math.round(s * 10)) : String(s)) + '×';
+// The centre crop a digital zoom keeps: a z-times zoom keeps 1/z of each side.
+export function cropFor(w, h, z) { z = Math.max(1, z || 1); const cw = Math.round(w / z), ch = Math.round(h / z); return { x: Math.round((w - cw) / 2), y: Math.round((h - ch) / 2), w: cw, h: ch }; }
+const zoomRow = (o) => !o.stops || o.stops.length < 2 ? '' : `<div class="k-cam-zoom" role="group" aria-label="Zoom">${o.stops.map(s => `<button type="button" class="k-cam-z${s === o.zoom ? ' is-on' : ''}" data-cam="zoom" data-z="${s}" aria-pressed="${s === o.zoom}" aria-label="Zoom ${s} times">${zoomLabel(s)}</button>`).join('')}</div>`;
+
 export function camHTML(o = {}) {
   const b = (k, ic, label, cls) => `<button type="button" class="k-cam-btn${cls ? ' ' + cls : ''}" data-cam="${k}" aria-label="${label}">${icon(ic, 24)}</button>`;
   return `<div class="k-cam" role="dialog" aria-modal="true" aria-label="Story camera">
@@ -24,6 +38,7 @@ export function camHTML(o = {}) {
     <div class="k-cam-top">${b('close', 'close', 'Close camera')}${o.err ? '' : b('flip', 'refresh', 'Switch camera')}</div>
     <div class="k-cam-bottom">
       <button type="button" class="k-cam-hint" data-cam="gallery">${icon('chevron-up', 18)}<span>Swipe up for gallery</span></button>
+      ${o.err ? '' : zoomRow(o)}
       <div class="k-cam-row">${b('gallery', 'image', 'Open gallery', 'is-gallery')}
         <button type="button" class="k-cam-shutter" data-cam="shoot" aria-label="Take photo"${o.err ? ' disabled' : ''}><i></i></button>
         <span class="k-cam-btn is-spacer" aria-hidden="true"></span></div>
@@ -32,7 +47,18 @@ export function camHTML(o = {}) {
 
 function stopStream() { if (st && st.stream) { st.stream.getTracks().forEach(t => t.stop()); st.stream = null; } }
 
-export function closeCam() {
+// v4.5.0 (owner): the camera asks for permission once. Some phones (iPhone home-screen apps especially) ask again every time
+// a new camera stream starts, so a closed camera keeps its stream ready for WARM_MS and the next open reuses it. Leaving
+// the app, or the time running out, turns it off (the camera light goes off then).
+export const WARM_MS = 60000;
+let warm = null; // {stream, facing, t}
+export function dropWarm() { if (warm) { clearTimeout(warm.t); try { warm.stream.getTracks().forEach(x => x.stop()); } catch (e) { /* gone */ } warm = null; } }
+const live = s => !!s && s.getVideoTracks().some(x => x.readyState === 'live');
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (st) closeCam(); dropWarm(); } });
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { if (st) closeCam(); dropWarm(); });
+
+export function closeCam(keep = true) {
+  if (keep && st && live(st.stream)) { dropWarm(); const s = st.stream; warm = { stream: s, facing: st.facing, t: setTimeout(dropWarm, WARM_MS) }; try { const tr = s.getVideoTracks()[0]; if (st.hw && tr.applyConstraints) tr.applyConstraints({ advanced: [{ zoom: 1 }] }).catch(() => {}); } catch (e) { /* ignore */ } st.stream = null; }
   stopStream();
   if (st && st.el) st.el.remove();
   if (st) document.removeEventListener('keydown', st.onKey, true);
@@ -48,32 +74,55 @@ async function start() {
   const gen = ++camGen, me = st;
   try {
     stopStream();
-    const stream = await md.getUserMedia({ video: { facingMode: me.facing, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false });
+    let stream = null;
+    if (warm && warm.facing === me.facing && live(warm.stream)) { stream = warm.stream; clearTimeout(warm.t); warm = null; }
+    else { dropWarm(); stream = await md.getUserMedia({ video: { facingMode: me.facing, width: { ideal: 4096 }, height: { ideal: 4096 } }, audio: false }); } // the camera's full resolution
     if (!st || st !== me || gen !== camGen) { stream.getTracks().forEach(t => t.stop()); return; }
     st.stream = stream;
     const v = st.el.querySelector('video'); v.srcObject = st.stream; v.classList.toggle('is-front', st.facing === 'user');
     try { await v.play(); } catch (e) { /* autoplay muted normally works */ }
+    // Zoom buttons for this camera.
+    let caps = null; try { const tr = stream.getVideoTracks()[0]; caps = tr.getCapabilities ? tr.getCapabilities() : null; } catch (e) { caps = null; }
+    const z = zoomStops(caps); st.hw = z.hw; st.stops = z.stops; st.zoom = 1; repaintZoom();
   } catch (e) {
     if (!st || st !== me || gen !== camGen) return; // an older start failing must not cover the newer one
     paint(e && e.name === 'NotAllowedError' ? 'You said no to camera access. Allow it in your browser settings, or pick from your gallery.' : 'The camera could not start. Pick a photo from your gallery instead.');
   }
 }
 
+function repaintZoom() {
+  if (!st || !st.el) return;
+  const old = st.el.querySelector('.k-cam-zoom'), w = document.createElement('div'); w.innerHTML = zoomRow(st);
+  const nw = w.firstElementChild;
+  if (old && nw) old.replaceWith(nw); else if (old) old.remove(); else if (nw) { const row = st.el.querySelector('.k-cam-row'); if (row) row.before(nw); }
+  const v = st.el.querySelector('video'); if (v) v.style.transform = !st.hw && st.zoom > 1 ? 'scale(' + st.zoom + ')' + (st.facing === 'user' ? ' scaleX(-1)' : '') : '';
+}
+async function setZoom(z) {
+  if (!st || !st.stream) return; st.zoom = z;
+  if (st.hw) { try { await st.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: z }] }); } catch (e) { /* stays where it was */ } }
+  repaintZoom();
+}
 function paint(err) {
   if (!st) return;
   const wrap = document.createElement('div'); wrap.innerHTML = camHTML({ err, front: st.facing === 'user' });
   const el = wrap.firstElementChild; st.el.replaceWith(el); st.el = el; bind();
 }
 
-function shoot() {
+async function shoot() {
   const v = st && st.el.querySelector('video'); if (!v || !v.videoWidth) return;
-  const { w, h } = fitSize(v.videoWidth, v.videoHeight, 1440);
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  if (st.facing === 'user') { g.translate(w, 0); g.scale(-1, 1); } // selfies look the way the person saw them
-  g.drawImage(v, 0, 0, w, h);
-  const o = st.o;
-  c.toBlob(b => { if (!b) return; closeCam(); o.onFile(new File([b], 'story.jpg', { type: 'image/jpeg' })); }, 'image/jpeg', 0.9);
+  const o = st.o, front = st.facing === 'user', dz = st.hw ? 1 : st.zoom;
+  // A real still photo at the sensor's full size, where the browser offers it (Android Chrome). Selfies and digital zoom use the frame.
+  if (!front && dz === 1 && typeof ImageCapture === 'function') {
+    const me = st;
+    try { const blob = await new ImageCapture(st.stream.getVideoTracks()[0]).takePhoto(); if (st !== me) return; /* closed meanwhile */ if (blob && blob.size) { closeCam(false); o.onFile(new File([blob], 'photo.jpg', { type: blob.type || 'image/jpeg' })); return; } } catch (e) { /* use the frame */ }
+  }
+  const cr = cropFor(v.videoWidth, v.videoHeight, dz);
+  const c = document.createElement('canvas'); c.width = cr.w; c.height = cr.h;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  if (front) { g.translate(cr.w, 0); g.scale(-1, 1); } // selfies look the way the person saw them
+  g.drawImage(v, cr.x, cr.y, cr.w, cr.h, 0, 0, cr.w, cr.h);
+  const me2 = st;
+  c.toBlob(b => { if (!b || st !== me2) return; closeCam(false); o.onFile(new File([b], 'photo.jpg', { type: 'image/jpeg' })); }, 'image/jpeg', 0.95); // a photo was taken: the camera turns off now
 }
 
 function gallery() { const o = st.o; o.pick(f => { closeCam(); o.onFile(f); }, {}); }
@@ -89,6 +138,7 @@ function bind() {
     else if (k === 'gallery') gallery();
     else if (k === 'native') native();
     else if (k === 'flip') { st.facing = st.facing === 'user' ? 'environment' : 'user'; start(); }
+    else if (k === 'zoom') setZoom(Number(b.dataset.z) || 1);
   });
   el.addEventListener('pointerdown', e => { st.y0 = e.clientY; });
   // pointerup on a touch screen counts as a tap for the browser, so the photo picker is allowed to open here.
@@ -100,7 +150,7 @@ function bind() {
 export function openCam(o) {
   closeCam();
   const wrap = document.createElement('div'); wrap.innerHTML = camHTML({});
-  st = { el: wrap.firstElementChild, stream: null, facing: 'environment', o, y0: null };
+  st = { el: wrap.firstElementChild, stream: null, facing: warm ? warm.facing : 'environment', o, y0: null, hw: false, stops: null, zoom: 1 };
   st.onKey = e => { if (e.key === 'Escape' && st) { e.stopPropagation(); closeCam(); } };
   document.addEventListener('keydown', st.onKey, true);
   document.body.appendChild(st.el); bind(); start();

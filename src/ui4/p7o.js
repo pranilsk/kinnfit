@@ -3,6 +3,7 @@
 import {morph} from './core/morph.js'; // speed 1.3: lists change in place
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
+import {pic} from './core/photo.js'; // v4.5.0: the reported photo in the review
 import {confirmDialog} from './core/dialog.js';
 import {clip} from './crew.js';
 import * as SF from './safety.js';
@@ -74,14 +75,15 @@ REG.views.orep = t => {
   else if (v.chk.err) stored = banner('error', 'alert', 'Couldn’t read it (' + esc(v.chk.err) + '). If this says permission-denied, publish the latest firestore.rules.') + ghost('Try again', 'ocheck', {d: {id: r.id}});
   else if (v.chk.gone) stored = banner('', 'info', 'Already gone. It was removed or never saved.');
   else if (v.chk.removed) stored = banner('ok', 'check', 'Removed.');
-  else stored = `<p class="k-label">Stored now</p><div class="k7-quote">${esc(clip(v.chk.text, 600))}</div>${SF.removable(path) ? btn('Remove it', 'oremove', {d: {id: r.id}, cls: 'k-btn--danger'}) : '<p class="k-help">A profile, group or challenge is handled by suspending the person, not by deleting it here.</p>'}`;
+  else if (v.chk.kept) stored = banner('ok', 'check', 'Kept. It shows again and can’t be hidden by reports any more.');
+  else stored = `${v.chk.hidden ? banner('warn', 'flag', 'Hidden after ' + v.chk.flags + ' reports. Only its author can see it until you decide.') : v.chk.flags ? `<p class="k-help">${v.chk.flags} of ${SF.HIDE_AT} reports so far.</p>` : ''}${v.chk.ok ? '<p class="k-help">You kept this before.</p>' : ''}<p class="k-label">Stored now</p><div class="k7-quote">${esc(clip(v.chk.text, 600))}</div>${v.chk.photo ? `<img class="k7-photo" src="${pic(v.chk.photo)}" alt="The reported photo" width="300" height="300">` : ''}${SF.flaggable(r.chat, path) && (v.chk.hidden || v.chk.flags) ? btn('Keep it (show again)', 'okeep', {d: {id: r.id}, cls: 'k-btn--ghost'}) : ''}${SF.removable(path) ? btn('Remove it', 'oremove', {d: {id: r.id}, cls: 'k-btn--danger'}) : '<p class="k-help">A profile, group or challenge is handled by suspending the person, not by deleting it here.</p>'}`;
   let susp;
   if (v.who === undefined) susp = '<div class="k-skel k-skel--line"></div>';
   else if (!uid) susp = '<p class="k-help">No account id on this report, so there is nobody to suspend from here.</p>';
   else {
     const on = v.susp;
     susp = `<p class="k-label">${named ? 'Account the reporter named' : 'Author of the reported item'}</p>${named ? '<p class="k-help">The item is gone or has no author, so this is the reporter’s claim. Check it in the Firebase console first.</p>' : ''}<div class="k7-uid"><code>${esc(uid)}</code>${copyBtn(uid, 'user id')}</div>
-      ${on === undefined ? '<div class="k-skel k-skel--line"></div>' : on ? banner('warn', 'ban', 'This account is marked as suspended.') + btn('Lift the suspension', 'ounsusp', {d: {id: r.id}, cls: 'k-btn--ghost'})
+      ${on === undefined ? '<div class="k-skel k-skel--line"></div>' : on ? banner('warn', 'ban', on.ban ? 'This account is banned (2 strikes). Only you can lift it.' : 'This account is marked as suspended.') + btn(on.ban ? 'Lift the ban' : 'Lift the suspension', 'ounsusp', {d: {id: r.id}, cls: 'k-btn--ghost'})
         : `<ol class="k7-steps">${SF.SUSPEND_STEPS.map(s => `<li>${esc(s)}</li>`).join('')}</ol>${btn('Mark as suspended', 'osusp', {d: {id: r.id}, cls: 'k-btn--danger'})}`}`;
   }
   const outs = [['reviewing', 'In review'], ['action', 'Action taken'], ['none', 'No violation found'], ['info', 'Need more info'], ['reopen', 'Reopen']];
@@ -101,8 +103,21 @@ REG.clicks.ocheck = async b => {
 };
 REG.clicks.oremove = async b => {
   const r = X.queueRow(b.dataset.id), v = r && rev(r.id); if (!r || !v || !v.chk || !v.chk.path) return;
-  const ok = await confirmDialog({title: 'Remove this content?', body: 'It is deleted for everyone and cannot be brought back. The report stays.', confirmLabel: 'Remove content', cancelLabel: 'Keep it', danger: true}); if (!ok) return;
+  // v4.5.0 (owner): removing a post is a strike against its author; the 2nd strike bans the account.
+  const post = SF.flaggable(r.chat, v.chk.path); if (post && v.who === undefined) { toast('Still checking who wrote it. Try again in a moment.'); return; }
+  const who = v.who || '';
+  const ok = await confirmDialog({title: 'Remove this content?', body: 'It is deleted for everyone and cannot be brought back. The report stays.' + (post && who ? ' The author gets a strike; 2 strikes ban the account.' : ''), confirmLabel: 'Remove content', cancelLabel: 'Keep it', danger: true}); if (!ok) return;
+  if (post && who) {
+    const res = await X.removeWithStrike(v.chk.path, who, r.id); if (!res.ok) { if (res.gone) { v.chk.removed = true; draw(); } return; }
+    v.chk.removed = true; if (res.ban) v.susp = {ban: true};
+    toast(res.ban ? 'Removed. That was their 2nd strike: the account is banned.' : res.n ? 'Removed. Strike ' + res.n + ' of ' + SF.BAN_AT + '.' : 'Removed.'); draw(); return;
+  }
   if (await X.removeStored(v.chk.path)) { v.chk.removed = true; toast('Removed.'); draw(); }
+};
+REG.clicks.okeep = async b => {
+  const r = X.queueRow(b.dataset.id), v = r && rev(r.id); if (!r || !v || !v.chk || !v.chk.path) return;
+  const ok = await confirmDialog({title: 'Keep this post?', body: 'It shows again for everyone who could see it, and reports can’t hide it again.', confirmLabel: 'Keep and show', cancelLabel: 'Cancel'}); if (!ok) return;
+  if (await X.keepStored(v.chk.path)) { v.chk.kept = true; toast('Kept. It shows again.'); draw(); }
 };
 REG.clicks.ores = async b => {
   const r = X.queueRow(b.dataset.id), v = r && rev(r.id); if (!r || !v || v.busy) return;

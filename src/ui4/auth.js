@@ -172,10 +172,10 @@ export function unavailableHTML(o){
   }
   const mailto=mail?'mailto:'+esc(mail)+'?subject='+encodeURIComponent('Suspended account'):'';
   return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('shield',32)}</span>
-    <h1 id="kst">This account is suspended</h1>
-    <p>It broke our Community guidelines. If you think this is a mistake, email our Grievance Officer${mail?` at <a class="k-link" href="${mailto}">${esc(mail)}</a>`:' (see our Privacy Policy for the address)'}. We reply within ${GRIEVANCE_ACK} and resolve complaints within ${GRIEVANCE_RESOLVE}.</p>
+    <h1 id="kst">${o.ban?'This account is banned':'This account is suspended'}</h1>
+    <p>${o.ban?'Two of its posts were removed for breaking our Community guidelines, so it can no longer use KinnFit.':'It broke our Community guidelines.'} If you think this is a mistake, email our Grievance Officer${mail?` at <a class="k-link" href="${mailto}">${esc(mail)}</a>`:' (see our Privacy Policy for the address)'}. We reply within ${GRIEVANCE_ACK} and resolve complaints within ${GRIEVANCE_RESOLVE}.</p>
     <div class="k-dialog-actions" style="width:100%;max-width:320px">${mail?`<a class="k-btn k-btn--primary" href="${mailto}">Contact us</a>`:''}${o.signedIn?'<button type="button" class="k-btn k-btn--ghost" data-act="suspexport">Download my data</button><button type="button" class="k-btn k-btn--ghost" data-act="suspdelete">Delete my account</button>':''}<button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button></div>
-    <span class="k-code">Code: suspended</span></section>`);
+    <span class="k-code">Code: ${o.ban?'banned':'suspended'}</span></section>`);
 }
 
 // ---- F1-18 Re-consent (LC-10) ----
