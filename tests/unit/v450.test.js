@@ -168,5 +168,5 @@ test('load test (300 friends): one feed load at a time; a forced reload asked fo
   release.shift()(); await new Promise(r => setTimeout(r, 0));
   assert.equal(runs, 2);
   assert.match(p2, /else \{ loadFeed\(false\); return F\.skeletonHome\(\); \}/); // Home's redraws don't force reloads
-  assert.match(lift(p2, 'async function amInClose(id){'), /const v=A\.fb\.get\(`public\/\$\{id\}\/close\/\$\{U\(\)\.uid\}`\)\.then\(d=>!!d,\(\)=>false\);\n  closeMemo\[id\]=\{v,at:Date\.now\(\)\}; return v;/);
+  assert.match(lift(p2, 'async function amInClose(id){'), /const v=A\.fb\.get\(`public\/\$\{id\}\/close\/\$\{U\(\)\.uid\}`\)\.then\(d=>!!d,\(\)=>\{delete closeMemo\[id\];return false;\}\);[^\n]*\n  closeMemo\[id\]=\{v,at:Date\.now\(\)\}; return v;/);
 });

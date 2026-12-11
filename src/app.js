@@ -28,7 +28,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.5.1';
+const VERSION = '4.5.2';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -499,12 +499,16 @@ function startListeners(){
   stopListeners();
   const err=e=>console.warn('listener',e);
   unsubs.push(fb.watch('friends',{where:[['members','array-contains',U.uid]]},rows=>{
-    const prevF=social.friends||[];
+    const prevF=social.friends||[]; social.friendsReady=true;
     social.friends=rows.map(r=>r.members.find(m=>m!==U.uid)).filter(Boolean);
     // If the person you're linked with stops being your friend, the couple link ends too.
     const pd=social.partnerDoc||social.partnerOut||social.partnerReq, po=pd&&pd.members.find(m=>m!==U.uid); if(po&&prevF.includes(po)&&!social.friends.includes(po)) fb.del('partners/'+pd.id).catch(()=>{});
+    if(!prevF.length&&social.friends.length&&!(social.feed||[]).some(e=>e.uid!==U.uid)) social.feedLoaded=false; // v4.5.2: the loading picture, not a feed of only my own posts
     refreshPubs(true); loadFeed(true);
-  },err));
+  },e=>{err(e);friendsKnown();}));
+  // v4.5.2: Kin waits for the friends list, so it never loads a feed with only my own posts. Not for longer than 8 s.
+  social.friendsReady=false; const soc=social, friendsKnown=()=>{if(U&&social===soc&&!soc.friendsReady){soc.friendsReady=true;loadFeed(true);}};
+  setTimeout(friendsKnown,8000);
   unsubs.push(fb.watch('requests',{where:[['to','==',U.uid]]},rows=>{social.reqIn=rows.filter(r=>!S.blocked.includes(r.from)&&CR4.reqInVisible(r,Date.now()));autoMatchRequests();renderSoon();},err));
   watchNotifs();
   unsubs.push(P4.start()); // v4.0.0-alpha.5: group invites addressed to me
@@ -2477,12 +2481,12 @@ try{if(isStandalone()&&screen.orientation&&screen.orientation.lock)screen.orient
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]'); const p=onActClick(e); if(b) TAP.trackBusy(b,p);});
 
 // ---------------- start ----------------
-window.addEventListener('online',()=>{online=true;try{P3.onNet();}catch(e){}if(view.screen==='offline'){loadAll();return;}render();});
+window.addEventListener('online',()=>{online=true;try{P3.onNet();}catch(e){}if(view.screen==='offline'){loadAll();return;}if(view.screen==='app')P2.wakeFeed();render();});
 // v3.2.4: if the app stays open past midnight (or comes back from the background on a new day), move the screen to the new day.
 let shownDay=today();
 function checkNewDay(){if(today()===shownDay)return;shownDay=today();if(view.screen==='app'&&U){render();onTabEnter();}}
 setInterval(checkNewDay,30000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkNewDay();pushStatusSoon(3000);}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkNewDay();pushStatusSoon(3000);if(view.screen==='app')P2.wakeFeed();}}); // v4.5.2: coming back to the app freshens the feed
 window.addEventListener('focus',checkNewDay);
 document.addEventListener('input',e=>{P1.input(e);P2.input(e);});
 document.addEventListener('change',e=>P1.input(e));
