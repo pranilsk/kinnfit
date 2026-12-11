@@ -63,9 +63,10 @@ function closePageHTML(){
 // ---------------- feed loading (audience aware) ----------------
 let feedAt=0, idxMissing=false; const closeMemo={};
 const cacheKey=()=>'kinn-feedc-'+U().uid;
+// v4.5.0 (load test): the memo holds the read while it is in flight, so checks made at the same time share one read.
 async function amInClose(id){
   const m=closeMemo[id]; if(m&&Date.now()-m.at<30*60000) return m.v;
-  let v=false; try{ v=!!(await A.fb.get(`public/${id}/close/${U().uid}`)); }catch(e){ v=false; }
+  const v=A.fb.get(`public/${id}/close/${U().uid}`).then(d=>!!d,()=>false);
   closeMemo[id]={v,at:Date.now()}; return v;
 }
 async function listEvents(id,aud,cutoff){
@@ -78,7 +79,17 @@ async function listEvents(id,aud,cutoff){
   // No composite index yet: equality-only query, newest picked on the phone.
   return A.fb.list(path,{where:[['aud','==',aud]],limit:25});
 }
-export async function loadFeed(force){
+// v4.5.0 (load test, 300 friends): only one feed load at a time. Home asked for a fresh load on every redraw until the first
+// one finished, so a slow first load started the whole per-friend fan-out again and again (6 times in 6 s).
+// A forced reload asked for while one runs (say the friends list just arrived) runs once more right after it.
+let feedBusy=null, feedAgain=false;
+export function loadFeed(force){
+  if(feedBusy){ if(force) feedAgain=true; return feedBusy; }
+  feedBusy=loadFeedNow(force).finally(()=>{ feedBusy=null; if(feedAgain){ feedAgain=false; loadFeed(true); } });
+  return feedBusy;
+}
+export const feedLoading=()=>!!feedBusy;
+async function loadFeedNow(force){
   const u=U(); if(!u) return;
   if(!force&&Date.now()-feedAt<180000) return; feedAt=Date.now();
   const so=SO(), s=S();
@@ -160,7 +171,7 @@ export function homeHTML(){
   const u=U(), s=S(), so=SO(), k=K();
   if(!so.feedLoaded){
     if(!online()){ so.feed=readCache(); so.feedLoaded=true; }
-    else { loadFeed(true); return F.skeletonHome(); }
+    else { loadFeed(false); return F.skeletonHome(); } // v4.5.0: a redraw while loading must not queue another full load
   }
   const d=new Date(), g=storyGroups();
   const friends=A.friendRows(), items=friends.filter(x=>g[x.id]).sort((a,b)=>hasUnseen(g[b.id])-hasUnseen(g[a.id]));

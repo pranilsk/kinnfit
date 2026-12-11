@@ -14,6 +14,7 @@ Rules publish needed: yes. Push Worker deploy needed: no.
 - Camera: asks for permission once (the camera stays ready for a minute after closing, and turns off as soon as you leave the app); .5×, 1× and 2× zoom where the phone offers it (1× and 2× on iPhone); photos taken at the camera's full size and saved in very high quality at a moderate size (up to 1440 px, about 200 KB).
 - Reports: when 3 people report a post it is hidden at once (its author sees "being reviewed") and goes to the owner. Reports are anonymous: the post keeps only a count, never who reported it. Keep shows it again and it can't be hidden again; Remove deletes it (and its Discover copy) and gives the account one strike per post. A 2nd strike bans the account and takes its Discover posts down; only the owner can lift a ban, which also clears the strikes.
 - People you may know only lists friends whose own account is public. Privacy notice updated (11 Dec 2026).
+- Load test fix: opening the app with many friends loaded the whole feed again on every redraw until the first load finished (300 friends: about 2,000 queries and 21,000 reads per open). Now one load at a time: 390 queries and about 4,600 reads (78% fewer). A load-test harness is in tests/load (20,000 made-up people, in-memory, nothing leaves the browser).
 
 ## 4.4.1 - One tap on the bottom bar switches tab (10 Dec 2026; branch fix/v4.4.1-tabbar)
 Rules publish needed: no. Push Worker deploy needed: no.

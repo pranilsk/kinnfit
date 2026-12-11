@@ -154,3 +154,19 @@ test('portrait, Home card removed, frosted-glass popups', () => {
   assert.match(css, /\.k-toast,\.toast,\.kf-toast\{background:color-mix\(in srgb,var\(--kf-surface\) 70%,transparent\);color:var\(--kf-label\);\n  -webkit-backdrop-filter:blur\(22px\)/);
   assert.ok(!/\$\{seg\}\$\{crew\}/.test(src('ui4/p2.js')), 'the Today crew card is gone from Home');
 });
+
+test('load test (300 friends): one feed load at a time; a forced reload asked for mid-load runs once after it', async () => {
+  const p2 = src('ui4/p2.js');
+  const wrap = p2.slice(p2.indexOf('let feedBusy=null, feedAgain=false;'), p2.indexOf('export const feedLoading='));
+  let runs = 0, release = [];
+  const ctx = { loadFeedNow: () => { runs++; return new Promise(r => release.push(r)); } };
+  vm.runInNewContext(wrap.replace('export function loadFeed', 'function loadFeed') + '\nthis.loadFeed=loadFeed;', ctx);
+  ctx.loadFeed(false); ctx.loadFeed(true); ctx.loadFeed(true); ctx.loadFeed(false); // redraws and the friends list while loading
+  assert.equal(runs, 1);
+  release.shift()(); await new Promise(r => setTimeout(r, 0));
+  assert.equal(runs, 2); // the friends list arrived mid-load: exactly one more
+  release.shift()(); await new Promise(r => setTimeout(r, 0));
+  assert.equal(runs, 2);
+  assert.match(p2, /else \{ loadFeed\(false\); return F\.skeletonHome\(\); \}/); // Home's redraws don't force reloads
+  assert.match(lift(p2, 'async function amInClose(id){'), /const v=A\.fb\.get\(`public\/\$\{id\}\/close\/\$\{U\(\)\.uid\}`\)\.then\(d=>!!d,\(\)=>false\);\n  closeMemo\[id\]=\{v,at:Date\.now\(\)\}; return v;/);
+});
