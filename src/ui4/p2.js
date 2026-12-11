@@ -494,7 +494,8 @@ export function profilePostsHTML(uid,pub,friend){
   if(!c||(c.state==='loading'&&!c.list.length)) return head+`<div class="k-pgrid is-loading" role="status" aria-label="Loading posts">${'<span class="k-ptile k-ptile--skel"></span>'.repeat(3)}</div>`;
   if(c.state==='error'&&!c.list.length) return head+`<p class="k-help" role="status">Couldn’t load ${first}’s posts. Check your connection and open the profile again.</p>`;
   if(!c.list.length) return head+`<p class="k-help k-pempty">${first} hasn’t posted yet.</p>`;
-  return head+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
+  const shown=c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)), n=shown.length;
+  return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>`+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
 }
 export function photoEvent(note,photo,aud){ return {kind:'win',text:(note||'Shared a moment 📸').slice(0,116),photo,aud:F.AUD[aud]?aud:'crew'}; }
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);

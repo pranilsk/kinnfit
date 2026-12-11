@@ -213,3 +213,11 @@ test('Inbox (4.3) and comments (3.4) follow Figma', () => {
   assert.ok(p2.includes("case 'cmtreply':"));
   assert.ok(css.includes('.k-cmtcount::before{content:"· "}') && css.includes('.k-cmtsheet{height:auto;'));
 });
+
+test('Friend profile (4.4) follows Figma and keeps Cheer in the menu', () => {
+  const p4 = read('ui4/p4.js'), p2 = read('ui4/p2.js');
+  assert.ok(p4.includes("page(p.username ? '@' + p.username : (p.name || 'Friend')") && p4.includes('class="kf-prof kf-fprof"'));
+  assert.ok(p4.includes("pill('chat', 'Message', 'dm', 'kf-pill--soft')") && p4.includes("pill('check', 'In your crew', 'fmenu', 'kf-btn-text')"));
+  assert.ok(p4.includes("navRow('heart', 'Send a cheer'"), 'Cheer moved into the friend menu, not removed');
+  assert.ok(p2.includes('<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?\'post\':\'posts\'}</h2>'));
+});

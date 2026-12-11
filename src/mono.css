@@ -628,3 +628,8 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .k-cmtsheet .k-send{background:none!important;color:var(--kf-text)!important;width:44px;height:44px;border-radius:50%;box-shadow:none!important}
 .k-cmtsheet{height:auto;min-height:min(42dvh,340px);max-height:min(78dvh,640px)}
 .k-cmtscroll{flex:1 1 auto;min-height:0;overflow:auto}
+
+/* ---------- 37 · Friend profile (Figma 4.4) ---------- */
+.kf-fprof .av,.kf-fprof>img{width:88px!important;height:88px!important;font-size:32px!important}
+.kf-fprof .kf-pnums{gap:36px}
+.kf-profact .kf-btn-text{background:transparent!important}

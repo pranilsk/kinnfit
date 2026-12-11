@@ -249,9 +249,15 @@ REG.clicks.friend = b => openFriend(b.dataset.uid);
 REG.views.friend = t => {
   const uid = t.uid, p = SO().pubs[uid] || { name: 'Friend' }, s = A().statusOf(p), fn = esc(first(p.name)), away = p.away === true, shares = !!p.lastActive;
   const partner = SO().partner === uid ? ' <span aria-label="partner">💑</span>' : '';
-  return page(p.name || 'Friend', `<section class="k-card k4-person">${face(uid, 80, p.name)}<h2>${esc(p.name)}${partner}</h2>${p.username ? `<span class="k-help">@${esc(p.username)}</span>` : ''}${bioLinkHTML(p.bio, p.link)}
-      ${away ? `<p class="k-help" role="status">${fn} is taking a break.</p>` : shares ? `<div class="k-stats"><div class="k-stat"><b>${A().liveStreak(p) > 1 ? A().liveStreak(p) : 0}</b><span>day streak</span></div><div class="k-stat"><b>${A().liveWeekMin(p)}</b><span>active min this week</span></div></div><p class="k-help">${esc(s.text)}</p>` : `<p class="k-help">${fn} keeps their activity private.</p>`}
-      <div class="k4-stack">${btn('Message', 'dm', { d: { uid }, icon: 'chat' })}<div class="k3-row2">${ghost('Cheer', 'cheer', { d: { uid }, icon: 'heart' })}${!s.on && !p.noNudge && !away ? ghost('Nudge', 'nudge', { d: { uid } }) : ''}</div></div></section>
+  // v5.0 Monochrome (Figma 4.4): @username title, avatar 88, name, bio, three numbers, Message / Nudge / In your crew, then the post grid.
+  const pc = P2.profilePostsState(uid), posts = pc && pc.state === 'ok' ? pc.list.filter(e => e.hide !== true).length : '–';
+  const streak = A().liveStreak(p) > 1 ? A().liveStreak(p) : 0;
+  const col = (v, w) => `<span class="kf-pnum"><b class="num">${esc(String(v))}</b><small>${w}</small></span>`;
+  const nums = away ? `<p class="k-help" role="status">${fn} is taking a break.</p>` : shares ? `<div class="kf-pnums">${col(posts, posts === 1 ? 'post' : 'posts')}${col(streak, 'day streak')}${col(A().liveWeekMin(p), 'min this week')}</div>` : `<div class="kf-pnums">${col(posts, posts === 1 ? 'post' : 'posts')}</div><p class="k-help">${fn} keeps their activity private.</p>`;
+  const pill = (ic, label, k, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(k, { uid })}>${icon(ic, 16)}<span>${label}</span></button>`;
+  return page(p.username ? '@' + p.username : (p.name || 'Friend'), `<section class="kf-prof kf-fprof" aria-label="${esc(p.name || 'Friend')}">${face(uid, 88, p.name)}<h2 class="kf-profname">${esc(p.name)}${partner}</h2>${bioLinkHTML(p.bio, p.link)}
+      ${nums}
+      <div class="kf-profact">${pill('chat', 'Message', 'dm', 'kf-pill--soft')}${!s.on && !p.noNudge && !away ? pill('nudge', 'Nudge', 'nudge', 'kf-pill--soft') : ''}${pill('check', 'In your crew', 'fmenu', 'kf-btn-text')}</div></section>
     ${P2.profilePostsHTML(uid, p, true)}`,
     { right: ibtn('more', 'More options for ' + (p.name || 'friend'), 'fmenu', { uid }) });
 };
@@ -272,6 +278,7 @@ REG.sheets.fmenu = s => {
   const uid = s.uid, p = SO().pubs[uid] || {}, close = (S().closeFriends || []).includes(uid), muted = P2.isMuted(uid), partner = SO().partner === uid;
   const pOut = SO().partnerOut && SO().partnerOut.members.includes(uid);
   return sheet(p.name || 'Friend', `<div class="k-list">
+    ${navRow('heart', 'Send a cheer', 'A quick note to cheer ' + esc(first(p.name)) + ' on', 'cheer', { uid })}
     ${swRow(close, 'closetoggle', 'Close friend', 'They see your Close friends posts', { uid })}
     ${partner ? navRow('heart', 'Open couple page', '', 'couple') : pOut ? `<div class="k-row k-row--static"><span class="k-row-main">Partner request sent</span></div>` : !SO().partner ? navRow('heart', 'Ask to be partners', 'You both see each other’s logs', 'partnerask', { uid }) : ''}
     ${swRow(muted, 'mutetoggle', 'Mute activity', 'Hide their posts and stories', { uid })}
