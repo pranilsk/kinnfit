@@ -53,7 +53,7 @@ export function streakMilestoneCard() {
     const info = X.passInfo(), m = G.streakMilestone(info, A().activeOn(today()), ls.get('kinn-streak-seen-' + me()));
     if (!m) return '';
     let days = ''; for (let i = 6; i >= 0; i--) { const k = addDays(today(), -i), d = new Date(k + 'T12:00:00'); days += K2.kfStreakDay({ day: WDN[d.getDay()], label: short(k), active: true }); }
-    return `<section class="kf-card kf-tint--peach kf-streakcard" aria-labelledby="k6stk">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LOGGING STREAK</p><h2 class="t-title2" id="k6stk">${m.n} days in a row!</h2><p class="t-callout">${m.isBest ? 'That’s your best streak yet.' : 'Your best is ' + m.best + ' days.'} Every day you log keeps it going.</p><div class="kf-streak" aria-label="Last 7 days, all logged">${days}</div><div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" data-act="k3" data-k3="log" data-q="win">Share with my crew</button><button type="button" class="kf-btn kf-btn--gray kf-btn--medium kf-press" ${act('streakok', { n: m.n })}>Keep going</button></div></section>`;
+    return `<section class="kf-card kf-tint--peach kf-streakcard" aria-labelledby="k6stk">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LOGGING STREAK</p><h2 class="t-title2" id="k6stk">${m.n} days in a row!</h2><p class="t-callout">${m.isBest ? 'That’s your best streak yet.' : 'Your best is ' + m.best + ' days.'} Every day you log keeps it going.</p><div class="kf-streakc" aria-label="Last 7 days, all logged">${days}</div><div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" data-act="k3" data-k3="log" data-q="win">Share with my crew</button><button type="button" class="kf-btn kf-btn--gray kf-btn--medium kf-press" ${act('streakok', { n: m.n })}>Keep going</button></div></section>`;
   } catch (e) { return ''; }
 }
 // ---------------- levels and XP (v2 E4, spec 51) ----------------
@@ -79,6 +79,8 @@ export function levelUpCard() {
   } catch (e) { return ''; }
 }
 const xpBar = L => `<div class="kf-xp"><div class="kf-bar" role="progressbar" aria-label="XP to the next level" aria-valuemin="${L.at}" aria-valuemax="${L.nextAt}" aria-valuenow="${L.xp}"><span style="width:${Math.round(L.pct * 100)}%"></span></div><p class="t-footnote kf-muted">${fmt(L.xp)} XP · Level ${L.n + 1} at ${fmt(L.nextAt)} XP</p></div>`;
+// v5.0: the level number shows on Profile (Figma 10.1).
+export function myLevel() { try { return G.levelOf(myXp()).n; } catch (e) { return 0; } }
 function levelCard() {
   if (!S().olderDone) return '';
   const L = G.levelOf(myXp());
@@ -127,13 +129,14 @@ function progressChart() {
   return `<p class="k6-summary" role="status">${esc(s.label)}</p>${n === 365 && !online() && !ps.yearDone ? banner('warn', 'wifi-off', 'Needs internet for the older logs. This shows what is saved on this phone.') : ''}${body}
     ${rows.length && !few ? `<button type="button" class="k-linkbtn" ${act('pgtable')} aria-expanded="${ps.table}">${ps.table ? 'Hide table' : 'Show as table'}</button>` : ''}${table}`;
 }
+// v5.0 Monochrome (Figma 8.2): one compact card. The rules of passes are one tap away, under "How streaks work".
 function streakCard() {
-  const info = X.passInfo(), ready = !!S().olderDone, pips = [0, 1].map(i => `<span class="k6-pip${i < info.passes ? ' is-on' : ''}" aria-hidden="true">${icon('shield', 18)}</span>`).join('');
+  const info = X.passInfo(), ready = !!S().olderDone;
   const lastUsed = info.lastUsed && ready ? ` A pass kept your streak on ${esc(short(info.lastUsed))}.` : '';
-  return `<section class="k-card k6-streak" aria-label="Streak and streak passes">
-    <div class="k6-streakhead"><span class="k6-flame" aria-hidden="true">${icon('fire', 28)}</span><span><b class="k6-big num">${info.streak}</b> <span class="k6-unit">day${info.streak === 1 ? '' : 's'} in a row</span></span><span class="k6-passes" role="img" aria-label="${info.passes} of 2 streak passes held">${pips}<span class="k6-passn num">${info.passes}/2</span></span></div>
+  const best = Math.max(info.best || 0, info.streak), sub = `Best ${best} · ${info.passes} rest-day ${info.passes === 1 ? 'pass' : 'passes'} left`;
+  return `<section class="kf-streakc" aria-label="Streak and streak passes"><div class="kf-streakc-row"><span class="kf-well kf-well--l" aria-hidden="true">${icon('fire', 22)}</span><span class="kcr-pt"><b><span class="num">${info.streak}</span>-day streak</b><small>${esc(sub)}</small></span></div>
     ${info.atRisk && info.streak ? banner('warn', 'alert', 'Log something today to keep your streak. You have no pass left.') : ''}
-    <p class="k-help">A day counts when you log food, weight, a workout or an activity. Earn a streak pass for every 7 days in a row (you can hold 2). One is used on its own when you miss a day.${info.nextIn != null && info.streak ? ' Next pass in ' + info.nextIn + (info.nextIn === 1 ? ' day.' : ' days.') : ''}${lastUsed}</p></section>`;
+    <details class="kf-streakc-more"><summary>How streaks work</summary><p class="k-help">A day counts when you log food, weight, a workout or an activity. Earn a streak pass for every 7 days in a row (you can hold 2). One is used on its own when you miss a day.${info.nextIn != null && info.streak ? ' Next pass in ' + info.nextIn + (info.nextIn === 1 ? ' day.' : ' days.') : ''}${lastUsed}</p></details></section>`;
 }
 // ---------------- monthly report (v2 E3, spec 67): a PDF made on this phone ----------------
 function reportSummary(ym) {
@@ -156,23 +159,24 @@ REG.clicks.repdl = b => {
 };
 function prCard() {
   const gym = G.gymPRs(S().sessions, id => { const e = A().exOf(id); return e ? e.name : ''; }), runs = G.runPRs(S().acts);
-  if (!gym.length && !runs.longest) return `<section class="k-card"><h2 class="k6-h2">Personal records</h2><p class="k-help">Your best lifts and runs show up here once you log them.</p></section>`;
-  const row = (ic, t, sub) => `<div class="k-row k-row--static">${icon(ic, 22)}<span class="k-row-main">${esc(t)}<small>${esc(sub)}</small></span></div>`;
-  return `<section class="k-card"><h2 class="k6-h2">Personal records</h2><div class="k-list">
+  if (!gym.length && !runs.longest) return `<section class="kcr-sec" aria-label="Personal records"><div class="kcr-sechead"><h2>Personal records</h2></div><p class="k-help">Your best lifts and runs show up here once you log them.</p></section>`;
+  // v5.0 (Figma 8.2): trophy in a round well, the record on the left, value · when on the right.
+  const row = (ic, t, sub) => `<div class="kcr-row kf-prrow"><span class="kf-well" aria-hidden="true">${icon('trophy', 20)}</span><span class="kcr-pt"><b>${esc(t)}</b></span><span class="kf-prval">${esc(sub)}</span></div>`;
+  return `<section class="kcr-sec" aria-label="Personal records"><div class="kcr-sechead"><h2>Personal records</h2></div><div class="kcr-list">
     ${gym.map(p => row('dumbbell', p.name, (p.bw ? p.r + ' reps' : r1(p.w) + ' kg × ' + p.r) + ' · ' + short(p.date))).join('')}
     ${runs.longest ? row('run', 'Longest run', r1(runs.longest.m / 1000) + ' km · ' + short(runs.longest.date)) : ''}
-    ${runs.fastest ? row('timer', 'Fastest pace', G.paceText(runs.fastest.pace) + ' over ' + r1(runs.fastest.m / 1000) + ' km · ' + short(runs.fastest.date)) : ''}</div></section>`;
+    ${runs.fastest ? row('timer', 'Fastest pace', G.paceText(runs.fastest.pace) + ' · ' + short(runs.fastest.date)) : ''}</div></section>`;
 }
 function challengeEntry() {
   const now = Date.now(), act_ = CH.active(ps.chals, me(), now).length, inv = CH.invitesFor(ps.inv, me(), now).length;
-  return `<button type="button" class="k-card k6-couplecard" ${act('chlist')}>${icon('trophy', 24)}<span class="k-row-main"><b>Challenges with friends</b><small>${act_ ? act_ + ' active' : 'None active'}${inv ? ' · ' + inv + (inv === 1 ? ' invite' : ' invites') : ''}</small></span>${inv ? `<span class="k-badge" aria-label="${inv} new">${inv}</span>` : ''}<span class="k-row-end">${icon('chevron', 20)}</span></button>`;
+  return `<section class="kcr-sec" aria-label="Challenges"><div class="kcr-sechead"><h2>Challenges</h2><button type="button" class="kcr-seeall" ${act('chlist')}>See all</button></div><div class="kcr-list"><button type="button" class="kcr-row kf-press k6-chentry" ${act('chlist')}><span class="kf-well" aria-hidden="true">${icon('trophy', 20)}</span><span class="kcr-pt"><b>Challenges with friends</b><small>${act_ ? act_ + ' active' : 'None active'}${inv ? ' · ' + inv + (inv === 1 ? ' invite' : ' invites') : ''}</small></span>${inv ? `<span class="k-badge" aria-label="${inv} new">${inv}</span>` : ''}<span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button></div></section>`;
 }
 export function progressHTML() {
-  const chips = G.RANGES.map(r => chip(r[1], 'pgrange', ps.range === r[0], {v: r[0]})).join(''), mchips = G.METRICS.map(m => chip(m[1], 'pgmetric', ps.metric === m[0], {v: m[0]})).join('');
-  return `<div class="k4-body">${streakCard()}${levelCard()}${challengeEntry()}
-    <section class="k-card" aria-label="Trends"><h2 class="k6-h2">Trends</h2>
-      <div class="k-chips" role="group" aria-label="Range">${chips}</div><div class="k-chips k5-scroll" role="group" aria-label="What to chart">${mchips}</div>
-      ${progressChart()}</section>${prCard()}${reportCard()}</div>`;
+  const chips = G.RANGES.map(r => chip(r[1], 'pgrange', ps.range === r[0], {v: r[0]})).join(''), mchips = ['workouts', 'runs', 'weight', 'protein', 'kcal'].map(k => G.METRICS.find(m => m[0] === k)).filter(Boolean).map(m => chip(m[1], 'pgmetric', ps.metric === m[0], {v: m[0]})).join(''); // v5.0: Figma 8.2 order
+  // v5.0 Monochrome (Figma 8.2): streak, Trends (metric chips over one chart card), Personal records, Challenges. The range sits under the chart.
+  return `<div class="k4-body kf-trackprog">${streakCard()}
+    <section class="kcr-sec" aria-label="Trends"><div class="kcr-sechead"><h2>Trends</h2></div><div class="k-chips kch-chips" role="group" aria-label="What to chart">${mchips}</div>
+      <div class="kf-chartcard">${progressChart()}<div class="k-chips kf-rangechips" role="group" aria-label="Range">${chips}</div></div></section>${prCard()}${challengeEntry()}${reportCard()}</div>`;
 }
 REG.clicks.pgrange = b => { ps.range = +b.dataset.v; ps.table = false; if (ps.range === 365) X.loadYear(); redraw(); A().announce(b.textContent + ' range'); };
 REG.clicks.pgmetric = b => { ps.metric = b.dataset.v; ps.table = false; redraw(); };

@@ -77,7 +77,9 @@ test('S2: buttons, chips, switches and icon buttons are at least 44 px', () => {
   assert.match(tail, /\.k-story-plus::after\{content:"";position:absolute;inset:-11px/);
 });
 test('S3: Trends range chips wrap instead of running off the screen', () => {
-  assert.match(src('ui4/p6.js'), /<div class="k-chips" role="group" aria-label="Range">/);
+  const m = /<div class="(k-chips[^"]*)" role="group" aria-label="Range">/.exec(src('ui4/p6.js'));
+  assert.ok(m && !m[1].includes('k5-scroll'), 'range chips are not a sideways scroller');
+  assert.match(src('mono.css'), /\.kf-rangechips\{[^}]*flex-wrap:wrap/);
 });
 test('B2: the phone back gesture closes a post on top of a page before the page under it', () => {
   const app = src('app.js'), i = app.indexOf('function onPopBack(){'), body = app.slice(i, i + 900);

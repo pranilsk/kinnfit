@@ -151,3 +151,29 @@ test('Profile (Figma 10.1): four numbers, "N posts" grid head, and run/lift/text
   assert.ok(g.includes('class="k-ptile-text">“cubbon at 6 is unreal”'));
   assert.ok(g.includes('class="k-ptile-stat">') && g.includes('<b>5 km</b><small>Run · 25:00</small>'));
 });
+
+test('Track · Progress (Figma 8.2): compact streak card, Trends chips over a chart card, PR rows, Challenges with See all', () => {
+  const p6 = read('ui4/p6.js');
+  assert.ok(p6.includes('-day streak</b>') && p6.includes("rest-day ${info.passes === 1 ? 'pass' : 'passes'} left"));
+  assert.ok(p6.includes('<summary>How streaks work</summary>'), 'the pass rules stay one tap away');
+  assert.ok(p6.includes('class="kf-chartcard"') && p6.includes('aria-label="What to chart"') && p6.includes('aria-label="Range"'));
+  assert.ok(p6.includes('class="kcr-row kf-prrow"') && p6.includes("<h2>Challenges</h2><button type=\"button\" class=\"kcr-seeall\""));
+  assert.ok(p6.includes('export function myLevel()') && read('app.js').includes('const level=P6.myLevel();'), 'Profile shows the XP level');
+});
+
+test('Settings (Figma 10.3): search box, You / People / App groups, version line; search hides rows that do not match', async () => {
+  const s = read('ui4/settings.js');
+  for (const w of ["setGroup('You'", "setGroup('People'", "setGroup('App'", "'Account and security'", "'Goals and targets'", "'Privacy and safety'", "'Close friends'", "'Notifications'", "'Units and display'", "'Help, feedback and legal'", 'placeholder="Search settings"', 'class="kf-setver">KinnFit']) assert.ok(s.includes(w), w);
+  assert.ok(s.includes("'Your data'"), 'download / break / delete stays one tap from Settings');
+  assert.ok(s.includes("navRow('go','flag','About and legal'"), 'About and legal moved inside Help');
+  const P1 = await import('../../src/ui4/p1.js');
+  const row = f => ({ dataset: { find: f }, hidden: false });
+  const g1 = { rows: [row('account and security'), row('goals and targets')], hidden: false, querySelectorAll: function () { return this.rows; } };
+  const g2 = { rows: [row('privacy and safety private')], hidden: false, querySelectorAll: function () { return this.rows; } };
+  const none = { hidden: true };
+  const root = { querySelectorAll: () => [g1, g2], querySelector: () => none };
+  assert.equal(P1.filterSettings(root, 'privacy'), true);
+  assert.equal(g1.hidden, true); assert.equal(g2.hidden, false); assert.equal(none.hidden, true);
+  assert.equal(P1.filterSettings(root, 'zzz'), false); assert.equal(none.hidden, false);
+  P1.filterSettings(root, ''); assert.equal(g1.hidden, false); assert.equal(g1.rows[1].hidden, false);
+});

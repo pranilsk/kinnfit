@@ -467,3 +467,35 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .kf-profhead>.kf-profhandle{grid-column:2;width:auto!important;flex:none!important}
 .kf-profhead>:last-child{grid-column:3}
 .k-ptile-lock{position:absolute;top:10px;right:10px;color:var(--kf-text-3)}
+
+/* ---------- 28 · Track · Progress (Figma 8.2) ---------- */
+.kf-trackprog{gap:0!important}
+.kf-streakc{margin-top:12px;padding:14px 16px;border:1px solid var(--kf-line);border-radius:20px;background:var(--kf-surface-1)}
+.kf-streakc-row{display:flex;align-items:center;gap:14px}
+.kf-streakc-row .kcr-pt b{font:600 17px/22px var(--kf-font-body)!important}
+.kf-well--l{width:44px;height:44px}
+.kf-streakc-more{margin-top:8px}
+.kf-streakc-more summary{cursor:pointer;font:600 12px/16px var(--kf-font-body);color:var(--kf-text-3);list-style:none;min-height:24px;display:inline-flex;align-items:center}
+.kf-streakc-more summary::-webkit-details-marker{display:none}
+.kf-chartcard{margin-top:4px;padding:16px;border:1px solid var(--kf-line);border-radius:20px;background:var(--kf-surface-1)}
+.kf-chartcard .k6-summary{margin:0 0 12px;font:700 20px/26px var(--kf-font-body);letter-spacing:-.02em;color:var(--kf-text)}
+.kf-chartcard .k6-bar{fill:var(--kf-text-2)}
+.kf-chartcard .k6-bar:last-of-type{fill:var(--kf-text)}
+.kf-chartcard .k6-line{stroke:var(--kf-text)}
+.kf-chartcard .k6-dot,.kf-chartcard .k6-pt{fill:var(--kf-text)}
+.kf-chartcard .k6-grid{stroke:var(--kf-line)}
+.kf-chartcard .k6-axis{fill:var(--kf-text-3);font:400 11px var(--kf-font-body)}
+.kf-chartcard .k6-stat{background:var(--kf-surface-2);border-radius:14px}
+.kf-rangechips{margin-top:12px;gap:6px;flex-wrap:wrap}
+.kf-rangechips .k-chip{min-height:28px!important;padding:0 10px!important;font:600 12px/16px var(--kf-font-body)!important}
+.kf-prval{flex:none;font:400 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-trackprog .kf-reportcard{margin-top:20px}
+.kf-trackprog,.kch-list,.kcr-crew{flex:none!important;height:auto!important;min-height:auto!important}
+.kch-chips{flex-wrap:nowrap!important}.kch-chips .k-chip{flex:none}
+
+/* ---------- 29 · Settings (Figma 10.3) ---------- */
+.kf-setsearch{margin:4px 0 4px}
+.kf-setgroup{margin-top:18px}
+.kf-setval{flex:none;font:400 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-setver{margin:24px 0 8px;text-align:center;font:400 12px/16px var(--kf-font-body);color:var(--kf-text-3)}
+.kf-setrow[hidden],.kf-setgroup[hidden]{display:none!important}

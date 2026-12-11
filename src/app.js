@@ -854,7 +854,7 @@ const GEAR_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 function vMe(){
   // v5.0 Monochrome (Figma 10.1): back, @username and the gear; photo, name, bio, four numbers, Edit profile and Share, then every post in one grid.
   const p=S.profile, evs=Object.values(social.myEv||{});
-  const level=CH_TRACKS.reduce((a,tr)=>a+chLevel(tr[0]),0);
+  const level=P6.myLevel();
   const myEv=social.myEv||{}, priv=(S.wins||[]).filter(w=>!myEv['win-'+w.id]).slice().reverse().map(w=>{const sm=winSummary(w);return {val:sm.stat||w.title||'Win',sub:'Only you',label:sm.text||'Win'};});
   const posts=P2.myPostsHTML(evs,[],U.uid,priv);
   return `<header class="kf-tabhead kf-profhead" data-page="profile">${KF.kfIconBtn({icon:'back',label:'Back',act:'data-act="tab" data-tab="home"'})}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>

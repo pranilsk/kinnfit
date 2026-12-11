@@ -43,5 +43,5 @@ export function navRow(k4,ic,label,value,data){
 export const group=(title,inner)=>`<section class="k-group" aria-label="${esc(title)}"><h2 class="k-group-title">${esc(title)}</h2><div class="k-list">${inner}</div></section>`;
 // Full-screen page used by Settings. Header with Back, title; focus lands on the title when it opens.
 export function page(title,body,backK4){
-  return `<div class="k-page" role="dialog" aria-modal="true" aria-labelledby="kpt"><header class="k-page-head">${backK4?`<button type="button" class="k-iconbtn" data-act="k4" data-k4="${backK4}" aria-label="${backK4==='closeset'?'Close settings':'Back'}">${icon(backK4==='closeset'?'close':'back',24)}</button>`:''}<h1 id="kpt" tabindex="-1">${esc(title)}</h1></header><div class="k-page-body">${body}</div></div>`;
+  return `<div class="k-page" role="dialog" aria-modal="true" aria-labelledby="kpt"><header class="k-page-head">${backK4?`<button type="button" class="k-iconbtn" data-act="k4" data-k4="${backK4}" aria-label="${backK4==='closeset'?'Close settings':'Back'}">${icon('back',24)}</button>`:''}<h1 id="kpt" tabindex="-1">${esc(title)}</h1></header><div class="k-page-body">${body}</div></div>`;
 }
