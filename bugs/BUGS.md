@@ -274,3 +274,12 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 | P1.7b | pages | `content-visibility` on the covered main screen | Would collapse the page height and lose scroll; skipping the redraw already removes the work |
 | P7 | vitals | Real-phone INP measurement (web-vitals to a Worker) | Needs a privacy notice update and owner review |
 | SEC-430a | rules | Host update of a Club detail (`listsOk`) checks only the keys of `names`/`wnames`, not the values, so a host could set any display name for an attendee (no okName). Older than 4.3.0 | Require okName on changed values, or keep existing values unchanged |
+
+## Communities rules check (11 Dec 2026): found in the live app, not fixed
+
+| ID | Severity | Area | Where | Problem | Fix | Status |
+|---|---|---|---|---|---|---|
+| LEGAL-1 | high | Policy | privacy.html, terms.html, safety.js, settings.js | Complaint times are out of date: the IT Rules change in force 20 Feb 2026 makes it 7 days (pages say 15) and 2 hours for intimate images (page says 24 hours) | Update the text and the owner's report targets | open |
+| LEGAL-2 | medium | Policy | privacy.html, terms.html | The Grievance Officer is "the KinnFit team"; the rules ask for a name | Owner chooses the name to publish | open, owner |
+| TS-09 | medium | Club chat | p8.js `kcmsgreport` | A reported club message is not copied into the report, so its sender can delete the proof | Put the message text in the report | open |
+| COST-1 | medium | Clubs | p8.js `loadInside` | Opening a club reads up to 300 members plus 60 chat messages; a 1,000-person club would pass the free daily reads on its own | Load members only on their tab; keep the name on the message; page the list | open |
