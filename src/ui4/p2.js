@@ -210,7 +210,8 @@ export async function react(uid,id,em){
   const u=U(); if(!u) return;
   if(!online()){A.toast('Needs internet to react.');return;}
   const ev=findEv(uid,id); if(!ev){A.toast('That post isn’t available any more.');return;}
-  const key='rx'+id; if(A.busy.has(key)) return; A.busy.add(key); setTimeout(()=>A.busy.delete(key),400);
+  const key='rx'+id+em; if(A.busy.has(key)) return; // v4.5.1: only a double press on the same emoji is ignored; a quick switch to another one counts
+  A.busy.add(key); setTimeout(()=>A.busy.delete(key),400);
   ev.reactions=ev.reactions||{}; const prev=ev.reactions[u.uid]||'', nv=prev===em?'':em;
   ev.reactions[u.uid]=nv; refreshViews();
   try{
@@ -218,7 +219,8 @@ export async function react(uid,id,em){
     if(uid!==u.uid){ if(nv) A.sendNotif(uid,'rx_'+id+'_'+u.uid,{kind:'reaction',emoji:nv,ref:id,text:String(ev.text||'').slice(0,80)}); else A.fb.del(`notifs/${uid}/items/rx_${id}_${u.uid}`).catch(()=>{}); }
     if(nv){ A.bumpStat('reacts'); if(uid!==u.uid) A.bumpC('react'); }
   }catch(e){
-    ev.reactions[u.uid]=prev; refreshViews(); A.toast('Couldn’t react. Try again.');
+    if(ev.reactions[u.uid]===nv) ev.reactions[u.uid]=prev; // unless a newer tap has changed it since
+    refreshViews(); A.toast('Couldn’t react. Try again.');
   }
 }
 // v4.5.0 (owner): double-tap a post to give it 🔥, like Instagram's heart. A double-tap only ever adds fire (never takes a

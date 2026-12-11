@@ -43,3 +43,14 @@ test('every host the service worker fetches from is allowed by connect-src (the 
 test('Share a win says what a post needs before you press Post', () => {
   assert.match(lift(src('app.js'), 'function achieveSheet(s){'), /Add a photo or an achievement to post\./);
 });
+
+test('a quick tap on a different emoji counts; a double press on the same one counts once', async () => {
+  const ev = { reactions: {} }, writes = []; let fail = false;
+  const ctx = { U: () => ({ uid: 'me' }), online: () => true, findEv: () => ev, refreshViews() {}, setTimeout() {}, String,
+    A: { busy: new Set(), toast() {}, sendNotif() {}, bumpStat() {}, bumpC() {}, fb: { update: async (p, o) => { writes.push(o['reactions.me']); if (fail) throw new Error('down'); }, del: async () => {} } } };
+  vm.runInNewContext(lift(src('ui4/p2.js'), 'export async function react(uid,id,em){').replace('export ', '') + ';this.react=react;', ctx);
+  await Promise.all([ctx.react('bob', 'e1', '🔥'), ctx.react('bob', 'e1', '🔥'), ctx.react('bob', 'e1', '👏')]);
+  assert.deepEqual(writes, ['🔥', '👏']); assert.equal(ev.reactions.me, '👏');
+  ctx.A.busy.clear(); fail = true; await ctx.react('bob', 'e1', '💪');
+  assert.equal(ev.reactions.me, '👏'); // a failed write goes back to what it was
+});
