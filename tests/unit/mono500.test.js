@@ -202,3 +202,14 @@ test('Water (5.9), Food day (5.7) and Run start (5.2) follow Figma', async () =>
   assert.ok(r.includes("case 'r.history': r.page = 'history'; r.sheet = null;"), 'the settings sheet closes when a page opens from it');
   assert.ok(css.includes('.k3-syncw:has(.k3-sync.is-ok){display:none}'));
 });
+
+test('Inbox (4.3) and comments (3.4) follow Figma', () => {
+  const a = read('ui4/p6a.js'), f = read('ui4/feed.js'), p2 = read('ui4/p2.js'), css = read('mono.css');
+  assert.ok(a.includes('<h1 class="kf-profhandle" tabindex="-1">Inbox</h1>') && a.includes('>Mark read</button>'));
+  assert.ok(a.includes("['req', 'Requests' + (needs.length ? ' · ' + needs.length : '')], ['men', 'Mentions']"));
+  assert.ok(a.includes("sect('Today', 0,") && a.includes("sect('Earlier', 0,") && a.includes('REG.clicks.alfilter'));
+  assert.ok(a.includes('class="kf-btn-text kf-press" data-act="decline"') && a.includes('class="kf-pill kf-btn--primary kf-press" data-act="accept"'));
+  assert.ok(f.includes('data-k2="cmtreply"') && f.includes('placeholder="Message"'));
+  assert.ok(p2.includes("case 'cmtreply':"));
+  assert.ok(css.includes('.k-cmtcount::before{content:"· "}') && css.includes('.k-cmtsheet{height:auto;'));
+});

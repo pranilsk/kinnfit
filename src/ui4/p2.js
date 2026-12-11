@@ -699,6 +699,7 @@ export async function click(name,b,e){
     case 'nudgesend': nudgeSend(); return;
     // comments
     case 'cmtmore': k.cOpen=k.cOpen===d.cid?null:d.cid; A.renderLayer(); return;
+    case 'cmtreply': { const i=document.getElementById('k2cin'); if(i){ const at=d.name?d.name+' ':''; if(!i.value.startsWith(at)) i.value=at+i.value; i.focus(); i.setSelectionRange(i.value.length,i.value.length);} return; }
     case 'cmtshow': k.cShow.add(d.cid); A.renderLayer(); return;
     case 'cmthide': k.cHide.add(d.cid); k.cShow.delete(d.cid); k.cOpen=null; A.renderLayer(); A.toast('Comment hidden.'); return;
     case 'cmtdel': if(onPost(sh)) deleteComment(sh.uid,sh.id,d.cid); return;

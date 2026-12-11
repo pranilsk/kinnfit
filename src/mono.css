@@ -587,3 +587,44 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .kf-startbtn{width:88px;height:88px;border:0;border-radius:50%;background:var(--kf-text);color:var(--kf-ink);font:600 15px/20px var(--kf-font-body);box-shadow:0 8px 28px rgba(0,0,0,.45)}
 /* v5.0: Figma shows no save chip. It appears only while something waits to sync, is offline, or failed. */
 .k3-syncw:has(.k3-sync.is-ok){display:none}
+
+/* ---------- 35 · Inbox (Figma 4.3) ---------- */
+.kf-markread{justify-self:end;border:0;background:none;padding:0 4px;min-height:36px;font:600 13px/18px var(--kf-font-body)!important;color:var(--kf-text)!important;white-space:nowrap}
+.kf-inboxhead{grid-template-columns:auto 1fr auto!important}
+.kf-inboxchips{margin:4px 0 4px}
+.kf-inboxsec{margin:20px 0 8px!important;font:600 14px/20px var(--kf-font-body)!important;letter-spacing:0!important;text-transform:none!important;color:var(--kf-text)!important}
+.k6-need{display:flex;align-items:center;gap:12px;min-height:59px;padding:9px 16px!important;border:0!important;border-bottom:1px solid var(--kf-line)!important;background:none!important;border-radius:0!important}
+.k6-need .k-row-main{flex:1;min-width:0;font:400 14px/20px var(--kf-font-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k6-need .k-row-main small{display:block;font:400 12px/16px var(--kf-font-body);color:var(--kf-text-2)}
+.k6-alrow{display:flex;align-items:center;gap:4px;padding:0 4px 0 16px;border-bottom:1px solid var(--kf-line);background:none!important;border-radius:0!important}
+.k6-alopen{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:59px;padding:9px 0;border:0;background:none;color:var(--kf-text);text-align:left}
+.k6-alopen .k-row-main{min-width:0}
+.k6-altext{display:block;font:400 14px/20px var(--kf-font-body);color:var(--kf-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k6-altext b{font-weight:400}
+.k6-alopen small{display:block;font:400 12px/16px var(--kf-font-body);color:var(--kf-text-2)}
+.k6-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--kf-surface-2);color:var(--kf-icon)}
+.k6-udot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--kf-story-unseen)}
+.k6-alrow .k-iconbtn{color:var(--kf-text-3)}
+.k6-alrow.is-unread{background:none!important}
+
+/* ---------- 36 · Comments sheet (Figma 3.4) ---------- */
+.k-cmtsheet{background:var(--kf-surface-1)!important;border-radius:24px 24px 0 0!important;border:1px solid var(--kf-line)!important;border-bottom:0!important}
+.k-cmthead{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 4px 16px}
+.k-cmthead h2{font:600 18px/24px var(--kf-font-body)!important;color:var(--kf-text)!important;margin:0}
+.k-cmtcount{font:inherit!important;color:inherit!important;background:none!important;padding:0!important}
+.k-cmtcount::before{content:"· "}
+.k-cmtscroll .k-cmtlist,.k-postpage .k-cmtlist{list-style:none;margin:0;padding:0}
+.k-cmt{display:flex;align-items:flex-start;gap:10px;padding:8px 8px 8px 16px}
+.k-cmt .kf-face,.k-cmt .k-face,.k-cmt img{width:32px!important;height:32px!important;flex:none}
+.k-cmt-main{flex:1;min-width:0}
+.k-cmt-bubble{background:none!important;padding:0!important;border-radius:0!important;font:400 14px/20px var(--kf-font-body)!important;color:var(--kf-text)!important}
+.k-cmt-bubble b{font-weight:600}
+.k-cmt .k-postmeta{font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-3)!important}
+.kf-cmtreply{border:0;background:none;padding:6px 2px;margin:-6px 0;font:inherit;color:var(--kf-text-3);min-height:28px}
+.k-cmt .k-iconbtn{color:var(--kf-text-3);opacity:.7}
+.k-cmtsheet .k-composer{border-top:1px solid var(--kf-line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--kf-surface-1)}
+.k-cmtsheet .k-composer-row{display:flex;align-items:center;gap:8px}
+.k-cmtsheet .k-composer .k-input{flex:1;min-height:40px!important;border-radius:999px!important;background:var(--kf-surface-2)!important;border:0!important;padding:0 16px!important;font-size:16px!important;color:var(--kf-text)!important}
+.k-cmtsheet .k-send{background:none!important;color:var(--kf-text)!important;width:44px;height:44px;border-radius:50%;box-shadow:none!important}
+.k-cmtsheet{height:auto;min-height:min(42dvh,340px);max-height:min(78dvh,640px)}
+.k-cmtscroll{flex:1 1 auto;min-height:0;overflow:auto}
