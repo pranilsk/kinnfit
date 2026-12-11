@@ -66,7 +66,7 @@ const cacheKey=()=>'kinn-feedc-'+U().uid;
 // v4.5.0 (load test): the memo holds the read while it is in flight, so checks made at the same time share one read.
 async function amInClose(id){
   const m=closeMemo[id]; if(m&&Date.now()-m.at<30*60000) return m.v;
-  const v=A.fb.get(`public/${id}/close/${U().uid}`).then(d=>!!d,()=>false);
+  const v=A.fb.get(`public/${id}/close/${U().uid}`).then(d=>!!d,()=>{delete closeMemo[id];return false;}); // a failed read isn't remembered
   closeMemo[id]={v,at:Date.now()}; return v;
 }
 async function listEvents(id,aud,cutoff){
@@ -89,32 +89,52 @@ export function loadFeed(force){
   return feedBusy;
 }
 export const feedLoading=()=>!!feedBusy;
+// v4.5.2 (owner: "I only see my posts until I close and reopen the app"): one friend's read that failed, hung, or came back
+// from this phone's saved copy used to leave that friend out of the feed with no error and no second try. Now each read has a
+// time limit, a friend who couldn't be read keeps the posts already shown, and the load tries again by itself.
+export const FEED_WAIT=12000, FEED_RETRY=[4000,15000,60000,180000];
+const within=(p,ms)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout')),ms);p.then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});
+let feedRetryT=null, feedTries=0, feedOkAt=0;
+function retryFeedSoon(){
+  clearTimeout(feedRetryT); if(feedTries>=FEED_RETRY.length) return;
+  feedRetryT=setTimeout(()=>{ if(U()&&online()&&!document.hidden) loadFeed(true); },FEED_RETRY[feedTries++]);
+}
+// The app came back to the front, or the internet came back. feedTries starts again, so a feed that gave up gets another go.
+export function wakeFeed(){
+  if(!U()||!online()||feedBusy||SO().friendsReady===false) return;
+  feedTries=0; if(!feedAt||Date.now()-feedOkAt>120000) loadFeed(true);
+}
 async function loadFeedNow(force){
   const u=U(); if(!u) return;
-  if(!force&&Date.now()-feedAt<180000) return; feedAt=Date.now();
-  const so=SO(), s=S();
+  const so=SO(), s=S(), me=u.uid;
+  if(so.friendsReady===false) return; // the friends list isn't known yet: its listener starts the load (app.js)
+  if(!force&&Date.now()-feedAt<180000) return; feedAt=Date.now(); clearTimeout(feedRetryT);
   // v4.2 (owner): posts stay on the wall for good, so every friend's newest posts load, however old (stories still last 24 h).
-  const ids=[u.uid].concat(so.friends.filter(id=>!s.blocked.includes(id)&&!isMuted(id)));
-  const cutoff=0, out=[]; let ok=0, fail=0;
+  const ids=[me].concat(so.friends.filter(id=>!s.blocked.includes(id)&&!isMuted(id)));
+  const prev=so.feed&&so.feed.length?so.feed:readCache();
+  const got={}; let bad=0;
+  const hasCrew=rows=>(rows||[]).some(e=>e.uid!==me);
+  const merged=()=>{
+    const out=[]; ids.forEach(id=>{ const g=got[id]; if(g) out.push(...g.rows); if(!g||g.part) out.push(...prev.filter(e=>e.uid===id)); });
+    const seen=new Set(); return out.filter(r=>{const key=r.uid+'/'+r.id;if(seen.has(key))return false;seen.add(key);return true;}).sort((x,y)=>(y.at||0)-(x.at||0)).slice(0,60);
+  };
+  const mine=()=>U()&&U().uid===me&&SO()===so; // still the same account
+  const draw=A.renderSoon||A.render; // speed 1.4: one redraw per frame
+  // Don't wait for the slowest friend: while no crew post is on screen, show the ones that have arrived.
+  const early=setInterval(()=>{ if(!mine()){clearInterval(early);return;} if(hasCrew(so.feed)&&so.feedLoaded) return; const rows=merged(); if(hasCrew(rows)){ so.feed=rows; so.feedLoaded=true; K().feedErr=false; draw(); } },700);
   await Promise.all(ids.map(async id=>{
-    const auds=id===u.uid?[null]:['crew'];
-    if(id!==u.uid&&await amInClose(id)) auds.push('close');
-    for(const a of auds){
-      try{ const rows=await listEvents(id,a,cutoff); ok++; rows.forEach(r=>{if((r.at||0)>cutoff)out.push(Object.assign({uid:id},r));}); }
-      catch(e){ fail++; }
-    }
+    const one=async aud=>{ const rows=await within(listEvents(id,aud,0),FEED_WAIT); if(rows.fromCache&&online()) throw Object.assign(new Error('saved copy'),{rows}); return rows; };
+    const reads=id===me?[one(null)]:[one('crew'),within(amInClose(id),FEED_WAIT).then(y=>y?one('close'):[])];
+    const r=await Promise.allSettled(reads), g={rows:[],part:false}; let any=false;
+    r.forEach(x=>{ const rows=x.status==='fulfilled'?x.value:(x.reason&&x.reason.rows); if(x.status==='rejected'){ g.part=true; bad++; } if(rows){ any=true; rows.forEach(e=>{if((e.at||0)>0)g.rows.push(Object.assign({uid:id},e));}); } });
+    if(any) got[id]=g;
   }));
-  const k=K();
-  if(ok>0){
-    const seen=new Set(); const rows=out.filter(r=>{const key=r.uid+'/'+r.id;if(seen.has(key))return false;seen.add(key);return true;});
-    so.feed=rows.sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,60); k.feedErr=false;
-    A.ls.set('kinn-feedat-'+u.uid,String(Date.now())); saveCache();
-  } else if(fail>0){
-    // Nothing loaded: keep what we have (or the saved copy) and say so.
-    if(!so.feed||!so.feed.length) so.feed=readCache();
-    k.feedErr=online()&&!(so.feed&&so.feed.length); // v4.5.1: its own flag; k.err is the comment box's, and a comment error used to hide the whole feed
-  } else so.feed=[];
-  so.feedLoaded=true; (A.renderSoon||A.render)(); A.loadMyEvents(); dropOldStories(); // speed 1.4: one redraw per frame
+  clearInterval(early); if(!mine()) return;
+  so.feed=merged(); const k=K(), crew=so.friends.length>0;
+  k.feedErr=bad>0&&online()&&!so.feed.length; // v4.5.1: its own flag; k.err is the comment box's, and a comment error used to hide the whole feed
+  k.feedPart=bad>0&&online()&&crew&&!hasCrew(so.feed); // my posts loaded but nobody else's did: say so
+  if(bad){ feedAt=0; retryFeedSoon(); } else { feedTries=0; feedOkAt=Date.now(); A.ls.set('kinn-feedat-'+me,String(Date.now())); }
+  saveCache(); so.feedLoaded=true; draw(); A.loadMyEvents(); dropOldStories();
 }
 // A story lasts 24 hours: after that the phone that posted it deletes it (the viewers already stop showing it).
 export const isStory=e=>!!e&&e.kind==='story';
@@ -186,6 +206,7 @@ export function homeHTML(){
   if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')});
   else if(k.feedErr) body=F.feedErrorHTML();
   else {
+    if(k.feedPart) body+=F.feedErrorHTML('Couldn’t load your crew’s posts.');
     if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML();
     else {
       const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago};
@@ -629,7 +650,7 @@ export async function click(name,b,e){
   switch(name){
     case 'filter': k.filter=d.v; A.render(); return;
     case 'more': k.more+=20; A.render(); return;
-    case 'feedretry': k.feedErr=false; SO().feedLoaded=false; feedAt=0; A.render(); return;
+    case 'feedretry': k.feedErr=k.feedPart=false; SO().feedLoaded=false; feedAt=0; feedTries=0; A.render(); return;
     case 'react': react(d.uid,d.id,d.e); return;
     case 'post': if(st) closeStory(true); openPost(d.uid,d.id); return;
     case 'cmts': if(st) closeStory(true); openPost(d.uid,d.id,'cmts'); return;

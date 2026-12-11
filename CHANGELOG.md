@@ -2,6 +2,14 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.5.2 - Your crew's posts load without reopening the app (11 Dec 2026; branch fix/v4.5.2-feed-lag)
+Rules publish needed: no. Push Worker deploy needed: no.
+
+- Kin no longer gets stuck showing only your own posts. When friends' posts failed, stalled, or came from the phone's saved copy on a bad connection, the app quietly left them out and didn't try again. Now each read has a 12-second limit, a friend who couldn't be read keeps the posts already shown, and the app tries again by itself (after 4 s, 15 s, 1 min and 3 min).
+- Kin shows posts as they arrive instead of waiting for the slowest friend, and waits for your friends list before loading.
+- Coming back to the app, or back online, freshens the feed.
+- If only your own posts could load, Kin says "Couldn't load your crew's posts" with a Retry button.
+
 ## 4.5.1 - Fixes from testing the live app (11 Dec 2026; branch fix/v4.5.1-app-test)
 Rules publish needed: no. Push Worker deploy needed: no.
 

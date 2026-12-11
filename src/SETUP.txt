@@ -1,3 +1,9 @@
+UPDATING TO v4.5.2 (crew posts load without reopening the app)
+Rules publish: no. Push Worker deploy: no.
+1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy).
+2. Open https://kinnfit.com and tap Reload. Settings > About shows v4.5.2.
+If something goes wrong: run the deploy workflow on the v4.5.1 tag.
+
 UPDATING TO v4.5.1 (comment error hid the feed, fonts, file versions)
 Rules publish: no. Push Worker deploy: no.
 1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy).

@@ -130,7 +130,10 @@ export function onPending(cb) { cb(0); }
 export const now = () => S('now'), delField = () => S('del'), inc = n => ({__s: 'inc', n}), arrAdd = (...v) => ({__s: 'add', v}), arrDel = (...v) => ({__s: 'rm', v});
 export async function get(p) { K.gets++; count(split(p)[0], 1); await wait(LAT * 0.7); const d = read(p); return d ? out(d) : null; }
 const shape = (c, o) => c.replace(/\/[^/]+\//g, '/*/') + ' ' + JSON.stringify(o || {}).replace(/u0\d+|meLoadTest01|\d{10,}/g, '#');
-export async function list(c, o) { K.queries++; const key = shape(c, o); (K.qlog || (K.qlog = {}))[key] = (K.qlog[key] || 0) + 1; (K.qt || (K.qt = [])).push([Math.round(performance.now()), key.slice(0, 40)]); await wait(LAT); const r = run(c, o); count(c, Math.max(1, r.length)); return r; }
+// ?flaky=fail|hang|empty&until=15000: a bad connection. Until that many ms after opening, reading anyone else's posts fails,
+// never answers, or comes back empty from this phone's saved copy (which is what Firestore does when it thinks it is offline).
+const FLAKY = Q.get('flaky'), UNTIL = +Q.get('until') || 15000;
+export async function list(c, o) { if (FLAKY && performance.now() < UNTIL && c.startsWith('public/') && c.endsWith('/events') && c !== `public/${ME}/events`) { await wait(LAT); if (FLAKY === 'fail') throw new Error('unavailable'); if (FLAKY === 'hang') return new Promise(() => {}); const none = []; none.fromCache = true; return none; } K.queries++; const key = shape(c, o); (K.qlog || (K.qlog = {}))[key] = (K.qlog[key] || 0) + 1; (K.qt || (K.qt = [])).push([Math.round(performance.now()), key.slice(0, 40)]); await wait(LAT); const r = run(c, o); count(c, Math.max(1, r.length)); return r; }
 export async function set(p, d, merge) { await wait(LAT * 0.5); write(p, d, merge ? 'merge' : 'set'); }
 export async function update(p, d) { await wait(LAT * 0.5); write(p, d, 'update'); }
 export async function del(p) { await wait(LAT * 0.5); const [c, id] = split(p); const m = colls.get(c); if (m) m.delete(id); K.writes++; changed(p); }
