@@ -30,6 +30,13 @@ Email each affected user (Firebase Auth email) in plain language: what happened,
 - Update the status doc's Risks and Change log, and `bugs/BUGS.md`.
 - Keep the incident note and logs for at least one year (verify the retention period with counsel).
 
+## If an order or complaint arrives (IT Rules, as changed from 20 Feb 2026; see docs/design/communities/RULES-CHECK.md)
+- **Court or government order to take something down:** remove it within **3 hours** of receiving it. Check it is genuine, record when it arrived and when you acted.
+- **Intimate or fake intimate image reported:** remove it within **2 hours**. The reports screen marks these Late after 2 hours.
+- **Any other complaint:** say you have it within 24 hours, decide within **7 days**.
+- **A lawful written request for information from an agency:** answer within **72 hours**. Ask for legal advice first.
+- Keep a copy of what was removed, privately, where the law asks for it (180 days). Ask a lawyer how this fits with someone deleting their account.
+
 ## Contacts to fill in now (not after an incident)
 | Role | Who | How |
 |---|---|---|

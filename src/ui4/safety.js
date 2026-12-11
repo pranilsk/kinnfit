@@ -7,7 +7,7 @@
 // (for example grievance@kinnfit.com through Cloudflare Email Routing) to override it on the Safety centre, Help and the suspended screen.
 export const GRIEVANCE_EMAIL = '';
 export const GRIEVANCE_ACK = '24 hours';
-export const GRIEVANCE_RESOLVE = '15 days';
+export const GRIEVANCE_RESOLVE = '7 days';
 const EMAIL_RE = /^[^@\s[\]]+@[^@\s[\]]+\.[A-Za-z]{2,}$/;
 export const isRealEmail = v => EMAIL_RE.test(String(v || ''));
 // {email, placeholder, label, fallback, own}. email is the address to show: the Grievance address once the owner sets it, otherwise the general contact address
@@ -102,6 +102,7 @@ export const noteSentReport = (sent, key, now) => (Array.isArray(sent) ? sent : 
 export function surfaceOf(r) {
   const c = String((r && r.chat) || '');
   if (c === 'post') return 'Post'; if (c === 'discover') return 'Discover post'; if (c === 'comment') return 'Comment'; if (c === 'profile') return 'Profile'; if (c === 'group') return 'Group';
+  if (c === 'kpost') return /\/messages\//.test(String(r.msg)) ? 'Community message' : 'Community post'; if (c === 'kclub') return 'Community';
   if (c === 'club' || c === 'huddle') return 'Club'; if (c.startsWith('hud:')) return 'Club message'; if (c === 'challenge') return 'Challenge'; if (c === '') return 'Alert';
   return 'Message';
 }
@@ -131,7 +132,9 @@ export const noticeRef = reportId => 'rep:' + String(reportId).replace(/[^A-Za-z
 
 // ---------------- the owner queue ----------------
 export const DAY_MS = 864e5;
-export const isOverdue = (r, now) => statusOf(r) === 'open' && ms(r.at) > 0 && now - ms(r.at) > DAY_MS;
+// v4.6.0: intimate images must be acted on within 2 hours (IT Rules, 20 Feb 2026), everything else is acknowledged within 24.
+export const lateAfter = r => (r && r.reason === 'Intimate images shared without consent' ? 2 * 36e5 : DAY_MS);
+export const isOverdue = (r, now) => statusOf(r) === 'open' && ms(r.at) > 0 && now - ms(r.at) > lateAfter(r);
 export const isUrgentReport = r => !isClosed(r) && reasonPrio(r.reason) <= 1;
 // Open first, closed last; child safety, then other urgent reasons, then the rest; within each, the one waiting longest first.
 export function sortQueue(rows, now) {
@@ -167,9 +170,10 @@ export function reportPath(r) {
   // v2 E5/E6: persistent clubs, their chat messages, and Discover city posts.
   if (c === 'kclub' && ID.test(m)) return 'clubs/' + m;
   if (c.startsWith('kclub:') && ID.test(c.slice(6)) && ID.test(m)) return 'clubs/' + c.slice(6) + '/messages/' + m;
+  if (c === 'kpost' && /^clubs\/[A-Za-z0-9_-]+\/(posts|messages)\/[A-Za-z0-9_-]+$/.test(m)) return m; // v4.6.0
   if (c === 'city' && /^city\/[a-z]+(-[a-z]+)*\/posts\/[A-Za-z0-9_-]+$/.test(m)) return m;
   if (c === 'discover' && /^discover\/[A-Za-z0-9]+_[A-Za-z0-9_-]+$/.test(m)) return m; // v4.5.0
-  if (!['profile', 'nearby', 'post', 'comment', 'huddle', 'club', 'group', 'challenge', 'kclub', 'city', 'discover'].includes(c) && ID.test(c) && ID.test(m)) return 'chats/' + c + '/messages/' + m;
+  if (!['profile', 'nearby', 'post', 'comment', 'huddle', 'club', 'group', 'challenge', 'kclub', 'kpost', 'city', 'discover'].includes(c) && ID.test(c) && ID.test(m)) return 'chats/' + c + '/messages/' + m;
   return null;
 }
 // Paths the owner may remove with one tap (a post, comment, message or Club). A person, a group or a challenge is handled with suspension, not deleted here.
@@ -178,6 +182,7 @@ export const removable = path => !!path && !/^(public\/[A-Za-z0-9_-]+|chats\/[A-
 export const HIDE_AT = 3, BAN_AT = 2;
 // Posts that can be flagged: a feed post or a Discover post.
 export const flaggable = (chat, path) => (chat === 'post' && /^public\/[A-Za-z0-9_-]+\/events\/[A-Za-z0-9_-]+$/.test(path || ''))
+  || (chat === 'kpost' && /^clubs\/[A-Za-z0-9_-]+\/(posts|messages)\/[A-Za-z0-9_-]+$/.test(path || '')) // v4.6.0: community posts and chat messages
   || (chat === 'discover' && /^discover\/[A-Za-z0-9]+_[A-Za-z0-9_-]+$/.test(path || ''));
 // The update a reporter sends with their private flag document: the count goes up by one, and when theirs is the 3rd the
 // post is hidden (a Discover copy also drops its words and photo). Reports stay anonymous: the post never says who.

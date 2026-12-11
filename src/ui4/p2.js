@@ -4,6 +4,7 @@
 import * as F from './feed.js';
 import * as SV from './story.js';
 import * as CT from './city.js'; // v2 E6: Discover city feed
+import {REG} from './p4x.js'; // v4.6.0: the Communities row (p8c.js registers it)
 import * as DS from './discover.js'; // v4.5.0: Discover posts from public accounts and people you may know
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
@@ -202,7 +203,7 @@ export function homeHTML(){
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
   let body='';
   const seg=F.kinSegHTML(k.seg||'crew');
-  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${seg}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
+  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${seg}${REG.commRow?REG.commRow():''}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
   if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')});
   else if(k.feedErr) body=F.feedErrorHTML();
   else {

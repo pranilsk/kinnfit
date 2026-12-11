@@ -2116,3 +2116,103 @@ test('v4.5.0: a public card may list friend ids for suggestions; a private card 
   await assertFails(setDoc(doc(verified('alice'), 'public/alice'), Object.assign(card('Alice'), { private: true, pals: ['bob'] })));
   await assertFails(setDoc(doc(verified('alice'), 'public/alice'), Object.assign(card('Alice'), { pals: Array.from({ length: 151 }, (_, i) => 'u' + i) })));
 });
+
+// ===== v4.6.0: Communities (docs/adr/0007-communities.md) =====
+const kpost = (u, o = {}) => ({ from: u, name: u, role: 'member', kind: 'post', text: 'Ran 5k today', at: serverTimestamp(), ...o });
+const postK = (u, pid, o = {}, cid = 'alice_1') => { const db = verified(u), b = writeBatch(db); b.set(doc(db, `clubs/${cid}/posts/${pid}`), kpost(u, o)); b.set(doc(db, `clubs/${cid}/last/${u}`), { p: serverTimestamp() }, { merge: true }); return b.commit(); };
+const secsAgo = (s) => Timestamp.fromMillis(Date.now() - s * 1000);
+const setRole = (u, role) => seed(KMEM('alice_1', u), { name: u, role, at: 1, kg: 1 });
+test('v4.6: the community feed is for members; signed with your own name and role; one post every 30 seconds', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob', 'dave']);
+  await assertSucceeds(postK('bob', 'p1'));
+  await assertFails(postK('bob', 'p2')); // too soon
+  await seed('clubs/alice_1/last/bob', { p: secsAgo(31) });
+  await assertSucceeds(postK('bob', 'p3', { kind: 'win' }));
+  await assertFails(postK('carol', 'p4')); // not a member
+  await assertFails(postK('dave', 'p5', { name: 'alice' })); // someone else's name
+  await assertFails(postK('dave', 'p5', { role: 'admin' })); // a role they do not have
+  await assertFails(postK('dave', 'p5', { kind: 'news' })); // announcements are for admins
+  await assertFails(postK('dave', 'p5', { text: '' }));
+  await assertFails(postK('dave', 'p5', { phone: '99' }));
+  { const db = verified('dave'); await assertFails(setDoc(doc(db, 'clubs/alice_1/posts/p5'), kpost('dave'))); } // without the speed stamp
+  await assertSucceeds(postK('alice', 'p6', { role: 'owner', kind: 'news' }));
+  await assertSucceeds(getDocs(query(collection(verified('dave'), 'clubs/alice_1/posts'), orderBy('at', 'desc'), limit(20))));
+  await assertFails(getDocs(query(collection(verified('dave'), 'clubs/alice_1/posts'), limit(50))));
+  await assertFails(getDocs(query(collection(verified('carol'), 'clubs/alice_1/posts'), limit(20))));
+  await assertFails(getDoc(doc(verified('carol'), 'clubs/alice_1/posts/p1')));
+  await assertFails(updateDoc(doc(verified('bob'), 'clubs/alice_1/posts/p1'), { text: 'edited' }));
+  await assertFails(deleteDoc(doc(verified('dave'), 'clubs/alice_1/posts/p1')));
+  await assertSucceeds(deleteDoc(doc(verified('bob'), 'clubs/alice_1/posts/p1')));
+  await assertFails(deleteDoc(doc(verified('bob'), 'clubs/alice_1/last/bob'))); // the stamp cannot be cleared to post faster
+  await seed('suspended/dave', { at: 1 });
+  await assertFails(postK('dave', 'p7'));
+});
+test('v4.6: the owner picks who can post and chat, and whether photos and links are allowed', async () => {
+  const pic = 'data:image/jpeg;base64,AAAA', say = (u, id, o = {}) => setDoc(doc(verified(u), 'clubs/alice_1/messages/' + id), { from: u, text: 'hi', at: serverTimestamp(), name: u, role: 'member', ...o });
+  await seedK('alice_1', { post: 'admins', talk: 'mentors', photos: false, links: false }, ['alice', 'bob', 'max', 'amy']);
+  await setRole('max', 'mentor'); await setRole('amy', 'admin');
+  await assertFails(postK('bob', 'a')); await assertFails(postK('max', 'a', { role: 'mentor' })); await assertSucceeds(postK('amy', 'a', { role: 'admin' }));
+  await assertFails(say('bob', 'm1')); await assertFails(say('bob', 'm1', { role: 'mentor' })); await assertSucceeds(say('max', 'm2', { role: 'mentor' })); await assertSucceeds(say('alice', 'm3', { role: 'owner' }));
+  { const db = verified('bob'); await assertFails(setDoc(doc(db, 'clubs/alice_1/messages/m9'), { from: 'bob', text: 'old app', at: serverTimestamp() })); } // the old shape obeys the same setting
+  await seed('clubs/alice_1', pubK({ at: 1, n: 4, post: 'mentors', talk: 'all', photos: false, links: false }));
+  await assertSucceeds(postK('max', 'b', { role: 'mentor' })); await assertFails(postK('bob', 'b'));
+  await seed('clubs/alice_1', pubK({ at: 1, n: 4, post: 'all', talk: 'all', photos: false, links: false }));
+  await assertFails(postK('bob', 'c', { photo: pic })); await assertFails(postK('bob', 'c', { text: 'join\nhttps://chat.whatsapp.com/x' })); await assertFails(say('bob', 'm4', { text: 'see WWW.x.com' })); await assertSucceeds(say('bob', 'm5'));
+  await seed('clubs/alice_1', pubK({ at: 1, n: 4 })); // a club from before this version: everyone posts, photos and links are fine
+  await assertSucceeds(postK('bob', 'd', { photo: pic, text: 'https://x.com' }));
+  await assertFails(say('bob', 'm6', { photo: pic })); // never photos in the chat
+});
+test('v4.6: slow mode in the chat: 30 seconds between a member’s messages, not for admins', async () => {
+  await seedK('alice_1', { slow: true }, ['alice', 'bob']);
+  const say = (u, id, role = 'member') => { const db = verified(u), b = writeBatch(db); b.set(doc(db, 'clubs/alice_1/messages/' + id), { from: u, text: 'hi', at: serverTimestamp(), name: u, role }); b.set(doc(db, 'clubs/alice_1/last/' + u), { m: serverTimestamp() }, { merge: true }); return b.commit(); };
+  await assertSucceeds(say('bob', 'm1')); await assertFails(say('bob', 'm2'));
+  await assertFails(setDoc(doc(verified('bob'), 'clubs/alice_1/messages/m3'), { from: 'bob', text: 'hi', at: serverTimestamp(), name: 'bob', role: 'member' }));
+  await seed('clubs/alice_1/last/bob', { m: secsAgo(31) }); await assertSucceeds(say('bob', 'm4'));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'clubs/alice_1/messages/m5'), { from: 'alice', text: 'hi', at: serverTimestamp(), name: 'alice', role: 'owner' }));
+});
+test('v4.6: only the owner gives roles; admins moderate, pin and add events but change nothing else', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob', 'amy']);
+  await assertSucceeds(updateDoc(doc(verified('alice'), KMEM('alice_1', 'amy')), { role: 'admin' }));
+  await assertFails(updateDoc(doc(verified('amy'), KMEM('alice_1', 'bob')), { role: 'mentor' }));
+  await assertFails(updateDoc(doc(verified('bob'), KMEM('alice_1', 'bob')), { role: 'admin' }));
+  await assertFails(updateDoc(doc(verified('alice'), KMEM('alice_1', 'bob')), { role: 'owner' }));
+  await assertFails(updateDoc(doc(verified('alice'), KMEM('alice_1', 'bob')), { name: 'x' }));
+  await assertFails(updateDoc(doc(verified('alice'), KMEM('alice_1', 'alice')), { role: 'member' }));
+  await assertSucceeds(postK('bob', 'p1'));
+  const k = (u, d) => updateDoc(doc(verified(u), 'clubs/alice_1'), d);
+  await assertSucceeds(k('amy', { pin: 'p1' })); await assertSucceeds(k('amy', { evs: [{ id: 'h1', title: 'Run', when: secsAgo(-999) }] }));
+  await assertFails(k('amy', { name: 'Mine now' })); await assertFails(k('amy', { slow: true })); await assertFails(k('bob', { pin: 'p1' }));
+  await assertSucceeds(k('alice', { rules: 'Be kind', post: 'mentors', talk: 'admins', photos: false, links: false, slow: true, pin: '' }));
+  await assertFails(k('alice', { post: 'nobody' })); await assertFails(k('alice', { rules: 'x'.repeat(601) })); await assertFails(k('alice', { slow: 'yes' }));
+  await assertSucceeds(deleteDoc(doc(verified('amy'), 'clubs/alice_1/posts/p1')));
+  await seed('clubs/alice_1/messages/m1', { from: 'bob', text: 'x', at: 1 }); await assertSucceeds(deleteDoc(doc(verified('amy'), 'clubs/alice_1/messages/m1')));
+});
+test('v4.6: the app’s own create write passes; ten events fit in one save, and so does every setting', async () => {
+  const { build, createOps } = await import('../../src/ui4/kclub.js');
+  const b = build({ name: 'Jayanagar Runners', kind: 'run', about: 'x', mode: 'open', lat: 12.93, lng: 77.59, areaName: 'Near Jayanagar, Bengaluru', place: 'Gate' }, { me: 'alice', name: 'Alice K' });
+  const db = verified('alice'), w = writeBatch(db); for (const o of createOps('alice_1', b, 'alice', { now: serverTimestamp })) w.set(doc(db, o.path), o.data);
+  await assertSucceeds(w.commit());
+  const evs = Array.from({ length: 10 }, (_, i) => ({ id: 'h' + i, title: 'Run ' + i, when: Timestamp.now() }));
+  await assertSucceeds(updateDoc(doc(db, 'clubs/alice_1'), { evs }));
+  await assertSucceeds(updateDoc(doc(db, 'clubs/alice_1'), { rules: 'a', post: 'mentors', talk: 'all', photos: true, links: true, slow: false, about: 'y' }));
+});
+test('v4.6: a community holds 200 people', async () => {
+  await seedK('alice_1', { n: 199 }); await assertSucceeds(joinK('bob', 'alice_1', 200)); await assertFails(joinK('carol', 'alice_1', 201));
+});
+test('v4.6: claps are your own; three reports hide a post or a chat message; nobody can fake it', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob', 'carol', 'dave', 'erin']);
+  await seed('clubs/alice_1/posts/p1', { from: 'bob', name: 'bob', role: 'member', kind: 'post', text: 'x', at: 1 });
+  await seed('clubs/alice_1/messages/m1', { from: 'bob', text: 'x', at: 1 });
+  const p = (u) => doc(verified(u), 'clubs/alice_1/posts/p1');
+  await assertSucceeds(updateDoc(p('carol'), { up: arrayUnion('carol') })); await assertFails(updateDoc(p('carol'), { up: arrayUnion('dave') }));
+  await assertSucceeds(updateDoc(p('dave'), { up: arrayUnion('dave') })); await assertFails(updateDoc(p('dave'), { up: arrayRemove('carol') })); await assertSucceeds(updateDoc(p('dave'), { up: arrayRemove('dave') }));
+  await assertFails(updateDoc(p('zed'), { up: arrayUnion('zed') }));
+  for (const path of ['clubs/alice_1/posts/p1', 'clubs/alice_1/messages/m1']) {
+    const rep = (u, d) => { const db = verified(u), b = writeBatch(db); b.set(doc(db, path + '/flags/' + u), { at: serverTimestamp() }); b.update(doc(db, path), d); return b.commit(); };
+    await assertFails(updateDoc(doc(verified('carol'), path), { nf: 1 })); // no flag document
+    await assertFails(rep('carol', { nf: 3, hide: true })); await assertFails(rep('carol', { nf: 1, hide: true })); await assertFails(rep('bob', { nf: 1 })); await assertFails(rep('zed', { nf: 1 }));
+    await assertSucceeds(rep('carol', { nf: 1 })); await assertFails(rep('carol', { nf: 2 })); await assertSucceeds(rep('dave', { nf: 2 }));
+    await assertFails(rep('erin', { nf: 3 })); await assertSucceeds(rep('erin', { nf: 3, hide: true }));
+    await assertFails(updateDoc(doc(verified('bob'), path), { hide: false }));
+  }
+});

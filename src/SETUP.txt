@@ -1,3 +1,9 @@
+UPDATING TO v4.6.0 (11 Dec 2026) - Communities
+Rules publish: yes. Publish firestore.rules first, then the site. Everyone is asked to agree to the updated terms once.
+What people will notice:
+- Clubs are Communities: a feed with posts and photos, house rules, admins and mentors, up to 200 people.
+- Communities show in the Club tab and in Kin > Discover.
+
 UPDATING TO v4.5.2 (crew posts load without reopening the app)
 Rules publish: no. Push Worker deploy: no.
 1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy).

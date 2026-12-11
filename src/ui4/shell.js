@@ -39,7 +39,7 @@ export function tabHeadHTML(o){
 }
 // Club tab: Crew | Clubs. Routes through the existing friends / clubs tab aliases (normTab sets view.clubSeg).
 export function clubSegHTML(current){
-  return kfSeg({options:[['crew','Crew'],['clubs','Clubs']],selected:current,label:'Club',act:v=>`data-act="tab" data-tab="${v==='crew'?'friends':'clubs'}"`});
+  return kfSeg({options:[['crew','Crew'],['clubs','Communities']],selected:current,label:'Club',act:v=>`data-act="tab" data-tab="${v==='crew'?'friends':'clubs'}"`});
 }
 // Offline banner (spec 46). pending = writes Firestore has queued on this phone.
 export function offlineBannerHTML(pending){

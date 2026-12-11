@@ -33,7 +33,7 @@ const listHTML = () => {
   if (!rows.length) return empty('check', q.search ? 'No match' : q.filter === 'open' ? 'No open reports' : 'Nothing here', q.search ? 'No report has that reference.' : q.filter === 'open' ? 'You are all caught up.' : 'No reports in this list.');
   return `<div class="k-list" role="list">${rows.map(r => {
     const child = SF.isChildSafety(r.reason), urgent = !child && SF.reasonPrio(r.reason) === 1, over = SF.isOverdue(r, now);
-    return `<button type="button" class="k-row is-link k7-rep" role="listitem" ${act('orep', {id: r.id})}><span class="k-row-main">${esc(r.reason || 'Report')}${child ? ' <span class="k7-tag k7-tag--child">Child safety</span>' : urgent ? ' <span class="k7-tag">Urgent</span>' : ''}${over ? ' <span class="k7-tag k7-tag--late">Over 24 h</span>' : ''}<small>${esc(SF.surfaceOf(r))} · ${esc(SF.refOf(r.id))} · waiting ${esc(SF.ageText(r.at, now) || '?')}</small></span>${statusChip(r.status)}<span class="k-row-end">${icon('chevron', 20)}</span></button>`;
+    return `<button type="button" class="k-row is-link k7-rep" role="listitem" ${act('orep', {id: r.id})}><span class="k-row-main">${esc(r.reason || 'Report')}${child ? ' <span class="k7-tag k7-tag--child">Child safety</span>' : urgent ? ' <span class="k7-tag">Urgent</span>' : ''}${over ? ' <span class="k7-tag k7-tag--late">Late</span>' : ''}<small>${esc(SF.surfaceOf(r))} · ${esc(SF.refOf(r.id))} · waiting ${esc(SF.ageText(r.at, now) || '?')}</small></span>${statusChip(r.status)}<span class="k-row-end">${icon('chevron', 20)}</span></button>`;
   }).join('')}</div>`;
 };
 REG.views.oq = () => {

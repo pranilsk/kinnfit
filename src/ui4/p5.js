@@ -38,7 +38,7 @@ export function clubsPage() {
   // v4.2 (owner, Figma 27/64): no Discover | Mine switch and no header +. Yours opens from one row; hosting sits at the bottom.
   const head = A().clubHead('');
   const mine = cs.seg === 'mine';
-  const back = mine ? `<button type="button" class="kcr-backlink" ${act('clseg', { v: 'discover' })}>${icon('back', 18)}<span>Clubs</span></button>` : '';
+  const back = mine ? `<button type="button" class="kcr-backlink" ${act('clseg', { v: 'discover' })}>${icon('back', 18)}<span>Communities</span></button>` : '';
   return head + `<div class="k4-body kl-body" role="tabpanel">${offlineNote()}${afterBanner()}${back}${mine ? P8.mineHTML() + '<h2 class="kl-h">Your events</h2>' + mineBody() : discoverBody()}</div>`;
 }
 function afterBanner() {
@@ -96,8 +96,8 @@ function emptyNear(km) {
   return `<div class="kl-dist"><div class="kl-dist-top"><label for="kldist">Distance</label><b id="kldistv">Within ${km} km</b></div>
     <input id="kldist" type="range" min="0" max="${K.DISTANCES.length - 1}" step="1" value="${i}" data-kcin="cldistr" aria-valuetext="Within ${km} km">
     <div class="kl-dist-scale" aria-hidden="true">${K.DISTANCES.map(d => '<span>' + d + ' km</span>').join('')}</div></div>
-    <div class="kl-empty">${kinni('curious', { size: 120 })}<h2>No clubs within ${km} km</h2><p>${w ? 'Widen the search, or start one. Your crew will follow.' : 'Start one. Your crew will follow.'}</p>
-    <div class="kl-empty-btns">${w ? ghost('Widen to ' + w + ' km', 'clwiden') : ''}${btn('Create a club', 'kcnew')}</div>
+    <div class="kl-empty">${kinni('curious', { size: 120 })}<h2>No communities within ${km} km</h2><p>${w ? 'Widen the search, or start one. Your crew will follow.' : 'Start one. Your crew will follow.'}</p>
+    <div class="kl-empty-btns">${w ? ghost('Widen to ' + w + ' km', 'clwiden') : ''}${btn('Start a community', 'kcnew')}</div>
     <button type="button" class="kl-seeall" ${act('clhost')}>Or host a one-off event</button></div>`;
 }
 REG.inputs.cldistr = (v, e) => {
@@ -111,21 +111,21 @@ function discoverBody() {
   const view = `<div class="k-seg k5-view" role="tablist" aria-label="View">${[['list', 'List'], ['map', 'Map']].map(s => `<button type="button" role="tab" aria-selected="${cs.mode === s[0]}" ${act('clmode', { v: s[0] })}>${s[1]}</button>`).join('')}</div>`;
   const filt = `<button type="button" class="kl-filter" ${act('clfilters')} aria-haspopup="dialog">${icon('filter', 16)}<span>${esc(filterSummary(f))}</span>${icon('chevron', 16)}</button>`;
   const b = K.myBuckets(Object.values(cs.byId).filter(Boolean), X.ctx()), nMine = (S().kclubs || []).length + b.going.length + b.hosting.length;
-  const yours = nMine ? `<button type="button" class="kl-yours kf-press" ${act('clseg', { v: 'mine' })}><span>Your clubs and events</span><b>${nMine}</b>${icon('chevron', 18)}</button>` : '';
+  const yours = nMine ? `<button type="button" class="kl-yours kf-press" ${act('clseg', { v: 'mine' })}><span>Your communities and events</span><b>${nMine}</b>${icon('chevron', 18)}</button>` : '';
   let body;
-  if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for clubs and events. Yours are still saved.');
+  if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for communities and events. Yours are still saved.');
   else if (cs.loading && !cs.rows.length) body = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
-  else if (cs.err && !cs.rows.length && !clubs.length) body = empty('alert', 'Couldn’t load clubs', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
+  else if (cs.err && !cs.rows.length && !clubs.length) body = empty('alert', 'Couldn’t load communities', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
   else if (cs.mode === 'map') body = mapBody(list) + (list.length ? '' : emptyNear(f.maxKm)); // v4.2.2 (B4): the area map shows even with no events
   else if (!list.length && !clubs.length && !P8.nearLoading()) body = emptyNear(f.maxKm);
   else {
     const rest = list.slice(1);
-    body = (list[0] ? featuredHTML(list[0]) : '') + P8.discoverHTML()
-      + (rest.length ? `<section class="kl-sec" aria-labelledby="kleh"><div class="kl-head"><h2 id="kleh">Events</h2><span>${rest.length} more</span></div><div class="kl-list">${rest.map(eventRowHTML).join('')}</div></section>` : '')
-      + `<div class="kl-actions">${btn('Start a club', 'kcnew', { icon: 'plus' })}${ghost('Host an event', 'clhost', { icon: 'plus' })}</div>`;
+    body = P8.ringsHTML() + P8.discoverHTML() + (list[0] ? '<h2 class="kl-h">Events near you</h2>' + featuredHTML(list[0]) : '')
+      + (rest.length ? `<section class="kl-sec" aria-labelledby="kleh"><div class="kl-head"><h2 id="kleh">More events</h2><span>${rest.length} more</span></div><div class="kl-list">${rest.map(eventRowHTML).join('')}</div></section>` : '')
+      + `<div class="kl-actions">${btn('Start a community', 'kcnew', { icon: 'plus' })}${ghost('Host an event', 'clhost', { icon: 'plus' })}</div>`;
   }
   return `<div class="kl-bar">${area}${view}</div>${filt}${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
-    <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Events are always free.</p>`;
+    <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Always free. No phone numbers.</p>`;
 }
 function mapBody(list) {
   const sel = cs.byId[cs.sel] && list.includes(cs.byId[cs.sel]) ? cs.byId[cs.sel] : list[0], i = list.indexOf(sel);

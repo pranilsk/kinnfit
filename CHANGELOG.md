@@ -2,6 +2,17 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.6.0 - Communities (11 Dec 2026; branch feat/communities)
+Rules publish needed: **yes** (before the site). Push Worker deploy needed: no.
+
+- Clubs are now Communities, up to 200 people. Opening one shows a feed: posts, achievements, plans and photos, claps, and a pinned post.
+- The owner picks who can post and who can chat (everyone, mentors and admins, or admins only), and can turn photos, links and slow chat on or off. Members can be made admins or mentors.
+- House rules on every community, shown before joining with what members will and won't see. Phone numbers are stopped in posts and chats.
+- Find them in the Club tab (by area or all of the city, and by activity) and in Kin > Discover.
+- Any post or chat message can be reported. Three reports hide it until it is reviewed, and the report keeps the words.
+- Opening a community reads far less: the members list loads only when opened, and chat loads 30 messages at a time.
+- Complaint times follow the IT Rules change of 20 Feb 2026: 7 days, and 2 hours for intimate images. A rules reminder shows every 3 months. Everyone agrees to the updated terms once.
+
 ## 4.5.2 - Your crew's posts load without reopening the app (11 Dec 2026; branch fix/v4.5.2-feed-lag)
 Rules publish needed: no. Push Worker deploy needed: no.
 

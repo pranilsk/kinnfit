@@ -12,7 +12,7 @@ const BAD_NAME = /(kinnfit|kinn ?team|official|admin|moderator|support)/i;
 export function checkForm(f) {
   const e = {}, name = String(f.name || '').trim(), about = String(f.about || '').trim();
   if (name.length < 3 || name.length > 40) e.name = 'Use 3 to 40 characters.';
-  else if (BAD_NAME.test(name) || /^ *kinn *$/i.test(name)) e.name = 'That name can’t be used. Clubs can’t look official.';
+  else if (BAD_NAME.test(name) || /^ *kinn *$/i.test(name)) e.name = 'That name can’t be used. Communities can’t look official.';
   if (!KINDS.some(k => k[0] === f.kind)) e.kind = 'Pick an activity.';
   if (about.length > 200) e.about = 'Keep it to 200 characters.';
   if (!MODES.some(m => m[0] === f.mode)) e.mode = 'Pick who can join.';
@@ -26,7 +26,8 @@ export function build(f, o) {
   const lat = round2(f.lat), lng = round2(f.lng);
   return {
     pub: { by: o.me, byName: first(o.name), name: String(f.name).trim().slice(0, 40), kind: f.kind, about: String(f.about || '').trim().slice(0, 200),
-      area: String(f.areaName).slice(0, 60), lat, lng, cell: cellOf(lat, lng), mode: f.mode, n: 1, status: 'on' },
+      area: String(f.areaName).slice(0, 60), lat, lng, cell: cellOf(lat, lng), mode: f.mode, n: 1, status: 'on',
+      rules: String(f.rules == null ? DEFAULT_RULES : f.rules).trim().slice(0, RULES_MAX), ...NEW_SETTINGS },
     det: { place: String(f.place).trim().slice(0, 80), plat: round5(f.lat), plng: round5(f.lng) },
     mem: { name: first(o.name), role: 'owner' }
   };
@@ -36,14 +37,16 @@ export function joinState(c, uid, s) {
   if (c.by === uid) return 'owner';
   if (s.member) return 'member';
   if (s.nope) return 'removed';
+  if (c.n >= 200 && (c.mode === 'open' || (s.ask && s.ask.ok) || s.invite)) return 'full'; // v4.6.0: the rules cap a community at 200
   if (c.mode === 'ask') return s.ask ? (s.ask.ok ? 'approved' : 'asked') : 'ask';
   if (c.mode === 'invite') return s.invite ? 'invited' : 'invite-only';
   return 'join';
 }
 export const ACTION = {
-  join: { label: 'Join club', key: 'kcjoin' }, approved: { label: 'You’re approved. Join now', key: 'kcjoin' }, invited: { label: 'Accept invite', key: 'kcjoin' },
+  full: { label: 'This community is full (200 members)', key: '', off: true },
+  join: { label: 'Join community', key: 'kcjoin' }, approved: { label: 'You’re approved. Join now', key: 'kcjoin' }, invited: { label: 'Accept invite', key: 'kcjoin' },
   ask: { label: 'Request to join', key: 'kcask' }, asked: { label: 'Request sent', key: 'kcunask', ghost: true },
-  'invite-only': { label: 'Invite only', key: '', off: true }, removed: { label: 'You can’t join this club', key: '', off: true }
+  'invite-only': { label: 'Invite only', key: '', off: true }, removed: { label: 'You can’t join this community', key: '', off: true }
 };
 // The club's event list: upcoming ones soonest first, and past ones (most recent first) for the owner dashboard.
 const ms = w => (w && typeof w.toMillis === 'function' ? w.toMillis() : w instanceof Date ? w.getTime() : +w || 0);
@@ -79,6 +82,53 @@ export const leaveOps = (cid, uid, f) => [{ op: 'delete', path: P(cid) + '/membe
 // The owner removes someone: they leave, and a "nope" note stops them joining again.
 export const removeOps = (cid, uid, f) => leaveOps(cid, uid, f).concat([{ op: 'set', path: P(cid) + '/nope/' + uid, data: { at: f.now() } }]);
 // Deleting a club clears everything under it first. Member documents must go too: the owner can reuse the id for a new club.
-export const SUBS = ['messages', 'asks', 'invites', 'nope', 'members'];
+export const SUBS = ['messages', 'posts', 'last', 'asks', 'invites', 'nope', 'members'];
 export const kindLabel = k => (KINDS.find(x => x[0] === k) || KINDS[KINDS.length - 1])[1];
 export const ms_ = ms;
+
+// ===== v4.6.0: Communities (docs/adr/0007-communities.md) =====
+export const MAX_MEMBERS = 200, RULES_MAX = 600, POST_MAX = 1000, FEED_PAGE = 20, WAIT_MS = 30000;
+export const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', mentor: 'Mentor' };
+export const roleLabel = r => ROLE_LABEL[r] || '';
+export const isMod = r => r === 'owner' || r === 'admin';
+// Who may post in the feed, and who may write in the chat.
+export const WHO = [['all', 'Everyone'], ['mentors', 'Mentors and admins'], ['admins', 'Admins only']];
+export const whoLabel = w => (WHO.find(x => x[0] === w) || WHO[0])[1];
+export const may = (who, role) => who === 'all' || isMod(role) || (who === 'mentors' && role === 'mentor');
+// A club made before 4.6.0 has none of these fields: everyone posts, photos and links are fine, no slow mode.
+export const settingsOf = c => ({ post: c.post || 'all', talk: c.talk || 'all', photos: c.photos !== false, links: c.links !== false, slow: c.slow === true, rules: String(c.rules || '') });
+export const DEFAULT_RULES = 'Be kind. No comments about anyone’s body.\nNo selling, no asking for money, no phone numbers.\nMeet in public places.\nOnly share photos you took. Say so if a photo was made or changed with AI.';
+export const NEW_SETTINGS = { post: 'all', talk: 'all', photos: true, links: false, slow: false };
+export const POST_KINDS = [['post', 'Post', 'chat'], ['win', 'Achievement', 'trophy'], ['plan', 'Plan', 'calendar'], ['news', 'Announcement', 'bell']];
+export const postKind = k => POST_KINDS.find(x => x[0] === k) || POST_KINDS[0];
+export const hasLink = t => /(https?:\/\/|www\.|wa\.me|t\.me\/|chat\.whatsapp)/i.test(String(t || ''));
+// An Indian mobile number, however it is spaced. Communities exist so nobody has to hand out theirs.
+export const hasPhone = t => /(^|[^\d])(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)/.test(String(t || ''));
+// What stops this text being posted ('' = fine). o = {links, badWords(t), badMsg}.
+export function textProblem(text, o) {
+  if (o.badWords && o.badWords(text)) return o.badMsg;
+  if (hasPhone(text)) return 'Please don’t share phone numbers here. Members can message each other in KinnFit.';
+  if (!o.links && hasLink(text)) return 'Links are turned off in this community.';
+  return '';
+}
+// The whole write for one post: the post and the speed stamp (the rules want both together).
+export function postOps(cid, pid, o, f) {
+  const d = { from: o.uid, name: o.mem.name, role: o.mem.role, kind: o.kind, text: String(o.text || '').trim().slice(0, POST_MAX), at: f.now() };
+  if (o.photo) d.photo = o.photo;
+  return [{ op: 'set', path: P(cid) + '/posts/' + pid, data: d }, { op: 'set', path: P(cid) + '/last/' + o.uid, data: { p: f.now() }, merge: true }];
+}
+// A chat message: with the sender's name and role, and the speed stamp when slow mode is on.
+export function msgOps(cid, mid, o, f) {
+  const d = { from: o.uid, text: o.text, at: f.now() };
+  if (o.mem) Object.assign(d, { name: o.mem.name, role: o.mem.role });
+  return [{ op: 'set', path: P(cid) + '/messages/' + mid, data: d }].concat(o.slow ? [{ op: 'set', path: P(cid) + '/last/' + o.uid, data: { m: f.now() }, merge: true }] : []);
+}
+// Posts to show, newest first: not from people I blocked, not ones I reported; one hidden after reports only to its author and the admins.
+export function feedOf(posts, o) {
+  const seen = new Set(), bl = new Set(o.blocked || []);
+  return (posts || []).filter(p => p && !seen.has(p.id) && seen.add(p.id) && !bl.has(p.from) && !(o.flagged && o.flagged.has(P(o.cid) + '/posts/' + p.id)) && (p.hide !== true || p.from === o.me || o.mod))
+    .sort((a, b) => ms(b.at) - ms(a.at));
+}
+// Communities around me: scope 'area' keeps the ones within 5 km, 'city' everything loaded; kind keeps one activity.
+export const filterNear = (list, o) => (list || []).filter(c => (o.scope !== 'area' || c.km <= 5) && (!o.kind || c.kind === o.kind));
+export const kindsIn = list => KINDS.filter(k => (list || []).some(c => c.kind === k[0])).map(k => [k[0], k[1]]);
