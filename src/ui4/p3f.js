@@ -89,45 +89,48 @@ export function draw() {
 }
 export function refreshSync() { if (f) PG.patch('k3sync-w', syncChip()); }
 
-// ---------------- diary (F3-02) ----------------
+// ---------------- diary (F3-02; v5.0 Monochrome, Figma 5.7) ----------------
+// Week strip, a ring card (protein, with calories, carbs and fat beside it), a search box, then flat meal sections.
+export function weekStrip(k, t) {
+  const d = new Date(k + 'T12:00:00'), back = (d.getDay() + 6) % 7, mon = addDays(k, -back);
+  return `<div class="kf-fweek" role="group" aria-label="Pick a day">${Array.from({ length: 7 }, (_, i) => { const day = addDays(mon, i), off = i - back, dt = new Date(day + 'T12:00:00');
+    return `<button type="button" class="kf-fday kf-press${off === 0 ? ' is-on' : ''}" ${off === 0 ? 'aria-current="date" disabled' : K.act('f.day', { v: off })} aria-label="${esc(dayShort(day))}${day === t ? ', today' : ''}"><small>${'MTWTFSS'[i]}</small><b class="num">${dt.getDate()}</b></button>`; }).join('')}</div>`;
+}
+export function ringPct(v, goal) { return goal > 0 ? Math.max(0, Math.min(1, v / goal)) : 0; }
 const hero = k => {
   const d = totals(k), t = T(), done = t && L.dayComplete(entriesOf(k), d, t);
-  const range = t ? `of ${fmt(t.kLo)}–${fmt(t.kHi)} kcal` : 'kcal';
-  const pct = t ? d.kcal / t.kHi * 100 : 0;
-  const left = !t ? '' : d.kcal < t.kLo ? `${fmt(t.kLo - d.kcal)} to ${fmt(t.kHi - d.kcal)} kcal left` : d.kcal <= t.kHi ? 'You are in your range' : `Over by ${fmt(d.kcal - t.kHi)} kcal. No stress, tomorrow is a new day.`;
-  const m = (label, v, goal) => `<div class="k3-macro"><span>${label}</span><b>${r1(v)} g</b>${goal ? `<small>of ${goal} g</small>` : ''}${goal ? K.bar(v / goal * 100, label + ' progress') : ''}</div>`;
-  return `<section class="k-block k-block--hero k3-hero" aria-label="Calories and macros">
-    <div class="k3-hero-top"><span class="k-hero-num k3-kcal">${fmt(d.kcal)}</span><span class="k3-hero-of">${range}</span>${done ? `<span class="k-tag k-tag--volt">${icon('check', 14)} Day complete</span>` : ''}</div>
-    ${t ? K.bar(pct, 'Calories') : ''}
-    ${left ? `<span class="k3-hero-left">${esc(left)}</span>` : ''}
-    <div class="k3-macros">${m('Protein', d.p, t && t.p)}${m('Carbs', d.c, t && t.c)}${m('Fat', d.f, t && t.f)}</div>
-    <button type="button" class="k-btn k-btn--ghost k-btn--small is-auto k3-onhero" ${K.act('f.nut')}>${icon('list', 18)}Nutrition breakdown</button></section>`;
+  const pct = t && t.p ? ringPct(d.p, t.p) : t ? ringPct(d.kcal, t.kHi) : 0, C = 2 * Math.PI * 34;
+  const head = t && t.p ? `${fmt(Math.round(d.p))} of ${fmt(t.p)} g protein` : `${fmt(d.kcal)} kcal`;
+  const row = (l, v) => `<span class="kf-fring-row"><span>${l}</span><b class="num">${v}</b></span>`;
+  return `<button type="button" class="kf-fring kf-press" ${K.act('f.nut')} aria-label="${esc(head)}. Nutrition breakdown">
+    <svg class="kf-fring-svg" width="80" height="80" viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--kf-surface-3)" stroke-width="6"/><circle cx="40" cy="40" r="34" fill="none" stroke="var(--kf-text)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(1)}" transform="rotate(-90 40 40)"/></svg>
+    <span class="kf-fring-txt"><b>${esc(head)}</b>${row('Calories', fmt(d.kcal) + (t ? ' / ' + fmt(t.kHi) : ''))}${row('Carbs', r1(d.c) + ' g')}${row('Fat', r1(d.f) + ' g')}${done ? `<span class="kf-fring-done">${icon('check', 14)} Day complete</span>` : ''}</span></button>`;
 };
 function entryRow(e, k, locked) {
   const fd = foodOf(e.food); if (!fd) return '';
-  const meta = `${e.qty} × ${fd.serving} · ${fmt(fd.kcal * e.qty)} kcal · ${r1(fd.p * e.qty)} g protein`;
-  return `<div class="k-row k3-entry" data-key="f:${esc(e.id)}"><button type="button" class="k3-entry-main" ${locked ? 'disabled' : K.act('f.edit', { id: e.id })}><span class="k-row-main">${esc(fd.name)}<small>${esc(meta)}</small></span></button>${locked ? '' : K.iconBtn('trash', 'Remove ' + fd.name, 'f.rm', { id: e.id })}</div>`;
+  const meta = `${e.qty} × ${fd.serving} · ${r1(fd.p * e.qty)} g protein`;
+  return `<button type="button" class="kcr-row kf-press k3-entry" data-key="f:${esc(e.id)}" ${locked ? 'disabled' : K.act('f.edit', { id: e.id })} aria-label="${esc(fd.name + ', ' + meta + ', ' + fmt(fd.kcal * e.qty) + ' kcal')}${locked ? '' : '. Edit or remove'}"><span class="kcr-pt"><b>${esc(fd.name)}</b><small>${esc(meta)}</small></span></button>`;
 }
 function mealCard(slot, k) {
   const es = entriesOf(k).filter(e => e.slot === slot), locked = !editable(k);
   const kc = es.reduce((a, e) => a + (foodOf(e.food) ? foodOf(e.food).kcal * e.qty : 0), 0);
   const prev = entriesOf(addDays(k, -1)).filter(e => e.slot === slot && foodOf(e.food));
-  return `<section class="k-card k3-meal" aria-labelledby="k3m-${slot}"><div class="k3-meal-h"><h2 class="k-h2" id="k3m-${slot}">${slot}</h2><span class="k-help">${fmt(kc)} kcal</span></div>
-    ${es.length ? `<div class="k-list">${es.map(e => entryRow(e, k, locked)).join('')}</div>` : `<p class="k-help">Nothing here yet.</p>`}
-    ${locked ? '' : `<div class="k3-row2">${K.btn('Add food', 'f.add', { cls: 'k-btn--primary k-btn--small', d: { slot }, icon: 'plus', label: 'Add food to ' + slot })}${!es.length && prev.length ? K.btn('Same as ' + dayLbl(addDays(k, -1)).toLowerCase(), 'f.sameprev', { cls: 'k-btn--ghost k-btn--small', d: { slot } }) : ''}</div>`}</section>`;
+  return `<section class="kf-meal" aria-labelledby="k3m-${slot}"><div class="kcr-sechead"><h2 id="k3m-${slot}">${slot}</h2>${kc ? `<span class="kf-meal-kc">${fmt(kc)} kcal</span>` : ''}</div>
+    ${es.length ? `<div class="kcr-list">${es.map(e => entryRow(e, k, locked)).join('')}</div>` : ''}
+    ${locked ? (es.length ? '' : '<p class="k-help">Nothing logged.</p>') : `<div class="kf-meal-add">${K.btn('Add ' + slot.toLowerCase(), 'f.add', { cls: 'kf-pill kf-pill--soft', d: { slot }, icon: 'plus', label: 'Add food to ' + slot })}${!es.length && prev.length ? K.btn('Same as ' + dayLbl(addDays(k, -1)).toLowerCase(), 'f.sameprev', { cls: 'kf-btn-text', d: { slot } }) : ''}</div>`}</section>`;
 }
 function diaryPage() {
   const k = f.day, st = dayState(k), t = today();
-  const nav = `<div class="k3-datenav">${K.iconBtn('back', 'Previous day', 'f.day', { v: -1 })}<button type="button" class="k3-datebtn" ${K.act('f.cal')} aria-haspopup="dialog">${icon('calendar', 18)}<span>${esc(dayLbl(k))}</span>${k === t || ['Yesterday', 'Tomorrow'].includes(dayLbl(k)) ? `<small>${esc(dayShort(k))}</small>` : ''}</button>${K.iconBtn('chevron', 'Next day', 'f.day', { v: 1 })}</div>`;
   const state = st === 'today' ? '' : st === 'past' ? K.banner('', 'clock', `Editing <b>${esc(dayShort(k))}</b>. Changes are saved to that day, not today.`, K.small('Back to today', 'f.today'))
     : st === 'planned' ? K.banner('', 'calendar', `Planning <b>${esc(dayShort(k))}</b>. Meals you add here are saved to that day.`, K.small('Back to today', 'f.today'))
     : K.banner('warn', 'lock', `${esc(dayShort(k))} is more than ${L.FOOD_BACK_DAYS} days ago, so it is view only.`, K.small('Back to today', 'f.today'));
   const off = online() ? '' : K.banner('warn', 'wifi-off', 'You are offline. Logs are saved on this phone and sync when you are back online.');
-  const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>${off}${nav}${state}${hero(k)}
+  const search = editable(k) ? `<button type="button" class="kf-searchbtn kf-press" ${K.act('f.add', { slot: slotNow() })}>${icon('search', 18)}<span>Search food</span></button>` : '';
+  const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>${off}${weekStrip(k, t)}${state}${hero(k)}${search}
     ${SLOTS_ORDER().map(s => mealCard(s, k)).join('')}
-    ${editable(k) ? `<div class="k-stack"><button type="button" class="k-btn k-btn--ghost" ${K.act('f.copy')}>${icon('copy', 20)}Copy a meal or day</button></div>` : ''}
+    ${editable(k) ? `<div class="kf-meal-foot"><button type="button" class="kf-btn-text kf-press" ${K.act('f.copy')}>${icon('copy', 18)}<span>Copy a meal or day</span></button></div>` : ''}
     <p class="k-help k3-note">Calories and macros are approximate. Check packets for exact values.</p>`;
-  return K.page('Food', body, {back: 'close', backLabel: 'Close food'});
+  return K.page('Food', body, { back: 'close', backIcon: 'close', backLabel: 'Close food', right: K.iconBtn('calendar', 'Pick a date', 'f.cal') });
 }
 const SLOTS_ORDER = () => L.SLOTS;
 
@@ -294,16 +297,16 @@ function nutSheet() {
 const waterOf = k => Number((S().water || {})[k]) || 0;
 function waterPage() {
   const k = f.day, n = waterOf(k), max = L.WATER_MAX, done = n >= GOAL_WATER;
-  const glasses = Array.from({ length: GOAL_WATER }, (_, i) => `<span class="k3-glass${i < n ? ' is-full' : ''}" aria-hidden="true">${icon('drop', 28)}</span>`).join('');
-  const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>
-    ${offBanner()}${K.seg([[today(), 'Today'], [addDays(today(), -1), 'Yesterday']], k, 'f.wday', 'Which day')}
-    <section class="k-block k-block--sky k3-water" aria-label="Water">
-      <div class="k3-glasses">${glasses}</div>
-      <p class="k3-bignum" aria-live="polite"><b>${n}</b> <span>of ${GOAL_WATER} glasses</span></p>
-      ${done ? `<p class="k3-goal">${icon('check', 20)} Goal reached</p>` : `<p class="k3-goal-h">${GOAL_WATER - n} more to reach your goal</p>`}
-      <div class="k3-stepper k3-big">${`<button type="button" class="k-iconbtn k3-step" ${K.act('f.water', { v: -1 })} aria-label="Remove a glass"${n <= 0 ? ' disabled' : ''}>${icon('minus', 28)}</button>`}<span class="k3-stepval"><b>${n}</b><small>glasses</small></span>${`<button type="button" class="k-iconbtn k3-step" ${K.act('f.water', { v: 1 })} aria-label="Add a glass"${n >= max ? ' disabled' : ''}>${icon('plus', 28)}</button>`}</div>
+  // v5.0 Monochrome (Figma 5.9): − and + in round wells either side of "6 / 8", then one pill per glass. Today | Yesterday sits under it.
+  const pills = Array.from({ length: GOAL_WATER }, (_, i) => `<span class="kf-wpill${i < n ? ' is-on' : ''}"></span>`).join('');
+  const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>${offBanner()}
+    <section class="kf-water" aria-label="Water">
+      <div class="kf-water-row"><button type="button" class="kf-wbtn kf-press" ${K.act('f.water', { v: -1 })} aria-label="Remove a glass"${n <= 0 ? ' disabled' : ''}>${icon('minus', 24)}</button>
+        <p class="kf-water-num" aria-live="polite"><b class="num">${n} / ${GOAL_WATER}</b><small>glasses · 250 ml each${done ? ' · goal reached' : ''}</small></p>
+        <button type="button" class="kf-wbtn kf-press" ${K.act('f.water', { v: 1 })} aria-label="Add a glass"${n >= max ? ' disabled' : ''}>${icon('plus', 24)}</button></div>
+      <div class="kf-wpills" role="img" aria-label="${n} of ${GOAL_WATER} glasses">${pills}</div>
       ${n >= max ? `<p class="k-help">That is the most you can log in a day (${max}).</p>` : ''}</section>
-    <p class="k-help">One glass is about 250 ml. Your goal is ${GOAL_WATER} glasses.</p>`;
+    ${K.seg([[today(), 'Today'], [addDays(today(), -1), 'Yesterday']], k, 'f.wday', 'Which day')}`;
   return K.page('Water', body, { back: 'close', backLabel: 'Close water' });
 }
 function waterStep(d) {

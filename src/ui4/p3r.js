@@ -103,18 +103,24 @@ function gpsState() {
   if (p === 'none') return { ic: 'ban', t: 'No GPS on this device', sub: 'You can track time only.', tag: 'Unavailable' };
   return { ic: 'signal', t: 'Location will be asked', sub: 'We explain why before your phone asks.', tag: 'Not yet allowed' };
 }
+// v5.0 Monochrome (Figma 5.2): a dark map with your dot, kind chips, one GPS line and a round Start button.
+// Voice, keep-on, route hiding, Log an activity, History and Route privacy sit behind the settings icon.
 function startPage() {
-  const gs = gpsState(), c = priv();
-  const cards = KINDS.map(k => `<button type="button" class="k-opt-card${r.kind === k[0] ? ' is-on' : ''}" ${K.act('r.kind', { v: k[0] })} aria-pressed="${r.kind === k[0]}">${icon(k[2], 28)}${k[1]}</button>`).join('');
+  const gs = gpsState(), ok = gs.tag === 'Ready' || r.kind === 'skip';
+  const chips = KINDS.map(k => `<button type="button" class="k-chip kf-press" ${K.act('r.kind', { v: k[0] })} aria-pressed="${r.kind === k[0]}">${k[1]}</button>`).join('');
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>
-    <div class="k3-kinds" role="group" aria-label="What are you tracking?">${cards}</div>
-    <div class="k-card k3-gps"><span class="k3-gpsic" aria-hidden="true">${icon(gs.ic, 28)}</span><span class="k-row-main"><b>${esc(gs.t)}</b><small class="k-help">${esc(gs.sub)}</small></span>${gs.tag ? `<span class="k-tag">${esc(gs.tag)}</span>` : ''}</div>
-    <div class="k-list">${K.swRow(r.voice, 'r.voice', 'Voice updates', 'Says your distance and time every kilometre')}${K.swRow(r.keepOn, 'r.keepon', 'Keep screen on', 'Stops the screen sleeping while you track')}${K.swRow(r.hide, 'r.hide', 'Hide start and end of shared map', `Hides the first and last ${c} m when you share this run`)}</div>
-    ${K.btn('Start ' + kindName(r.kind).toLowerCase(), 'r.start', { cls: 'k-btn--volt k3-startbtn' })}
+    <div class="kf-runmap" aria-hidden="true"><span class="kf-runmap-acc"></span><span class="kf-runmap-dot"></span></div>
+    <div class="k-chips kch-chips kf-runkinds" role="group" aria-label="What are you tracking?">${chips}</div>
+    <p class="kf-gpsline${ok ? ' is-ok' : ''}"><span class="kf-gpsdot" aria-hidden="true"></span><span><b>${esc(gs.t)}</b>${ok ? '' : `<small>${esc(gs.sub)}</small>`}</span></p>
+    <div class="kf-startwrap"><button type="button" class="kf-startbtn kf-press" ${K.act('r.start')} aria-label="Start ${esc(kindName(r.kind).toLowerCase())}">Start</button></div>`;
+  return K.page(kindName(r.kind), body, { back: 'close', backIcon: 'close', backLabel: 'Close tracker', right: K.iconBtn('settings', 'Tracking settings', 'r.opts') });
+}
+function optsSheet() {
+  const c = priv();
+  return K.sheet('Tracking settings', `<div class="k-list">${K.swRow(r.voice, 'r.voice', 'Voice updates', 'Says your distance and time every kilometre')}${K.swRow(r.keepOn, 'r.keepon', 'Keep screen on', 'Stops the screen sleeping while you track')}${K.swRow(r.hide, 'r.hide', 'Hide start and end of shared map', `Hides the first and last ${c} m when you share this run`)}</div>
     <div class="k-list"><button type="button" class="k-row is-link" ${K.act('r.manual')}>${icon('edit', 22)}<span class="k-row-main">Log an activity instead<small>A walk, class or sport you already did</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>
       <button type="button" class="k-row is-link" ${K.act('r.history')}>${icon('clock', 22)}<span class="k-row-main">History<small>Past runs and activities</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>
-      <button type="button" class="k-row is-link" ${K.act('r.privacy')}>${icon('lock', 22)}<span class="k-row-main">Route privacy<small>Shared maps hide ${c} m at each end</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button></div>`;
-  return K.page('Track', body, { back: 'close', backLabel: 'Close tracker' });
+      <button type="button" class="k-row is-link" ${K.act('r.privacy')}>${icon('lock', 22)}<span class="k-row-main">Route privacy<small>Shared maps hide ${c} m at each end</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button></div>`);
 }
 async function pressStart() {
   if (run && active()) return;
@@ -332,6 +338,7 @@ function summaryPage() {
 // ---------------- sheets ----------------
 function sheetHTML(s) {
   switch (s.type) {
+    case 'opts': return optsSheet();
     case 'primer': return K.sheet('Use your location while you track', `<div class="k-stack"><p>KinnFit uses your location <b>only while you track</b> a run, walk or ride, to measure distance and draw your route. It stops when you finish.</p>
       <ul class="k-changes"><li>Your full route is private to you.</li><li>Shared maps hide the first and last ${priv()} m, so your home stays private.</li><li>You can track time only if you prefer.</li></ul>
       ${K.btn('Continue', 'r.primerok')}${K.btn('Track time only', 'r.timeonly', { cls: 'k-btn--ghost' })}</div>`);
@@ -493,6 +500,7 @@ export function click(name, b) {
   switch (name) {
     case 'r.sync': r.sheet = { type: 'sync' }; draw(); return;
     case 'r.kind': r.kind = d.v; draw(); return;
+    case 'r.opts': r.sheet = { type: 'opts' }; draw(); return;
     case 'r.voice': r.voice = !r.voice; draw(); return;
     case 'r.keepon': r.keepOn = !r.keepOn; draw(); return;
     case 'r.hide': r.hide = !r.hide; draw(); return;
@@ -517,10 +525,10 @@ export function click(name, b) {
     case 'r.cardpost': cardPost(); return;
     case 'r.done': close(); return;
     case 'r.del': deleteAct(d.id); return;
-    case 'r.history': r.page = 'history'; draw(); return;
+    case 'r.history': r.page = 'history'; r.sheet = null; draw(); return;
     case 'r.open': openDetail(d.id); return;
     case 'r.tostart': r.page = 'start'; draw(); refreshPerm(); return;
-    case 'r.privacy': r.from = r.page === 'live' ? 'live' : ''; r.page = 'privacy'; draw(); return;
+    case 'r.privacy': r.from = r.page === 'live' ? 'live' : ''; r.page = 'privacy'; r.sheet = null; draw(); return;
     case 'r.rp': S().routePriv = +d.v; A().saveUser({ routePriv: +d.v }); draw(); A().toast('Shared maps will hide ' + d.v + ' m at each end.'); return;
     case 'r.manual': r.man = r.man || null; r.page = 'manual'; r.sheet = null; draw(); return;
     case 'r.mkind': readMan(document.querySelector('[data-k3form="r.manual"]')).kind = d.v; draw(); return;

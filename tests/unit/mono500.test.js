@@ -186,3 +186,19 @@ test('Communities (Figma 6.3) and chat (Figma 9.2): area pill, Filters, map butt
   assert.ok(m.includes("aria-label=\"Send a photo\">${icon('plus', 24)}"));
   assert.match(css, /\.k4-bub,\.k4-bub\.mine\{[^}]*background:var\(--kf-surface-2\)!important/);
 });
+
+test('Water (5.9), Food day (5.7) and Run start (5.2) follow Figma', async () => {
+  const f = read('ui4/p3f.js'), r = read('ui4/p3r.js'), css = read('mono.css');
+  assert.ok(f.includes('class="kf-wpills" role="img"') && f.includes('glasses · 250 ml each'));
+  assert.ok(f.includes('class="kf-fring kf-press"') && f.includes('<span>Search food</span>') && f.includes("backIcon: 'close'"));
+  const F = await import('../../src/ui4/p3f.js');
+  {
+    const w = F.weekStrip('2026-12-12', '2026-12-12');
+    assert.equal((w.match(/class="kf-fday/g) || []).length, 7);
+    assert.ok(w.includes('aria-current="date" disabled') && w.includes('<small>S</small><b class="num">12</b>'));
+    assert.equal(F.ringPct(82, 110).toFixed(2), '0.75'); assert.equal(F.ringPct(200, 110), 1); assert.equal(F.ringPct(5, 0), 0);
+  }
+  assert.ok(r.includes('class="kf-startbtn kf-press"') && r.includes("'Tracking settings', 'r.opts'") && r.includes("case 'opts': return optsSheet();"));
+  assert.ok(r.includes("case 'r.history': r.page = 'history'; r.sheet = null;"), 'the settings sheet closes when a page opens from it');
+  assert.ok(css.includes('.k3-syncw:has(.k3-sync.is-ok){display:none}'));
+});
