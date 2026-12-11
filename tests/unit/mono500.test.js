@@ -135,3 +135,19 @@ test('Chats (Figma 9.1): pencil starts a message, search box, filter chips, rows
   assert.ok(!m.includes("small('Coming up', 'coming'"), 'the button row is gone from the list');
   assert.ok(m.includes("'Coming up', 'Plans and events you’re in', 'coming'"), 'Coming up stays reachable from New message');
 });
+
+test('Profile (Figma 10.1): four numbers, "N posts" grid head, and run/lift/text tiles', async () => {
+  const P = await import('../../src/ui4/p2.js');
+  const F = await import('../../src/ui4/feed.js');
+  const h = P.profileStatsHTML(86, 24, 12, 14);
+  assert.ok(h.startsWith('<div class="kf-pnums">'));
+  assert.ok(h.includes('<b class="num">86</b><small>posts</small>') && h.includes('<small>crew</small>') && h.includes('<b class="num">12</b><small>day streak</small>') && h.includes('<b class="num">Lv 14</b><small>level</small>'));
+  assert.ok(P.profileStatsHTML(1, 2).startsWith('<div class="k-pstats">'), 'the two-number form for other people is unchanged');
+  assert.deepEqual(F.tileFacts({ kind: 'win', win: { type: 'run', dist: 8.1, sec: 2650 } }), { icon: 'run', val: '8.1 km', sub: 'Run · 44:10' });
+  assert.deepEqual(F.tileFacts({ kind: 'win', win: { type: 'gym', exName: 'Bench press', kg: 60, reps: 5 } }), { icon: 'dumbbell', val: 'Bench press', sub: '60 kg × 5' });
+  assert.equal(F.tileFacts({ kind: 'photo', text: 'hi' }), null);
+  const g = P.myPostsHTML([{ id: 'a', kind: 'photo', at: 2, text: 'cubbon at 6 is unreal' }, { id: 'b', kind: 'win', at: 1, text: 'ran', win: { type: 'run', dist: 5, sec: 1500 } }], [], 'me');
+  assert.ok(g.includes('<h2>2 posts</h2><span>Photo or text · newest first</span>'));
+  assert.ok(g.includes('class="k-ptile-text">“cubbon at 6 is unreal”'));
+  assert.ok(g.includes('class="k-ptile-stat">') && g.includes('<b>5 km</b><small>Run · 25:00</small>'));
+});

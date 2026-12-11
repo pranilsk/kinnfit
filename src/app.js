@@ -852,20 +852,19 @@ function bmiCard(){
 const GEAR_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>';
 // Profile = your achievements only. Everything else lives behind the gear (Settings).
 function vMe(){
-  const p=S.profile, wins=(S.wins||[]).slice().reverse();
-  // v4.2 (owner): once you have posted, the empty "Your achievements live here" card goes; the Achievements section only shows when it has some.
-  const posts=P2.myPostsHTML(Object.values(social.myEv||{}),wins.map(w=>'win-'+w.id),U.uid), showAch=wins.length>0||!posts;
-  return `<header class="kf-tabhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Profile</h1></div><div class="kf-tabhead-act">${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</div></header>
-  <section class="card idcard profhead" aria-label="Your profile">
-    <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),96)}<span class="avedit" aria-hidden="true">✎</span></button>
-      <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>${P2.profileStatsHTML(P2.myPostCount(Object.values(social.myEv||{})),P2.crewCount(social.friends,S.blocked))}${bioLinkHTML(S.bio,S.link)}
-        <span class="pillrow">${S.private?`<span class="pill lock">${ICON.lock} Private</span>`:`<span class="pill pub">Public</span>`}${wins.length?`<span class="pill">${wins.length} win${wins.length>1?'s':''}</span>`:''}</span></div></div>
-    <div class="row" style="gap:8px"><button class="cta small ghost" data-act="sheet" data-sheet="profile" style="flex:1;justify-content:center">Edit profile</button><button class="cta small ghost" data-act="shareuser" style="flex:1;justify-content:center">Share @${esc(S.username||'me')}</button></div>
+  // v5.0 Monochrome (Figma 10.1): back, @username and the gear; photo, name, bio, four numbers, Edit profile and Share, then every post in one grid.
+  const p=S.profile, evs=Object.values(social.myEv||{});
+  const level=CH_TRACKS.reduce((a,tr)=>a+chLevel(tr[0]),0);
+  const myEv=social.myEv||{}, priv=(S.wins||[]).filter(w=>!myEv['win-'+w.id]).slice().reverse().map(w=>{const sm=winSummary(w);return {val:sm.stat||w.title||'Win',sub:'Only you',label:sm.text||'Win'};});
+  const posts=P2.myPostsHTML(evs,[],U.uid,priv);
+  return `<header class="kf-tabhead kf-profhead" data-page="profile">${KF.kfIconBtn({icon:'back',label:'Back',act:'data-act="tab" data-tab="home"'})}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>
+  <section class="kf-prof" aria-label="Your profile">
+    <button type="button" data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="kf-profav kf-press">${av(U.uid,myName(),88)}</button>
+    <h2 class="kf-profname">${esc(p.name||'You')}</h2>${S.bio||S.link?`<div class="kf-profbio">${bioLinkHTML(S.bio,S.link)}</div>`:''}
+    ${P2.profileStatsHTML(P2.myPostCount(evs),P2.crewCount(social.friends,S.blocked),activity().streak||0,level)}
+    <div class="kf-profact"><button type="button" class="kf-pill kf-press kf-pill--soft" data-act="sheet" data-sheet="profile">Edit profile</button><button type="button" class="kf-pill kf-press kf-btn-text" data-act="shareuser">${K_ICON('share',16)}<span>Share</span></button></div>
   </section>
-  ${!showAch?'':`<div class="row between" style="margin:6px 4px 0"><h2 class="sechead" style="margin:0">Achievements</h2><button class="chip" data-act="sheet" data-sheet="achieve">+ Add</button></div>`}
-  ${!showAch?'':wins.length?`<div class="achgrid">${wins.map(achReelCard).join('')}</div><p class="small-note" style="text-align:center">${S.private?'Only your crew can see these while your profile is private.':'Your crew — and anyone, while your profile is public — can see these.'} They stay here until you delete them.</p>`
-    :`<section class="card emptyach"><span class="emptyachic" aria-hidden="true">${gi('trophy')}</span><b>Your achievements live here</b><span class="small-note">Share a win with a photo — a bench PR, a first 5k — and it stays on your profile until you delete it.</span><button class="cta accent" data-act="sheet" data-sheet="achieve" style="justify-content:center;max-width:220px">Add your first</button></section>`}
-  ${posts}`;
+  ${posts||`<div class="kf-empty-posts"><p>Your posts show here, newest first.</p><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="quick">Share something</button></div>`}`;
 }
 // A reel-ratio (9:16) achievement card: your photo if there is one, otherwise a tinted card.
 function achReelCard(w){

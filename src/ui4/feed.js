@@ -157,6 +157,14 @@ function statsOf(ev){
   if(k==='workout'&&w.kg!=null&&w.reps!=null) return `<div class="k-postnums kf-pstats">${st(w.kg?w.kg+' kg':'Bodyweight','Weight')}${st(String(w.reps),'Reps')}</div>`;
   return '';
 }
+// v5.0 (Figma 10.1): what a no-photo profile tile shows for a run or a lift. null = show the words instead.
+const TILE_KIND={run:'Run',swim:'Swim',cycle:'Ride',walk:'Walk'};
+export function tileFacts(ev){
+  const k=kindOf(ev), w=(ev&&ev.win)||{};
+  if(k==='run'&&w.dist!=null){const swim=w.type==='swim';return {icon:'run',val:w.dist+(swim?' m':' km'),sub:(TILE_KIND[w.type]||'Run')+(w.sec?' · '+fmtT(w.sec):'')};}
+  if(k==='workout'&&w.kg!=null&&w.reps!=null) return {icon:'dumbbell',val:w.exName||'Gym PR',sub:(w.kg?w.kg+' kg':'Bodyweight')+' × '+w.reps};
+  return null;
+}
 function body(ev){
   const k=kindOf(ev);
   if(k!=='photo') return statsOf(ev);

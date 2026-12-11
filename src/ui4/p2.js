@@ -442,18 +442,22 @@ export function winEvent(w,o){
 // v4.2 (owner): something shared from the story camera is a 24-hour story; anything else is a post that stays.
 export const asStory=(ev,story)=>story?Object.assign({},ev,{kind:'story'}):ev;
 // Profile: your posts (never stories), newest first, minus ones already in the Achievements grid. Tap opens the post.
-export function myPostsHTML(evs,skipIds,me){
+// priv: wins you saved without posting ({val,sub,label}); they sit at the end of the grid with a lock and open nothing.
+export function myPostsHTML(evs,skipIds,me,priv){
   const skip=new Set(skipIds||[]);
   const list=(evs||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak'&&!skip.has(e.id)).sort((a,b)=>(b.at||0)-(a.at||0));
-  if(!list.length) return '';
-
-  return `<h2 class="sechead k-ptitle">Posts</h2>${postGridHTML(list,me,'your post')}`;
+  const pv=priv||[], n=list.length+pv.length;
+  if(!n) return '';
+  const pt=pv.map(w=>`<div class="k-ptile is-stat is-private" role="img" aria-label="${esc('Private win, only you see it: '+w.label)}"><span class="k-ptile-lock" aria-hidden="true">${icon('lock',14)}</span><span class="k-ptile-stat" aria-hidden="true">${icon('trophy',18)}<b>${esc(w.val)}</b><small>${esc(w.sub)}</small></span></div>`).join('');
+  return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>${postGridHTML(list,me,'your post',pt)}`;
 }
 // A 3-column grid of post tiles; each opens the post. who: words for the label ("your post", "Asha's post").
-export function postGridHTML(list,uid,who){
+export function postGridHTML(list,uid,who,tail){
   const tile=e=>{const pic=typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/';
-    return `<button type="button" class="k-ptile${pic?' has-pic':''}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:`<span>${esc(String(e.text||'').slice(0,60))}</span>`}</button>`;};
-  return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}</div>`;
+    const f=pic?null:F.tileFacts(e);
+    const inner=pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:f?`<span class="k-ptile-stat">${icon(f.icon,18)}<b>${esc(f.val)}</b><small>${esc(f.sub)}</small></span>`:`<span class="k-ptile-text">“${esc(String(e.text||'').trim().slice(0,80))}”</span>`;
+    return `<button type="button" class="k-ptile kf-press${pic?' has-pic':f?' is-stat':' is-text'}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${inner}</button>`;};
+  return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}${tail||''}</div>`;
 }
 
 // ---------------- someone else's profile: their posts (v4.2) ----------------
@@ -834,7 +838,10 @@ export { setClose, mute as muteFriend, unmute as unmuteFriend, isMuted };
 // Profile counts (v4.2): posts on the wall (not stories or streak notes) and crew members you haven't blocked.
 export const myPostCount=evs=>(evs||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak').length;
 export const crewCount=(friends,blocked)=>(friends||[]).filter(id=>!(blocked||[]).includes(id)).length;
-export function profileStatsHTML(posts,crew){
+export function profileStatsHTML(posts,crew,streak,level){
   const one=(n,w)=>`<span class="k-pstat"><b class="num">${n}</b> ${w}${n===1?'':'s'}</span>`;
-  return `<div class="k-pstats">${one(posts,'post')}${one(crew,'crew member')}</div>`;
+  if(streak==null) return `<div class="k-pstats">${one(posts,'post')}${one(crew,'crew member')}</div>`;
+  // v5.0 (Figma 10.1): four numbers over small words: posts, crew, day streak, level.
+  const col=(v,w)=>`<span class="kf-pnum"><b class="num">${esc(String(v))}</b><small>${w}</small></span>`;
+  return `<div class="kf-pnums">${col(posts,posts===1?'post':'posts')}${col(crew,'crew')}${col(streak,'day streak')}${col('Lv '+(level||0),'level')}</div>`;
 }

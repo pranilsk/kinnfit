@@ -175,7 +175,7 @@ test('stories vs posts: the story camera makes a story; old stories expire; the 
   assert.equal(P.storyExpired({ kind: 'win', at: now - 400 * 864e5 }, now), false);
 
   const html = P.myPostsHTML([{ id: 'win-a', kind: 'win', at: 3, text: 'PR' }, { id: 'win-b', kind: 'story', at: 4 }, { id: 'win-c', kind: 'win', at: 5, photo: 'data:image/jpeg;base64,y', text: 'Run' }, { id: 'win-w1', kind: 'win', at: 6 }], ['win-w1'], 'me');
-  assert.match(html, /<h2 class="sechead k-ptitle">Posts<\/h2>/);
+  assert.match(html, /<h2>2 posts<\/h2>/);
   assert.ok(html.indexOf('win-c') < html.indexOf('win-a'));
   assert.ok(!html.includes('win-b') && !html.includes('win-w1'));
   assert.equal(P.myPostsHTML([{ id: 's', kind: 'story', at: 1 }], []), '');

@@ -181,10 +181,13 @@ test('zoom off (ADR 0003): viewport blocks zoom, iPhone pinch is cancelled excep
   assert.match(cssNC, /html\{touch-action:pan-y\}/);
 });
 
-test('profile: the empty "Your achievements live here" card only shows when you have no achievements and no posts', () => {
+test('profile (v5.0 Figma 10.1): wins saved without posting still show, as private tiles at the end of the one grid', async () => {
   const app = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
-  assert.match(app, /showAch=wins\.length>0\|\|!posts;/);
-  assert.match(app, /\$\{!showAch\?'':wins\.length\?/);
+  assert.match(app, /priv=\(S\.wins\|\|\[\]\)\.filter\(w=>!myEv\['win-'\+w\.id\]\)/);
+  const P = await import('../../src/ui4/p2.js');
+  const h = P.myPostsHTML([], [], 'me', [{ val: '100 kg', sub: 'Only you', label: 'Deadlift 100 kg' }]);
+  assert.ok(h.includes('<h2>1 post</h2>') && h.includes('aria-label="Private win, only you see it: Deadlift 100 kg"') && h.includes('<b>100 kg</b>'));
+  assert.ok(!h.includes('data-k2="post"'), 'a private win opens nothing');
 });
 
 test('profile: partner link and close friends live in Edit profile, not on the profile page', () => {
