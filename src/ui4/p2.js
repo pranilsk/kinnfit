@@ -107,12 +107,12 @@ async function loadFeedNow(force){
   const k=K();
   if(ok>0){
     const seen=new Set(); const rows=out.filter(r=>{const key=r.uid+'/'+r.id;if(seen.has(key))return false;seen.add(key);return true;});
-    so.feed=rows.sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,60); k.err=false;
+    so.feed=rows.sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,60); k.feedErr=false;
     A.ls.set('kinn-feedat-'+u.uid,String(Date.now())); saveCache();
   } else if(fail>0){
     // Nothing loaded: keep what we have (or the saved copy) and say so.
     if(!so.feed||!so.feed.length) so.feed=readCache();
-    k.err=online()&&!(so.feed&&so.feed.length);
+    k.feedErr=online()&&!(so.feed&&so.feed.length); // v4.5.1: its own flag; k.err is the comment box's, and a comment error used to hide the whole feed
   } else so.feed=[];
   so.feedLoaded=true; (A.renderSoon||A.render)(); A.loadMyEvents(); dropOldStories(); // speed 1.4: one redraw per frame
 }
@@ -184,7 +184,7 @@ export function homeHTML(){
   const seg=F.kinSegHTML(k.seg||'crew');
   if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${seg}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
   if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')});
-  else if(k.err) body=F.feedErrorHTML();
+  else if(k.feedErr) body=F.feedErrorHTML();
   else {
     if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML();
     else {
@@ -627,7 +627,7 @@ export async function click(name,b,e){
   switch(name){
     case 'filter': k.filter=d.v; A.render(); return;
     case 'more': k.more+=20; A.render(); return;
-    case 'feedretry': k.err=false; SO().feedLoaded=false; feedAt=0; A.render(); return;
+    case 'feedretry': k.feedErr=false; SO().feedLoaded=false; feedAt=0; A.render(); return;
     case 'react': react(d.uid,d.id,d.e); return;
     case 'post': if(st) closeStory(true); openPost(d.uid,d.id); return;
     case 'cmts': if(st) closeStory(true); openPost(d.uid,d.id,'cmts'); return;

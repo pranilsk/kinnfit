@@ -2,7 +2,7 @@
 // Bump VERSION whenever you upload new files.
 // v4.0: a new version WAITS until the page asks for it ({type:'SKIP_WAITING'} from the Reload banner) or every tab is closed,
 // so a page never runs old JS against a new cache in the middle of a run or workout. The first install activates at once.
-const VERSION = 'kinnfit-v4.5.0';
+const VERSION = 'kinnfit-v4.5.1';
 // v4.2.9: modules are loaded as <name>?v=<version> (the import map in index.html), so a stale copy held by the
 // browser or by Cloudflare can never be mixed into a new version (BUG-005). They are saved here under those same addresses.
 const MODS = [
@@ -15,7 +15,7 @@ const MODS = [
   'ui4/core/pages.js', 'ui4/core/tap.js', 'ui4/core/ctx.js', 'ui4/feed.js', 'ui4/discover.js', 'ui4/story.js', 'ui4/auth.js', 'ui4/setup.js', 'ui4/settings.js', 'ui4/account.js',
   'ui4/identity.js', 'ui4/legal.js', 'ui4/art.js', 'ui4/kf.js', 'ui4/motion.js'];
 const SHELL = [
-  './', 'index.html', 'style.css?v=4.5.0', 'app.js?v=4.5.0', 'config.js?v=4.5.0', 'assets/kinni/kinni-wave.webp',
+  './', 'index.html', 'style.css?v=4.5.1', 'app.js?v=4.5.1', 'config.js?v=4.5.1', 'assets/kinni/kinni-wave.webp',
   'assets/kinni/kinni-curious.webp', 'assets/3d/fire.webp', 'assets/3d/muscle.webp', 'assets/3d/clap.webp', 'assets/3d/run.webp', 'assets/3d/walk.webp',
   'assets/3d/dumbbell.webp', 'assets/3d/curry.webp', 'assets/3d/drop.webp', 'assets/3d/scale.webp', 'assets/3d/bell.webp', 'assets/3d/trophy.webp',
   'assets/3d/calendar.webp', 'assets/3d/pin.webp', 'assets/3d/sleepy.webp', 'assets/3d/check.webp', 'manifest.webmanifest', 'icon-192.png',

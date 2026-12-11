@@ -113,7 +113,10 @@ function apply(cur, data, merge) {
 const watchers = new Set();
 function changed(p) { const [c] = split(p); watchers.forEach(w => { if (w.coll === c || w.path === p) w.fire(); }); }
 function write(p, data, mode) { K.writes++; const cur = read(p); if (mode === 'update' && !cur) { const e = new Error('No document to update'); e.code = 'not-found'; throw e; }
-  put(p, apply(cur, data, mode !== 'set')); changed(p); }
+  put(p, apply(cur, mode === 'merge' ? deep(cur, data) : data, mode !== 'set')); changed(p); }
+// set(..., merge) merges maps field by field, as Firestore does (a shallow merge here once wiped profile fields).
+function deep(cur, d) { const o = Object.assign({}, d); for (const k in o) { const v = o[k], c = cur && cur[k]; if (plain(v) && plain(c)) o[k] = apply(c, deep(c, v), true); } return o; }
+function plain(v) { return !!v && Object.getPrototypeOf(v) === Object.prototype && !v.__s; }
 
 // ---------- exports (same names as src/fb.js) ----------
 export const isMock = true;
