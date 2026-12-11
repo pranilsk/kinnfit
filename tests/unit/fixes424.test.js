@@ -47,7 +47,7 @@ test('B3: chat top bars are full width', () => {
 test('B4: club chats are listed under All and Clubs in Chats, and open from there', () => {
   const m = src('ui4/p4m.js'), k = src('ui4/p8.js');
   assert.match(m, /const kc = \(st\.cf === 'all' \|\| st\.cf === 'clubs'\) && REG\.clubChats \?/);
-  assert.match(m, /<h2 class="k-group-title">Club chats<\/h2>/);
+  assert.match(m, /<h2 class="k-group-title">Community chats<\/h2>/);
   assert.match(m, /<h2 class="k-group-title">Event chats<\/h2>/);
   assert.match(k, /REG\.clubChats = \(\) => \{/);
   assert.match(k, /REG\.clicks\.kcchatopen = async b => \{/);

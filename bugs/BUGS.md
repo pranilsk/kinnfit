@@ -279,7 +279,7 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 
 | ID | Severity | Area | Where | Problem | Fix | Status |
 |---|---|---|---|---|---|---|
-| LEGAL-1 | high | Policy | privacy.html, terms.html, safety.js, settings.js | Complaint times are out of date: the IT Rules change in force 20 Feb 2026 makes it 7 days (pages say 15) and 2 hours for intimate images (page says 24 hours) | Update the text and the owner's report targets | open |
+| LEGAL-1 | high | Policy | privacy.html, terms.html, safety.js, settings.js | Complaint times are out of date: the IT Rules change in force 20 Feb 2026 makes it 7 days (pages say 15) and 2 hours for intimate images (page says 24 hours) | Update the text and the owner's report targets | fixed in v4.6.0 |
 | LEGAL-2 | medium | Policy | privacy.html, terms.html | The Grievance Officer is "the KinnFit team"; the rules ask for a name | Owner chooses the name to publish | open, owner |
-| TS-09 | medium | Club chat | p8.js `kcmsgreport` | A reported club message is not copied into the report, so its sender can delete the proof | Put the message text in the report | open |
-| COST-1 | medium | Clubs | p8.js `loadInside` | Opening a club reads up to 300 members plus 60 chat messages; a 1,000-person club would pass the free daily reads on its own | Load members only on their tab; keep the name on the message; page the list | open |
+| TS-09 | medium | Club chat | p8.js `kcmsgreport` | A reported club message is not copied into the report, so its sender can delete the proof | Put the message text in the report | fixed in v4.6.0 |
+| COST-1 | medium | Clubs | p8.js `loadInside` | Opening a club reads up to 300 members plus 60 chat messages; a 1,000-person club would pass the free daily reads on its own | Load members only on their tab; keep the name on the message; page the list | fixed in v4.6.0: about 53 reads to open a community and its chat, 200 members at most |

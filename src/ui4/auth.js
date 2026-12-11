@@ -7,7 +7,8 @@ import {grievanceContact,GRIEVANCE_ACK,GRIEVANCE_RESOLVE} from './safety.js';
 
 // ---- the three lines shown on the "We've updated our terms" screen (LC-10). Edit when TERMS_VERSION changes. ----
 export const TERMS_CHANGES=[
-  'New: clubs that last. Anyone signed in sees a club’s name, activity and rough area; members see the meeting point, the other members’ first names and the club chat. The owner can approve, invite or remove people.',
+  'New: communities. Anyone signed in sees a community’s (or club’s) name, house rules and rough area; members see the meeting point, first names, posts and chat. The owner picks who can post and join. Your phone number is never shown.',
+  'Complaints are now resolved within 7 days, and intimate images shared without consent are acted on within 2 hours.',
   'New: Discover. Only when you switch on “Public in {your city}” for a post, other members in your city see your first name, your city and the post’s words for 30 days. Never your area, photo or numbers.',
   'New: levels and XP worked out from what you log (private to you), a monthly report made as a PDF on your phone, and event check-in and pace groups that the host and the people going can see.'
 ];

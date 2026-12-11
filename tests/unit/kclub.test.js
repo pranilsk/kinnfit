@@ -32,7 +32,7 @@ test('join state by mode: open, ask (asked / approved), invite, removed, member,
   assert.equal(KC.joinState(c('open'), 'bob', { member: true }), 'member');
   assert.equal(KC.joinState(c('open'), 'alice', {}), 'owner');
   assert.equal(KC.joinState(c('open'), 'bob', { nope: true }), 'removed');
-  assert.equal(KC.ACTION.join.label, 'Join club'); assert.equal(KC.ACTION.ask.label, 'Request to join');
+  assert.equal(KC.ACTION.join.label, 'Join community'); assert.equal(KC.ACTION.ask.label, 'Request to join');
 });
 
 test('upcoming events from the club list: future only, soonest first; adding keeps 10, upcoming first, then recent past', () => {
@@ -87,4 +87,41 @@ test('a club event entry is id, title (60 characters) and the time as a date', (
   const e = KC.evOf({ id: 'h1', title: 'x'.repeat(80), when: 1767225600000, place: 'Gate 2' });
   assert.deepEqual(Object.keys(e).sort(), ['id', 'title', 'when']);
   assert.equal(e.title.length, 60); assert.ok(e.when instanceof Date); assert.equal(e.when.getTime(), 1767225600000);
+});
+
+// ===== v4.6.0: Communities =====
+const fbx = { now: () => 'NOW', inc: n => ['inc', n] };
+test('v4.6: who may post or chat, by role; an older club stays open to everyone', () => {
+  for (const [who, member, mentor, admin] of [['all', true, true, true], ['mentors', false, true, true], ['admins', false, false, true]]) {
+    assert.deepEqual([KC.may(who, 'member'), KC.may(who, 'mentor'), KC.may(who, 'admin'), KC.may(who, 'owner')], [member, mentor, admin, true]);
+  }
+  assert.deepEqual(KC.settingsOf({}), { post: 'all', talk: 'all', photos: true, links: true, slow: false, rules: '' });
+});
+test('v4.6: a new community starts with house rules, photos on and links off; 200 people fill it', () => {
+  const { pub } = KC.build(form(), { me: 'alice', name: 'Alice' });
+  assert.equal(pub.rules, KC.DEFAULT_RULES); assert.deepEqual([pub.post, pub.talk, pub.photos, pub.links, pub.slow], ['all', 'all', true, false, false]);
+  assert.equal(KC.joinState({ by: 'a', mode: 'open', n: 200 }, 'bob', {}), 'full'); assert.equal(KC.joinState({ by: 'a', mode: 'open', n: 199 }, 'bob', {}), 'join'); assert.equal(KC.joinState({ by: 'a', mode: 'open', n: 200 }, 'bob', { member: true }), 'member');
+  assert.ok(KC.SUBS.includes('posts') && KC.SUBS.includes('last'), 'deleting a community clears them');
+});
+test('v4.6: phone numbers are always stopped, links only when the owner turned them off', () => {
+  for (const x of ['call 9876543210', '+91 98765 43210', '98765-43210 pls', 'no:09876543210']) assert.ok(KC.hasPhone(x), x);
+  for (const x of ['ran 10.5 km in 55:30', '10000 steps', 'id 12345678901234', '2026-12-11 06:30', '5 x 100 kg']) assert.ok(!KC.hasPhone(x), x);
+  for (const x of ['https://x.com', 'WWW.x.com', 'chat.whatsapp.com/abc']) assert.ok(KC.hasLink(x), x);
+  const o = l => ({ links: l, badWords: t => /rude/.test(t), badMsg: 'BAD' });
+  assert.equal(KC.textProblem('https://x.com', o(true)), ''); assert.match(KC.textProblem('https://x.com', o(false)), /Links/); assert.equal(KC.textProblem('rude', o(true)), 'BAD'); assert.match(KC.textProblem('9876543210', o(true)), /phone/); assert.equal(KC.textProblem('hi', o(false)), '');
+});
+test('v4.6: the writes for a post and a message carry the exact fields the rules check', () => {
+  const ops = KC.postOps('a_1', 'p1', { uid: 'bob', mem: { name: 'Bob', role: 'member', at: 1, kg: 1 }, kind: 'win', text: ' 5k ', photo: 'data:x' }, fbx);
+  assert.deepEqual(ops, [{ op: 'set', path: 'clubs/a_1/posts/p1', data: { from: 'bob', name: 'Bob', role: 'member', kind: 'win', text: '5k', at: 'NOW', photo: 'data:x' } }, { op: 'set', path: 'clubs/a_1/last/bob', data: { p: 'NOW' }, merge: true }]);
+  assert.equal(KC.msgOps('a_1', 'm', { uid: 'bob', text: 'x', mem: { name: 'Bob', role: 'member' } }, fbx).length, 1); assert.deepEqual(KC.msgOps('a_1', 'm', { uid: 'bob', text: 'x', slow: true }, fbx)[1].data, { m: 'NOW' });
+});
+test('v4.6: the feed hides blocked people, posts I reported and posts under review; admins still see those under review', () => {
+  const posts = [{ id: 'a', from: 'x', at: 1 }, { id: 'b', from: 'bad', at: 2 }, { id: 'c', from: 'x', at: 3, hide: true }, { id: 'd', from: 'x', at: 4 }, { id: 'a', from: 'x', at: 1 }];
+  const o = { me: 'me', cid: 'k', blocked: ['bad'], flagged: new Set(['clubs/k/posts/d']) };
+  assert.deepEqual(KC.feedOf(posts, o).map(p => p.id), ['a']); assert.deepEqual(KC.feedOf(posts, { ...o, mod: true }).map(p => p.id), ['c', 'a']);
+});
+test('v4.6: near me: the whole city, only my area, or one activity', () => {
+  const l = [{ id: 'a', km: 1, kind: 'run' }, { id: 'b', km: 12, kind: 'run' }, { id: 'c', km: 2, kind: 'gym' }], ids = o => KC.filterNear(l, o).map(x => x.id);
+  assert.deepEqual(ids({ scope: 'city' }), ['a', 'b', 'c']); assert.deepEqual(ids({ scope: 'area' }), ['a', 'c']); assert.deepEqual(ids({ scope: 'area', kind: 'run' }), ['a']);
+  assert.deepEqual(KC.kindsIn(l).map(k => k[0]), ['run', 'gym']);
 });

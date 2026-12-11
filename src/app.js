@@ -28,12 +28,12 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.5.2';
+const VERSION = '4.6.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
 // v4.1.0: bumped so everyone agrees once to the clubs, Discover, levels and monthly report text (owner decision, 4 Dec 2026).
-const TERMS_VERSION = '2026-12-04.2'; // v4.2: privacy notice adds profile bio and link, 24-hour stories, posts that stay
+const TERMS_VERSION = '2026-12-11'; // v4.2: privacy notice adds profile bio and link, 24-hour stories, posts that stay
 
 // ---------------- food list (approximate values per typical serving; check against the Indian Food Composition Tables) ----------------
 const FOODS = [
@@ -2065,7 +2065,7 @@ function bdayAlertCard(){ const b=bdaysToday(); if(!b.self&&!b.friends.length) r
 function friendRows(){return social.friends.filter(id=>!S.blocked.includes(id)&&!(social.pubs[id]&&social.pubs[id].away===true)).map(id=>({id,p:social.pubs[id]||{name:'…'}})).sort((a,b)=>(statusOf(b.p).on-statusOf(a.p).on)||(((b.p.lastActive||'')>(a.p.lastActive||''))?1:-1));}
 // v4.0.0-alpha.3: Home is built in ui4/p2.js (header, stories, Today hero, crew, one feed with audiences). These two are its banners.
 function vHome(){ return P2.homeHTML(); }
-function homeBanners(){ return P3.banners()+P4.banners()+P6.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
+function homeBanners(){ return P7.rulesBanner()+P3.banners()+P4.banners()+P6.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
 function trackHead(){
   const d=new Date(), dn=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   return header('Track','',dn[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()])+K.trackSegHTML(view.trackSeg||'today');

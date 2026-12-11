@@ -1,5 +1,7 @@
 rules_version = '2';
-// KinnFit security rules (v4.5.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// KinnFit security rules (v4.6.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v4.6.0: Communities (docs/adr/0007-communities.md): a club gains house rules, who can post and chat, photos, links, slow mode, a pinned
+// post, admin and mentor roles, a feed (posts), 3-report hiding on posts and chat messages, and a cap of 200 members.
 // v4.3.0: posts are hidden from people the owner blocked (R10-01); Club join and waitlist names pass okName (R10-02).
 // v4.5.0: Discover (discover/{uid_eid}): public accounts' crew posts, readable by everyone signed in. Reports: each person can
 // add one flag to a post; the 3rd flag hides it (a Discover copy also loses its photo) until the owner reviews it. Owner
@@ -949,14 +951,31 @@ service cloud.firestore {
     function kMember(cid) { return exists(kPath(cid)) && kCur(cid, me()); }
     function kOwner(cid) { return exists(kPath(cid)) && kOf(cid).by == me(); }
     function kSeeInside(cid) { return kMember(cid) || kOwner(cid); }
+    // v4.6.0: roles. The owner's member document says owner; the owner may make a member an admin or a mentor.
+    function kRole(cid) { return get(kMem(cid, me())).data.get('role', 'member'); }
+    function kMod(cid) { return kOwner(cid) || (kMember(cid) && kRole(cid) == 'admin'); }
+    // who: 'all' | 'mentors' (mentors and admins) | 'admins'.
+    function kMay(cid, who) { return who == 'all' || kOwner(cid) || kRole(cid) == 'admin' || (who == 'mentors' && kRole(cid) == 'mentor'); }
+    function kLinks(cid, t) { return kOf(cid).get('links', true) == true || kMod(cid) || !t.lower().matches('(?s).*(https?://|www[.]|wa[.]me|t[.]me/|chat[.]whatsapp).*'); }
+    function kLast(cid) { return /databases/$(database)/documents/clubs/$(cid)/last/$(me()); }
+    function kSetOk(d) {
+      return (!('rules' in d) || str(d.rules, 600)) && (!('post' in d) || d.post in ['all', 'mentors', 'admins']) && (!('talk' in d) || d.talk in ['all', 'mentors', 'admins'])
+        && (!('photos' in d) || d.photos is bool) && (!('links' in d) || d.links is bool) && (!('slow' in d) || d.slow is bool) && (!('pin' in d) || str(d.pin, 60));
+    }
+    // Who it is from: the sender's own name and role, exactly as on their member document, so nobody can pose as an admin.
+    function kSigned(cid) { return newData().from == me() && newData().name == get(kMem(cid, me())).data.name && newData().role == kRole(cid); }
+    // A report: my flag document and the count together. The 3rd hides it until KinnFit reviews it.
+    function kReported(p) {
+      return resource.data.from != me() && resource.data.get('ok', false) != true && changed().hasOnly(['nf', 'hide']) && flagStep(p)
+        && ((newData().nf >= 3 && newData().get('hide', false) == true) || (newData().nf < 3 && changed().hasOnly(['nf'])));
+    }
     function clubOk(d) {
-      return d.keys().hasOnly(['by', 'byName', 'name', 'kind', 'about', 'area', 'lat', 'lng', 'cell', 'mode', 'n', 'at', 'evs', 'status'])
+      return kSetOk(d) && d.keys().hasOnly(['by', 'byName', 'name', 'kind', 'about', 'area', 'lat', 'lng', 'cell', 'mode', 'n', 'at', 'evs', 'status', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin'])
         && okName(d.byName) && str(d.byName, 20) && okName(d.name) && okKind(d.kind) && str(d.about, 200)
         && str(d.area, 60) && d.area.size() > 0
         && d.lat is number && d.lng is number && d.lat > -90 && d.lat < 90 && d.lng > -180 && d.lng < 180 && round2(d.lat) && round2(d.lng)
         && d.cell == string(int(math.floor(d.lat * 4))) + '_' + string(int(math.floor(d.lng * 4)))
-        && d.mode in ['open', 'ask', 'invite'] && d.n is int && d.n >= 1 && d.status == 'on'
-        && (!('evs' in d) || (d.evs is list && d.evs.size() <= 10 && evsOk(d.evs)));
+        && d.mode in ['open', 'ask', 'invite'] && d.n is int && d.n >= 1 && d.status == 'on';
     }
     // Each listed event: its id, title and time only.
     function evOk(e) { return e is map && e.keys().hasOnly(['id', 'title', 'when']) && str(e.id, 60) && e.id.size() > 0 && str(e.title, 60) && e.when is timestamp; }
@@ -976,13 +995,17 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail)
         && closeTo(getAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail).data.plat, newData().lat)
         && closeTo(getAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail).data.plng, newData().lng);
-      // The owner edits the words, the join mode and the event list, and may lower the count by one when removing someone.
-      allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me() && clubOk(newData())
-        && changed().hasOnly(['name', 'kind', 'about', 'mode', 'evs', 'n'])
+      // The owner edits the words, the join mode and the settings, and may lower the count by one when removing someone.
+      allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me()
+        && changed().hasOnly(['name', 'kind', 'about', 'mode', 'n', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin']) && clubOk(newData())
         && (!('n' in changed()) || newData().n == resource.data.n - 1);
+      // The event list is saved on its own (checking ten events takes most of the rules' budget for one request). v4.6.0: an admin
+      // of the community may add events and pin a post too, nothing else.
+      allow update: if verified() && notSusp() && changed().hasOnly(['evs', 'pin']) && kMod(cid)
+        && str(newData().get('pin', ''), 60) && newData().get('evs', []) is list && newData().get('evs', []).size() <= 10 && evsOk(newData().get('evs', []));
       // Anyone else: only the count, by one, together with their own membership.
       allow update: if verified() && resource.data.by != me() && changed().hasOnly(['n'])
-        && ((newData().n == resource.data.n + 1 && !exists(kMem(cid, me())) && existsAfter(kMem(cid, me())))
+        && ((newData().n == resource.data.n + 1 && newData().n <= 200 && !exists(kMem(cid, me())) && existsAfter(kMem(cid, me())))
           || (newData().n == resource.data.n - 1 && kCur(cid, me()) && !existsAfter(kMem(cid, me()))));
       allow delete: if (verified() && resource.data.by == me()) || isAdmin();
 
@@ -1006,6 +1029,8 @@ service cloud.firestore {
               && (kOf(cid).mode == 'open'
                 || (kOf(cid).mode == 'ask' && get(/databases/$(database)/documents/clubs/$(cid)/asks/$(me())).data.get('ok', false) == true)
                 || (kOf(cid).mode == 'invite' && exists(/databases/$(database)/documents/clubs/$(cid)/invites/$(me()))))));
+        // v4.6.0: the owner makes a member an admin or a mentor, or takes it back. Never their own document.
+        allow update: if verified() && notSusp() && kOwner(cid) && uid != me() && changed().hasOnly(['role']) && newData().role in ['admin', 'mentor', 'member'];
         // Leave (not the owner), or the owner removes someone, or the owner clears their own when deleting the club.
         // Anyone clears their own document left over from a deleted club (no count change).
         allow delete: if (verified() && uid == me() && resource.data.role != 'owner' && kCur(cid, me()) && kAfter(cid).n == kOf(cid).n - 1)
@@ -1041,9 +1066,58 @@ service cloud.firestore {
         allow read: if verified() && kSeeInside(cid);
         allow get: if isAdmin();
         allow create: if verified() && notSusp() && kSeeInside(cid)
-          && newData().keys().hasOnly(['from', 'text', 'at']) && newData().from == me()
-          && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 1000 && newData().at == request.time;
-        allow delete: if (verified() && (resource.data.from == me() || kOwner(cid))) || isAdmin();
+          && newData().keys().hasOnly(['from', 'text', 'at', 'name', 'role']) && newData().from == me()
+          && (!newData().keys().hasAny(['name', 'role']) || kSigned(cid))
+          && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 1000 && newData().at == request.time
+          && kMay(cid, kOf(cid).get('talk', 'all')) && kLinks(cid, newData().text)
+          && (kOf(cid).get('slow', false) != true || kMod(cid) || getAfter(kLast(cid)).data.get('m', null) == request.time);
+        allow update: if verified() && notSusp() && kSeeInside(cid) && kReported(/databases/$(database)/documents/clubs/$(cid)/messages/$(msgId)/flags/$(me()));
+        allow update: if isAdmin() && changed().hasOnly(['nf', 'hide', 'ok']);
+        allow delete: if (verified() && (resource.data.from == me() || kMod(cid))) || isAdmin();
+        match /flags/{fid} {
+          allow get: if isAdmin() || (verified() && me() == fid);
+          allow create: if verified() && notSusp() && me() == fid && newData().keys().hasOnly(['at']) && newData().at == request.time
+            && getAfter(/databases/$(database)/documents/clubs/$(cid)/messages/$(msgId)).data.get('nf', 0) == get(/databases/$(database)/documents/clubs/$(cid)/messages/$(msgId)).data.get('nf', 0) + 1;
+          allow delete: if isAdmin();
+        }
+      }
+      // v4.6.0: the community feed. Members read; who may post, and whether photos and links are allowed, is the owner's choice.
+      // One post per person every 30 seconds (last/{uid}.p, written in the same batch).
+      match /posts/{pid} {
+        allow get: if (verified() && kSeeInside(cid)) || isAdmin();
+        allow list: if verified() && kSeeInside(cid) && request.query.limit <= 30;
+        allow create: if verified() && notSusp() && kMember(cid) && pid.matches('^[A-Za-z0-9_-]{1,60}$')
+          && newData().keys().hasOnly(['from', 'name', 'role', 'kind', 'text', 'photo', 'at']) && kSigned(cid) && newData().at == request.time
+          && str(newData().text, 1000) && (newData().text.size() > 0 || 'photo' in newData())
+          && (newData().kind in ['post', 'win', 'plan'] || (newData().kind == 'news' && kMod(cid)))
+          && kMay(cid, kOf(cid).get('post', 'all')) && kLinks(cid, newData().text)
+          && (!('photo' in newData()) || ((kOf(cid).get('photos', true) == true || kMod(cid)) && okPhoto(newData().photo, 220000)))
+          && getAfter(kLast(cid)).data.get('p', null) == request.time;
+        // A clap: only your own id goes in or out.
+        allow update: if verified() && notSusp() && kMember(cid) && changed().hasOnly(['up']) && resource.data.get('hide', false) != true
+          && newData().up is list && newData().up.size() <= 200 && newData().up.size() == newData().up.toSet().size()
+          && newData().up.toSet().difference(resource.data.get('up', []).toSet()).hasOnly([me()])
+          && resource.data.get('up', []).toSet().difference(newData().up.toSet()).hasOnly([me()]);
+        allow update: if verified() && notSusp() && kSeeInside(cid) && kReported(/databases/$(database)/documents/clubs/$(cid)/posts/$(pid)/flags/$(me()));
+        allow update: if isAdmin() && changed().hasOnly(['nf', 'hide', 'ok']);
+        allow delete: if (verified() && (resource.data.from == me() || kMod(cid))) || isAdmin();
+        match /flags/{fid} {
+          allow get: if isAdmin() || (verified() && me() == fid);
+          allow create: if verified() && notSusp() && me() == fid && newData().keys().hasOnly(['at']) && newData().at == request.time
+            && getAfter(/databases/$(database)/documents/clubs/$(cid)/posts/$(pid)).data.get('nf', 0) == get(/databases/$(database)/documents/clubs/$(cid)/posts/$(pid)).data.get('nf', 0) + 1;
+          allow delete: if isAdmin();
+        }
+      }
+      // When I last posted (p) and last wrote in the chat (m), for the speed limits: 30 seconds apart.
+      match /last/{uid} {
+        allow get: if verified() && uid == me();
+        allow list: if verified() && kOwner(cid);
+        allow create: if verified() && uid == me() && kMember(cid) && newData().keys().hasOnly(['m', 'p'])
+          && newData().get('m', request.time) == request.time && newData().get('p', request.time) == request.time;
+        allow update: if verified() && uid == me() && kMember(cid) && changed().hasOnly(['m', 'p'])
+          && (!('m' in changed()) || (newData().m == request.time && resource.data.get('m', timestamp.value(0)) < request.time - duration.value(30, 's')))
+          && (!('p' in changed()) || (newData().p == request.time && resource.data.get('p', timestamp.value(0)) < request.time - duration.value(30, 's')));
+        allow delete: if (verified() && (kOwner(cid) || (uid == me() && !exists(kMem(cid, me()))))) || isAdmin();
       }
     }
 

@@ -73,6 +73,19 @@ function seed() {
   put('usernames/loadtester', {uid: ME}); put('codes/LOADTEST', {uid: ME});
   put('stats/' + ME, {joined: dayKey(now0 - 400 * DAY)});
   friends.slice(0, 20).forEach(f => put(`public/${f}/close/${ME}`, {at: now0}));
+  // v4.6.0: communities: one I own, one I joined, one whose chat is for admins, two more to find.
+  const KND = ['run', 'gym', 'walk', 'yoga', 'cycle'];
+  for (let k = 0; k < 8; k++) {
+    const by = k === 0 ? ME : uid(N_FRIENDS + 50 + k), id = by + '_1', lat = 12.93 + (k % 4) * 0.02, lng = 77.59 + (k % 3) * 0.02, at = now0 - (k + 5) * DAY;
+    put('clubs/' + id, {by, byName: k === 0 ? 'Load' : nameOf(N_FRIENDS + 50 + k).split(' ')[0], name: ['Jayanagar Runners', 'Iron Temple Crew', 'Lalbagh Walkers', 'Sunrise Yoga', 'Namma Cyclists', 'HSR Lifters', 'Cubbon 5k', 'Evening Walks'][k], kind: KND[k % 5], about: 'Easy sessions, all levels welcome.', area: 'Near Jayanagar, Bengaluru', lat, lng, cell: Math.floor(lat * 4) + '_' + Math.floor(lng * 4), mode: k === 4 ? 'ask' : 'open', n: 40 + k, at, status: 'on',
+      rules: 'Be kind.\nNo selling, no phone numbers.\nMeet in public places.', post: k === 2 ? 'admins' : 'all', talk: k === 2 ? 'admins' : 'all', photos: true, links: false, slow: k === 1, pin: k === 1 ? 'p0' : '', evs: [{id: 'zz' + k, title: 'Sunday session', when: now0 + 3 * DAY}]});
+    put('clubs/' + id + '/private/detail', {place: 'West gate', plat: lat, plng: lng});
+    if (k < 3) put('clubs/' + id + '/members/' + ME, {name: 'Load', role: k === 0 ? 'owner' : 'member', at, kg: at});
+    for (let m = 0; m < 40; m++) put('clubs/' + id + '/members/' + uid(m + 1), {name: nameOf(m + 1).split(' ')[0], role: m === 0 ? 'admin' : m === 1 ? 'mentor' : 'member', at: at + m, kg: at});
+    for (let p = 0; p < 45; p++) put('clubs/' + id + '/posts/p' + p, {from: uid(p % 40 + 1), name: nameOf(p % 40 + 1).split(' ')[0], role: p % 40 === 0 ? 'admin' : p % 40 === 1 ? 'mentor' : 'member', kind: p === 0 ? 'news' : ['post', 'win', 'plan'][p % 3], text: p === 0 ? 'Sunday run starts 6 am at the west gate.' : 'Community post ' + p, at: now0 - p * 36e5, up: p % 4 ? [uid(5), uid(6)] : [], ...(p % 7 === 3 && PHOTO ? {photo: PHOTO} : {})});
+    for (let m = 0; m < 80; m++) put('clubs/' + id + '/messages/m' + String(m).padStart(3, '0'), {from: uid(m % 6 + 1), name: nameOf(m % 6 + 1).split(' ')[0], role: m % 6 === 0 ? 'admin' : 'member', text: 'Chat message ' + m, at: now0 - (80 - m) * 6e4});
+    if (k < 3) { const u = read('users/' + ME); u.kclubs = (u.kclubs || []).concat([id]); }
+  }
   let n = 0; colls.forEach(m => { n += m.size; }); K.docs = n; K.seedMs = Math.round(performance.now() - t0);
   console.info('[load] seeded', n, 'documents in', K.seedMs, 'ms');
 }

@@ -47,7 +47,7 @@ test('grievance contact: while the owner has not set GRIEVANCE_EMAIL the app con
   assert.equal(S.grievanceContact('').email, ''); assert.equal(S.grievanceContact('not an email').email, ''); assert.equal(S.grievanceContact('').fallback, '');
   assert.equal(S.isRealEmail('grievance@kinnfit.com'), true);
   assert.equal(S.isRealEmail('[x@y.zz]'), false); assert.equal(S.isRealEmail('a b@c.de'), false);
-  assert.equal(S.GRIEVANCE_ACK, '24 hours'); assert.equal(S.GRIEVANCE_RESOLVE, '15 days');
+  assert.equal(S.GRIEVANCE_ACK, '24 hours'); assert.equal(S.GRIEVANCE_RESOLVE, '7 days');
 });
 
 // ---------------- status, reference, timeline ----------------
@@ -227,4 +227,16 @@ test('checkup: the finish summary has one line per area and reflects the choices
   assert.match(m['Account'], /Private/); assert.equal(m['Nudges'], 'Off'); assert.equal(m['Blocked people'], '2'); assert.match(m['Runs'], /200 m/); assert.match(m['Partner'], /food/); assert.match(m['Alerts'], /quiet/);
   assert.match(Object.fromEntries(S.checkupSummary({}))['Account'], /Public/);
   assert.equal(S.checkupKey('u1'), 'kinn-checkup-u1');
+});
+// ---------------- v4.6.0: communities and the 2026 complaint times ----------------
+test('v4.6: community posts and chat messages can be flagged, read and removed; other paths cannot', () => {
+  for (const p of ['clubs/alice_1/posts/p1', 'clubs/alice_1/messages/m1']) { assert.equal(S.reportPath({ chat: 'kpost', msg: p }), p); assert.ok(S.flaggable('kpost', p)); assert.ok(S.removable(p)); }
+  for (const p of ['clubs/alice_1/members/bob', 'clubs/alice_1', 'clubs/a/posts/b/../../x', 'users/bob']) { assert.equal(S.reportPath({ chat: 'kpost', msg: p }), null, p); assert.ok(!S.flaggable('kpost', p)); }
+  assert.equal(S.surfaceOf({ chat: 'kpost', msg: 'clubs/a/messages/m' }), 'Community message'); assert.equal(S.surfaceOf({ chat: 'kpost', msg: 'clubs/a/posts/m' }), 'Community post');
+  assert.deepEqual(S.flagUpdate({ nf: 2, text: 'x' }, false, 'DEL'), { nf: 3, hide: true });
+});
+test('LEGAL-1: an intimate-image report is late after 2 hours, others after 24', () => {
+  const r = (reason, h) => ({ reason, status: 'open', at: NOW - h * H });
+  assert.equal(S.isOverdue(r('Intimate images shared without consent', 3), NOW), true); assert.equal(S.isOverdue(r('Intimate images shared without consent', 1), NOW), false);
+  assert.equal(S.isOverdue(r('Spam', 3), NOW), false); assert.equal(S.isOverdue(r('Spam', 25), NOW), true);
 });

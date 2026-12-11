@@ -64,6 +64,14 @@ REG.clicks.sendreport = async () => {
 REG.clicks.rsentview = () => { closeSheet(); openMyReports(); };
 REG.clicks.rsentblock = () => { const s = st.sheet, u = s && s.about; closeSheet(); if (u && REG.clicks.block) REG.clicks.block({dataset: {uid: u}}); };
 
+// v4.6.0 (LEGAL-1): a short reminder of the rules every 3 months, on Home. Kept on this phone; the first one is 90 days from now.
+const RULES_EVERY = 90 * 864e5, rulesKey = () => 'kinn-rulesat-' + me();
+export function rulesBanner(now = Date.now()) {
+  const at = +ls.get(rulesKey()) || 0; if (!at) { ls.set(rulesKey(), String(now)); return ''; }
+  return now - at < RULES_EVERY ? '' : banner('', 'shield', '<b>A quick reminder.</b> Be kind, no selling, nothing illegal. If someone breaks the rules we remove what they posted and can close their account.', '<a class="k-btn k-btn--ghost k-btn--small is-auto" href="guidelines.html" target="_blank" rel="noopener">Read the rules</a>' + small('OK', 'rulesok'));
+}
+REG.clicks.rulesok = () => { ls.set(rulesKey(), String(Date.now())); A().render(); };
+
 export const openMyReports = () => { push({p: 'myreps'}); X.loadMine(true); };
 export function openMyReport(id) { push({p: 'myrep', id}); X.loadMine(false); }
 
