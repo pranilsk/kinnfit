@@ -2,6 +2,16 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 4.5.1 - Fixes from testing the live app (11 Dec 2026; branch fix/v4.5.1-app-test)
+Rules publish needed: no. Push Worker deploy needed: no.
+
+- Commenting twice quickly no longer replaces the whole Kin feed with "Couldn't load your feed". The comment box and the feed shared one error flag.
+- KinnFit's fonts load again. Once the app's offline helper was running, the site's own security header blocked the font files.
+- App files always load with their version number. Cloudflare turned the page's modulepreload tags into a response header, so the browser started the app before reading the import map, and 28 files loaded without a version (the cause of mixed versions, BUG-005).
+- Reactions: quickly switching to a different emoji is no longer ignored. A double press on the same emoji still counts once.
+- Share a win says up front that a post needs a photo or an achievement.
+- Load-test tool: merges data as Firestore does, and sends the live site's security and preload headers.
+
 ## 4.5.0 - Discover, people you may know, fire double-tap, camera zoom, report review and bans (11 Dec 2026; branch feat/v4.5.0)
 Rules publish needed: yes. Push Worker deploy needed: no.
 

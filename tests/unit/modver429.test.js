@@ -34,8 +34,11 @@ test('MV1: the import map gives every module (fb.js and all of ui4) the current 
 test('MV2: the import map comes before any module script or module preload', () => {
   const html = read('index.html');
   const at = html.indexOf('type="importmap"');
-  assert.ok(at > 0 && at < html.indexOf('rel="modulepreload"') && at < html.indexOf('type="module"'));
-  assert.match(html, /rel="modulepreload" href="fb\.js\?v=/, 'the preload uses the same versioned address as the import');
+  assert.ok(at > 0 && at < html.indexOf('type="module"'));
+  // v4.5.1: Cloudflare Pages sends modulepreload tags as a Link header, so the browser resolved the app's imports before
+  // the import map existed. Plain preloads (with crossorigin, which Pages leaves alone) don't resolve imports.
+  assert.ok(!/rel="modulepreload"/.test(html), 'no modulepreload: it makes Cloudflare defeat the import map');
+  assert.match(html, /<link rel="preload" as="script" crossorigin="anonymous" href="fb\.js\?v=/, 'the preload uses the same versioned address as the import');
 });
 
 test('MV3: every module import is relative, so the import map applies to it', () => {
