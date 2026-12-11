@@ -46,14 +46,9 @@ export function offlineBannerHTML(pending){
   const n=pending|0;
   return `<div class="kf-banner kf-tint--butter kf-offline" role="status">${i3d('signal',24)}<p><b>You’re offline</b><br>${n?`${n} ${n===1?'log':'logs'} will sync when you’re back.`:'Anything you log is saved on this phone and syncs when you’re back.'}</p></div>`;
 }
-// Track chips: Today · Food · Gym · Progress. Food and Gym open the existing P3 logging screens.
+// Track segment (v5.0, Figma 8.1): Today | Progress. Food and Gym moved to the Create sheet.
 export function trackSegHTML(current){
-  const c=(v,label,act)=>kfChip({label,selected:current===v,act});
-  return kfChipRow(
-    c('today','Today','data-act="youseg" data-seg="today"')
-    +c('food','Food','data-act="k3" data-k3="log" data-q="food"')
-    +c('gym','Gym','data-act="k3" data-k3="log" data-q="gym"')
-    +c('progress','Progress','data-act="youseg" data-seg="progress"'),'Track');
+  return kfSeg({options:[['today','Today'],['progress','Progress']],selected:current==='progress'?'progress':'today',label:'Track',act:v=>`data-act="youseg" data-seg="${v}"`});
 }
 // The Create sheet (v5.0 Monochrome, Figma 5.1): the only place to start anything. Four groups of tiles:
 // TRACK (Run/walk, Workout, Activity, Timer), LOG (Food, Water, Sleep, Weight), SHARE (Story, Post),

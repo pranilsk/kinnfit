@@ -71,11 +71,11 @@ test('reactions: "N reactions" opens them; offline says Needs internet; my react
   assert.match(none, /<summary class="k-postcount"[^>]*>React<\/summary>/);
   assert.ok(!none.includes('See who'));
 });
-test('post footer reads "N reactions · N comments"; a photo post has no "Shared a moment" line', () => {
+test('post footer (v5.0 Figma 3.1): Cheer · N pill, comments pill, "Cheered by … · N comments"; a photo post has no "Shared a moment" line', () => {
   const o = { myUid: 'me', online: true, face: () => '', when: () => 'now' };
   const ev = { uid: 'u1', id: 'e1', name: 'Bob', at: 1, nc: 5, photo: 'data:image/jpeg;base64,x', text: 'Shared a moment 📸', reactions: { a: '🔥', b: '👏' } };
   const h = F.feedCardHTML(ev, o);
-  assert.match(h, />2 reactions<\/summary>/);
+  assert.ok(h.includes('>Cheer · 2<'));
   // v4.2.6 (owner's request): on a feed card, "N comments" opens the comments sheet; inside the post page it stays on the post.
   assert.match(h, /data-k2="cmts"[^>]*>5 comments<\/button>/);
   assert.match(F.feedCardHTML(ev, { ...o, inDetail: true }), /data-k2="post"[^>]*>5 comments<\/button>/);

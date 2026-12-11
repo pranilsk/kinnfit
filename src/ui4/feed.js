@@ -146,14 +146,27 @@ export function offlineFeedBanner(updatedLabel){
 
 // ---------- feed card ----------
 const audBadge=a=>`<span class="k-aud" title="${esc(AUD[a].label)}">${icon(AUD[a].icon,14)}<span class="k-sr">Shared with: </span>${esc(AUD[a].label)}</span>`;
+// v5.0 Monochrome (Figma 3.1): numbers sit above the photo as big stats; the caption follows the cheer bar.
+const KIND_LABEL={run:'Run',workout:'Workout',meal:'Meal',win:'Win',photo:'Post'};
+function statsOf(ev){
+  const k=kindOf(ev), w=ev.win||{}, st=(v,l)=>`<span class="kf-pstat"><b>${esc(v)}</b><small>${esc(l)}</small></span>`;
+  if(k==='run'&&w.dist!=null){
+    const swim=w.type==='swim', pace=!swim&&w.sec&&+w.dist>0?fmtT(w.sec/+w.dist):'';
+    return `<div class="k-postnums kf-pstats">${st(w.dist+(swim?' m':' km'),'Distance')}${w.sec?st(fmtT(w.sec),'Time'):''}${pace?st(pace+' /km','Pace'):''}</div>`;
+  }
+  if(k==='workout'&&w.kg!=null&&w.reps!=null) return `<div class="k-postnums kf-pstats">${st(w.kg?w.kg+' kg':'Bodyweight','Weight')}${st(String(w.reps),'Reps')}</div>`;
+  return '';
+}
 function body(ev){
-  const k=kindOf(ev), w=ev.win||{}, text=esc(ev.text||'');
-  const ic={run:'run',workout:'dumbbell',meal:'food',win:'trophy',photo:'camera'}[k];
-  const photo=k==='photo'?`<img class="k-postphoto" src="${pic(ev.photo)}" alt="Photo shared by ${esc(ev.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">`:'';
-  const nums=k==='run'&&w.dist!=null?`<div class="k-postnums"><span class="k-postnum"><b>${esc(String(w.dist))}</b> ${w.type==='swim'?'m':'km'}</span>${w.sec?`<span class="k-postnum"><b>${esc(fmtT(w.sec))}</b></span>`:''}</div>`:k==='workout'&&w.kg!=null&&w.reps!=null?`<div class="k-postnums"><span class="k-postnum"><b>${esc(String(w.kg||'Bodyweight'))}</b>${w.kg?' kg':''} × <b>${esc(String(w.reps))}</b></span></div>`:'';
-  // v4.2 (owner): a photo post shows just the photo, plus the caption only when the person wrote one (no icon, no "Shared a moment").
-  if(k==='photo') return `${photo}${ev.text&&!/^Shared a moment\b/.test(ev.text)?`<p class="k-posttext k-posttext--caption">${text}</p>`:''}`;
-  return `${photo}<p class="k-posttext"><span class="k-postic k-postic--${k}" aria-hidden="true">${icon(ic,18)}</span><span><b>${esc(ev.name)}</b> ${text}</span></p>${nums}`;
+  const k=kindOf(ev);
+  if(k!=='photo') return statsOf(ev);
+  return `<img class="k-postphoto" src="${pic(ev.photo)}" alt="Photo shared by ${esc(ev.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">`;
+}
+function caption(ev,mine){
+  const k=kindOf(ev), t=String(ev.text||'');
+  // v4.2 (owner): a photo post shows the caption only when the person wrote one (no "Shared a moment").
+  if(k==='photo') return t&&!/^Shared a moment\b/.test(t)?`<p class="k-posttext k-posttext--caption">${esc(t)}</p>`:'';
+  return t?`<p class="kf-pcap"><b>${esc(mine?'You':ev.name)}</b> ${esc(t)}</p>`:'';
 }
 function fmtT(sec){sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0');}
 // v4.2 (owner): reactions open from one button. On stories it is an emoji button; on posts it is the text "10 reactions"
@@ -172,16 +185,38 @@ export function reactBar(ev,o){
   return reactPicker(REACTS.map(e=>`<button type="button" class="k-react" data-act="k2" data-k2="react" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" data-e="${e}" aria-pressed="${my===e}" aria-label="${REACT_NAMES[e]}${rc.counts[e]?', '+rc.counts[e]:''}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}><span aria-hidden="true">${e}</span></button>`).join(''),my,
     {label,aria:(my?'Your reaction: '+(REACT_NAMES[my]||my)+'. ':'')+label+'. Open reactions',extra:who});
 }
-export function feedCardHTML(ev,o){
-  const a=audOf(ev), nc=Math.max(0,ev.nc|0), rc=reactionCounts(ev), mine=ev.uid===o.myUid;
+// Cheer (Figma 3.1 cheer bar): one tap cheers, a second tap takes it back. Stored as the 🔥 reaction, so older posts
+// and the reactions list keep working; any earlier reaction counts as a cheer.
+export function cheerBarHTML(ev,o){
+  const rc=reactionCounts(ev), my=(ev.reactions||{})[o.myUid]||'', off=!o.online, nc=Math.max(0,ev.nc|0);
   const id=`data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"`;
-  return `<article class="k-card k-post" ${mine?'':`data-evu="${esc(ev.uid)}" data-evid="${esc(ev.id)}"`} data-fire-u="${esc(ev.uid)}" data-fire-id="${esc(ev.id)}" aria-label="${esc(ev.name==='You'?'Your':ev.name+'’s')} post">
+  return `<div class="kf-cheerbar"><button type="button" class="kf-cheer kf-press" data-act="k2" data-k2="react" ${id} data-e="${esc(my||'🔥')}" aria-pressed="${!!my}" aria-label="${my?'Cheered':'Cheer'}${rc.total?', '+rc.total:''}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}>${icon('cheer',18)}<span aria-hidden="true">${my?'Cheered':'Cheer'}${rc.total?' · '+rc.total:''}</span></button><button type="button" class="kf-cmtpill kf-press" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id} aria-label="${countLabel(nc,'comment','comments','Comment')}">${icon('comment',18)}${nc?`<span aria-hidden="true">${nc}</span>`:''}</button></div>`;
+}
+function cheerSummary(ev,o,mine){
+  const rc=reactionCounts(ev), nc=Math.max(0,ev.nc|0), ids=Object.keys(ev.reactions||{}).filter(u=>(ev.reactions||{})[u]);
+  const id=`data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"`, nm=o.name||(()=>'');
+  const named=ids.filter(u=>u!==o.myUid).map(u=>nm(u)).filter(Boolean).slice(0,2);
+  const me=ids.includes(o.myUid);
+  const people=[...(me?['you']:[]),...named];
+  const rest=rc.total-people.length;
+  const who=rc.total?(people.length?people.join(', ')+(rest>0?` and ${rest} ${rest===1?'other':'others'}`:''):countLabel(rc.total,'person','people','')):'';
+  const parts=[];
+  if(rc.total) parts.push(`<button type="button" class="kf-psum-btn" data-act="k2" data-k2="reactors" ${id}>Cheered by ${esc(who)}</button>`);
+  parts.push(`<button type="button" class="k-postcount kf-psum-btn" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id}>${countLabel(nc,'comment','comments','Comment')}</button>`);
+  return `<p class="kf-psum">${parts.join('<span aria-hidden="true"> · </span>')}</p>`;
+}
+export function feedCardHTML(ev,o){
+  const a=audOf(ev), mine=ev.uid===o.myUid, k=kindOf(ev);
+  const id=`data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"`;
+  return `<article class="k-post kf-post" ${mine?'':`data-evu="${esc(ev.uid)}" data-evid="${esc(ev.id)}"`} data-fire-u="${esc(ev.uid)}" data-fire-id="${esc(ev.id)}" aria-label="${esc(ev.name==='You'?'Your':ev.name+'’s')} post">
     <header class="k-posthead">${mine?o.face(ev.uid,ev.name):`<button type="button" class="k-facebtn" data-act="friend" data-uid="${esc(ev.uid)}" aria-label="${esc(ev.name)}’s profile">${o.face(ev.uid,ev.name)}</button>`}
-      <span class="k-postwho"><b>${esc(mine?'You':ev.name)}</b><span class="k-postmeta">${esc(o.when(ev.at))} · ${audBadge(a)}</span></span>
-      <button type="button" class="k-iconbtn" data-act="k2" data-k2="menu" ${id} aria-label="More options for this post" aria-haspopup="dialog">${icon('more',24)}</button></header>
+      <span class="k-postwho"><b>${esc(mine?'You':ev.name)}</b><span class="k-postmeta">${k!=='photo'?esc(KIND_LABEL[k]||'Post')+' · ':''}${esc(o.when(ev.at))} · ${audBadge(a)}</span></span>
+      <button type="button" class="k-iconbtn" data-act="k2" data-k2="menu" ${id} aria-label="More options for this post" aria-haspopup="dialog">${icon('more',22)}</button></header>
     ${mine&&ev.hide===true?`<p class="k-banner k-banner--warn k-dreview">${icon('flag',18)}<span>Hidden while it’s being reviewed after reports. Only you can see it.</span></p>`:''}
     ${body(ev)}
-    <div class="k-postfoot k-postacts">${reactBar(ev,o)}<span class="k-postdot" aria-hidden="true">·</span><button type="button" class="k-postcount" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id}>${countLabel(nc,'comment','comments','Comment')}</button></div></article>`;
+    ${cheerBarHTML(ev,o)}
+    ${caption(ev,mine)}
+    ${cheerSummary(ev,o,mine)}</article>`;
 }
 
 // ---------- sheets ----------
@@ -308,7 +343,7 @@ export const compositeLabel=a=>AUD[a]?AUD[a].label:'Crew';
 
 // ---------- v2 E6 (spec 62): Kin segments and the Discover city feed ----------
 export function kinSegHTML(cur){
-  return `<div class="k-seg k4-seg kc-kinseg" role="tablist" aria-label="Kin">${[['crew','My crew'],['discover','Discover']].map(s=>`<button type="button" role="tab" aria-selected="${cur===s[0]}" data-act="k2" data-k2="kinseg" data-v="${s[0]}">${s[1]}</button>`).join('')}</div>`;
+  return `<div class="k-seg k4-seg kc-kinseg" role="tablist" aria-label="Kin">${[['crew','Crew'],['discover','Discover']].map(s=>`<button type="button" role="tab" aria-selected="${cur===s[0]}" data-act="k2" data-k2="kinseg" data-v="${s[0]}">${s[1]}</button>`).join('')}</div>`;
 }
 // p = {id, by, name, city, text, at}; o = {myUid, face(uid,name), when(ms), left(p) = days left}
 export function cityCardHTML(p,o){

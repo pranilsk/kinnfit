@@ -210,7 +210,7 @@ export function homeHTML(){
     if(k.feedPart) body+=F.feedErrorHTML('Couldn’t load your crew’s posts.');
     if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML();
     else {
-      const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago};
+      const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];}};
       body+=`<div class="k-feed">${shown.slice(0,k.more).map(e=>F.feedCardHTML(vm(e),ctx)).join('')}</div>`;
       body+=shown.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
     }
@@ -289,7 +289,7 @@ function detailHTML(s,sheetOnly){
   if(!ev||s.gone||(ev.hide===true&&s.uid!==U().uid)) return F.postGoneHTML(); // v4.5.0: hidden after reports
   const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
   const mine=s.uid===U().uid;
-  return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago,owner:mine,
+  return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];},owner:mine,
     cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft});
 }
 export async function postComment(form){
@@ -669,7 +669,7 @@ export async function click(name,b,e){
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
     case 'audpick': { if(b.getAttribute('aria-disabled')==='true'){A.toast('Add friends to your Close friends list first.');return;} if(sh&&sh.type==='achieve'){A.readWinForm();sh.aud=d.v;A.renderLayer();return;} if(sh&&sh.type==='k2aud'){sh.aud=d.v;A.renderLayer();} return; }
     case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); if(ev) ev.aud=sh.aud; if(sh.uid===U().uid){ if(sh.aud==='crew'&&ev) await publishDiscover(sh.id,ev); else if(sh.aud!=='crew'){ await unpublishDiscover(sh.id); unpublishCity(sh.id); } } /* v4.5.0: the Discover copy follows the audience */ rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
-    case 'kinseg': k.seg=d.v==='discover'?'discover':'crew'; if(k.seg==='discover') loadCity(false); A.render(); A.announce&&A.announce(k.seg==='discover'?'Discover':'My crew'); return;
+    case 'kinseg': k.seg=d.v==='discover'?'discover':'crew'; if(k.seg==='discover') loadCity(false); A.render(); A.announce&&A.announce(k.seg==='discover'?'Discover':'Crew'); return;
     case 'pubcity': { if(sh&&sh.type==='achieve'){A.readWinForm();sh.pubCity=!sh.pubCity;A.renderLayer();} return; }
     case 'cityretry': loadCity(true); A.render(); return;
     case 'dretry': loadDiscover(true); A.render(); return;

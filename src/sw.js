@@ -13,7 +13,7 @@ const MODS = [
   'ui4/safety.js', 'ui4/p7.js', 'ui4/p7x.js', 'ui4/p7o.js', 'ui4/progress.js', 'ui4/challenges.js', 'ui4/couples.js', 'ui4/alerts.js',
   'ui4/crew.js', 'ui4/qr.js', 'ui4/p3.js', 'ui4/p3f.js', 'ui4/p3w.js', 'ui4/p3r.js', 'ui4/log.js', 'ui4/kit.js',
   'ui4/core/pages.js', 'ui4/core/tap.js', 'ui4/core/ctx.js', 'ui4/feed.js', 'ui4/discover.js', 'ui4/story.js', 'ui4/auth.js', 'ui4/setup.js', 'ui4/settings.js', 'ui4/account.js',
-  'ui4/identity.js', 'ui4/legal.js', 'ui4/art.js', 'ui4/kf.js', 'ui4/motion.js', 'ui4/brand.js'];
+  'ui4/identity.js', 'ui4/legal.js', 'ui4/art.js', 'ui4/kf.js', 'ui4/motion.js', 'ui4/brand.js', 'ui4/trackday.js'];
 const SHELL = [
   './', 'index.html', 'style.css?v=4.6.0', 'mono.css?v=4.6.0', 'app.js?v=4.6.0', 'config.js?v=4.6.0',
   'fonts/plus-jakarta-sans-latin.woff2', 'manifest.webmanifest', 'icon-192.png',

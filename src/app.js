@@ -15,6 +15,7 @@ import * as P3 from './ui4/p3.js';
 import * as P4 from './ui4/p4.js';
 import * as CR4 from './ui4/crew.js';
 import * as P5 from './ui4/p5.js';
+import * as TD from './ui4/trackday.js';
 import * as P6 from './ui4/p6.js';
 import * as P7 from './ui4/p7.js';
 import * as SF from './ui4/safety.js';
@@ -771,12 +772,27 @@ function vToday(){
   // v2 reskin (C2, spec 65/65b): week strip, Calories hero, Protein / Move / Water tiles, Up next. One top card at a time
   // (comeback before starter; both still run so the starter completion check is unchanged). Same numbers and routes as before.
   const stk=P6.streakMilestoneCard()||P6.levelUpCard(), cb=comebackCard(), sc=starterCard(), top=stk||cb||sc;
-  return trackHead()+weekStrip()+caloriesHero(T,d)+todayTiles(T,d,mins)+upNextCard(T,d,needP)+top+runLauncher()+dailyCard()+`
-  ${todayActsCard()}
-  <div class="grid2">
-    <button class="card" data-act="k3" data-k3="log" data-q="gym" style="text-align:left;gap:6px"><span class="label">Next lift</span><span style="font-weight:800;font-size:15px">${nextEx?esc(nextEx.e.name):'Log your first set'}</span><span class="small-note" style="color:var(--accent)">${nextEx?esc(nextEx.n.text.replace('Next time: ','')):'Log workout'}</span></button>
-    <button class="card" data-act="tab" data-tab="progress" style="text-align:left;gap:6px"><span class="label">Weight, 7-day avg</span><span class="num" style="font-weight:800;font-size:15px">${w7?r1(w7)+' kg':'Not logged'}</span><span class="small-note" style="color:${w7&&w7prev&&w7<w7prev?'var(--good)':'var(--muted)'}">${w7&&w7prev?kgDiff(w7,w7prev,'last week'):'Log a few days to see a trend'}</span></button>
-  </div>`;
+  void top; void w7; void w7prev; void nextEx; void activeN; // v5.0: these cards are not in the Monochrome Today screen; computing them keeps the starter check running
+  return trackHead()+TD.trackTodayHTML(todayModel(T,d,mins,needP));
+}
+// v5.0 Monochrome (Figma 8.1): the numbers behind Track · Today. Workout, Move, Water and Protein are the four goals
+// (a web app cannot read steps, so Move uses the active minutes KinnFit already counts).
+function todayModel(T,d,mins,needP){
+  const k=today(), wat=S.water[k]||0, sess=S.sessions.filter(x=>x.date===k&&x.sets&&x.sets.length), acts=S.acts.filter(a=>a.date===k);
+  const wmin=sess.reduce((n,x)=>n+x.sets.length*3,0)+acts.reduce((n,a)=>n+(+a.min||0),0);
+  const wname=sess.length?(sess[0].name||'Workout'):acts.length?acts[0].kind:'';
+  const goals=[
+    {icon:'dumbbell',label:'Workout',value:wname?wname+' · '+wmin+' min':'Not yet',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
+    {icon:'run',label:'Move',value:fmt(mins)+' / 150 min',done:mins>=150,pct:mins/150,act:'data-act="sheet" data-sheet="activity"',addLabel:'Log activity'},
+    {icon:'water',label:'Water',value:wat+' / 8',done:wat>=8,pct:wat/8,act:'data-act="k3" data-k3="log" data-q="water"',addLabel:'Log water'},
+    {icon:'food',label:'Protein',value:fmt(d.p)+' / '+T.p+' g',done:T.p>0&&d.p>=T.p,pct:T.p?d.p/T.p:0,act:'data-act="k3" data-k3="log" data-q="food"',addLabel:'Log food'}];
+  const left=goals.filter(g=>!g.done);
+  const tip=!left.length?'Every goal is done. Rest well.':left.length===1&&left[0].label==='Protein'&&needP>0?`Protein is the last one. ${fmt(needP)} g more closes the day.`:d.kcal===0?'Nothing logged yet today. Start with what you ate last.':left.map(g=>g.label).join(', ')+' still to go.';
+  let next=null;
+  try{ const now=Date.now(); const ev=(P5.myClubs()||[]).map(h=>({h,t:+new Date(h.when&&h.when.toMillis?h.when.toMillis():h.when)})).filter(x=>x.t>now&&x.h.status!=='cancelled').sort((a,b)=>a.t-b.t)[0];
+    if(ev){ const dt=new Date(ev.t), hh=dt.getHours(), mm=dt.getMinutes(); const time=(hh%12||12)+(mm?':'+String(mm).padStart(2,'0'):'')+(hh<12?' am':' pm');
+      next={title:WD[dt.getDay()]+' '+time+' · '+String(ev.h.title||'Event'),sub:[ev.h.place,'you’re going'].filter(Boolean).join(' · '),act:`data-act="k3" data-k3="clopen" data-id="${esc(ev.h.id)}"`}; } }catch(e){ /* clubs not loaded yet */ }
+  return {week:TD.weekOf(k,activeOn),goals,tip,next,editAct:'data-act="k4" data-k4="legacy" data-sec="plan"'};
 }
 // ---- Track · Today (v2 reskin) ----
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -2069,7 +2085,8 @@ function vHome(){ return P2.homeHTML(); }
 function homeBanners(){ return P7.rulesBanner()+P3.banners()+P4.banners()+P6.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
 function trackHead(){
   const d=new Date(), dn=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  return header('Track','',dn[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()])+K.trackSegHTML(view.trackSeg||'today');
+  void dn; // v5.0 (Figma 8.1): your photo, Track, then the calendar (history) and the bell
+  return tabHead('Track','',KF.kfIconBtn({icon:'calendar',label:'History',act:'data-act="youseg" data-seg="progress"'}))+offlineBanner()+K.trackSegHTML(view.trackSeg||'today');
 }
 function normTab(){
   const t=view.tab;
