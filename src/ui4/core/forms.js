@@ -19,7 +19,7 @@ export function withError(o,msg,html){ return Object.assign({},o,msg?{error:true
 // Step header: Back, "Step n of N", and a progress bar (role=progressbar so screen readers hear the position).
 export function stepHeader(n,total,title,backK4){
   return `<div class="k-stephead">${backK4?`<button type="button" class="k-iconbtn" data-act="k4" data-k4="${backK4}" aria-label="Back">${icon('back',24)}</button>`:'<span style="width:44px"></span>'}
-    <span class="k-stepno">Step ${n} of ${total}</span><span style="width:44px"></span></div>
+    <span class="k-stepno"><span class="sr">Step </span>${n} of ${total}</span><span style="width:44px"></span></div>
     <div class="k-progress" role="progressbar" aria-label="${esc(title||'Progress')}" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${n}" aria-valuetext="Step ${n} of ${total}"><span style="width:${Math.round(n/total*100)}%"></span></div>`;
 }
 export function banner(kind,msg,extra){

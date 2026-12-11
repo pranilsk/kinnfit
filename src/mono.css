@@ -329,3 +329,103 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .kf-goal-check{background:var(--kf-text);color:var(--kf-ink)}
 .kf-goal-add{background:var(--kf-surface-3);color:var(--kf-text)}
 .kf-upnext{box-shadow:none}
+
+/* ---------- 23 · Splash "The lap" (Figma 06 Motion): CSS only ----------
+   0–360 ms the mark turns once; 360–520 the dot pulses; 480–720 the mark slides left; 520–760 the wordmark wipes in.
+   It holds until the app is ready (app.js hideSplash), then leaves in 200 ms while the app rises 8 px. */
+#splash{background:#08080A!important;gap:0;transition:none}
+#splash .kf-splash{position:relative;display:flex;align-items:center;gap:12px;color:#EDEEEF}
+.kf-splash-mark{flex:none;transform:translateX(78px) rotate(0);animation:kf-lap-turn 360ms cubic-bezier(.6,0,.2,1) both,kf-lap-slide 240ms cubic-bezier(.2,0,0,1) 480ms both}
+.kf-splash-mark .kf-mark-dot{transform-origin:92.53px 27.47px;animation:kf-lap-dot 160ms cubic-bezier(.2,0,0,1) 360ms both}
+.kf-splash-word{flex:none;clip-path:inset(0 100% 0 0);opacity:0;animation:kf-lap-word 240ms cubic-bezier(.2,0,0,1) 520ms both}
+@keyframes kf-lap-turn{from{transform:translateX(78px) rotate(0)}to{transform:translateX(78px) rotate(360deg)}}
+@keyframes kf-lap-slide{from{transform:translateX(78px) rotate(360deg)}to{transform:translateX(0) rotate(360deg)}}
+@keyframes kf-lap-dot{50%{transform:scale(1.18)}}
+@keyframes kf-lap-word{to{clip-path:inset(0 0 0 0);opacity:1}}
+#splash.out{opacity:0;transform:none;transition:opacity 200ms cubic-bezier(.4,0,1,1)}
+#splash.out .kf-splash{transform:scale(.96);transition:transform 200ms cubic-bezier(.4,0,1,1)}
+#splash.out~.app,#splash.out~#app{animation:kf-app-in 200ms cubic-bezier(0,0,.2,1) both}
+@keyframes kf-app-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.kf-splash-mark,.kf-splash-mark .kf-mark-dot,.kf-splash-word{animation:none!important;transform:none;clip-path:none;opacity:1}}
+#splash .kf-splash-mark{width:56px;height:56px;overflow:visible}
+#splash .kf-splash-word{width:144px;height:40px;overflow:visible}
+
+/* ---------- 24 · Start (Figma 1.2–1.6, 2.5) ---------- */
+.kf-welcome{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--kf-ink);overflow-y:auto;max-width:none!important;padding:0!important;margin:0!important}
+.kf-welcome-photo{display:block;width:100%;height:64vh;max-height:540px;object-fit:cover;object-position:50% 40%}
+.kf-welcome-body{display:flex;flex-direction:column;gap:10px;padding:20px 20px calc(24px + env(safe-area-inset-bottom,0px));max-width:480px}
+.kf-welcome-body .kf-mark{color:var(--kf-text)}
+.kf-welcome-body h1{margin:6px 0 0;font:700 28px/34px var(--kf-font-body);letter-spacing:-.03em;color:var(--kf-text)}
+.kf-welcome-body h1:focus{outline:none}
+.kf-welcome-body p{margin:0;font:400 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-welcome-act{display:flex;align-items:center;gap:8px;margin-top:14px}
+.kf-btn-s{min-height:32px!important;padding:6px 14px!important;font:600 13px/18px var(--kf-font-body)!important;width:auto!important}
+.kf-btn-text{background:transparent!important;box-shadow:none!important;color:var(--kf-text)!important}
+.kf-welcome .k-legalnote{margin-top:auto;padding-top:24px;justify-content:flex-start}
+.k-auth .k-wordmark{font-family:var(--kf-font-body);text-transform:lowercase}
+.kf-welcome .k-legalnote .k-linkbtn{font:400 12px/16px var(--kf-font-body);color:var(--kf-text-3);text-decoration:none}
+/* Step header (Figma 1.3): back, "1 of 4" centred, a 2 px progress line; big question title */
+.k-stephead{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;min-height:52px}
+.k-stepno{text-align:center;font:600 16px/22px var(--kf-font-body);color:var(--kf-text)}
+.k-stephead+.k-progress{height:2px;background:var(--kf-line);margin:0 0 12px}
+.k-stephead+.k-progress>span{display:block;height:100%;background:var(--kf-text)!important}
+.k-auth .k-h1,.k-auth h1,.k-h1{font:700 28px/34px var(--kf-font-body)!important;letter-spacing:-.03em;color:var(--kf-text)}
+.k-auth{background:var(--kf-ink)}
+.k-help,.k-field .k-help{font:400 12px/16px var(--kf-font-body);color:var(--kf-text-2)}
+.k-auth .k-btn--primary:not(.is-auto){min-height:44px}
+.k-auth:has(.k-stephead)>.k-wordmark{display:none}
+
+/* ---------- 25 · Club · Crew and Add friends (Figma 6.1, 6.2) ----------
+   Section head 14/20 semibold in text colour, sentence case; "See all" 13/18 text-2.
+   Rows run edge to edge: 9 px 16 px padding, 12 px gap, 1 px line at the bottom. */
+.kcr-crew{gap:0!important}
+.kcr-sec{gap:0!important;margin-top:20px}
+.kcr-sec:first-child{margin-top:8px}
+.kcr-sechead{min-height:20px!important;margin-bottom:8px}
+.kcr-sechead h2{font:600 14px/20px var(--kf-font-body)!important;letter-spacing:0!important;text-transform:none!important;color:var(--kf-text)!important}
+.kcr-seeall,.kcr-morelink{font:600 13px/18px var(--kf-font-body)!important;color:var(--kf-text-2)!important;background:none;border:0;padding:0;min-height:32px}
+.kcr-morelink{align-self:flex-start;margin-top:4px}
+.kcr-list{display:flex;flex-direction:column;margin:0 -16px}
+.kcr-row{display:flex;align-items:center;gap:12px;width:100%;min-height:59px;padding:9px 16px;border:0;border-bottom:1px solid var(--kf-line);background:none;color:var(--kf-text);text-align:left;font:inherit}
+.kcr-row .kcr-pt{background:none;border:0;padding:0;color:inherit;text-align:left;font:inherit}
+.kcr-pt b{font:400 14px/20px var(--kf-font-body)!important;letter-spacing:0!important;color:var(--kf-text)}
+.kcr-pt small{font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-2)!important}
+.kcr-chev{flex:none;color:var(--kf-text-3);display:inline-flex}
+.kcr-reqbtns{display:flex;align-items:center;gap:4px;flex:none}
+.kcr-reqbtns .kf-btn-text{min-height:32px;padding:0 14px;border:0;border-radius:999px;background:transparent;font:600 13px/18px var(--kf-font-body);color:var(--kf-text)}
+.kcr-reqbtns .kf-pill{min-height:32px;padding:0 14px;font:600 13px/18px var(--kf-font-body)}
+.kcr-nudge{display:flex;align-items:center;gap:12px;margin-top:12px;padding:14px 16px;border:1px solid var(--kf-line);border-radius:20px;background:var(--kf-surface-1)}
+.kcr-nudge .kcr-pt b{font-weight:600!important;white-space:normal}
+.kcr-stack{display:flex;flex:none}
+.kcr-stack>*{width:28px!important;height:28px!important;box-shadow:0 0 0 2px var(--kf-bg);border-radius:50%}
+.kcr-stack>*+*{margin-left:-6px}
+.kcr-nudgebtn{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:32px;padding:0 14px;border:0;border-radius:999px;background:var(--kf-surface-3)!important;color:var(--kf-text)!important;font:600 13px/18px var(--kf-font-body)}
+.kf-well{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--kf-surface-2);color:var(--kf-icon)}
+.kf-searchfield{position:relative;display:flex;align-items:center;margin:0 0 8px}
+.kf-searchfield>svg{position:absolute;left:16px;color:var(--kf-text-3);pointer-events:none}
+.kf-searchfield .k-input{width:100%;min-height:48px;padding-left:44px!important;border-radius:14px;background:var(--kf-surface-1);border:1px solid var(--kf-line);font-size:16px}
+.kcr-addform{margin-bottom:4px}
+/* Page top bar (Figma 6.2, 1.3, 10.3): back on the left, title 16/22 semibold centred, an action on the right. Chat pages keep their left-aligned header. */
+.k-page-head{position:sticky;min-height:52px;padding:8px 12px!important;background:var(--kf-bg)!important}
+.k-page:not(.k4-chatpage) .k-page-head>h1{position:absolute;left:64px;right:64px;margin:0;text-align:center;font:600 16px/22px var(--kf-font-body)!important;letter-spacing:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;color:var(--kf-text)}
+
+/* ---------- 26 · Chats list (Figma 9.1) ----------
+   Search box 48 h r14; chips 30 h; rows 58 apart, no dividers; name 14/20 (semibold when unread); preview 12/16 text-2;
+   time 12/16 text-3 (text when unread); unread is the blue story colour. */
+.kch-list{gap:0!important}
+.kch-list .kf-searchfield{margin:4px 0 12px}
+.kch-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 6px;padding:0 16px}
+.kch-chips .k-chip{min-height:30px!important;padding:0 12px!important;font:600 13px/18px var(--kf-font-body)!important}
+.kch-list .k-list{margin:0 -16px;background:none!important;border:0!important;border-radius:0!important}
+.k4-chatrow{display:flex;align-items:center;gap:12px;min-height:58px!important;padding:9px 16px!important;border:0!important;background:none!important}
+.k4-chatrow .k-row-main b{font:400 14px/20px var(--kf-font-body)!important;color:var(--kf-text)}
+.k4-chatrow.is-unread .k-row-main b{font-weight:600!important}
+.k4-chatrow .k-row-main small{font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-2)!important}
+.k4-chatrow .k4-gtile{width:40px!important;height:40px!important}
+.k4-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.k4-time{font:400 12px/16px var(--kf-font-body);color:var(--kf-text-3)}
+.k4-chatrow.is-unread .k4-time{color:var(--kf-text)}
+.k4-unread{display:block;min-width:10px;height:10px;border-radius:999px;background:var(--kf-story-unseen)}
+.kch-list .k-list>.k-row,.kch-list .k4-chatrow{border-bottom:0!important;box-shadow:none!important}
+.kch-list .k-list>.k-row::after,.kch-list .k-list>.k-row::before{display:none!important}
+.kch-chips{margin-bottom:12px}

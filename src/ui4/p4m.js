@@ -33,9 +33,9 @@ function chatRow(c) {
   const me = U().uid, seen = A().readAt(c.id), unread = C.unreadOf(c, me, seen, S().chatMute), muted = chatMuted(c.id);
   const who = c.lastBy === me ? 'You: ' : (c.type === 'group' && c.lastBy ? (c.members.includes(c.lastBy) ? first(A().memberName(c, c.lastBy)) : 'Former member') + ': ' : '');
   const t = titleOf(c);
-  const lead = c.type === 'group' ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t[0] || 'G').toUpperCase())}</span>` : face(otherOf(c), 44, t);
+  const lead = c.type === 'group' ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t[0] || 'G').toUpperCase())}</span>` : face(otherOf(c), 40, t);
   return `<button type="button" class="k-row is-link k4-chatrow${unread ? ' is-unread' : ''}" data-key="c:${esc(c.id)}" ${act('openchat', { id: c.id })}>${lead}<span class="k-row-main"><b>${esc(t)}</b><small>${c.lastText ? esc(who + C.clip(c.lastText, 60)) : 'No messages yet'}</small></span>
-    <span class="k4-meta">${esc(A().timeLabel(c.lastAt))}${muted ? `<span class="k4-muted" aria-label="Muted">${icon('volume', 14)}</span>` : unread ? '<span class="k4-dot" aria-label="Unread"></span>' : ''}</span></button>`;
+    <span class="k4-meta"><span class="k4-time">${esc(A().timeLabel(c.lastAt))}</span>${muted ? `<span class="k4-muted" aria-label="Muted">${icon('volume', 14)}</span>` : unread ? '<span class="k4-unread" role="img" aria-label="Unread"></span>' : ''}</span></button>`;
 }
 function inviteStrip() {
   const now = Date.now(), list = st.ginv.filter(g => C.ginvState(g, now, blocked()) === 'live');
@@ -52,9 +52,8 @@ export function chatsBody() {
   const evRows = clubs.length ? `<h2 class="k-group-title">Event chats</h2><div class="k-list">${clubs.map(h => `<button type="button" class="k-row is-link" ${act('openclub', { id: h.id })}>${icon('map-pin', 24)}<span class="k-row-main"><b>${esc(h.title)}</b><small>${esc(A().planTime(h.when))} · ${(h.going || []).length} going</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`).join('')}</div>` : '';
   const rows = st.cf === 'clubs' ? (kcRows || evRows ? kcRows + evRows : empty('map-pin', 'No communities yet', 'Communities and events you join show up here, with their chat.'))
     : list.length || kcRows ? `${list.length ? `<div class="k-list">${list.map(chatRow).join('')}</div>` : ''}${kcRows}` : empty('chat', st.cq ? 'No chats match' : 'No chats yet', st.cq ? 'Try another name.' : 'Message a friend or start a group.', st.cq ? '' : `<div class="k4-stack">${btn('New message', 'newmsg', { icon: 'plus' })}</div>`);
-  return `${inviteStrip()}<div class="k4-actions">${small('New message', 'newmsg', { icon: 'plus' })}${small('New group', 'newgroup', { icon: 'users' })}${small('Coming up', 'coming', { icon: 'calendar' })}</div>
-    <div class="k-field"><label class="k-label" for="kcsearch2">Search chats</label><input class="k-input" id="kcsearch2" type="search" data-kcin="cq" value="${esc(st.cq)}" placeholder="Name" autocomplete="off"></div>
-    <div class="k-chips" role="group" aria-label="Filter chats">${filters.map(f => chip(f[1], 'cfilter', st.cf === f[0], { v: f[0] })).join('')}</div>${rows}<p class="k-help">Chats are only between friends and the groups you’re in. Press and hold a message to report it.</p>`;
+  return `<div class="kf-searchfield">${icon('search', 18)}<label class="k-sr" for="kcsearch2">Search chats</label><input class="k-input" id="kcsearch2" type="search" data-kcin="cq" value="${esc(st.cq)}" placeholder="Search" autocomplete="off"></div>
+    <div class="k-chips kch-chips" role="group" aria-label="Filter chats">${filters.map(f => chip(f[1], 'cfilter', st.cf === f[0], { v: f[0] })).join('')}</div>${inviteStrip()}${rows}`;
 }
 export function groupsBody() {
   const gs = SO().chats.filter(c => c.type === 'group');
@@ -69,7 +68,8 @@ export function openNewMessage() { st.f.nmq = ''; push({ p: 'newmsg' }); }
 REG.clicks.newmsg = () => openNewMessage();
 REG.views.newmsg = () => {
   const q = String(st.f.nmq || '').toLowerCase(), fr = A().friendRows().filter(x => !q || String(x.p.name || '').toLowerCase().includes(q));
-  return page('New message', `<button type="button" class="k-row is-link k4-card" ${act('newgroup')}>${icon('users', 22)}<span class="k-row-main">New group<small>Invite friends; they join when they accept</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>
+  const well = (n, t, sub, k) => `<button type="button" class="kcr-row kf-press" ${act(k)}><span class="kf-well" aria-hidden="true">${icon(n, 20)}</span><span class="kcr-pt"><b>${t}</b><small>${sub}</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>`;
+  return page('New message', `<div class="kcr-list">${well('users', 'New group', 'Invite friends; they join when they accept', 'newgroup')}${well('calendar', 'Coming up', 'Plans and events you’re in', 'coming')}</div>
     <div class="k-field"><label class="k-label" for="kcnm">Search friends</label><input class="k-input" id="kcnm" type="search" data-kcin="nmq" value="${esc(st.f.nmq || '')}" autocomplete="off"></div>
     ${fr.length ? `<div class="k-list">${fr.map(x => `<button type="button" class="k-row is-link" ${act('dm', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="k-row-main">${esc(x.p.name)}<small>${esc(A().statusOf(x.p).text)}</small></span></button>`).join('')}</div>` : empty('users', A().friendRows().length ? 'No match' : 'Add friends first', A().friendRows().length ? 'No friend matches that name.' : 'Add friends from Crew, then you can message them.')}`);
 };

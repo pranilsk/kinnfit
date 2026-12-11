@@ -1,6 +1,7 @@
 // KinnFit 4.0 sign-up and sign-in screens (F1-02 to F1-10, F1-18). Pure markup and validators: no Firebase, no app state.
 // ui4/p1.js owns the state (view.su, view.lg, view.rs) and calls these with it. Everything the user types is escaped.
 import {icon} from './icons.js';
+import {kfMark} from './brand.js';
 import {esc,validDay,ageOn,today} from './core/format.js';
 import {field,withError,stepHeader,banner,btn} from './core/forms.js';
 import {grievanceContact,GRIEVANCE_ACK,GRIEVANCE_RESOLVE} from './safety.js';
@@ -45,18 +46,12 @@ const shell=(inner,cls)=>`<div class="k-auth${cls?' '+cls:''}"><a class="k-wordm
 const legal=()=>`<p class="k-legalnote"><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="terms">Terms</button><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="privacy">Privacy</button><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="guidelines">Community guidelines</button></p>`;
 const offNote=off=>off?`<p class="k-help" role="status">Needs internet. Your details are still here.</p>`:'';
 
-// ---- F1-02 Welcome ----
-const SLIDES=[
-  ['lav','dumbbell','Track it in seconds','Food, workouts, runs, water, sleep and weight in one place, in a few taps.'],
-  ['peach','users','Move with your people','See when your crew trains, cheer them on, plan sessions together.'],
-  ['volt','lock','Private by default','Your food and weight stay yours. You choose what your crew sees.']
-];
-export function welcomeHTML(i){
-  i=Math.max(0,Math.min(2,i||0)); const s=SLIDES[i];
-  return shell(`<section class="k-block k-block--${s[0]} k-welcome" id="welcome" aria-roledescription="slide" aria-label="Slide ${i+1} of 3">${icon(s[1],48)}<h1>${esc(s[2])}</h1><p>${esc(s[3])}</p></section>
-    <div class="k-dots" aria-hidden="true">${SLIDES.map((_,j)=>`<span class="${j===i?'on':''}"></span>`).join('')}</div>
-    <div class="k-navrow">${i>0?`<button type="button" class="k-btn k-btn--ghost is-auto" data-act="k4" data-k4="wback">Back</button>`:'<span></span>'}${i<2?`<button type="button" class="k-btn k-btn--ink is-auto" data-act="k4" data-k4="wnext">Next</button>`:'<span></span>'}</div>
-    <div class="k-stack">${btn('Create account','wgo',{data:' data-mode="signup"'})}${btn('I already have an account','wgo',{cls:'k-btn--ghost',data:' data-mode="signin"'})}</div>`);
+// ---- F1-02 Welcome (v5.0 Monochrome, Figma 1.2): one screen. Hero photo, the Lap mark, the line, two buttons. ----
+export function welcomeHTML(){
+  return `<div class="k-auth kf-welcome" id="welcome"><img class="kf-welcome-photo" src="img/welcome-hero.jpg" alt="" width="390" height="540" decoding="async" fetchpriority="high">
+    <section class="kf-welcome-body">${kfMark(28)}<h1 tabindex="-1">Move with your people.</h1><p>Log runs, lifts and meals. Your crew cheers you on.</p>
+    <div class="kf-welcome-act"><button type="button" class="k-btn k-btn--primary is-auto kf-btn-s" data-act="k4" data-k4="wgo" data-mode="signup">Create account</button><button type="button" class="k-btn k-btn--ghost is-auto kf-btn-s kf-btn-text" data-act="k4" data-k4="wgo" data-mode="signin">Log in</button></div>
+    ${legal()}</section></div>`;
 }
 
 // ---- F1-03 to F1-05: sign up in three steps, the fourth (verify) is verifyHTML ----

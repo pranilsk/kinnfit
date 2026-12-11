@@ -176,10 +176,11 @@ export function crewView(rows, on, todayKey) {
   const t = Date.parse(todayKey + 'T12:00:00');
   const last = p => { const l = p && p.lastActive; return l ? Date.parse(String(l).slice(0, 10) + 'T12:00:00') : NaN; };
   const active = rows.filter(x => on(x.p));
-  let quiet = null;
+  let quiet = null; const quietWeek = [];
   rows.forEach(x => {
     const at = last(x.p); if (isNaN(at)) return;
     const d = Math.round((t - at) / DAY); if (d < 3 || d > 30) return;
+    if (d >= 7) quietWeek.push({ id: x.id, name: (x.p && x.p.name) || 'A friend', days: d });
     if (!quiet || d > quiet.days) quiet = { id: x.id, name: (x.p && x.p.name) || 'A friend', days: d, at };
   });
   if (quiet) {
@@ -187,5 +188,6 @@ export function crewView(rows, on, todayKey) {
     quiet.lastDay = quiet.days < 7 ? dt.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' }) : dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     delete quiet.at;
   }
-  return { active, quiet, total: rows.length };
+  quietWeek.sort((a, b) => b.days - a.days);
+  return { active, quiet, quietWeek, total: rows.length };
 }

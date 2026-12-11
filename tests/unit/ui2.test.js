@@ -194,11 +194,14 @@ test('profile: partner link and close friends live in Edit profile, not on the p
   assert.match(app, /s\.type==='profile'\?`<h3 class="sechead k-edpeople">People<\/h3>\$\{P6\.coupleCard\(\)\}\$\{P2\.closeRow\(\)\}`/);
 });
 
-test('crew: Close friends, My code, Invite link and Blocked people sit behind the ⋯ menu, not on the page', () => {
+test('crew (v5.0 Figma 6.1/6.2): the Crew page stays clean; My code and Invite link live on Add friends, Close friends on the story audience, Blocked in Settings', () => {
   const p4 = readFileSync(new URL('../../src/ui4/p4.js', import.meta.url), 'utf8');
   const body = p4.slice(p4.indexOf('function crewBody()'), p4.indexOf('// Crew ⋯ menu'));
   assert.ok(!/Blocked people|'mycode'|'Invite link'|closeopen/.test(body));
-  assert.match(body, /act\('crewmore'\)[^>]*aria-label="More crew options"/);
-  const menu = p4.slice(p4.indexOf('REG.sheets.crewmore'), p4.indexOf('REG.clicks.crewclose'));
-  for (const w of ['Close friends', 'My code', 'Invite link', 'Blocked people']) assert.ok(menu.includes(w), w);
+  const add = p4.slice(p4.indexOf('REG.views.add = '), p4.indexOf('REG.views.add.after'));
+  assert.ok(add.includes("'My code'") && add.includes("'mycode'") && add.includes("'Invite link'") && add.includes("'invites'"));
+  const feed = readFileSync(new URL('../../src/ui4/feed.js', import.meta.url), 'utf8');
+  assert.ok(feed.includes('data-k2="closeopen">Edit Close friends'));
+  const set = readFileSync(new URL('../../src/ui4/settings.js', import.meta.url), 'utf8');
+  assert.ok(set.includes("'Blocked people'") && set.includes('data-sheet="blocked"'));
 });

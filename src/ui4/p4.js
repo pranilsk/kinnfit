@@ -55,7 +55,9 @@ export function crewPage(force, club) {
   const n = { requests: pendingReq(), chats: M.unreadCount(), groups: groupInviteCount() };
   const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="${onChats ? 'Chats' : 'Crew'}">${segs.map(s => `<button type="button" role="tab" aria-selected="${st.seg === s[0]}" ${act('seg', { v: s[0] })}>${s[1]}${n[s[0]] ? ` <span class="k-badge" aria-label="${n[s[0]]} new">${n[s[0]] > 9 ? '9+' : n[s[0]]}</span>` : ''}</button>`).join('')}</div>`;
   // v4.2 (owner, Figma 58): on Club · Crew there is no Friends | Requests switch; requests sit inline, "See all" opens the full list.
-  if (club) return A().clubHead('') + `<div class="k4-body kcr-crew">${offlineNote()}${st.seg === 'requests' ? `<button type="button" class="kcr-backlink" ${act('seg', { v: 'friends' })}>${icon('back', 18)}<span>Crew</span></button>` + requestsBody() : crewBody()}</div>`;
+  if (club) return A().clubHead(`<button type="button" class="kf-iconbtn kf-press" aria-label="Add friends" ${act('add')}>${icon('user-plus', 24)}</button>`) + `<div class="k4-body kcr-crew">${offlineNote()}${st.seg === 'requests' ? `<button type="button" class="kcr-backlink" ${act('seg', { v: 'friends' })}>${icon('back', 18)}<span>Crew</span></button>` + requestsBody() : crewBody()}</div>`;
+  // v5.0 Monochrome (Figma 9.1): Chats has no Chats | Groups switch; Groups is a filter chip and the pencil starts a new message.
+  if (onChats) { if (st.seg === 'groups') { st.seg = 'chats'; st.cf = 'groups'; } return A().tabHead('Chats', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="New message" ${act('newmsg')}>${icon('edit', 24)}</button>`) + `<div class="k4-body kch-list">${offlineNote()}${M.chatsBody()}</div>`; }
   const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
   // v2 reskin (C1): Crew sits under the Club tab header; on the Chats tab the header reads Chats.
   const add = ibtn('plus', 'Add a friend', 'add');
@@ -88,26 +90,33 @@ function reqRow(r) {
   return `<div class="k-row k-row--static k4-req">${face(r.from, 40, r.fromName)}<span class="k-row-main"><button type="button" class="k-linkbtn k4-name" ${act('person', { uid: r.from })}>${esc(r.fromName)}</button><small>${(SO().pubs[r.from] || {}).username ? '@' + esc(SO().pubs[r.from].username) + ' · ' : ''}${r.inv ? 'Sent from your invite link' : 'Wants to be friends'}</small></span>
       <span class="k4-reqbtns">${small('Accept', 'accept', { d: { uid: r.from }, dis: !online() })}${small('Decline', 'decline', { d: { uid: r.from }, dis: !online() })}<button type="button" class="k-iconbtn" ${act('reqmore', { uid: r.from })} aria-label="More for ${esc(r.fromName)}">${icon('more', 22)}</button></span></div>`;
 }
-// Club · Crew (Figma 58): Add by @username, requests (if any), Missing from the crew, Active today, then one short list of the rest.
+// Club · Crew (v5.0 Monochrome, Figma 6.1): Requests · N, the "haven't moved this week" nudge card, Active today, Your crew.
+// Rows are flat with a bottom divider; Add friends is the person-plus icon in the top bar.
 const secHead = (title, more) => `<div class="kcr-sechead"><h2>${esc(title)}</h2>${more || ''}</div>`;
+function reqRowMono(r) {
+  const un = (SO().pubs[r.from] || {}).username;
+  return `<div class="kcr-row kcr-req">${face(r.from, 40, r.fromName)}<button type="button" class="kcr-pt" ${act('person', { uid: r.from })}><b>${esc(r.fromName || 'Someone')}</b><small>${r.inv ? 'From your invite link' : un ? '@' + esc(un) : 'Wants to be friends'}</small></button>
+    <span class="kcr-reqbtns"><button type="button" class="kf-btn-text kf-press" ${act('decline', { uid: r.from })}${online() ? '' : ' disabled'} aria-label="Decline ${esc(r.fromName || 'request')}">Decline</button><button type="button" class="kf-pill kf-btn--primary kf-press" ${act('accept', { uid: r.from })}${online() ? '' : ' disabled'} aria-label="Accept ${esc(r.fromName || 'request')}">Accept</button></span></div>`;
+}
 function crewBody() {
   const all = A().friendRows(), cv = C.crewView(all, p => A().statusOf(p).on, today());
   const now = Date.now(), inn = SO().reqIn.filter(r => C.reqInVisible(r, now));
-  const add = `<div class="kcr-top"><button type="button" class="kcr-addrow kf-press" ${act('add')}>${icon('search', 18)}<span>Add by @username</span>${icon('plus', 18)}</button><button type="button" class="k-iconbtn kcr-menu" ${act('crewmore')} aria-label="More crew options" aria-haspopup="dialog">${icon('more', 22)}</button></div>`;
-  const reqs = inn.length ? `<section class="kcr-sec" aria-label="Friend requests">${secHead('Requests · ' + inn.length, `<button type="button" class="kcr-seeall" ${act('seg', { v: 'requests' })}>See all</button>`)}<div class="k-list">${inn.slice(0, 3).map(reqRow).join('')}</div></section>` : '';
-  if (!all.length) return add + reqs + empty('users', 'Your crew starts here', 'No crew yet. Add friends by @username or invite link.', `<div class="k4-stack">${btn('Add friend', 'add', { icon: 'plus' })}${ghost('Share my @username', 'shareuser', { icon: 'share' })}${ghost('Create invite link', 'invites', { icon: 'link' })}</div>`);
-  const q = cv.quiet;
-  const quiet = q ? `<section class="kcr-sec" aria-label="Missing from the crew">${secHead('Missing from the crew')}<div class="kcr-card kf-tint--rose"><div class="kcr-prow">${face(q.id, 40, q.name)}<span class="kcr-pt"><b>${esc(q.name)}</b><small>Quiet for ${q.days} days · last moved ${esc(q.lastDay)}</small></span><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="k2" data-k2="nudgeopen" data-uid="${esc(q.id)}" aria-label="Nudge ${esc(first(q.name))}">Nudge</button></div></div></section>` : '';
+  const reqs = inn.length ? `<section class="kcr-sec" aria-label="Friend requests">${secHead('Requests · ' + inn.length, `<button type="button" class="kcr-seeall" ${act('seg', { v: 'requests' })}>See all</button>`)}<div class="kcr-list">${inn.slice(0, 3).map(reqRowMono).join('')}</div></section>` : '';
+  if (!all.length) return reqs + empty('users', 'Your crew starts here', 'No crew yet. Add friends by @username or invite link.', `<div class="k4-stack">${btn('Add friends', 'add', { icon: 'user-plus' })}${ghost('Share my @username', 'shareuser', { icon: 'share' })}${ghost('Create invite link', 'invites', { icon: 'link' })}</div>`);
+  const qw = cv.quietWeek || [];
+  const qt = qw.length === 1 ? first(qw[0].name) + ' hasn’t moved this week' : qw.length + ' haven’t moved this week';
+  const quiet = qw.length ? `<div class="kcr-nudge"><span class="kcr-stack" aria-hidden="true">${qw.slice(0, 2).map(x => face(x.id, 28, x.name)).join('')}</span><span class="kcr-pt"><b>${esc(qt)}</b><small>A nudge is a friendly ping</small></span><button type="button" class="kf-pill kf-press kcr-nudgebtn" data-act="k2" data-k2="nudgeopen" data-uid="${esc(qw[0].id)}" aria-label="Nudge ${esc(first(qw[0].name))}">${icon('nudge', 18)}<span>Nudge</span></button></div>` : '';
+  const prow = (x, chev) => { const s_ = A().statusOf(x.p); return `<button type="button" class="kcr-row kf-press" ${act('friend', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="kcr-pt"><b>${esc(x.p.name)}</b><small>${esc(s_.text)}</small></span>${chev ? `<span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span>` : ''}</button>`; };
+  const active = cv.active.length && !st.all ? `<section class="kcr-sec" aria-label="Active today">${secHead('Active today')}<div class="kcr-list">${cv.active.slice(0, 5).map(x => prow(x, false)).join('')}</div></section>` : '';
   const qs = st.q.trim().toLowerCase();
-  const pool = st.all ? (qs ? all.filter(x => String((x.p && x.p.name) || '').toLowerCase().includes(qs) || String((x.p && x.p.username) || '').toLowerCase().includes(qs)) : all) : (cv.active.length ? cv.active : all).slice(0, 5);
-  const title = st.all ? 'All friends · ' + all.length : cv.active.length ? `Active today · ${cv.active.length} of ${all.length}` : 'Your crew · ' + all.length;
-  const more = st.all ? `<button type="button" class="kcr-seeall" ${act('crewall', { v: '0' })}>Show less</button>` : (all.length > pool.length ? `<button type="button" class="kcr-seeall" ${act('crewall', { v: '1' })}>See all</button>` : '');
-  const prow = x => { const s_ = A().statusOf(x.p); return `<button type="button" class="kcr-prow kf-press" ${act('friend', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="kcr-pt"><b>${esc(x.p.name)}</b><small>${esc(s_.text)}</small></span>${s_.on ? '<span class="kcr-dot" aria-label="Moved today"></span>' : ''}</button>`; };
-  const search = st.all && all.length > 12 ? `<div class="k-field"><label class="k-label k-sr" for="kcsearch">Search your crew</label><input class="k-input" id="kcsearch" type="search" data-kcin="q" value="${esc(st.q)}" placeholder="Search your crew" autocomplete="off" autocapitalize="off"></div>` : '';
-  const list = `<section class="kcr-sec" aria-label="${esc(title)}">${secHead(title, more)}${search}${pool.length ? `<div class="kcr-card">${pool.map(prow).join('')}</div>` : `<p class="k-help" role="status">No one in your crew matches “${esc(st.q.trim())}”.</p>`}</section>`;
+  const rest = st.all ? all : all.filter(x => !cv.active.includes(x));
+  const pool = st.all ? (qs ? all.filter(x => String((x.p && x.p.name) || '').toLowerCase().includes(qs) || String((x.p && x.p.username) || '').toLowerCase().includes(qs)) : all) : rest.slice(0, 5);
+  const more = st.all ? `<button type="button" class="kcr-seeall" ${act('crewall', { v: '0' })}>Done</button>` : `<button type="button" class="kcr-seeall" ${act('crewall', { v: '1' })}>Search</button>`;
+  const search = st.all ? `<div class="kf-searchfield">${icon('search', 18)}<label class="k-sr" for="kcsearch">Search your crew</label><input class="k-input" id="kcsearch" type="search" data-kcin="q" value="${esc(st.q)}" placeholder="Search your crew" autocomplete="off" autocapitalize="off"></div>` : '';
+  const list = `<section class="kcr-sec" aria-label="Your crew">${secHead('Your crew · ' + all.length, more)}${search}${pool.length ? `<div class="kcr-list">${pool.map(x => prow(x, true)).join('')}</div>` : `<p class="k-help" role="status">${qs ? `No one in your crew matches “${esc(st.q.trim())}”.` : 'Everyone moved today.'}</p>`}${!st.all && rest.length > pool.length ? `<button type="button" class="kcr-morelink" ${act('crewall', { v: '1' })}>See all ${all.length}</button>` : ''}</section>`;
   const bd = C.birthdaysSoon(all.map(x => x.id), SO().pubs, today(), 14);
-  const extra = bd.length ? `<div class="k-list kcr-more">${navRow('calendar', bd[0].days === 0 ? 'Birthday today: ' + first(nm(bd[0].id)) : 'Birthdays coming up', bd.length + ' in the next 14 days', 'bdays')}</div>` : '';
-  return add + reqs + quiet + list + extra;
+  const extra = bd.length ? `<div class="kcr-list kcr-more">${navRow('calendar', bd[0].days === 0 ? 'Birthday today: ' + first(nm(bd[0].id)) : 'Birthdays coming up', bd.length + ' in the next 14 days', 'bdays')}</div>` : '';
+  return reqs + quiet + active + list + extra;
 }
 // Crew ⋯ menu: the links that used to sit under the list (owner: keep the page clean).
 REG.clicks.crewmore = () => openSheet({ t: 'crewmore' });
@@ -167,11 +176,14 @@ REG.clicks.add = () => { st.f.uname = ''; st.lk = { state: 'idle' }; push({ p: '
 REG.views.add = () => {
   const lk = st.lk, un = S().username;
   const msg = { bad: 'Usernames are 3 to 20 letters, numbers or _.', notfound: 'No one has @' + (lk.name || '') + '. Check the spelling.', self: 'That’s your own @username.', offline: 'Needs internet to search.', error: 'Couldn’t reach that account. Try again.', limit: SEND_MSG.limit }[lk.state];
-  return page('Add a friend', `<form data-kcform="lookup" class="k-form" novalidate>
-      <div class="k-field"><label class="k-label" for="kcun">Friend’s @username</label><span class="k4-at"><span aria-hidden="true">@</span><input class="k-input" id="kcun" data-kcin="uname" maxlength="20" autocapitalize="off" autocomplete="off" autocorrect="off" value="${esc(st.f.uname || '')}" aria-describedby="kcun-h"></span><span class="k-help" id="kcun-h">Ask your friend for their @username.</span></div>
-      ${msg ? err(msg) : ''}<button type="submit" class="k-btn k-btn--primary"${lk.state === 'searching' ? ' disabled' : ''}>${lk.state === 'searching' ? 'Searching…' : 'Find'}</button></form>
+  const well = n => `<span class="kf-well" aria-hidden="true">${icon(n, 20)}</span>`;
+  const row = (n, t, sub, k, extra) => `<button type="button" class="kcr-row kf-press" ${act(k)}>${well(n)}<span class="kcr-pt"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>`;
+  return page('Add friends', `<form data-kcform="lookup" class="k-form kcr-addform" role="search" novalidate>
+      <div class="kf-searchfield">${icon('search', 18)}<label class="k-sr" for="kcun">Friend’s @username</label><input class="k-input" id="kcun" type="search" enterkeyhint="search" data-kcin="uname" maxlength="21" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="@username" value="${esc(st.f.uname || '')}" aria-describedby="kcun-h"></div>
+      <span class="k-sr" id="kcun-h">Type your friend’s @username, then search.</span>
+      ${msg ? err(msg) : ''}${lk.state === 'searching' ? '<p class="k-help" role="status">Searching…</p>' : ''}<button type="submit" class="k-sr">Find</button></form>
     ${lk.state === 'found' ? personCard(lk.uid, lk.pub) : ''}
-    <div class="k-list k4-more">${un ? `<button type="button" class="k-row is-link" ${act('shareuser')}>${icon('share', 22)}<span class="k-row-main">Share my @username<small>@${esc(un)}</small></span></button>` : ''}${navRow('link', 'Create invite link', 'Expires; you approve every request', 'invites')}${navRow('qr', 'My code', 'Show a QR code', 'mycode')}</div>`);
+    <div class="kcr-list">${un ? row('share', 'Share my @' + esc(un), '', 'shareuser') : ''}${row('qr', 'My code', 'Friends scan to add you', 'mycode')}${row('send', 'Invite link', 'You approve every request', 'invites')}</div>`);
 };
 REG.views.add.after = () => { if (!st.f.uname && !st.sheet) { const i = document.getElementById('kcun'); if (i && document.activeElement === document.body) i.focus(); } };
 REG.submits.lookup = async () => {

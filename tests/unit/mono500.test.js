@@ -81,3 +81,57 @@ test('Create sheet tiles and the + use the press scale; reduced motion keeps eve
   assert.ok(css.includes('html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}'));
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*\{animation-duration:100ms!important;transition-duration:100ms!important;animation-iteration-count:1!important\}\}/);
 });
+
+test('Welcome (Figma 1.2): one screen with the hero photo, Lap mark, the line and two small buttons', async () => {
+  const A = await import('../../src/ui4/auth.js');
+  const h = A.welcomeHTML();
+  assert.ok(h.includes('src="img/welcome-hero.jpg" alt=""'), 'hero photo is decorative');
+  assert.ok(h.includes('class="kf-mark"') && h.includes('>Move with your people.</h1>') && h.includes('Log runs, lifts and meals. Your crew cheers you on.'));
+  assert.match(h, /data-k4="wgo" data-mode="signup">Create account</);
+  assert.match(h, /data-k4="wgo" data-mode="signin">Log in</);
+  assert.ok(!h.includes('aria-roledescription="slide"'), 'no more three-slide carousel');
+  assert.ok(h.includes('data-doc="privacy"'), 'legal links stay reachable');
+  const sw = read('sw.js');
+  assert.ok(sw.includes("'img/welcome-hero.jpg'"), 'hero is cached for offline start');
+});
+
+test('Splash is the Lap lockup animation with a static fallback for reduced motion', () => {
+  const idx = read('index.html'), css = read('mono.css');
+  assert.ok(idx.includes('<div class="kf-splash" aria-hidden="true"><svg class="kf-splash-mark"') && idx.includes('class="kf-splash-word"'));
+  assert.ok(!idx.includes('<span>k</span><span>i</span>'), 'old letter-by-letter splash is gone');
+  assert.ok(css.includes('@keyframes kf-lap-turn') && css.includes('@keyframes kf-lap-word'));
+  assert.ok(css.includes('.kf-splash-mark,.kf-splash-mark .kf-mark-dot,.kf-splash-word{animation:none!important'));
+});
+
+test('Step header reads "1 of 4" like Figma 1.3, with "Step" kept for screen readers', async () => {
+  const F = await import('../../src/ui4/core/forms.js');
+  const h = F.stepHeader(1, 4, 'Sign up progress', 'toauth');
+  assert.ok(h.includes('<span class="k-stepno"><span class="sr">Step </span>1 of 4</span>'));
+  assert.ok(h.includes('aria-valuetext="Step 1 of 4"'));
+});
+
+test('Club · Crew (Figma 6.1): requests with Decline and Accept, the weekly nudge card, flat rows', async () => {
+  const C = await import('../../src/ui4/crew.js');
+  const rows = [
+    { id: 'a', p: { name: 'Rohan Mehta', on: true, lastActive: '2026-12-04' } },
+    { id: 'b', p: { name: 'Arjun Verma', lastActive: '2026-11-26' } },
+    { id: 'c', p: { name: 'Kabir Singh', lastActive: '2026-12-02' } },
+    { id: 'd', p: { name: 'Dev Shah', lastActive: '2026-11-20' } }];
+  const v = C.crewView(rows, p => !!p.on, '2026-12-04');
+  assert.deepEqual(v.quietWeek.map(x => x.id), ['d', 'b'], 'quiet 7 to 30 days, longest first; 2 days quiet is not counted');
+  assert.equal(v.quiet.id, 'd', 'the single quietest friend is unchanged');
+  const src = read('ui4/p4.js');
+  assert.ok(src.includes("haven’t moved this week") && src.includes('A nudge is a friendly ping'));
+  assert.ok(src.includes(">Decline</button><button") && src.includes("aria-label=\"Add friends\""));
+  assert.ok(!src.includes('Add by @username'), 'the add row moved to the top bar icon');
+  assert.ok(src.includes("page('Add friends'") && src.includes('placeholder="@username"') && src.includes('Friends scan to add you'));
+});
+
+test('Chats (Figma 9.1): pencil starts a message, search box, filter chips, rows with a blue unread mark', () => {
+  const p4 = read('ui4/p4.js'), m = read('ui4/p4m.js');
+  assert.ok(p4.includes("A().tabHead('Chats', ''") && p4.includes('aria-label="New message"') && p4.includes("icon('edit', 24)"));
+  assert.ok(m.includes('placeholder="Search"') && m.includes('class="k-chips kch-chips"'));
+  assert.ok(m.includes('class="k4-unread" role="img" aria-label="Unread"'));
+  assert.ok(!m.includes("small('Coming up', 'coming'"), 'the button row is gone from the list');
+  assert.ok(m.includes("'Coming up', 'Plans and events you’re in', 'coming'"), 'Coming up stays reachable from New message');
+});
