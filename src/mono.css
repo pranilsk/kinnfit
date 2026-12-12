@@ -904,3 +904,4 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 /* ---------- 56 · v5.0.1 (owner): post photos are square everywhere; stories fill the screen ---------- */
 .kf-npform .winphoto:not(.nophoto) .winphotoimg{width:120px!important;height:120px!important;aspect-ratio:1/1!important;object-fit:cover}
 .k-sv-photo{width:100%!important;height:100%!important;object-fit:cover!important}
+.kf-post .k-postphoto{background:var(--kf-skeleton)!important} /* v5.0.1: a photo still decoding shows the skeleton colour, not a blank or half-drawn box */

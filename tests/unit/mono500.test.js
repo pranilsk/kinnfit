@@ -392,3 +392,17 @@ test('v5.0.1 (owner): post photos are saved and shown square; stories are saved 
   assert.ok(!css.includes('aspect-ratio:390/250'), 'no more half-height strip');
   assert.ok(css.includes('.k-sv-photo{width:100%!important;height:100%!important;object-fit:cover!important}'), 'story fills the viewer');
 });
+
+test('v5.0.1 (owner): opening the app keeps the skeleton until the feed and its first photos are ready', async () => {
+  const p2 = read('ui4/p2.js');
+  assert.ok(p2.includes('Date.now()-t0<FEED_SHOW_MAX) return;'), 'no half-filled feed after 0.7 s any more');
+  assert.ok(p2.includes('saveCache(); if(!so.feedLoaded) await warmPhotos(so.feed);'), 'photos are decoded before the feed shows');
+  const P2src = p2.match(/export function warmPhotos\(rows,o=\{\}\)\{[\s\S]*?\n\}/)[0];
+  const warmPhotos = new Function('PHOTO_WARM_MAX', 'PHOTO_WARM_N', 'photoSrc', 'return ' + P2src.replace('export ', ''))(2500, 4, s => s);
+  let decoded = 0; class Img { decode() { decoded++; return Promise.resolve(); } }
+  const ph = 'data:image/jpeg;base64,AAAA';
+  await warmPhotos([{ photo: ph }, { text: 'words' }, { photo: ph }, { photo: ph }, { photo: ph }, { photo: ph }], { Image: Img });
+  assert.equal(decoded, 4, 'only the first 4 photos are waited for');
+  class Slow { decode() { return new Promise(() => {}); } }
+  const t = Date.now(); await warmPhotos([{ photo: ph }], { Image: Slow, wait: 50 }); assert.ok(Date.now() - t < 1000, 'a photo that never decodes does not hold the feed');
+});

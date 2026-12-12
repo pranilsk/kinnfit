@@ -9,7 +9,7 @@ import * as DS from './discover.js'; // v4.5.0: Discover posts from public accou
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
-import {pic as photoPic} from './core/photo.js'; // named photoPic here: the post grid already has a local "pic"
+import {pic as photoPic, photoSrc} from './core/photo.js'; // named photoPic here: the post grid already has a local "pic"
 
 let A=null;
 export function init(api){ A=api; try{ window.addEventListener('pagehide',flushPending); document.addEventListener('keydown',onKey); document.addEventListener('focusin',onFocus); document.addEventListener('focusout',onFocus); document.addEventListener('pointerup',onPostTap,{passive:true});}catch(e){} }
@@ -94,6 +94,16 @@ export const feedLoading=()=>!!feedBusy;
 // from this phone's saved copy used to leave that friend out of the feed with no error and no second try. Now each read has a
 // time limit, a friend who couldn't be read keeps the posts already shown, and the load tries again by itself.
 export const FEED_WAIT=12000, FEED_RETRY=[4000,15000,60000,180000];
+// v5.0.1 (owner): opening the app shows the skeleton until the feed is ready, never a half-filled feed. A slow friend
+// holds it at most FEED_SHOW_MAX; the photos of the first posts are decoded first (at most PHOTO_WARM_MAX).
+export const FEED_SHOW_MAX=5000, PHOTO_WARM_MAX=2500, PHOTO_WARM_N=4;
+export function warmPhotos(rows,o={}){
+  const list=(rows||[]).filter(e=>typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/').slice(0,PHOTO_WARM_N);
+  const Img=o.Image||globalThis.Image; if(!list.length||!Img) return Promise.resolve(); // nothing to wait for
+  const wait=o.wait||PHOTO_WARM_MAX, src=o.src||photoSrc;
+  const one=e=>{ try{ const i=new Img(); i.src=src(e.photo); return i.decode?i.decode().catch(()=>{}):Promise.resolve(); }catch(er){ return Promise.resolve(); } };
+  return Promise.race([Promise.all(list.map(one)), new Promise(r=>setTimeout(r,wait))]);
+}
 const within=(p,ms)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('timeout')),ms);p.then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});
 let feedRetryT=null, feedTries=0, feedOkAt=0;
 function retryFeedSoon(){
@@ -122,7 +132,9 @@ async function loadFeedNow(force){
   const mine=()=>U()&&U().uid===me&&SO()===so; // still the same account
   const draw=A.renderSoon||A.render; // speed 1.4: one redraw per frame
   // Don't wait for the slowest friend: while no crew post is on screen, show the ones that have arrived.
-  const early=setInterval(()=>{ if(!mine()){clearInterval(early);return;} if(hasCrew(so.feed)&&so.feedLoaded) return; const rows=merged(); if(hasCrew(rows)){ so.feed=rows; so.feedLoaded=true; K().feedErr=false; draw(); } },700);
+  // v5.0.1: only after FEED_SHOW_MAX, and with the first photos ready, so a slow friend never leaves the skeleton up for long.
+  const t0=Date.now(); let warming=false;
+  const early=setInterval(()=>{ if(!mine()){clearInterval(early);return;} if(warming||(hasCrew(so.feed)&&so.feedLoaded)||Date.now()-t0<FEED_SHOW_MAX) return; const rows=merged(); if(hasCrew(rows)){ warming=true; warmPhotos(rows).then(()=>{ if(!mine()||so.feedLoaded) return; so.feed=rows; so.feedLoaded=true; K().feedErr=false; draw(); }); } },700);
   await Promise.all(ids.map(async id=>{
     const one=async aud=>{ const rows=await within(listEvents(id,aud,0),FEED_WAIT); if(rows.fromCache&&online()) throw Object.assign(new Error('saved copy'),{rows}); return rows; };
     const reads=id===me?[one(null)]:[one('crew'),within(amInClose(id),FEED_WAIT).then(y=>y?one('close'):[])];
@@ -135,7 +147,7 @@ async function loadFeedNow(force){
   k.feedErr=bad>0&&online()&&!so.feed.length; // v4.5.1: its own flag; k.err is the comment box's, and a comment error used to hide the whole feed
   k.feedPart=bad>0&&online()&&crew&&!hasCrew(so.feed); // my posts loaded but nobody else's did: say so
   if(bad){ feedAt=0; retryFeedSoon(); } else { feedTries=0; feedOkAt=Date.now(); A.ls.set('kinn-feedat-'+me,String(Date.now())); }
-  saveCache(); so.feedLoaded=true; draw(); A.loadMyEvents(); dropOldStories();
+  saveCache(); if(!so.feedLoaded) await warmPhotos(so.feed); if(!mine()) return; so.feedLoaded=true; draw(); A.loadMyEvents(); dropOldStories();
 }
 // A story lasts 24 hours: after that the phone that posted it deletes it (the viewers already stop showing it).
 export const isStory=e=>!!e&&e.kind==='story';
