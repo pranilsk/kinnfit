@@ -58,7 +58,7 @@ function seed() {
   put('public/' + ME, {name: 'Load Tester', code: 'LOADTEST', username: 'loadtester', lastActive: dayKey(now0), streak: 12, weekMin: 240, private: false});
   for (let d = 0; d < 2000; d++) { const a = N_FRIENDS + 1 + Math.floor(rnd() * (N_USERS - N_FRIENDS - 1)); put(`discover/${uid(a)}_d${d}`, {by: uid(a), name: nameOf(a), kind: pick(['win', 'run', 'workout', 'photo']), text: 'Discover post ' + d, at: now0 - d * 6e5, exp: now0 + 20 * DAY, hide: false, ...(d % 3 === 0 && PHOTO ? {photo: PHOTO} : {})}); }
   for (let n = 0; n < 300; n++) put(`notifs/${ME}/items/n${n}`, {kind: pick(['reaction', 'comment', 'accepted']), from: friends[n % friends.length], name: nameOf(1 + n % N_FRIENDS), emoji: '🔥', text: 'Leg day done', ref: 'e1', at: now0 - n * 36e5, read: n > 20});
-  for (let r = 0; r < 40; r++) { const f = uid(N_FRIENDS + 1 + r); put(`requests/${f}_${ME}`, {from: f, to: ME, name: nameOf(N_FRIENDS + 1 + r), at: now0 - r * 36e5}); }
+  for (let r = 0; r < 40; r++) { const f = uid(N_FRIENDS + 1 + r); put(`requests/${f}_${ME}`, {from: f, to: ME, fromName: nameOf(N_FRIENDS + 1 + r), toName: "Load Tester", at: now0 - r * 36e5}); }
   for (let c = 0; c < 60; c++) {
     const f = friends[c], id = c < 50 ? [ME, f].sort().join('_') : 'g' + c, members = c < 50 ? [ME, f].sort() : [ME].concat(friends.slice(c, c + 8));
     put('chats/' + id, {type: c < 50 ? 'dm' : 'group', name: c < 50 ? '' : 'Group ' + c, members, admins: c < 50 ? [] : [ME], lastText: 'See you at 6?', lastAt: now0 - c * 36e5, lastBy: f, names: {[f]: nameOf(c + 1)}});

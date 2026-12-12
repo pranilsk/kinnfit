@@ -46,7 +46,7 @@ export function postHTML(c, p, o = {}) {
     ${p.hide === true ? banner('warn', 'flag', 'Hidden after 3 reports while KinnFit reviews it.' + (mine ? ' Only you and the admins can see it.' : '')) : ''}
     ${p.photo ? `<img class="k-postphoto" src="${pic(p.photo)}" alt="Photo shared by ${esc(p.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">` : ''}
     ${kind}${p.text ? `<p class="k-posttext kc-text">${esc(mine ? p.text : A().maskBad(p.text))}</p>` : ''}
-    <div class="k-postfoot"><button type="button" class="k-react" ${act('kcclap', { id: c.id, pid: p.id })} aria-pressed="${did}" aria-label="${did ? 'Take back your clap' : 'Clap for this'}${up.length ? ', ' + up.length : ''}"${online() && p.hide !== true ? '' : ' disabled'}><span class="k-reactemoji" aria-hidden="true">👏</span>${up.length ? `<b>${up.length}</b>` : ''}</button></div></article>`;
+    <div class="k-postfoot"><button type="button" class="k-react" ${act('kcclap', { id: c.id, pid: p.id })} aria-pressed="${did}" aria-label="${did ? 'Take back your clap' : 'Clap for this'}${up.length ? ', ' + up.length : ''}"${online() && p.hide !== true ? '' : ' disabled'}>${icon('cheer', 18)}${up.length ? `<b>${up.length}</b>` : ''}</button></div></article>`;
 }
 export function feedHTML(c) {
   const f = ks.posts[c.id]; if (!f) { loadPosts(c.id); return '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>'; }
@@ -162,6 +162,8 @@ REG.commRow = () => {
   if (known && online() && Date.now() - rowAt > 300000) { rowAt = Date.now(); Promise.resolve().then(() => loadNear(false)); }
   const l = known ? nearClubs().slice(0, 8) : [];
   const go = `<button type="button" class="kl-seeall" data-act="tab" data-tab="clubs">${l.length ? 'See all' : 'Find one near you'}</button>`;
+  // v5.0.1: while the first list loads, show placeholder cards, not the empty state.
+  if (!l.length && known && online() && (ks.loading || !ks.nearAt)) return `<section class="k-sugg kf-csugg" aria-label="Communities near you" aria-busy="true"><div class="kcr-sechead"><h2>Communities near you</h2></div><ul class="k-sugg-row" role="list">${[0, 1, 2].map(() => `<li class="kf-ccard kf-ccard--skel" aria-hidden="true"><span class="k-skel kf-ccard-skelpic"></span><span class="k-skel kf-ccard-skelline"></span></li>`).join('')}</ul><span class="k-sr">Loading communities</span></section>`;
   if (!l.length) return `<section class="k-sugg kf-csugg" aria-label="Communities"><div class="kcr-sechead"><h2>Communities near you</h2></div><p class="k-help">Run clubs, gym groups and walks in your area. No phone numbers needed.</p>${go}</section>`;
   // v5.0 Monochrome (Figma 3.2): "Communities near you · See all", then wide cards with a picture area, the name and members.
   return `<section class="k-sugg kf-csugg" aria-label="Communities near you"><div class="kcr-sechead"><h2>Communities near you</h2>${go}</div><ul class="k-sugg-row" role="list">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<li class="kf-ccard"><button type="button" class="kf-ccard-btn kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}"><span class="kf-ccard-art" aria-hidden="true">${i3d(a[0], 44)}</span><span class="kf-ccard-txt"><b>${esc(c.name)}</b><small>${c.n} ${c.n === 1 ? 'member' : 'members'} · ${esc(K.kmAbout(c.km))}</small></span></button></li>`; }).join('')}</ul></section>`;

@@ -95,7 +95,7 @@ export function homeHeaderHTML(o){
 // Stories row: your story first (with +), then friends with an unseen (coloured) or seen (grey) ring.
 export function storiesBarHTML(o){
   const mine=o.mine, ring=(cls,face)=>`<span class="k-ring ${cls}">${face}</span>`;
-  const you=`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="${mine?'storyopen':'storycam'}" data-uid="${esc(o.myUid)}" aria-label="${mine?'Your story':'Add to your story'}">${ring(mine?'is-seen is-mine':'is-add',o.face(o.myUid,o.myName,true))}</button><button type="button" class="k-story-plus" data-act="k2" data-k2="storycam" aria-label="Add to your story">${icon('plus',16)}</button><span class="k-story-name">You</span></div>`;
+  const you=`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="${mine?'storyopen':'storycam'}" data-uid="${esc(o.myUid)}" aria-label="${mine?'Your story':'Add to your story'}">${ring(mine?'is-seen is-mine':'is-add',o.face(o.myUid,o.myName,true))}</button><button type="button" class="k-story-plus" data-act="k2" data-k2="storycam" aria-label="Add to your story">${icon('plus',16)}</button><span class="k-story-name">Your day</span></div>`;
   const rest=o.items.map(x=>`<div class="k-story"><button type="button" class="k-story-btn" data-act="k2" data-k2="storyopen" data-uid="${esc(x.uid)}" aria-label="${esc(x.name)}’s story, ${x.unseen?'new':'seen'}">${ring(x.unseen?'is-new':'is-seen',o.face(x.uid,x.name,false))}</button><span class="k-story-name">${esc(String(x.name).split(' ')[0])}</span></div>`).join('');
   return `${o.eyebrow?`<p class="kf-eyebrow kf-kin-eyebrow">${esc(o.eyebrow)}</p>`:''}<section class="k-stories" aria-label="Stories">${you}${rest}</section>`;
 }
@@ -220,7 +220,7 @@ export function feedCardHTML(ev,o){
   const id=`data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"`;
   return `<article class="k-post kf-post" ${mine?'':`data-evu="${esc(ev.uid)}" data-evid="${esc(ev.id)}"`} data-fire-u="${esc(ev.uid)}" data-fire-id="${esc(ev.id)}" aria-label="${esc(ev.name==='You'?'Your':ev.name+'’s')} post">
     <header class="k-posthead">${mine?o.face(ev.uid,ev.name):`<button type="button" class="k-facebtn" data-act="friend" data-uid="${esc(ev.uid)}" aria-label="${esc(ev.name)}’s profile">${o.face(ev.uid,ev.name)}</button>`}
-      <span class="k-postwho"><b>${esc(mine?'You':ev.name)}</b><span class="k-postmeta">${k!=='photo'?esc(KIND_LABEL[k]||'Post')+' · ':''}${esc(o.when(ev.at))} · ${audBadge(a)}</span></span>
+      <span class="k-postwho"><b>${esc(mine?'You':ev.name)}</b><span class="k-postmeta">${k!=='photo'&&!(k==='win'&&!ev.win)?esc(KIND_LABEL[k]||'Post')+' · ':''}${esc(o.when(ev.at))} · ${audBadge(a)}</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="menu" ${id} aria-label="More options for this post" aria-haspopup="dialog">${icon('more',22)}</button></header>
     ${mine&&ev.hide===true?`<p class="k-banner k-banner--warn k-dreview">${icon('flag',18)}<span>Hidden while it’s being reviewed after reports. Only you can see it.</span></p>`:''}
     ${body(ev)}

@@ -2301,7 +2301,9 @@ function bindLayerForms(){
   if(view.sheet&&view.sheet.type==='avcrop'){ initCrop(); }
   const wf=$('#winform'); if(wf&&!wf._kb){wf._kb=1;wf.addEventListener('submit',async e=>{e.preventDefault();readWinForm();const s=view.sheet,t=s.wtype||'',err=$('#winerr');
     const hasPhoto=typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/', note=(s.note||'').trim().slice(0,80), ach=s.showAch&&t;
-    if(!hasPhoto&&!ach){ err.textContent='Add a photo, or add an achievement.'; return; }
+    // v5.0.1 (Figma 4.4): the photo is optional; words alone make a post. A story still needs a photo.
+    if(!hasPhoto&&!ach&&!note){ err.textContent='Write something, or add a photo or an achievement.'; return; }
+    if(!hasPhoto&&!ach&&s.story&&s.post!==false){ err.textContent='A story needs a photo. Turn off Story to post words only.'; return; }
     // The caption keeps its text when a word is filtered (inline message, nothing is cleared).
     if(note&&hasBadWords(note)){ err.textContent=BAD_MSG; const wn=$('#wnote'); if(wn){wn.setAttribute('aria-invalid','true');wn.focus();} return; }
     if(busy.has('win'))return; busy.add('win'); setTimeout(()=>busy.delete('win'),14000);
@@ -2346,8 +2348,8 @@ function bindLayerForms(){
       // photo-only story (optional caption)
       // "Save without posting" on a photo keeps it on your profile with the audience Only me.
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
-      if(saveOnly&&!online){err.textContent='A photo needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
-      const r=await P2.publishEvent('win-'+id,P2.asStory(P2.photoEvent(note,s.photo,aud),!!s.story&&!saveOnly),{city:!!s.pubCity&&!s.story});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
+      if(saveOnly&&!online){err.textContent=(hasPhoto?'A photo':'A post')+' needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
+      const r=await P2.publishEvent('win-'+id,P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto),{city:!!s.pubCity&&!s.story});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
       busy.delete('win');view.sheet=null;renderLayer();render();
       if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
     }});}

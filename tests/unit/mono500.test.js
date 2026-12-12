@@ -335,3 +335,46 @@ test('v5.0.1: fixes from the full app test', () => {
   assert.ok(feed.includes('aria-label="Find friends" data-act="kc" data-kc="add"'), 'Kin search opens Add friends');
   assert.ok(feed.includes("if(!parts.length) return '';"), 'no bare "Comment" line under posts');
 });
+
+test('v5.0.1: a words-only post is allowed (Figma 4.4: photo optional) and has no photo key', () => {
+  const app = read('app.js'), p2 = read('ui4/p2.js'), feed = read('ui4/feed.js');
+  assert.ok(!app.includes("if(!hasPhoto&&!ach){ err.textContent='Add a photo, or add an achievement.'"), 'no longer refuses words alone');
+  assert.ok(app.includes("if(!hasPhoto&&!ach&&!note){ err.textContent='Write something, or add a photo or an achievement.'"), 'an empty post is still refused');
+  assert.ok(app.includes('A story needs a photo.'), 'a story still needs a photo');
+  assert.match(p2, /export function textEvent\(note,aud\)\{ return \{kind:'win',text:String\(note\|\|''\)\.slice\(0,116\),aud:/);
+  assert.ok(!/export function textEvent[^\n]*photo/.test(p2), 'no photo key, so the rules (photo optional) accept it');
+  assert.ok(feed.includes("k!=='photo'&&!(k==='win'&&!ev.win)"), 'a words-only post is not labelled Win');
+});
+
+test('v5.0.1: Settings > Notifications opens the full page, and Back returns to Settings', () => {
+  const set = read('ui4/settings.js'), p6a = read('ui4/p6a.js');
+  assert.ok(set.includes(`setRow('kc','bell','Notifications','',c.pushOn?'On':'Off',' data-kc="alsetfromset"')`));
+  assert.ok(p6a.includes('REG.clicks.alsetfromset') && p6a.includes("REG.leaves.alset = t => { if (t && t.fromSet)"));
+});
+
+test('v5.0.1: Add friends finds crew by name and shows People you may know; Discover shows loading cards', () => {
+  const p4 = read('ui4/p4.js'), p2 = read('ui4/p2.js'), p8c = read('ui4/p8c.js');
+  assert.ok(p4.includes('export function friendMatches(q)') && p4.includes('aria-label="In your crew"'));
+  assert.ok(p4.includes("${REG.pymk ? REG.pymk() : ''}") && p2.includes('REG.pymk=()=>'));
+  assert.ok(p8c.includes('(ks.loading || !ks.nearAt)) return') && p8c.includes('kf-ccard--skel'));
+});
+
+test('v5.0.1: Active today says what a friend did; requests show mutual friends', async () => {
+  const C = await import('../../src/ui4/crew.js');
+  const now = new Date(2026, 11, 12, 18, 0).getTime(), at = new Date(2026, 11, 12, 7, 42).getTime();
+  assert.equal(C.todayLine({ at, win: { type: 'run', dist: 5.2 } }, now), 'Ran 5.2 km · 7:42 am');
+  assert.equal(C.todayLine({ at: { seconds: at / 1000 }, win: { type: 'gym' } }, now), 'Strength workout · 7:42 am');
+  assert.equal(C.todayLine({ at: at - 864e5, win: { type: 'run', dist: 5 } }, now), '', 'yesterday is not today');
+  assert.equal(C.todayLine({ at, text: 'hello' }, now), '', 'a words-only post says nothing about moving');
+  assert.equal(C.mutualN({ private: false, pals: ['a', 'b', 'c'] }, ['a', 'c', 'x']), 2);
+  assert.equal(C.mutualN({ private: true, pals: ['a'] }, ['a']), 0, 'a private card shares no friends');
+});
+
+test('v5.0.1: smaller Figma fixes', () => {
+  const css = read('mono.css'), feed = read('ui4/feed.js'), p6 = read('ui4/p6.js'), p5 = read('ui4/p5.js'), p8c = read('ui4/p8c.js');
+  assert.ok(feed.includes('<span class="k-story-name">Your day</span>'), 'your story is "Your day"');
+  assert.ok(p6.includes('<p class="kf-card-eyebrow">Monthly report</p>') && css.includes('.kf-replines li::marker{content:none}'));
+  assert.ok(p5.includes("String(c.label || 'Pick an area').split(',')[0]"), 'area chip shows the area only');
+  assert.ok(!p8c.includes('👏') && p8c.includes("icon('cheer', 18)"), 'community clap is an icon, not an emoji');
+  assert.ok(css.includes('.kf-well{background:var(--kf-surface-3)!important}'));
+});

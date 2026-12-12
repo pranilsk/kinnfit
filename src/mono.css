@@ -885,3 +885,19 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .switch[aria-checked="true"] span{background:var(--kf-ink)!important}
 .kl-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
 .kl-actions .k-btn{white-space:nowrap;padding:0 10px!important;font-size:14px!important;min-width:0}
+/* ---------- 54 · v5.0.1: Discover loading cards, nudge text ---------- */
+.kf-ccard--skel{display:flex;flex-direction:column;gap:10px}
+.kf-ccard-skelpic{display:block;height:120px;border-radius:16px}
+.kf-ccard-skelline{display:block;height:14px;width:60%;border-radius:7px}
+.kcr-nudge .kcr-pt{min-width:0;flex:1}.kcr-nudge .kcr-pt small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;display:block}
+.kf-well{background:var(--kf-surface-3)!important} /* v5.0.1: Figma icon wells read as circles (#1F2024 on #08080A) */
+.kl-seeall:not(.kf-csugg .kl-seeall){display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:8px;border:1px solid var(--kf-line)!important;border-radius:999px!important;background:transparent!important;color:var(--kf-text)!important;font:500 14px/20px var(--kf-font-body)!important}
+.kc-ringbtn{width:72px!important}.kc-ringbtn>span:last-child{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-align:center;overflow:hidden}
+/* ---------- 55 · v5.0.1: Monthly report card in the Monochrome card style ---------- */
+.kf-reportcard{border-radius:20px!important;background:var(--kf-surface-1)!important;border:1px solid var(--kf-line)!important;padding:16px!important}
+.kf-reportcard .kf-card-eyebrow{text-transform:none!important;letter-spacing:0!important;font:400 13px/18px var(--kf-font-body)!important;color:var(--kf-text-2)!important;margin:0 0 2px!important}
+.kf-reportcard .t-title3{font:600 17px/22px var(--kf-font-body)!important;color:var(--kf-text)!important}
+.kf-replines{list-style:none!important;padding:0!important;margin:8px 0 12px!important}
+.kf-replines li{padding:10px 0;border-top:1px solid var(--kf-line);font:400 14px/20px var(--kf-font-body);color:var(--kf-text)}
+.kf-replines li::marker{content:none}
+.kf-reportcard .k-btn--primary{background:transparent!important;color:var(--kf-text)!important;border:1px solid var(--kf-line-strong)!important;min-height:44px}

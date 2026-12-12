@@ -87,7 +87,7 @@ REG.sheets.clfilters = () => {
   const f = cs.f;
   // v5.0 Monochrome (Figma 6.5): Show on top; Area row, distance, Activity, When, then Reset.
   const c = cs.center || {}, n = X.discoverRows().length + P8.nearClubs().length;
-  return sheet('Filters', `<button type="button" class="kcr-row kf-press kl-farea" ${act('clarea')} aria-haspopup="dialog"><span class="kf-well" aria-hidden="true">${icon('map-pin', 20)}</span><span class="kcr-pt"><b>${esc(c.gps ? 'Near me' : c.label || 'Pick an area')}</b><small>Within ${f.maxKm} km</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>
+  return sheet('Filters', `<button type="button" class="kcr-row kf-press kl-farea" ${act('clarea')} aria-haspopup="dialog"><span class="kf-well" aria-hidden="true">${icon('map-pin', 20)}</span><span class="kcr-pt"><b>${esc(c.gps ? 'Near me' : String(c.label || 'Pick an area').split(',')[0])}</b><small>Within ${f.maxKm} km</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>
     <h3 class="kl-fh">Distance</h3><div class="k-chips kl-wrap" role="group" aria-label="Distance">${K.DISTANCES.map(d => chip('Within ' + d + ' km', 'cldist', f.maxKm === d, { v: d })).join('')}</div>
     <h3 class="kl-fh">Activity</h3><div class="k-chips kl-wrap" role="group" aria-label="Activity">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>
     <h3 class="kl-fh">When</h3><div class="k-chips kl-wrap" role="group" aria-label="When">${K.WHENS.map(w => chip(w[1], 'clwhen', f.when === w[0], { v: w[0] })).join('')}</div>

@@ -191,3 +191,14 @@ export function crewView(rows, on, todayKey) {
   quietWeek.sort((a, b) => b.days - a.days);
   return { active, quiet, quietWeek, total: rows.length };
 }
+
+export const tsMs = v => typeof v === 'number' ? v : v && typeof v.toMillis === 'function' ? v.toMillis() : v && v.seconds ? v.seconds * 1000 : 0;
+export function todayLine(ev, now) {
+  if (!ev) return '';
+  const at = tsMs(ev.at); if (!at || new Date(at).toDateString() !== new Date(now).toDateString()) return '';
+  const w = ev.win || {}, verb = { run: 'Ran', walk: 'Walked', cycle: 'Cycled', swim: 'Swam' }[w.type];
+  const what = verb && w.dist != null ? verb + ' ' + w.dist + (w.type === 'swim' ? ' m' : ' km') : verb ? verb : w.type === 'gym' ? 'Strength workout' : w.title ? String(w.title).slice(0, 40) : '';
+  if (!what) return '';
+  return what + ' · ' + new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+}
+export const mutualN = (pub, friends) => !pub || pub.private !== false || !Array.isArray(pub.pals) ? 0 : pub.pals.filter(f => (friends || []).includes(f)).length;

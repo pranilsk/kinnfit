@@ -11,6 +11,12 @@ All notable changes to KinnFit. Newest first.
 - Track Today: never says "Nothing logged yet" when a goal is done; the Workout goal no longer reads "Workout · Workout".
 - Posts: no bare "Comment" line under posts with no cheers or comments.
 - Club: "Start a community" and "Host an event" fit on one line.
+- Posts: words alone make a post (Figma: photo optional); a story still needs a photo. A words-only post is not labelled Win.
+- Settings: Notifications opens the full Notification settings page; Back returns to Settings.
+- Add friends: typing a name also finds people in your crew, and People you may know shows below.
+- Club: Active today says what a friend did ("Ran 5.2 km · 7:42 am") when they posted it; requests show "N mutual".
+- Kin Discover: loading cards while communities load, instead of the empty state.
+- Figma polish: "Your day" story label, icon circles in Settings, area-only location chip, wrapping community names, clap icon, Monthly report card restyled, full nudge text.
 
 ## 5.0.0 - Monochrome (12 Dec 2026; branch feat/monochrome)
 Rules publish needed: no. Push Worker deploy needed: no.
