@@ -9,6 +9,23 @@ All notable changes to KinnFit. Newest first.
 - No borders: feed and Discover posts are flat and the photo runs edge to edge on a phone; community cards have no outline.
 - Public accounts: posts go to Discover with the city (never the area); the Public in {city} switch is gone. Hide the city in Privacy and safety (Show my city on posts) or on one post.
 - New people (under 5 friends) see a shuffled list of public accounts to add, on Kin, Discover and Add friends.
+- People you may know is one row of small cards you swipe left and right (friends of friends, then public accounts); × hides a person for good. Discover posts have no Add button and no "Public" label: tap the photo or name to open the profile and send a request there.
+- Club shows Communities first, then Crew. Every popup (sheets, menus, confirm dialogs) is liquid glass.
+- Activity: choosing Other asks what it was, and saves that name.
+- Create > Food opens the Food day (meals, totals, search) instead of jumping to search.
+- A refused community name says why and suggests names from your area.
+- The kinnfit logo sits in the middle of the Kin header. Kin has no search button.
+- Communities and events can have a cover photo (a wide 2:1 banner) on the page and on their cards; the owner or host can change or remove it.
+- Communities show as wide post-style cards edge to edge: the cover, grey details, and ⋯ for Join and the other options.
+- Search communities by name from the Communities tab (anywhere, not only nearby).
+- Community names are unique: a name already taken (any spacing or capitals) is refused with suggestions. Rules publish: yes.
+- Photos: camera posts and stories are saved at full quality (up to 1920 px) and, after 24 hours, saved again at the everyday size (1440 px, still sharp). Discover copies use the everyday size. Rules publish: yes.
+- Club top is small: Club title, a slim Communities | Crew switch, one bar with search, area, Filters and map; your communities as one row of chips; the activity chips moved into Filters. Community settings moved to the ⋯ menu.
+- The map shows communities as round pins with their cover photo; tap one for its card (details, about, Open, Join).
+- Your profile circle shows only on Kin; other tabs start with their title.
+- Slimmer tops: Kin header, story bubbles and Crew | Discover; Club switch, search bar, icons and chips one size smaller; your communities row scrolls to the screen edges.
+- Profile: less space above and below, thinner buttons, a hairline before the grid, and no "N posts · newest first" line.
+- Club has one search: the header search icon opens community search (the area pill picks the area). The bell shows only on Kin. Story bubbles are 44 px with the + on the corner.
 - Privacy policy updated (city on public posts, people to add); everyone agrees again on next open.
 - Rules: a Discover copy may carry a city (string, 1-40 characters). Rules publish: yes.
 

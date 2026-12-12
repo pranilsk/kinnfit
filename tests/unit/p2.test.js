@@ -154,12 +154,12 @@ test('shout-out and nudge sheets: consent copy, limit message, offline disables 
 
 // v4.2 (owner, 4 Dec 2026): Kin has no greeting or title, only the bell and profile (top right); the heading is for screen readers.
 // v5.0 Monochrome (Figma 3.1): the kinnfit lockup, then search (Find friends) before the bell and your photo.
-test('Kin header: the kinnfit lockup, then search, bell and profile; no greeting', async () => {
+test('Kin header: the kinnfit lockup, then bell and profile; no greeting or search (v5.0.2 owner)', async () => {
   const F = await import('../../src/ui4/feed.js');
   const B = await import('../../src/ui4/brand.js');
   const h = F.homeHeaderHTML({ bare: true, icons: '<div class="kf-tabhead-act"><i class="icons"></i></div>' });
   assert.ok(h.startsWith('<header class="kf-tabhead kf-tabhead--bare" data-page="kin"><h1 class="kf-wordmark kf-greet" tabindex="-1">' + B.kfLockup(22) + '<span class="k-sr">KinnFit, Kin</span></h1>'));
-  assert.match(h, /<div class="kf-tabhead-act"><button type="button" class="kf-iconbtn kf-press kf-search-btn" aria-label="Find friends" data-act="kc" data-kc="add">[\s\S]*?<\/button><i class="icons"><\/i><\/div><\/header>$/);
+  assert.ok(h.endsWith('<div class="kf-tabhead-act"><i class="icons"></i></div></header>') && !h.includes('kf-search-btn'), 'v5.0.2 (owner): no search button on Kin');
   assert.ok(!/Good (morning|afternoon|evening)|crew is moving/.test(h));
 });
 // v4.2 (owner): a story lasts 24 hours and never shows on the wall; posts stay on the wall and the profile for good.
@@ -175,7 +175,7 @@ test('stories vs posts: the story camera makes a story; old stories expire; the 
   assert.equal(P.storyExpired({ kind: 'win', at: now - 400 * 864e5 }, now), false);
 
   const html = P.myPostsHTML([{ id: 'win-a', kind: 'win', at: 3, text: 'PR' }, { id: 'win-b', kind: 'story', at: 4 }, { id: 'win-c', kind: 'win', at: 5, photo: 'data:image/jpeg;base64,y', text: 'Run' }, { id: 'win-w1', kind: 'win', at: 6 }], ['win-w1'], 'me');
-  assert.match(html, /<h2>2 posts<\/h2>/);
+  assert.match(html, /<h2 class="k-sr">2 posts<\/h2>/);
   assert.ok(html.indexOf('win-c') < html.indexOf('win-a'));
   assert.ok(!html.includes('win-b') && !html.includes('win-w1'));
   assert.equal(P.myPostsHTML([{ id: 's', kind: 'story', at: 1 }], []), '');

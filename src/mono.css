@@ -944,3 +944,193 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .sheet--story #winform .ed-post{height:50px;border:0;border-radius:25px;background:#fff;color:#0D111B;font:600 16px/1 var(--kf-font-body)}
 .sheet--story #winform .ed-saveonly{height:44px;border:0;background:transparent;color:rgba(255,255,255,.78);font:500 14px/1 var(--kf-font-body)}
 .sheet--story #winform .formmsg:empty{display:none}
+
+/* ===== 58. v5.0.2 (owner): Discover Add beside the name; People you may know as swipeable cards ===== */
+.k-dpost .k-postwho{min-width:0}
+.k-dname{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;padding:0;border:0;background:none;color:var(--kf-text);text-align:left}
+.k-dname b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kf-scards{list-style:none;display:flex;gap:10px;margin:0 -16px;padding:2px 16px 6px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.kf-scards::-webkit-scrollbar{display:none}
+.kf-scard{position:relative;flex:none;width:148px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 10px 12px;border-radius:18px;background:var(--kf-surface-2)}
+.kf-scard-open{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;border:0;background:none;padding:0;color:var(--kf-text);text-align:center}
+.kf-scard-open .av,.kf-scard-open img,.kf-scard-open .kf-av{width:64px!important;height:64px!important;font-size:22px!important;margin-bottom:6px}
+.kf-scard-open b{font:600 14px/18px var(--kf-font-body);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kf-scard-open small{font:400 12px/16px var(--kf-font-body);color:var(--kf-text-2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kf-scard .kf-pill{width:100%;min-height:34px;border:0;border-radius:999px;background:var(--kf-text)!important;color:var(--kf-bg)!important;font:600 13px/1 var(--kf-font-body)}
+.kf-scard .kf-psugg-x{position:absolute;top:2px;right:2px;width:36px;height:36px}
+
+/* ===== 59. v5.0.2 (owner): every popup is liquid glass - sheets, menus and confirm dialogs. See-through dark glass with a
+   strong blur, a light rim on top, a lighter scrim so the page shows through. Solid when the browser has no blur. ===== */
+html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07)}
+.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.sheet:has(.kf-nphead),.k-dialog,.kf-menu,.k-menu{background:var(--kf-pop-glass)!important;-webkit-backdrop-filter:blur(36px) saturate(1.7);backdrop-filter:blur(36px) saturate(1.7);box-shadow:var(--kf-pop-rim),0 -8px 32px rgba(0,0,0,.45)!important}
+.k-dialog{border:0!important;border-radius:26px!important}
+.sheet-back:not(.is-story),.k-scrim,.kf-scrim{background:rgba(0,0,0,.38)!important}
+.kf-sheet .k-list,.k-sheet .k-list,.sheet:not(.sheet--story) .k-list,.kf-sheet .k-card,.k-sheet .k-card,.sheet:not(.sheet--story) .k-card,.k-dialog .k-card{background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.08)!important}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.k-dialog,.kf-menu,.k-menu{background:var(--kf-surface-1)!important}}
+
+/* ===== 60. v5.0.2 (owner): the kinnfit lockup sits in the middle of the Kin header; photo left, search and bell right ===== */
+.kf-tabhead--bare{position:relative}
+.kf-tabhead--bare .kf-wordmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);flex:none;width:auto;margin:0;pointer-events:none}
+.kf-tabhead--bare .kf-tabhead-act{margin-left:auto}
+
+/* ===== 61. v5.0.2 (owner): cover photos on communities and events ===== */
+.kf-chero{position:relative;overflow:hidden}
+.kf-chero.has-cover{aspect-ratio:2/1;height:auto;padding:0;background:#111}
+.kf-cheroimg{display:block;width:100%;height:100%;object-fit:cover}
+.kf-coverbtns{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
+.kf-coveredit{display:inline-flex;align-items:center;gap:6px;min-height:36px;min-width:36px;justify-content:center;padding:0 12px;border:0;border-radius:999px;color:#fff;font:600 13px/1 var(--font,inherit);background:rgba(20,20,22,.5);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.kf-coverfield .kf-coveradd{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;aspect-ratio:2/1;border:0;border-radius:18px;background:rgba(255,255,255,.06);color:inherit;font:600 15px/1.2 var(--font,inherit);text-align:center;padding:12px}
+.kf-coverfield .kf-coveradd small{font-weight:400;opacity:.7;max-width:26ch}
+.kf-coverprev{display:block;width:100%;aspect-ratio:2/1;object-fit:cover;border-radius:18px;margin-bottom:8px}
+.k5-card.has-cover{flex-wrap:wrap}
+.kf-cardcover{display:block;flex:0 0 100%;width:100%;aspect-ratio:2/1;border-radius:14px;overflow:hidden;margin-bottom:10px}
+.kf-cardcover img,.kf-ccard-art.has-cover img{display:block;width:100%;height:100%;object-fit:cover}
+.kf-ccard-art.has-cover{overflow:hidden;padding:0}
+
+/* ===== 62. v5.0.2 (owner): communities as post-like cards (wallpaper, grey details, ⋯) ===== */
+.kl-list:has(.kf-cpost){display:flex;flex-direction:column;gap:16px}
+.kf-cpost{position:relative;border-radius:20px;overflow:hidden;background:var(--kf-surface-1,#141416)}
+.kf-cpost-open{display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit}
+.kf-cpost-pic{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:2/1;overflow:hidden}
+.kf-cpost-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.kf-cpost-txt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:12px 56px 14px 14px}
+.kf-cpost-txt b{flex:0 0 100%;font-size:17px;font-weight:700}
+.kf-cpost-txt small{color:var(--kf-text-2,#9a9aa0);font-size:13px}
+.kf-cpost-more{position:absolute;right:6px;bottom:8px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;border-radius:999px;background:none;color:var(--kf-text-2,#9a9aa0)}
+
+/* ===== 63. v5.0.2 (owner): search communities ===== */
+.kf-csearch{position:relative;display:flex;align-items:center;margin:4px 0 14px}
+.kf-csearch>svg{position:absolute;left:14px;opacity:.6;pointer-events:none}
+.kf-csearch .k-input{width:100%;padding-left:42px;padding-right:44px;border:0!important;border-radius:999px;background:rgba(255,255,255,.07)}
+.kf-csearch-x{position:absolute;right:2px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;background:none;color:inherit}
+/* v5.0.2 (owner): community cards run to both screen edges, with no rounded corners or lines between them */
+@media (max-width:500px){.kl-list .kf-cpost{width:100vw;margin-left:calc(50% - 50vw);margin-right:0;border-radius:0}}
+.kl-list .kf-cpost{border:0!important;box-shadow:none!important;background:none}
+.kl-list:has(.kf-cpost)>*{border:0!important}
+.kl-list:has(.kf-cpost)>*::before,.kl-list:has(.kf-cpost)>*::after{display:none}
+.kf-cpost-pic{border-radius:0}
+.kf-cpost .kf-cpost-open{padding:0!important;margin:0!important;width:100%!important}.kf-cpost .kf-cpost-pic{width:100%!important;margin:0!important;max-width:none!important}
+.kl-list .kf-cpost{padding:0!important}
+
+/* ===== 64. v5.0.2 (owner): the Club top takes at most ~20% of the screen ===== */
+.kf-tabhead:has(+ .kf-seg),.kf-tabhead[data-page="club"]{min-height:0;padding-top:6px;padding-bottom:4px}
+.kf-tabhead[data-page="club"] h1,.kf-tabhead[data-page="club"] .t-title1,.kf-tabhead[data-page="club"] .t-largetitle{font-size:22px;line-height:1.1}
+.kf-tabhead[data-page="club"] + .kf-seg,.kf-tabhead[data-page="club"] ~ .kf-seg{margin-top:4px;margin-bottom:6px}
+.kf-seg[aria-label] button,.kf-seg [role="tab"]{min-height:36px}
+.kl-bar--slim{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.kl-bar--slim .kf-csearch{flex:1;min-width:0;margin:0}
+.kl-bar--slim .kf-csearch .k-input{min-height:40px;height:40px}
+.kl-bar--slim .kf-iconbtn{flex:none;width:40px;height:40px;min-width:40px}
+/* Your communities: one thin row of chips */
+.kl-sec:has(#kcrings){margin:0 0 8px}
+.kl-sec:has(#kcrings) .kcr-sechead{display:none}
+.kc-rings{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0;margin:0}
+.kc-rings::-webkit-scrollbar{display:none}
+.kc-rings .kc-ringbtn{flex:none;display:inline-flex;flex-direction:row;align-items:center;gap:6px;min-height:36px;padding:0 12px 0 4px;border:0;border-radius:999px;background:rgba(255,255,255,.07);width:auto;max-width:180px}
+.kc-rings .kc-ring{width:28px;height:28px;min-width:28px;border-radius:999px;margin:0}
+.kc-rings .kc-ring svg,.kc-rings .kc-ring img{width:18px;height:18px}
+.kc-rings .kc-ringbtn>span:last-child{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.kf-tabhead[data-page="club"]{align-items:center;gap:10px;padding-top:4px;padding-bottom:6px}
+
+
+.kf-tabhead[data-page="club"] .kf-seg button,.kf-tabhead[data-page="club"] .kf-seg [role="tab"]{min-height:34px;font-size:14px;padding:0 8px}
+.kl-body:has(> .kl-bar--slim){gap:10px!important;row-gap:10px!important}
+.kl-bar--slim{margin:0!important}
+.kl-sec:has(#kcrings){margin:0!important}
+.kc-rings .kc-ringbtn{width:auto!important;max-width:none!important;height:36px}
+.kc-rings .kc-ringbtn>span:last-child{width:auto!important;max-width:140px;display:block!important;-webkit-line-clamp:unset!important;line-height:36px;text-align:left}
+.kf-tabhead[data-page="club"]{min-height:0!important;padding-top:0!important;padding-bottom:0!important;margin-bottom:8px!important}
+.kf-tabhead[data-page="club"] .kf-iconbtn,.kf-tabhead[data-page="club"] .kf-avatarbtn{width:36px;height:36px;min-width:36px}
+.kf-tabhead[data-page="club"] .kf-seg button,.kf-tabhead[data-page="club"] .kf-seg [role="tab"]{min-height:32px}
+.kl-body:has(> .kl-bar--slim){margin-top:-6px!important}
+.kf-tabhead[data-page="club"] .kf-seg button,.kf-tabhead[data-page="club"] .kf-seg [role="tab"]{padding:0 4px!important;font-size:13px;white-space:nowrap;overflow:visible;text-overflow:clip;min-width:0}
+
+/* ===== 65. v5.0.2 (owner): community pins on the map, with their cover photo, and a card on tap ===== */
+.k5-kpin{width:46px;height:46px;padding:0;border:2px solid #fff;border-radius:999px;overflow:hidden;background:#1c1d21;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:pointer}
+.k5-kpin img{width:100%;height:100%;object-fit:cover;display:block}
+.k5-kpin.is-sel{width:58px;height:58px;border-width:3px;z-index:2}
+.kf-kmap{position:relative;display:flex;gap:12px;align-items:flex-start;margin-top:10px;padding:10px;border-radius:20px;background:var(--kf-pop-glass,rgba(26,27,31,.62));-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);box-shadow:var(--kf-pop-rim,none)}
+.kf-kmap-pic{flex:none;width:96px;height:96px;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.kf-kmap-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.kf-kmap-txt{flex:1;min-width:0;padding-right:28px}
+.kf-kmap-txt b{display:block;font-size:16px}
+.kf-kmap-txt small{display:block;color:var(--kf-text-2,#9a9aa0);font-size:12px;margin-top:2px}
+.kf-kmap-txt p{margin:6px 0 8px;font-size:13px;color:var(--kf-text-2,#b5b5ba);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.kf-kmap-x{position:absolute;top:4px;right:4px;width:40px;height:40px;border:0;background:none;color:inherit;display:flex;align-items:center;justify-content:center}
+
+/* v5.0.2 (owner): Club title on top (compact), the Communities | Crew switch on its own slim row below */
+.kf-tabhead[data-page="club"] h1{font-size:24px!important;line-height:36px!important;margin:0}
+.kf-tabhead[data-page="club"] + .kf-seg{margin:6px 0 10px!important;padding:2px}
+.kf-tabhead[data-page="club"] + .kf-seg button,.kf-tabhead[data-page="club"] + .kf-seg [role="tab"]{min-height:32px!important;font-size:14px}
+.kf-tabhead[data-page="club"] + .kf-seg{margin:-16px 0 0!important;min-height:0!important;height:auto}
+
+/* ===== 66. v5.0.2 (owner): your profile circle only on Kin; every other tab starts with its title at the top left ===== */
+.kf-tabhead:not([data-page="kin"]) .kf-tabhead-me{display:none!important}
+.kf-tabhead:not([data-page="kin"]) .kf-tabhead-text{padding-left:0!important;margin-left:0!important}
+/* v5.0.2 (owner): your communities row scrolls to the screen edges, chips sized cleanly (it looked cut off and broken) */
+.kc-rings{margin:0 calc(50% - 50vw)!important;padding:0 calc(50vw - 50%)!important;scroll-padding-left:calc(50vw - 50%);scroll-snap-type:x proximity}
+@media (min-width:501px){.kc-rings{margin:0!important;padding:0!important}}
+.kc-rings .kc-ringbtn{scroll-snap-align:start;gap:8px;padding:0 14px 0 4px!important;background:rgba(255,255,255,.08)!important;box-shadow:none!important}
+.kc-rings .kc-ring{display:flex!important;align-items:center;justify-content:center;width:28px!important;height:28px!important;min-width:28px;overflow:hidden;padding:0!important;border:0!important;box-shadow:none!important}
+.kc-rings .kc-ring>*{width:18px!important;height:18px!important;max-width:18px;max-height:18px}
+.kc-rings .kc-ringbtn>span:last-child{max-width:none!important;overflow:visible!important;text-overflow:clip!important}
+.kc-rings{scroll-snap-type:none!important}.kc-rings .kc-ringbtn{scroll-snap-align:none!important}
+
+/* ===== 67. v5.0.2 (owner): Kin top as small as Club's: slim header, smaller story bubbles, slim Crew | Discover ===== */
+.kf-tabhead--bare{min-height:0!important;padding-top:0!important;padding-bottom:0!important}
+.kf-tabhead--bare .kf-iconbtn,.kf-tabhead--bare .kf-tabhead-me{width:36px;height:36px;min-width:36px}
+.kf-tabhead--bare + .k-stories{margin-top:-10px!important;padding-top:0!important;padding-bottom:0!important}
+.k-stories .k-story-btn{gap:2px}
+.k-stories .k-story-btn .k-story-ring,.k-stories .k-story-btn .k-av,.k-stories .k-story-btn>span:first-child{width:52px!important;height:52px!important;min-width:52px}
+.k-stories .k-story-btn small,.k-stories .k-story-btn .k-story-name{font-size:11px;line-height:14px}
+.kc-kinseg{margin-top:-8px!important;margin-bottom:-6px!important;padding:2px!important}
+.kc-kinseg button,.kc-kinseg [role="tab"]{min-height:32px!important;font-size:14px}
+.k-stories .k-ring .av{width:48px!important;height:48px!important;font-size:19px!important}.k-stories .k-ring.is-add::after{transform:scale(.85)}.kc-kinseg{height:auto!important}.kc-kinseg>*{min-height:32px!important;padding-top:0!important;padding-bottom:0!important}
+
+/* ===== 68. v5.0.2 (owner): profile page: less space above and below, thinner buttons ===== */
+.kf-profhead{min-height:0!important;padding-top:0!important;padding-bottom:0!important}
+.kf-profhead + .kf-prof,.kf-prof{padding:0 16px 4px!important;gap:4px!important;margin-top:-8px}
+.kf-prof .kf-profav{width:72px!important;height:72px!important;min-width:72px}
+.kf-prof .kf-profav .av,.kf-prof .kf-profav img{width:72px!important;height:72px!important;font-size:28px!important}
+.kf-prof .kf-profname{margin:2px 0 0!important}
+.kf-prof .kf-pnums{margin:0!important;padding:2px 0!important}
+.kf-prof .kf-profact{margin:2px 0 0!important;padding:0!important}
+.kf-prof .kf-profact .kf-pill,.kf-prof .kf-pill{min-height:28px!important;height:28px;padding:0 12px!important;font-size:13px}
+.kf-prof ~ * .kf-psec,.kf-prof + *{margin-top:0!important}
+/* thinner buttons across the app */
+.kf-pill{min-height:30px;padding-top:0;padding-bottom:0}
+.k-btn{min-height:44px}
+.k-btn--small{min-height:34px;padding-top:0;padding-bottom:0}
+
+/* ===== 69. v5.0.2 (owner): slimmer switches and Club bar; a hairline between the profile and its grid ===== */
+.kf-prof{border-bottom:1px solid rgba(255,255,255,.1)!important;padding-bottom:10px!important;margin-bottom:2px}
+.kc-kinseg,.kf-tabhead[data-page="club"] + .kf-seg{padding:2px!important;border-radius:999px}
+.kc-kinseg>*,.kc-kinseg button,.kc-kinseg [role="tab"],.kf-tabhead[data-page="club"] + .kf-seg button,.kf-tabhead[data-page="club"] + .kf-seg [role="tab"]{min-height:28px!important;height:28px!important;font-size:13px!important;line-height:28px!important;padding-top:0!important;padding-bottom:0!important}
+.kl-bar--slim .kf-csearch .k-input{min-height:34px!important;height:34px!important;font-size:15px}
+.kl-bar--slim .kf-iconbtn{width:34px!important;height:34px!important;min-width:34px!important}
+.kl-bar--slim .kf-iconbtn svg{width:18px;height:18px}
+.kc-rings .kc-ringbtn{height:32px!important;min-height:32px!important}
+.kc-rings .kc-ring{width:24px!important;height:24px!important;min-width:24px!important}
+.kc-rings .kc-ring>*{width:16px!important;height:16px!important}
+.kc-rings .kc-ringbtn>span:last-child{line-height:32px!important;font-size:12.5px!important}
+/* v5.0.2 (owner): smaller story bubbles (44 px) with the + sitting on the bubble's corner */
+.k-stories .k-story{width:56px!important;gap:3px!important}
+.k-stories .k-ring,.k-stories .k-story-btn>span:first-child{width:44px!important;height:44px!important;min-width:44px!important}
+.k-stories .k-ring .av{width:44px!important;height:44px!important;font-size:17px!important}
+.k-stories .k-story-plus{top:28px!important;left:calc(50% + 8px)!important;width:18px!important;height:18px!important}
+.k-stories .k-story-plus svg{width:12px;height:12px}
+.k-stories .k-story>:last-child:not(button){font-size:11px!important;line-height:13px}
+
+/* ===== 70. v5.0.2 (owner): one search on Club (header icon opens it), bell only on Kin, slim Kin switch ===== */
+.kl-bar--slim .k-hide{display:none!important}
+.kl-bar--slim .kl-area{flex:1;min-width:0;min-height:34px;height:34px;padding:0 12px;font-size:14px}
+.kl-bar--slim .kl-area span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kf-tabhead:not([data-page="kin"]) [data-tab="alerts"]{display:none!important}
+.kc-kinseg{min-height:0!important;height:auto!important;padding:2px!important;align-items:center;border-radius:999px}
+.kc-kinseg>*{border-radius:999px!important}
+/* v5.0.2 (owner): story bubbles all 44 px outside; a new story keeps its ring around a 38 px photo; the + sits on the corner */
+.k-stories .k-ring{box-sizing:border-box!important;width:44px!important;height:44px!important;min-width:44px!important;padding:0!important}
+.k-stories .k-ring.is-new,.k-stories .k-ring.is-mine{padding:3px!important}
+.k-stories .k-ring .av,.k-stories .k-ring .kf-av{width:100%!important;height:100%!important;font-size:17px!important}
+.k-stories .k-story-btn{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;outline-offset:2px}
+.k-stories .k-story-plus{top:26px!important;left:calc(50% + 6px)!important}

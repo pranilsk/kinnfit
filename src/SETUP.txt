@@ -1,8 +1,9 @@
 UPDATING TO v5.0.2 (12 Dec 2026) - Camera-first posts, public city, people to add
-Rules publish: yes. The deploy workflow publishes src/firestore.rules first (Discover copies may now carry a city).
+Rules publish: yes. The deploy workflow publishes src/firestore.rules first (Discover copies may now carry a city; communities and events may carry a cover photo; community names are held in the new kcnames collection so no two communities share a name).
 What people will notice:
 - Post opens the camera; a new Instagram-style editor with glass buttons on the right.
 - Public posts show the city; new people see public accounts to add; the privacy notice asks for agreement again.
+- Community cards with cover photos, community search, unique community names, Create > Food opens the Food day.
 
 UPDATING TO v5.0.1 (12 Dec 2026) - Full app test fixes
 Rules publish: no. Only the site changes.

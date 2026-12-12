@@ -63,7 +63,9 @@ test('owner dashboard numbers: members, new this week, events held, show-up rate
 test('writes: create, join, leave and remove use the shapes the rules check', () => {
   const f = { now: () => 'NOW', inc: n => 'inc' + n }, b = KC.build(form(), { me: 'alice', name: 'Alice Kumar' });
   const c = KC.createOps('alice_1', b, 'alice', f);
-  assert.deepEqual(c.map(o => o.op + ' ' + o.path), ['set clubs/alice_1', 'set clubs/alice_1/private/detail', 'set clubs/alice_1/members/alice']);
+  // v5.0.2 (owner): the name is reserved first, in the same batch (names are unique).
+  assert.deepEqual(c.map(o => o.op + ' ' + o.path), ['set kcnames/cubbon-park-runners', 'set clubs/alice_1', 'set clubs/alice_1/private/detail', 'set clubs/alice_1/members/alice']);
+  assert.deepEqual(c[0].data, { cid: 'alice_1', by: 'alice', name: 'Cubbon Park Runners', w: ['cubbon', 'park', 'runners'] }); c.shift();
   assert.equal(c[0].data.at, 'NOW'); assert.equal(c[2].data.role, 'owner'); assert.equal(c[2].data.kg, 'NOW', 'the owner carries the club generation'); assert.ok(!('evs' in c[0].data), 'a new club has no event list');
   const j = KC.joinOps('alice_1', 'bob', 'Bob Roy', f, { kg: 'AT' });
   assert.deepEqual(j[0].data, { name: 'Bob', role: 'member', at: 'NOW', kg: 'AT' }); assert.deepEqual(j[1].data, { n: 'inc1' }); assert.equal(j.length, 2);

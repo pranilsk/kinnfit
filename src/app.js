@@ -199,6 +199,12 @@ function pickImage(cb,opt){const i=document.createElement('input');i.type='file'
 // step with high-quality smoothing (sharp, no jagged edges), then saved at the best JPEG quality that fits the size limit;
 // only if even 0.6 does not fit does the picture get a little smaller. Profile photos and others keep the simple path.
 const PHOTO_HQ={max:1440,maxBytes:210000};
+// v5.0.2 (owner): a camera post or story is saved at full quality first (up to 1920 px), then after 24 hours the author's app
+// saves it again at PHOTO_HQ (1440 px, best JPEG quality that fits): still sharp, a third of the size. Rules: PHOTO_FULL_MAX.
+const PHOTO_FULL={max:1920,maxBytes:680000};
+// A stored photo made smaller (same picture, PHOTO_HQ size). Small ones come back as they are.
+function downsizePhoto(d,o){o=o||{};const over=o.over||PHOTO_HQ.maxBytes+5000;if(typeof d!=='string'||d.length<=over)return Promise.resolve(d);
+  return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{try{const r=bestFit(img,img.naturalWidth,img.naturalHeight,PHOTO_HQ.max,PHOTO_HQ.maxBytes);r?resolve(r):reject(new Error('too large'));}catch(e){reject(e);}};img.onerror=()=>reject(new Error('Couldn’t read that image.'));img.src=d;});}
 // v5.0.1 (owner): a post photo is square and a story fills the phone screen (9:16). The middle of the picture is kept.
 const POST_RATIO=1, STORY_RATIO=9/16;
 function cropBox(w,h,ratio){if(!ratio)return {x:0,y:0,w,h};let cw=w,ch=Math.round(w/ratio);if(ch>h){ch=h;cw=Math.round(h*ratio);}return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch};}
@@ -219,7 +225,7 @@ function shrinkImage(file,opt){opt=opt||{};if(opt.hq){return new Promise((resolv
     const img=new Image(),url=URL.createObjectURL(file);
     img.onload=()=>{URL.revokeObjectURL(url);try{const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h){reject(new Error('Couldn’t read that image.'));return;}
       let src=img,sw=w,sh=h; if(opt.ratio){const b=cropBox(w,h,opt.ratio);const c=document.createElement('canvas');c.width=b.w;c.height=b.h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,b.x,b.y,b.w,b.h,0,0,b.w,b.h);src=c;sw=b.w;sh=b.h;}
-      const d=bestFit(src,sw,sh,PHOTO_HQ.max,PHOTO_HQ.maxBytes); if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
+      const PQ=opt.full?PHOTO_FULL:PHOTO_HQ; const d=bestFit(src,sw,sh,opt.max||PQ.max,opt.maxBytes||PQ.maxBytes); /* v5.0.2: full quality for camera posts; covers ask for a smaller size */ if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
     img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Couldn’t read that image.'));};
     img.src=url;});}
   const square=!!opt.square,max=opt.max||256,maxBytes=opt.maxBytes||0;let q=opt.quality||0.72;
@@ -1857,7 +1863,7 @@ function achieveSheet(s){
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
 // v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
 // v5.0.2 (owner): Create > Post opens the camera too, with a Post / Story switch. A post photo is square, a story fills the phone.
-function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';shrinkImage(f,{hq:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));}}); }
+function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));}}); }
 function openStoryCam(){ openPostCam('story'); }
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
@@ -2470,7 +2476,7 @@ async function onActClick(e){
   if(a==='winachon'){readWinForm();view.sheet.showAch=true;if(!view.sheet.wtype)view.sheet.wtype='run';renderLayer();return;}
   if(a==='winachoff'){readWinForm();view.sheet.showAch=false;view.sheet.wtype='';renderLayer();return;}
   if(a==='storyretake'){readWinForm();const st=!!(view.sheet&&view.sheet.story);view.sheet=null;renderLayer();openPostCam(st?'story':'post');return;}
-  if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{hq:true,ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
+  if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{hq:true,full:true,ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
   if(a==='winphotodel'){readWinForm();if(view.sheet)view.sheet.photo=null;renderLayer();return;}
   if(a==='winshare'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(w){b.disabled=true;await shareWin(w);b.disabled=false;}return;}
   if(a==='windel'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(!w)return;S.wins=S.wins.filter(x=>x!==w);saveUser({wins:fb.arrDel(w)});
@@ -2733,7 +2739,7 @@ function applyUpdate(){
   w.postMessage({type:'SKIP_WAITING'});
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
-P2.init({renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
+P2.init({downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
   av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,
@@ -2757,7 +2763,7 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
 P4.init({tabHead,clubHead,fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
   myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),clubLeft:id=>{}});
-P5.init({tabHead,clubHead,fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
+P5.init({tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
 P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,

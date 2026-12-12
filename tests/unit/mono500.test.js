@@ -147,7 +147,7 @@ test('Profile (Figma 10.1): four numbers, "N posts" grid head, and run/lift/text
   assert.deepEqual(F.tileFacts({ kind: 'win', win: { type: 'gym', exName: 'Bench press', kg: 60, reps: 5 } }), { icon: 'dumbbell', val: 'Bench press', sub: '60 kg × 5' });
   assert.equal(F.tileFacts({ kind: 'photo', text: 'hi' }), null);
   const g = P.myPostsHTML([{ id: 'a', kind: 'photo', at: 2, text: 'cubbon at 6 is unreal' }, { id: 'b', kind: 'win', at: 1, text: 'ran', win: { type: 'run', dist: 5, sec: 1500 } }], [], 'me');
-  assert.ok(g.includes('<h2>2 posts</h2><span>Photo or text · newest first</span>'));
+  assert.ok(g.includes('<h2 class="k-sr">2 posts</h2>') && !g.includes('newest first')); // v5.0.2 (owner): the count stays for screen readers only
   assert.ok(g.includes('class="k-ptile-text">“cubbon at 6 is unreal”'));
   assert.ok(g.includes('class="k-ptile-stat">') && g.includes('<b>5 km</b><small>Run · 25:00</small>'));
 });
@@ -181,7 +181,7 @@ test('Settings (Figma 10.3): search box, You / People / App groups, version line
 test('Communities (Figma 6.3) and chat (Figma 9.2): area pill, Filters, map button, Yours tiles; dark bubbles and a + in the composer', () => {
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), m = read('ui4/p4m.js'), css = read('mono.css');
   assert.ok(p5.includes("icon('map-pin', 18)") && p5.includes('<span>Filters</span>') && p5.includes("aria-label=\"${cs.mode === 'map' ? 'Show the list' : 'Show the map'}\""));
-  assert.ok(p5.includes("'This week near you'") && p5.includes('aria-label="Search an area"'));
+  assert.ok(p5.includes("'This week near you'") && p5.includes('aria-label="Search communities"') && p5.includes("class=\"kl-area kf-press\" ${act('clarea')}")) // v5.0.2 (owner): the header search finds communities; the area pill picks the area;
   assert.ok(p8.includes('<h2 id="kcrings">Yours</h2>'));
   assert.ok(m.includes("aria-label=\"Send a photo\">${icon('plus', 24)}"));
   assert.match(css, /\.k4-bub,\.k4-bub\.mine\{[^}]*background:var\(--kf-surface-2\)!important/);
@@ -219,7 +219,7 @@ test('Friend profile (4.4) follows Figma and keeps Cheer in the menu', () => {
   assert.ok(p4.includes("page(p.username ? '@' + p.username : (p.name || 'Friend')") && p4.includes('class="kf-prof kf-fprof"'));
   assert.ok(p4.includes("pill('chat', 'Message', 'dm', 'kf-pill--soft')") && p4.includes("pill('check', 'In your crew', 'fmenu', 'kf-btn-text')"));
   assert.ok(p4.includes("navRow('heart', 'Send a cheer'"), 'Cheer moved into the friend menu, not removed');
-  assert.ok(p2.includes('<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?\'post\':\'posts\'}</h2>'));
+  assert.ok(p2.includes('<h2 class="k-sr">${n} ${n===1?\'post\':\'posts\'}</h2>')) // v5.0.2 (owner): the count is for screen readers only;
 });
 
 test('Kin Discover (3.2): stories on top, flat suggestion rows, community cards with See all', async () => {
@@ -272,9 +272,9 @@ test('Live run (5.3): status line, huge number, round Pause / Resume and hold-to
 });
 
 test('Community (7.1) and event (7.3): icon band, title block, Joined / Chat / Members and I’m in / Chat / Calendar', () => {
-  const c = read('ui4/p8.js'), e = read('ui4/p5.js'), css = read('mono.css');
-  assert.ok(c.includes('kf-chero') && c.includes('kf-cact'));
-  assert.ok(e.includes('kf-chero') && e.includes('clchat') && e.includes('clcal'));
+  const c = read('ui4/p8.js'), e = read('ui4/p5.js'), css = read('mono.css'), cv = read('ui4/cover.js'); // v5.0.2: the band is in cover.js (cover photo or icon)
+  assert.ok(cv.includes('kf-chero') && c.includes('CV.heroHTML(c.cover') && c.includes('kf-cact'));
+  assert.ok(e.includes('CV.heroHTML(h.cover') && e.includes('clchat') && e.includes('clcal'));
   assert.ok(css.includes('.kf-chero'));
 });
 
@@ -332,7 +332,7 @@ test('v5.0.1: fixes from the full app test', () => {
   assert.ok(app.includes("(wname==='Workout'?'':wname+' · ')+wmin+' min'"), 'no "Workout · Workout"');
   assert.ok(app.includes("if(b.closest('.kf-create')&&view.sheet){ view.sheet=null; renderLayer(); }"), 'Create closes before opening a Club page');
   assert.ok(p8.slice(p8.indexOf('REG.sheets.kcmore'), p8.indexOf('REG.clicks.kcownercard')).includes("act('kcleave'"), 'Joined menu can leave');
-  assert.ok(feed.includes('aria-label="Find friends" data-act="kc" data-kc="add"'), 'Kin search opens Add friends');
+  assert.ok(!feed.includes('kf-search-btn'), 'v5.0.2 (owner): Kin has no search button');
   assert.ok(feed.includes("if(!parts.length) return '';"), 'no bare "Comment" line under posts');
 });
 
@@ -386,7 +386,7 @@ test('v5.0.1 (owner): post photos are saved and shown square; stories are saved 
   assert.deepEqual(cropBox(2000, 1000, 1), { x: 500, y: 0, w: 1000, h: 1000 }, 'a wide photo keeps its middle square');
   assert.deepEqual(cropBox(1000, 2000, 1), { x: 0, y: 500, w: 1000, h: 1000 }, 'a tall photo keeps its middle square');
   assert.deepEqual(cropBox(2000, 1000, 9 / 16), { x: 719, y: 0, w: 563, h: 1000 }, 'a story is phone-shaped');
-  assert.ok(app.includes('const story=m!==\'post\';shrinkImage(f,{hq:true,ratio:story?STORY_RATIO:POST_RATIO})'), 'camera and gallery crop a story 9:16 and a post square (v5.0.2: one camera for both)');
+  assert.ok(app.includes('const story=m!==\'post\';shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO})'), 'camera and gallery crop a story 9:16 and a post square (v5.0.2: one camera for both)');
   assert.ok(app.includes('ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO'), 'post photo picker crops square');
   assert.ok(css.includes('.kf-post .k-postphoto{width:calc(100% + 32px);max-width:none;margin:0 -16px;border-radius:0;aspect-ratio:1/1;'), 'feed shows posts square');
   assert.ok(!css.includes('aspect-ratio:390/250'), 'no more half-height strip');

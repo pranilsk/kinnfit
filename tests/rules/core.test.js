@@ -1824,9 +1824,13 @@ test('E2: a Club may list up to 4 paces from the fixed list; a member sets only 
 const pubK = (over = {}) => ({ by: 'alice', byName: 'Alice', name: 'Cubbon Park Runners', kind: 'run', about: 'Easy Sunday runs', area: 'Near Cubbon Park', lat: 12.97, lng: 77.59, cell: '51_310', mode: 'open', n: 1, at: serverTimestamp(), status: 'on', ...over });
 const KDET = (cid) => `clubs/${cid}/private/detail`;
 const KMEM = (cid, u) => `clubs/${cid}/members/${u}`;
-const createK = (uid, cid, pub = {}, det = {}, mem = true) => {
-  const db = verified(uid), b = writeBatch(db);
-  b.set(doc(db, 'clubs/' + cid), pubK({ by: uid, ...pub }));
+// v5.0.2: a new club reserves its name in kcnames (names are unique); nameRes false leaves that out.
+const kKey = (n) => n.trim().toLowerCase().replace(/\s+/g, '-');
+const kRes = (cid, uid, name) => ({ cid, by: uid, name, w: name.trim().toLowerCase().split(/\s+/) });
+const createK = (uid, cid, pub = {}, det = {}, mem = true, nameRes = true) => {
+  const db = verified(uid), b = writeBatch(db), p = pubK({ by: uid, ...pub });
+  if (nameRes) b.set(doc(db, 'kcnames/' + kKey(p.name)), kRes(cid, uid, p.name));
+  b.set(doc(db, 'clubs/' + cid), p);
   b.set(doc(db, KDET(cid)), { place: 'Main gate', plat: 12.9716, plng: 77.5946, ...det });
   if (mem) b.set(doc(db, KMEM(cid, uid)), { name: 'Host', role: 'owner', at: serverTimestamp(), kg: serverTimestamp() });
   return b.commit();
@@ -1851,6 +1855,35 @@ test('E5: a club is created with its meeting point and the owner as first member
   await assertFails(createK('alice', 'alice_2', { n: 5 }));
   await assertFails(createK('alice', 'alice_2', { lat: 12.9716 })); // public spot not rounded
   await assertFails(createK('alice', 'alice_2', { mode: 'secret' }));
+});
+
+test('v5.0.2: community names are unique, reserved with the club; search reads the index', async () => {
+  await assertFails(createK('alice', 'alice_1', {}, {}, true, false));                       // no reservation
+  await assertSucceeds(createK('alice', 'alice_1'));                                          // Cubbon Park Runners
+  await assertFails(createK('bob', 'bob_1', { name: 'cubbon  park RUNNERS' }));               // same name, other spacing and case
+  await assertSucceeds(createK('bob', 'bob_1', { name: 'Cubbon Park Runners Club' }));
+  const db = verified('carol'), b = writeBatch(db);                                           // a reservation for someone else's club
+  b.set(doc(db, 'kcnames/fake-name'), kRes('alice_1', 'carol', 'Fake Name')); await assertFails(b.commit());
+  const dd = verified('dave'), b2 = writeBatch(dd), p = pubK({ by: 'dave', name: 'Dave Runs' });       // words that are not the name
+  b2.set(doc(dd, 'kcnames/dave-runs'), { cid: 'dave_1', by: 'dave', name: 'Dave Runs', w: ['kinnfit'] });
+  b2.set(doc(dd, 'clubs/dave_1'), p); b2.set(doc(dd, KDET('dave_1')), { place: 'Main gate', plat: 12.9716, plng: 77.5946 });
+  b2.set(doc(dd, KMEM('dave_1', 'dave')), { name: 'Host', role: 'owner', at: serverTimestamp(), kg: serverTimestamp() }); await assertFails(b2.commit());
+  await assertSucceeds(getDoc(doc(verified('carol'), 'kcnames/cubbon-park-runners')));
+  await assertSucceeds(getDocs(query(collection(verified('carol'), 'kcnames'), where('w', 'array-contains', 'runners'), limit(20))));
+  await assertFails(getDocs(query(collection(verified('carol'), 'kcnames'), limit(50))));
+  await assertFails(deleteDoc(doc(verified('alice'), 'kcnames/cubbon-park-runners')));       // still in use
+  await assertFails(deleteDoc(doc(verified('bob'), 'kcnames/cubbon-park-runners')));
+});
+
+test('v5.0.2: communities and events may carry a cover photo (an image, at most 90 000 characters)', async () => {
+  const img = 'data:image/jpeg;base64,' + 'A'.repeat(1000);
+  await assertSucceeds(createK('alice', 'alice_1', { name: 'Cover Club', cover: img }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'clubs/alice_1'), { cover: 'data:image/jpeg;base64,BBBB' }));
+  await assertFails(updateDoc(doc(verified('alice'), 'clubs/alice_1'), { cover: 'https://example.com/x.jpg' }));
+  await assertFails(updateDoc(doc(verified('alice'), 'clubs/alice_1'), { cover: 'data:image/jpeg;base64,' + 'A'.repeat(90000) }));
+  await assertFails(updateDoc(doc(verified('bob'), 'clubs/alice_1'), { cover: img }));
+  await assertSucceeds(createClub('alice', 'hc1', { cover: img }));
+  await assertFails(createClub('bob', 'hc2', { cover: 'javascript:alert(1)' }));
 });
 
 test('E5: anyone signed in reads the summary; only members read the meeting point, members and chat; lists need a registered cell', async () => {
@@ -2222,4 +2255,14 @@ test('v4.6: claps are your own; three reports hide a post or a chat message; nob
     await assertFails(rep('erin', { nf: 3 })); await assertSucceeds(rep('erin', { nf: 3, hide: true }));
     await assertFails(updateDoc(doc(verified('bob'), path), { hide: false }));
   }
+});
+
+test('v5.0.2: a full-quality post photo is allowed while the post is new; after a day only the everyday size', async () => {
+  const big = 'data:image/jpeg;base64,' + 'A'.repeat(500000), small = 'data:image/jpeg;base64,' + 'B'.repeat(150000);
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/events/fq1'), evt({ at: serverTimestamp(), photo: big })));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/events/fq2'), evt({ at: serverTimestamp(), photo: big + 'A'.repeat(250000) }))); // over 700 000
+  await seed('public/alice/events/old1', evt({ at: Timestamp.fromMillis(Date.now() - 30 * 3600e3), photo: big }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'public/alice/events/old1'), { text: 'Edited' }));  // the big photo left as it was
+  await assertFails(updateDoc(doc(verified('alice'), 'public/alice/events/old1'), { photo: big.replace('AAAA', 'CCCC') })); // a new big one on an old post
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'public/alice/events/old1'), { photo: small }));    // shrunk after a day
 });

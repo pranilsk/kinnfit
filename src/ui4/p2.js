@@ -147,7 +147,7 @@ async function loadFeedNow(force){
   k.feedErr=bad>0&&online()&&!so.feed.length; // v4.5.1: its own flag; k.err is the comment box's, and a comment error used to hide the whole feed
   k.feedPart=bad>0&&online()&&crew&&!hasCrew(so.feed); // my posts loaded but nobody else's did: say so
   if(bad){ feedAt=0; retryFeedSoon(); } else { feedTries=0; feedOkAt=Date.now(); A.ls.set('kinn-feedat-'+me,String(Date.now())); }
-  saveCache(); if(!so.feedLoaded) await warmPhotos(so.feed); if(!mine()) return; so.feedLoaded=true; draw(); A.loadMyEvents(); dropOldStories();
+  saveCache(); if(!so.feedLoaded) await warmPhotos(so.feed); if(!mine()) return; so.feedLoaded=true; draw(); A.loadMyEvents(); dropOldStories(); shrinkOldPhotos();
 }
 // A story lasts 24 hours: after that the phone that posted it deletes it (the viewers already stop showing it).
 export const isStory=e=>!!e&&e.kind==='story';
@@ -469,7 +469,7 @@ export function myPostsHTML(evs,skipIds,me,priv){
   const pv=priv||[], n=list.length+pv.length;
   if(!n) return '';
   const pt=pv.map(w=>`<div class="k-ptile is-stat is-private" role="img" aria-label="${esc('Private win, only you see it: '+w.label)}"><span class="k-ptile-lock" aria-hidden="true">${icon('lock',14)}</span><span class="k-ptile-stat" aria-hidden="true">${icon('trophy',18)}<b>${esc(w.val)}</b><small>${esc(w.sub)}</small></span></div>`).join('');
-  return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>${postGridHTML(list,me,'your post',pt)}`;
+  return `<h2 class="k-sr">${n} ${n===1?'post':'posts'}</h2>${postGridHTML(list,me,'your post',pt)}`;
 }
 // A 3-column grid of post tiles; each opens the post. who: words for the label ("your post", "Asha's post").
 export function postGridHTML(list,uid,who,tail){
@@ -515,7 +515,7 @@ export function profilePostsHTML(uid,pub,friend){
   if(c.state==='error'&&!c.list.length) return head+`<p class="k-help" role="status">Couldn’t load ${first}’s posts. Check your connection and open the profile again.</p>`;
   if(!c.list.length) return head+`<p class="k-help k-pempty">${first} hasn’t posted yet.</p>`;
   const shown=c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)), n=shown.length;
-  return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>`+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
+  return `<h2 class="k-sr">${n} ${n===1?'post':'posts'}</h2>`+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
 }
 // v5.0.1: a words-only post (no photo key at all; the rules allow it).
 export function textEvent(note,aud){ return {kind:'win',text:String(note||'').slice(0,116),aud:F.AUD[aud]?aud:'crew'}; }
@@ -526,8 +526,25 @@ export async function publishEvent(id,evd,o){
   try{ await withTimeout(A.fb.set(`public/${U().uid}/events/${id}`,Object.assign({at:A.fb.now()},evd),true),10000); }
   catch(e){ return {ok:false,msg:'Couldn’t post. Your text is kept. Try again.'}; }
   if(o&&o.city) await publishCity(id,evd);
+  if(evd.photo&&evd.photo.length>BIG_PHOTO) bigPhotos(l=>l.filter(x=>x.id!==id).concat([{id,t:Date.now()}]));
   await publishDiscover(id,evd,o&&o.dcity);
   return {ok:true};
+}
+// v5.0.2 (owner): full-quality photos go back to a decent size after 24 hours. The app that posted remembers which of its
+// posts carry a big photo and, once a day has passed, saves the photo again at the everyday size (app.js downsizePhoto).
+export const BIG_PHOTO=215000, SHRINK_AFTER=24*3600e3;
+const bigKey=()=>'kinn-bigph-'+(U()?U().uid:'');
+function bigPhotos(fn){ let l=[]; try{ l=JSON.parse(A.ls.get(bigKey())||'[]'); }catch(e){} if(!Array.isArray(l)) l=[]; if(fn){ l=fn(l).slice(-60); try{ A.ls.set(bigKey(),JSON.stringify(l)); }catch(e){} } return l; }
+export const dueToShrink=(l,now)=>(l||[]).filter(x=>x&&x.id&&now-(+x.t||0)>=SHRINK_AFTER).slice(0,5);
+let shrinking=false;
+export async function shrinkOldPhotos(){
+  if(shrinking||!online()||!U()||!A.downsizePhoto) return; const due=dueToShrink(bigPhotos(),Date.now()); if(!due.length) return; shrinking=true;
+  try{ for(const x of due){ const path=`public/${U().uid}/events/${x.id}`;
+    try{ const ev=await A.fb.get(path); let done=!ev||!ev.photo||ev.photo.length<=BIG_PHOTO;
+      if(!done){ const small=await A.downsizePhoto(ev.photo); if(small&&small.length<ev.photo.length){ await A.fb.update(path,{photo:small}); const row=(SO().feed||[]).find(r=>r.id===x.id&&r.uid===U().uid); if(row) row.photo=small; } done=true; }
+      if(done) bigPhotos(l=>l.filter(y=>y.id!==x.id));
+    }catch(e){ /* try again next time */ } } }
+  finally{ shrinking=false; }
 }
 // ---------------- v2 E6 (spec 62): the Discover copy of a post, only when the author switched "Public in {city}" on ----------------
 async function publishCity(id,evd){
@@ -549,6 +566,7 @@ export async function publishDiscover(id,evd,city){
   const cur=await A.fb.get(`public/${U().uid}/events/${id}`).catch(()=>null); if(cur) evd=Object.assign({},evd,{nf:cur.nf,hide:cur.hide});
   const d=DS.mirrorDoc(evd,{id,uid:U().uid,name:A.myName(),private:false,city,now:A.fb.now(),exp:new Date(Date.now()+DS.DAYS*864e5)});
   if(!d) return;
+  if(d.photo&&d.photo.length>BIG_PHOTO&&A.downsizePhoto){ try{ d.photo=await A.downsizePhoto(d.photo); }catch(e){ delete d.photo; } } // v5.0.2: Discover keeps the everyday size
   const p='discover/'+DS.discoverId(U().uid,id);
   try{ await A.fb.del(p).catch(()=>{}); await A.fb.set(p,d); DST.at=0; }catch(e){ /* the post is with the crew; Discover is a bonus */ }
 }
@@ -605,13 +623,13 @@ export function peopleList(max){
 }
 export const peopleHTML=max=>DS.peopleRowHTML(peopleList(max),{face:(id,n)=>A.av(id,n,40),online:online()});
 // v5.0.1 (Figma 7.2): Add friends also shows People you may know.
-REG.pymk=()=>{ const so=SO(); return DS.suggestRowHTML(suggestions().slice(0,6),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online()})+peopleHTML(8); };
+REG.pymk=()=>{ const so=SO(); return DS.suggestRowHTML(suggestions().slice(0,6),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
 function discoverHTML(){
   loadDiscover(false);
   const me=U().uid, so=SO();
   const fl=flagged(); const list=DS.visible(DST.list.filter(p=>!fl.has('discover/'+p.id)),{me,blocked:S().blocked||[],hidden:discHidden(),denied:DST.denied,now:Date.now()});
   const cards=Object.assign({},DST.cards,so.pubs||{});
-  return DS.discoverHTML({list,suggest:suggestions(),people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
+  return DS.discoverHTML({list,suggest:suggestions().slice(0,12),people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
     private:S().private!==false,face:(id,n)=>A.av(id,n,40),when:v=>ago(CT_ms(v)),
     isFriend:uid=>(so.friends||[]).includes(uid),pending:uid=>(so.reqOut||[]).some(r=>r.to===uid)});
 }

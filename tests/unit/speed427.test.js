@@ -29,9 +29,9 @@ test('P1: remembered dates give the same answers, across months, years and leap 
   }
 });
 
-test('F1: Log food opens search, and the search box is focused straight away on phones too', () => {
+test('F1: search focuses straight away on phones too (v5.0.2 owner: Create > Food opens the Food day first)', () => {
   const p3 = src('ui4/p3.js'), f = src('ui4/p3f.js');
-  assert.ok(p3.includes("case 'food': closeOthers('f'); F.open('search'); return;"));
+  assert.ok(p3.includes("case 'food': closeOthers('f'); F.open('diary'); return;"));
   assert.ok(f.includes("if (area === 'search') focusSearch();"));
   assert.ok(f.includes("case 'add': f.slot = d.slot; f.page = 'search'; f.q = ''; f.tab = 'all'; draw(); focusSearch(); return;"));
   assert.ok(!f.includes("'ontouchstart' in window"), 'no longer skipped on touch phones');

@@ -353,7 +353,11 @@ service cloud.firestore {
         allow create, update: if verified() && notSusp() && me() == uid && modKeep()
           && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud', 'nf', 'hide', 'ok'])
           && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
-          && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
+          // v5.0.2 (owner): a full-quality photo (up to 700 000 characters) while the post is under 26 hours old, or left as it was;
+          // after a day the author's app saves it again at the everyday size (220 000).
+          && (!('photo' in newData()) || okPhoto(newData().photo, 220000)
+            || (okPhoto(newData().photo, 700000) && ((newData().at is timestamp && newData().at > request.time - duration.value(26, 'h'))
+              || (request.method == 'update' && newData().photo == resource.data.get('photo', '')))))
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
           && (!('aud' in newData()) || newData().aud in ['crew', 'close', 'me'])
           && str(newData().text, 120) && str(newData().kind, 20);
@@ -684,7 +688,8 @@ service cloud.firestore {
     function okCause(c) { return c in ['weather', 'people', 'personal', 'other']; }
     // The public summary of a new-shape Club.
     function hudOk2(d) {
-      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'paces'])
+      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'paces', 'cover'])
+        && (!('cover' in d) || okPhoto(d.cover, 90000)) // v5.0.2: a cover photo (2:1 banner)
         // Pace groups (v2 E2): at most 4 from the fixed list (ui4/clubs.js PACES).
         && (!('paces' in d) || (d.paces is list && d.paces.size() <= 4 && d.paces.hasOnly(['4:30', '5:00', '5:30', '6:00', '6:30', '7:00', '7:30', '8:00', '9:00', '10:00', '11:00', '12:00'])))
         && d.v == 2 && okName(d.byName) && str(d.byName, 20) && str(d.title, 60) && d.title.size() > 0 && okKind(d.kind)
@@ -738,7 +743,7 @@ service cloud.firestore {
       // The host: edit, change the time (with a time-change stamp), cancel (with a reason) or change the counts together with the detail.
       allow update: if verified() && notSusp() && resource.data.get('v', 1) == 2 && resource.data.by == me() && newData().by == me() && hudOk2(newData())
         && resource.data.status == 'on'
-        && changed().hasOnly(['title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'edited', 'tchg', 'cx', 'cxm', 'cxat'])
+        && changed().hasOnly(['title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'cover'])
         && newData().n == getAfter(detPath(hid)).data.going.size() && newData().wn == getAfter(detPath(hid)).data.get('waitlist', []).size()
         && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng)
         && (resource.data.n <= 1 || (newData().lat == resource.data.lat && newData().lng == resource.data.lng && newData().area == resource.data.area))
@@ -970,7 +975,8 @@ service cloud.firestore {
         && ((newData().nf >= 3 && newData().get('hide', false) == true) || (newData().nf < 3 && changed().hasOnly(['nf'])));
     }
     function clubOk(d) {
-      return kSetOk(d) && d.keys().hasOnly(['by', 'byName', 'name', 'kind', 'about', 'area', 'lat', 'lng', 'cell', 'mode', 'n', 'at', 'evs', 'status', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin'])
+      return kSetOk(d) && d.keys().hasOnly(['by', 'byName', 'name', 'kind', 'about', 'area', 'lat', 'lng', 'cell', 'mode', 'n', 'at', 'evs', 'status', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin', 'cover'])
+        && (!('cover' in d) || okPhoto(d.cover, 90000)) // v5.0.2: a cover photo (2:1 banner)
         && okName(d.byName) && str(d.byName, 20) && okName(d.name) && okKind(d.kind) && str(d.about, 200)
         && str(d.area, 60) && d.area.size() > 0
         && d.lat is number && d.lng is number && d.lat > -90 && d.lat < 90 && d.lng > -180 && d.lng < 180 && round2(d.lat) && round2(d.lng)
@@ -984,6 +990,25 @@ service cloud.firestore {
         && (l.size() <= 4 || evOk(l[4])) && (l.size() <= 5 || evOk(l[5])) && (l.size() <= 6 || evOk(l[6])) && (l.size() <= 7 || evOk(l[7]))
         && (l.size() <= 8 || evOk(l[8])) && (l.size() <= 9 || evOk(l[9]));
     }
+    // v5.0.2 (owner): no two communities share a name. kcnames/{key} holds a name for one community; key = the name trimmed,
+    // lower-case, with each run of spaces as '-' (ui4/kclub.js nameKey does the same). Search reads these documents too.
+    function kKey(n) { return n.trim().lower().replace('\\s+', '-'); }
+    function kNamePath(n) { return /databases/$(database)/documents/kcnames/$(kKey(n)); }
+    function kNameHeld(cid, n) { return existsAfter(kNamePath(n)) && getAfter(kNamePath(n)).data.cid == cid; }
+    function kClubAfter(cid) { return getAfter(/databases/$(database)/documents/clubs/$(cid)).data; }
+    match /kcnames/{key} {
+      allow get: if verified();
+      allow list: if verified() && request.query.limit <= 20;
+      // Taken together with the community (or later by its owner): the name must be the community's own. A name already
+      // taken cannot be taken again (that write would be an update, which nobody may do).
+      allow create: if verified() && notSusp() && newData().keys().hasOnly(['cid', 'by', 'name', 'w']) && newData().by == me()
+        && newData().w == newData().name.trim().lower().split('\\s+')
+        && str(newData().cid, 60) && existsAfter(/databases/$(database)/documents/clubs/$(newData().cid))
+        && kClubAfter(newData().cid).by == me() && newData().name == kClubAfter(newData().cid).name && kKey(newData().name) == key;
+      // Let go only once the community is gone or has a different name.
+      allow delete: if (verified() && resource.data.by == me()
+        && (!existsAfter(/databases/$(database)/documents/clubs/$(resource.data.cid)) || kKey(kClubAfter(resource.data.cid).name) != key)) || isAdmin();
+    }
     match /clubs/{cid} {
       allow get: if verified();
       allow list: if verified() && request.query.limit <= 30
@@ -991,14 +1016,16 @@ service cloud.firestore {
         && resource.data.cell in get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []);
       allow create: if verified() && notSusp() && cid in [me() + '_1', me() + '_2', me() + '_3']
         && clubOk(newData()) && newData().by == me() && newData().n == 1 && newData().at == request.time && !('evs' in newData())
+        && kNameHeld(cid, newData().name) // v5.0.2: the name is reserved in the same batch
         && existsAfter(kMem(cid, me())) && getAfter(kMem(cid, me())).data.role == 'owner'
         && existsAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail)
         && closeTo(getAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail).data.plat, newData().lat)
         && closeTo(getAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail).data.plng, newData().lng);
       // The owner edits the words, the join mode and the settings, and may lower the count by one when removing someone.
       allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me()
-        && changed().hasOnly(['name', 'kind', 'about', 'mode', 'n', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin']) && clubOk(newData())
-        && (!('n' in changed()) || newData().n == resource.data.n - 1);
+        && changed().hasOnly(['name', 'kind', 'about', 'mode', 'n', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin', 'cover']) && clubOk(newData())
+        && (!('n' in changed()) || newData().n == resource.data.n - 1)
+        && (!('name' in changed()) || kKey(newData().name) == kKey(resource.data.name) || kNameHeld(cid, newData().name)); // v5.0.2: a new name is reserved too
       // The event list is saved on its own (checking ten events takes most of the rules' budget for one request). v4.6.0: an admin
       // of the community may add events and pin a post too, nothing else.
       allow update: if verified() && notSusp() && changed().hasOnly(['evs', 'pin']) && kMod(cid)

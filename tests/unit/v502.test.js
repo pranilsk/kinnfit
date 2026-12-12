@@ -49,7 +49,10 @@ test('no borders: feed and Discover posts are flat, the photo is edge to edge on
   const html = postHTML({ id: 'a_1', by: 'a', name: 'Asha', kind: 'win', text: 'Easy 5K', at: 1, city: 'Bengaluru' },
     { me: 'me', face: () => '', when: () => 'now', isFriend: () => false, pending: () => false, online: true });
   assert.match(html, /class="k-post kf-post k-dpost"/); assert.doesNotMatch(html, /k-card/);
-  assert.match(html, /Bengaluru · now · Public/, 'the city shows on the post');
+  assert.match(html, /Bengaluru · now<\/span>/, 'the city shows on the post, with no Public label (owner, 12 Dec)');
+  assert.doesNotMatch(html, /data-kc="sendreq"/, 'no Add on a Discover post (owner): you add from the profile');
+  assert.match(html, /<button type="button" class="k-dname" data-act="kc" data-kc="person" data-uid="a"><b>Asha<\/b><\/button>/, 'the name opens the profile');
+  assert.doesNotMatch(html, /k-postfoot/);
 });
 
 test('public posts carry the city (never the area); no city when hidden or for private accounts and stories', () => {
@@ -82,4 +85,120 @@ test('new people see random public profiles: not friends, not asked, not blocked
   const p2 = read('ui4/p2.js');
   assert.ok(p2.includes("if((so.friends||[]).length>=5) return [];"), 'only for people with few friends');
   assert.ok(p2.includes('+peopleHTML(8); // v5.0.2: new people see random public profiles to add'));
+});
+
+test('People you may know and Say hi are small cards you swipe left and right', async () => {
+  const D = await import('../../src/ui4/discover.js');
+  const h = D.suggestRowHTML([{ uid: 'b', via: ['a'] }, { uid: 'c', via: ['a'] }], { cards: { b: { name: 'Meera' }, c: { name: 'Dev' } }, pubs: { a: { name: 'Asha K' } }, face: () => '<i></i>', online: true });
+  assert.match(h, /<ul class="kf-scards" role="list">/); assert.equal((h.match(/<li class="kf-scard">/g) || []).length, 2);
+  assert.match(h, /data-k2="suggx"/); assert.match(h, /data-kc="sendreq" data-uid="b"/);
+  const css = read('mono.css');
+  assert.ok(css.includes('.kf-scards{list-style:none;display:flex;gap:10px;margin:0 -16px;padding:2px 16px 6px;overflow-x:auto;scroll-snap-type:x mandatory;'));
+  assert.match(D.peopleRowHTML([{ uid: 'x', name: 'Sara', city: 'Pune' }], { face: () => '', online: true }), /<li class="kf-scard">/);
+  // One row, not two (owner): public accounts join the end of People you may know, each person once.
+  const one = D.suggestRowHTML([{ uid: 'b', via: ['a'] }], { cards: { b: { name: 'Meera' } }, pubs: { a: { name: 'Asha K' } }, face: () => '', online: true, people: [{ uid: 'b', name: 'Meera' }, { uid: 'x', name: 'Sara', city: 'Pune' }] });
+  assert.equal((one.match(/<li class="kf-scard">/g) || []).length, 2); assert.match(one, /<small>Pune<\/small>/);
+  assert.equal((one.match(/<section/g) || []).length, 1);
+  assert.doesNotMatch(read('ui4/discover.js'), /suggestRowHTML\(o\.suggest, o\) \+ \(o\.people/, 'Discover shows one row');
+});
+
+test('Club shows Communities first, then Crew; every popup is liquid glass (owner)', () => {
+  assert.ok(read('ui4/shell.js').includes("options:[['clubs','Communities'],['crew','Crew']]"));
+  const css = read('mono.css');
+  assert.ok(css.includes('.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.sheet:has(.kf-nphead),.k-dialog,.kf-menu,.k-menu{background:var(--kf-pop-glass)!important;-webkit-backdrop-filter:blur(36px) saturate(1.7);backdrop-filter:blur(36px) saturate(1.7);'));
+  assert.ok(css.lastIndexOf('--kf-pop-glass') > css.lastIndexOf('.kf-sheet,.k-sheet,.sheet{background:var(--kf-surface-1)!important'), 'the glass comes after the old solid sheet rule');
+  assert.match(css, /@supports not \(\(backdrop-filter:blur\(1px\)\) or \(-webkit-backdrop-filter:blur\(1px\)\)\)\{\.kf-sheet,\.k-sheet,\.sheet:not\(\.sheet--story\),\.k-dialog/, 'solid where blur is missing');
+});
+
+test('Activity: Other asks what it was and saves that name (owner)', () => {
+  const p3r = read('ui4/p3r.js');
+  assert.ok(p3r.includes("${m.kind === 'Other' ? K.field('k3mo', 'What was it?'"));
+  assert.ok(p3r.includes("if (m.kind === 'Other' && !oname) { m.oerr = 'Say what the activity was.';"));
+  assert.ok(p3r.includes('const id = \'a\' + Date.now(), raw = { id, kind,'), 'the typed name is saved as the activity');
+  const src = p3r.match(/export const otherName = v => [^\n]*/)[0].replace('export ', '');
+  const otherName = new Function(src + '; return otherName;')();
+  assert.equal(otherName('  Bad   minton '), 'Bad minton'); assert.equal(otherName('x'.repeat(50)).length, 40); assert.equal(otherName(''), '');
+});
+
+test('a refused community name says why and gives examples from its area (owner)', async () => {
+  const KC = await import('../../src/ui4/kclub.js');
+  const short = KC.checkForm({ name: 'ab', areaName: 'Indiranagar, Bengaluru' }).name;
+  assert.match(short, /^Use 3 to 40 characters\. A good name says what you do and where, like “Indiranagar Morning Runners” or “Indiranagar Weekend Cyclists”\.$/);
+  const off = KC.checkForm({ name: 'KinnFit Runners', areaName: 'HSR Layout, Bengaluru' }).name;
+  assert.match(off, /Names can’t use “KinnFit”\./); assert.match(off, /so no community looks like it’s run by us/); assert.match(off, /“HSR Layout Morning Runners”/);
+  assert.match(KC.nameHelp('words', 'x', ''), /Keep it friendly[\s\S]*“Koramangala Morning Runners”/, 'a default area when none is picked');
+  assert.ok(read('ui4/p8.js').includes("e.name = KC.nameHelp("), 'the bad-word check explains too');
+});
+
+test('the kinnfit lockup is centred in the Kin header (owner)', () => {
+  assert.ok(read('mono.css').includes('.kf-tabhead--bare .kf-wordmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);'));
+});
+
+test('communities: unique name key, search merge, post-like cards with ⋯, covers (owner)', async () => {
+  const KC = await import('../../src/ui4/kclub.js');
+  assert.equal(KC.nameKey('  Sunrise   SWIMMERS '), 'sunrise-swimmers');
+  assert.deepEqual(KC.nameWords('Namma  Cyclists'), ['namma', 'cyclists']);
+  assert.deepEqual(KC.searchMerge('cy', [{ cid: 'a_1' }, { cid: 'a_1' }], [{ id: 'b_1', name: 'Namma Cyclists' }, { id: 'c_1', name: 'Runners' }]), ['a_1', 'b_1']);
+  assert.deepEqual(KC.searchMerge('c', [{ cid: 'a_1' }], []), [], 'two letters at least');
+  assert.match(KC.checkForm({ name: 'Run/Club', areaName: 'Near HSR Layout, Bengaluru' }).name, /can’t use “\/”[\s\S]*“HSR Layout Morning Runners”/);
+  assert.match(KC.checkForm({ name: 'Sunrise Swimmers', nameTaken: 'sunrise swimmers' }).name, /^Another community already has this name\./);
+  const p8 = read('ui4/p8.js');
+  assert.ok(p8.includes('<article class="kf-cpost">') && p8.includes("act('kcmore', { id: c.id })} aria-label=\"More options for"), 'card with ⋯');
+  assert.ok(p8.includes("${c.mode === 'ask' ? 'Ask to join' : 'Join community'}"), '⋯ offers Join');
+  assert.ok(p8.includes('placeholder="Search communities"'));
+  assert.ok(p8.includes("if (held && held.cid !== id) { ks.f.nameTaken = ks.f.name;"), 'taken names are refused before writing');
+  const CV = await import('../../src/ui4/cover.js');
+  assert.ok(CV.isCover('data:image/jpeg;base64,AAAA')); assert.ok(!CV.isCover('https://x/y.jpg')); assert.ok(!CV.isCover('data:image/jpeg;base64,' + 'A'.repeat(90000)));
+  assert.equal(CV.COVER_RATIO, 2);
+  assert.ok(read('ui4/p5h.js').includes("CV.coverFieldHTML(f.cover, act('clhcover'), act('clhcoverx'))"), 'events get a cover too');
+  assert.ok(read('ui4/clubs.js').includes('{ cover: f.cover }') && read('ui4/kclub.js').includes('{ cover: f.cover }'));
+  assert.ok(read('mono.css').includes('.kl-list .kf-cpost{width:100vw;margin-left:calc(50% - 50vw)'), 'cards to the screen edges');
+});
+
+test('photos: full quality first, the everyday size after 24 hours; rules allow big photos only on young posts (owner)', async () => {
+  const app = read('app.js'), p2 = read('ui4/p2.js'), rules = read('firestore.rules');
+  assert.ok(app.includes('const PHOTO_FULL={max:1920,maxBytes:680000};') && app.includes('const PQ=opt.full?PHOTO_FULL:PHOTO_HQ;'));
+  assert.ok(app.includes('function downsizePhoto(d,o)') && app.includes('P2.init({downsizePhoto,'));
+  assert.ok(p2.includes('bigPhotos(l=>l.filter(x=>x.id!==id).concat([{id,t:Date.now()}]))'), 'a big photo is remembered when posted');
+  assert.ok(p2.includes('d.photo=await A.downsizePhoto(d.photo)'), 'Discover gets the everyday size');
+  assert.ok(p2.includes('await A.fb.update(path,{photo:small})'));
+  const m = p2.match(/export const BIG_PHOTO=215000, SHRINK_AFTER=24\*3600e3;\nconst bigKey[^\n]*\nfunction bigPhotos[^\n]*\nexport const dueToShrink=([^\n]*)/) || p2.replace(/\r\n/g, '\n').match(/export const dueToShrink=([^\n]*)/);
+  const SHRINK_AFTER = 24 * 3600e3, due = new Function('SHRINK_AFTER', 'return ' + m[1].replace(/;$/, ''))(SHRINK_AFTER);
+  const now = 10 * SHRINK_AFTER;
+  assert.deepEqual(due([{ id: 'a', t: now - SHRINK_AFTER - 1 }, { id: 'b', t: now - 1000 }], now).map(x => x.id), ['a'], 'only posts older than a day');
+  assert.equal(due(Array.from({ length: 9 }, (_, i) => ({ id: 'x' + i, t: 0 })), now).length, 5, 'five at a time');
+  assert.ok(rules.includes("|| (okPhoto(newData().photo, 700000) && ((newData().at is timestamp && newData().at > request.time - duration.value(26, 'h'))"));
+  assert.ok(!read('ui4/p8.js').includes("small('Settings', 'kcset'"), 'community settings moved to ⋯');
+});
+
+test('Club top is small: Club title, slim switch, one bar with search and icons, no chip row; profile circle only on Kin (owner)', () => {
+  const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), css = read('mono.css'), app = read('app.js');
+  assert.ok(p5.includes('${P8.searchOpen() ? P8.searchBoxHTML() : area}') && p5.includes('aria-label="Search communities"'), 'one search: the header icon opens it in the bar');
+  assert.ok(p8.includes('REG.clicks.kcsearch = () =>') && p8.includes('ks.sopen = true; X.redraw();'), 'the Club tab itself redraws');
+  assert.ok(css.includes('.kf-tabhead:not([data-page="kin"]) [data-tab="alerts"]{display:none!important}'), 'the bell only on Kin');
+  assert.ok(app.includes("function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML("), 'Club stays the title; the switch is the row below');
+  assert.ok(!p8.includes('</span></div>${chips}${l.length ?'), 'no chip row above the communities');
+  assert.ok(p8.includes('fk.includes(c.kind)') && p8.includes('c.km <= fkm'), 'Filters narrow communities too');
+  assert.ok(css.includes('.kf-tabhead:not([data-page="kin"]) .kf-tabhead-me{display:none!important}'));
+  assert.ok(p5.includes('function drawClubPins()') && p5.includes("el.className = 'k5-kpin'") && p8.includes('export function mapCardHTML(c)'), 'community pins with photos and a card');
+});
+
+test('no injection through the new boxes: names, covers and search are escaped or refused (owner)', async () => {
+  const CV = await import('../../src/ui4/cover.js'), KC = await import('../../src/ui4/kclub.js');
+  const h = CV.heroHTML('data:image/jpeg;base64,AAAA', 'run', '', '<img src=x onerror=alert(1)>');
+  assert.ok(!h.includes('<img src=x') && h.includes('&lt;img src=x onerror=alert(1)&gt;'), 'the alt text is escaped');
+  assert.equal(CV.heroHTML('javascript:alert(1)', 'run', '', 'x').includes('javascript:'), false, 'only data:image covers are shown');
+  assert.equal(CV.cardCoverHTML('"><script>alert(1)</script>'), '');
+  assert.match(KC.checkForm({ name: '../../users/bob', areaName: '' }).name, /can’t use “\/”/, 'no path tricks in the name index');
+  assert.equal(KC.nameKey('a  b'), 'a-b');
+  const p8 = read('ui4/p8.js');
+  assert.ok(p8.includes('value="${esc(ks.q)}"') && p8.includes('No community called “${esc(ks.q.trim())}” yet.'), 'the search text is escaped where it is shown');
+});
+
+test('slim switches and Club bar, profile hairline, no visible posts heading (owner)', () => {
+  const css = read('mono.css');
+  assert.ok(css.includes('.kf-prof{border-bottom:1px solid rgba(255,255,255,.1)!important;'));
+  assert.ok(css.includes('min-height:28px!important;height:28px!important;font-size:13px!important'));
+  assert.ok(css.includes('.kl-bar--slim .kf-csearch .k-input{min-height:34px!important;height:34px!important;'));
+  assert.ok(!read('ui4/p2.js').includes('Photo or text · newest first'));
 });

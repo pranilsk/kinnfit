@@ -8,7 +8,7 @@ const VERSION = 'kinnfit-v5.0.2';
 const MODS = [
   'fb.js', 'ui4/icons.js', 'ui4/shell.js', 'ui4/states.js', 'ui4/core/format.js', 'ui4/core/morph.js', 'ui4/core/keyboard.js', 'ui4/core/height.js',
   'ui4/core/photo.js', 'ui4/core/dom.js', 'ui4/core/toast.js', 'ui4/core/dialog.js', 'ui4/core/forms.js', 'ui4/p1.js', 'ui4/p2.js', 'ui4/storycam.js',
-  'ui4/p4.js', 'ui4/p4x.js', 'ui4/p4m.js', 'ui4/p5.js', 'ui4/p5x.js', 'ui4/p5h.js', 'ui4/clubs.js', 'ui4/kclub.js',
+  'ui4/p4.js', 'ui4/p4x.js', 'ui4/p4m.js', 'ui4/p5.js', 'ui4/p5x.js', 'ui4/p5h.js', 'ui4/clubs.js', 'ui4/cover.js', 'ui4/kclub.js',
   'ui4/p8.js', 'ui4/p8c.js', 'ui4/city.js', 'ui4/areas.js', 'ui4/p6.js', 'ui4/report.js', 'ui4/p6x.js', 'ui4/p6a.js', 'ui4/p6c.js',
   'ui4/safety.js', 'ui4/p7.js', 'ui4/p7x.js', 'ui4/p7o.js', 'ui4/progress.js', 'ui4/challenges.js', 'ui4/couples.js', 'ui4/alerts.js',
   'ui4/crew.js', 'ui4/qr.js', 'ui4/p3.js', 'ui4/p3f.js', 'ui4/p3w.js', 'ui4/p3r.js', 'ui4/log.js', 'ui4/kit.js',
