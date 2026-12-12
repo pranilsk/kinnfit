@@ -186,7 +186,7 @@ test('profile (v5.0 Figma 10.1): wins saved without posting still show, as priva
   assert.match(app, /priv=\(S\.wins\|\|\[\]\)\.filter\(w=>!myEv\['win-'\+w\.id\]\)/);
   const P = await import('../../src/ui4/p2.js');
   const h = P.myPostsHTML([], [], 'me', [{ val: '100 kg', sub: 'Only you', label: 'Deadlift 100 kg' }]);
-  assert.ok(h.includes('<h2>1 post</h2>') && h.includes('aria-label="Private win, only you see it: Deadlift 100 kg"') && h.includes('<b>100 kg</b>'));
+  assert.ok(h.includes('<h2 class="k-sr">1 post</h2>') && h.includes('aria-label="Private win, only you see it: Deadlift 100 kg"') && h.includes('<b>100 kg</b>'));
   assert.ok(!h.includes('data-k2="post"'), 'a private win opens nothing');
 });
 

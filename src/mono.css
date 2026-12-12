@@ -1067,3 +1067,49 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba
 /* ===== 66. v5.0.2 (owner): your profile circle only on Kin; every other tab starts with its title at the top left ===== */
 .kf-tabhead:not([data-page="kin"]) .kf-tabhead-me{display:none!important}
 .kf-tabhead:not([data-page="kin"]) .kf-tabhead-text{padding-left:0!important;margin-left:0!important}
+/* v5.0.2 (owner): your communities row scrolls to the screen edges, chips sized cleanly (it looked cut off and broken) */
+.kc-rings{margin:0 calc(50% - 50vw)!important;padding:0 calc(50vw - 50%)!important;scroll-padding-left:calc(50vw - 50%);scroll-snap-type:x proximity}
+@media (min-width:501px){.kc-rings{margin:0!important;padding:0!important}}
+.kc-rings .kc-ringbtn{scroll-snap-align:start;gap:8px;padding:0 14px 0 4px!important;background:rgba(255,255,255,.08)!important;box-shadow:none!important}
+.kc-rings .kc-ring{display:flex!important;align-items:center;justify-content:center;width:28px!important;height:28px!important;min-width:28px;overflow:hidden;padding:0!important;border:0!important;box-shadow:none!important}
+.kc-rings .kc-ring>*{width:18px!important;height:18px!important;max-width:18px;max-height:18px}
+.kc-rings .kc-ringbtn>span:last-child{max-width:none!important;overflow:visible!important;text-overflow:clip!important}
+.kc-rings{scroll-snap-type:none!important}.kc-rings .kc-ringbtn{scroll-snap-align:none!important}
+
+/* ===== 67. v5.0.2 (owner): Kin top as small as Club's: slim header, smaller story bubbles, slim Crew | Discover ===== */
+.kf-tabhead--bare{min-height:0!important;padding-top:0!important;padding-bottom:0!important}
+.kf-tabhead--bare .kf-iconbtn,.kf-tabhead--bare .kf-tabhead-me{width:36px;height:36px;min-width:36px}
+.kf-tabhead--bare + .k-stories{margin-top:-10px!important;padding-top:0!important;padding-bottom:0!important}
+.k-stories .k-story-btn{gap:2px}
+.k-stories .k-story-btn .k-story-ring,.k-stories .k-story-btn .k-av,.k-stories .k-story-btn>span:first-child{width:52px!important;height:52px!important;min-width:52px}
+.k-stories .k-story-btn small,.k-stories .k-story-btn .k-story-name{font-size:11px;line-height:14px}
+.kc-kinseg{margin-top:-8px!important;margin-bottom:-6px!important;padding:2px!important}
+.kc-kinseg button,.kc-kinseg [role="tab"]{min-height:32px!important;font-size:14px}
+.k-stories .k-ring .av{width:48px!important;height:48px!important;font-size:19px!important}.k-stories .k-ring.is-add::after{transform:scale(.85)}.kc-kinseg{height:auto!important}.kc-kinseg>*{min-height:32px!important;padding-top:0!important;padding-bottom:0!important}
+
+/* ===== 68. v5.0.2 (owner): profile page: less space above and below, thinner buttons ===== */
+.kf-profhead{min-height:0!important;padding-top:0!important;padding-bottom:0!important}
+.kf-profhead + .kf-prof,.kf-prof{padding:0 16px 4px!important;gap:4px!important;margin-top:-8px}
+.kf-prof .kf-profav{width:72px!important;height:72px!important;min-width:72px}
+.kf-prof .kf-profav .av,.kf-prof .kf-profav img{width:72px!important;height:72px!important;font-size:28px!important}
+.kf-prof .kf-profname{margin:2px 0 0!important}
+.kf-prof .kf-pnums{margin:0!important;padding:2px 0!important}
+.kf-prof .kf-profact{margin:2px 0 0!important;padding:0!important}
+.kf-prof .kf-profact .kf-pill,.kf-prof .kf-pill{min-height:28px!important;height:28px;padding:0 12px!important;font-size:13px}
+.kf-prof ~ * .kf-psec,.kf-prof + *{margin-top:0!important}
+/* thinner buttons across the app */
+.kf-pill{min-height:30px;padding-top:0;padding-bottom:0}
+.k-btn{min-height:44px}
+.k-btn--small{min-height:34px;padding-top:0;padding-bottom:0}
+
+/* ===== 69. v5.0.2 (owner): slimmer switches and Club bar; a hairline between the profile and its grid ===== */
+.kf-prof{border-bottom:1px solid rgba(255,255,255,.1)!important;padding-bottom:10px!important;margin-bottom:2px}
+.kc-kinseg,.kf-tabhead[data-page="club"] + .kf-seg{padding:2px!important;border-radius:999px}
+.kc-kinseg>*,.kc-kinseg button,.kc-kinseg [role="tab"],.kf-tabhead[data-page="club"] + .kf-seg button,.kf-tabhead[data-page="club"] + .kf-seg [role="tab"]{min-height:28px!important;height:28px!important;font-size:13px!important;line-height:28px!important;padding-top:0!important;padding-bottom:0!important}
+.kl-bar--slim .kf-csearch .k-input{min-height:34px!important;height:34px!important;font-size:15px}
+.kl-bar--slim .kf-iconbtn{width:34px!important;height:34px!important;min-width:34px!important}
+.kl-bar--slim .kf-iconbtn svg{width:18px;height:18px}
+.kc-rings .kc-ringbtn{height:32px!important;min-height:32px!important}
+.kc-rings .kc-ring{width:24px!important;height:24px!important;min-width:24px!important}
+.kc-rings .kc-ring>*{width:16px!important;height:16px!important}
+.kc-rings .kc-ringbtn>span:last-child{line-height:32px!important;font-size:12.5px!important}

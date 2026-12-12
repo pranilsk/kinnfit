@@ -147,7 +147,7 @@ test('Profile (Figma 10.1): four numbers, "N posts" grid head, and run/lift/text
   assert.deepEqual(F.tileFacts({ kind: 'win', win: { type: 'gym', exName: 'Bench press', kg: 60, reps: 5 } }), { icon: 'dumbbell', val: 'Bench press', sub: '60 kg × 5' });
   assert.equal(F.tileFacts({ kind: 'photo', text: 'hi' }), null);
   const g = P.myPostsHTML([{ id: 'a', kind: 'photo', at: 2, text: 'cubbon at 6 is unreal' }, { id: 'b', kind: 'win', at: 1, text: 'ran', win: { type: 'run', dist: 5, sec: 1500 } }], [], 'me');
-  assert.ok(g.includes('<h2>2 posts</h2><span>Photo or text · newest first</span>'));
+  assert.ok(g.includes('<h2 class="k-sr">2 posts</h2>') && !g.includes('newest first')); // v5.0.2 (owner): the count stays for screen readers only
   assert.ok(g.includes('class="k-ptile-text">“cubbon at 6 is unreal”'));
   assert.ok(g.includes('class="k-ptile-stat">') && g.includes('<b>5 km</b><small>Run · 25:00</small>'));
 });
@@ -219,7 +219,7 @@ test('Friend profile (4.4) follows Figma and keeps Cheer in the menu', () => {
   assert.ok(p4.includes("page(p.username ? '@' + p.username : (p.name || 'Friend')") && p4.includes('class="kf-prof kf-fprof"'));
   assert.ok(p4.includes("pill('chat', 'Message', 'dm', 'kf-pill--soft')") && p4.includes("pill('check', 'In your crew', 'fmenu', 'kf-btn-text')"));
   assert.ok(p4.includes("navRow('heart', 'Send a cheer'"), 'Cheer moved into the friend menu, not removed');
-  assert.ok(p2.includes('<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?\'post\':\'posts\'}</h2>'));
+  assert.ok(p2.includes('<h2 class="k-sr">${n} ${n===1?\'post\':\'posts\'}</h2>')) // v5.0.2 (owner): the count is for screen readers only;
 });
 
 test('Kin Discover (3.2): stories on top, flat suggestion rows, community cards with See all', async () => {

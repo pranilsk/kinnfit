@@ -23,6 +23,8 @@ All notable changes to KinnFit. Newest first.
 - Club top is small: Club title, a slim Communities | Crew switch, one bar with search, area, Filters and map; your communities as one row of chips; the activity chips moved into Filters. Community settings moved to the ⋯ menu.
 - The map shows communities as round pins with their cover photo; tap one for its card (details, about, Open, Join).
 - Your profile circle shows only on Kin; other tabs start with their title.
+- Slimmer tops: Kin header, story bubbles and Crew | Discover; Club switch, search bar, icons and chips one size smaller; your communities row scrolls to the screen edges.
+- Profile: less space above and below, thinner buttons, a hairline before the grid, and no "N posts · newest first" line.
 - Privacy policy updated (city on public posts, people to add); everyone agrees again on next open.
 - Rules: a Discover copy may carry a city (string, 1-40 characters). Rules publish: yes.
 

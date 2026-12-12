@@ -469,7 +469,7 @@ export function myPostsHTML(evs,skipIds,me,priv){
   const pv=priv||[], n=list.length+pv.length;
   if(!n) return '';
   const pt=pv.map(w=>`<div class="k-ptile is-stat is-private" role="img" aria-label="${esc('Private win, only you see it: '+w.label)}"><span class="k-ptile-lock" aria-hidden="true">${icon('lock',14)}</span><span class="k-ptile-stat" aria-hidden="true">${icon('trophy',18)}<b>${esc(w.val)}</b><small>${esc(w.sub)}</small></span></div>`).join('');
-  return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>${postGridHTML(list,me,'your post',pt)}`;
+  return `<h2 class="k-sr">${n} ${n===1?'post':'posts'}</h2>${postGridHTML(list,me,'your post',pt)}`;
 }
 // A 3-column grid of post tiles; each opens the post. who: words for the label ("your post", "Asha's post").
 export function postGridHTML(list,uid,who,tail){
@@ -515,7 +515,7 @@ export function profilePostsHTML(uid,pub,friend){
   if(c.state==='error'&&!c.list.length) return head+`<p class="k-help" role="status">Couldn’t load ${first}’s posts. Check your connection and open the profile again.</p>`;
   if(!c.list.length) return head+`<p class="k-help k-pempty">${first} hasn’t posted yet.</p>`;
   const shown=c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)), n=shown.length;
-  return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>`+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
+  return `<h2 class="k-sr">${n} ${n===1?'post':'posts'}</h2>`+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
 }
 // v5.0.1: a words-only post (no photo key at all; the rules allow it).
 export function textEvent(note,aud){ return {kind:'win',text:String(note||'').slice(0,116),aud:F.AUD[aud]?aud:'crew'}; }

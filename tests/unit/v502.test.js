@@ -180,3 +180,23 @@ test('Club top is small: Club title, slim switch, one bar with search and icons,
   assert.ok(css.includes('.kf-tabhead:not([data-page="kin"]) .kf-tabhead-me{display:none!important}'));
   assert.ok(p5.includes('function drawClubPins()') && p5.includes("el.className = 'k5-kpin'") && p8.includes('export function mapCardHTML(c)'), 'community pins with photos and a card');
 });
+
+test('no injection through the new boxes: names, covers and search are escaped or refused (owner)', async () => {
+  const CV = await import('../../src/ui4/cover.js'), KC = await import('../../src/ui4/kclub.js');
+  const h = CV.heroHTML('data:image/jpeg;base64,AAAA', 'run', '', '<img src=x onerror=alert(1)>');
+  assert.ok(!h.includes('<img src=x') && h.includes('&lt;img src=x onerror=alert(1)&gt;'), 'the alt text is escaped');
+  assert.equal(CV.heroHTML('javascript:alert(1)', 'run', '', 'x').includes('javascript:'), false, 'only data:image covers are shown');
+  assert.equal(CV.cardCoverHTML('"><script>alert(1)</script>'), '');
+  assert.match(KC.checkForm({ name: '../../users/bob', areaName: '' }).name, /can’t use “\/”/, 'no path tricks in the name index');
+  assert.equal(KC.nameKey('a  b'), 'a-b');
+  const p8 = read('ui4/p8.js');
+  assert.ok(p8.includes('value="${esc(ks.q)}"') && p8.includes('No community called “${esc(ks.q.trim())}” yet.'), 'the search text is escaped where it is shown');
+});
+
+test('slim switches and Club bar, profile hairline, no visible posts heading (owner)', () => {
+  const css = read('mono.css');
+  assert.ok(css.includes('.kf-prof{border-bottom:1px solid rgba(255,255,255,.1)!important;'));
+  assert.ok(css.includes('min-height:28px!important;height:28px!important;font-size:13px!important'));
+  assert.ok(css.includes('.kl-bar--slim .kf-csearch .k-input{min-height:34px!important;height:34px!important;'));
+  assert.ok(!read('ui4/p2.js').includes('Photo or text · newest first'));
+});
