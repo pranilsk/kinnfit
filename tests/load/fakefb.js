@@ -58,7 +58,9 @@ function seed() {
   put(`public/${ME}/events/mystory`, {kind: 'story', text: 'My story', aud: 'crew', at: now0 - 2 * 3600e3, reactions: {}, nc: 0, ...(PHOTO ? {photo: PHOTO} : {})});
   for (let e = 0; e < 60; e++) put(`public/${ME}/events/m${e}`, {kind: pick(kinds), text: 'My post ' + e, aud: 'crew', at: now0 - e * DAY / 2, reactions: {}, nc: 0, ...(e % 5 === 0 && PHOTO ? {photo: PHOTO} : {})});
   put('public/' + ME, {name: 'Load Tester', code: 'LOADTEST', username: 'loadtester', lastActive: dayKey(now0), streak: 12, weekMin: 240, private: false});
-  for (let d = 0; d < 2000; d++) { const a = N_FRIENDS + 1 + Math.floor(rnd() * (N_USERS - N_FRIENDS - 1)); put(`discover/${uid(a)}_d${d}`, {by: uid(a), name: nameOf(a), kind: pick(['win', 'run', 'workout', 'photo']), text: 'Discover post ' + d, at: now0 - d * 6e5, exp: now0 + 20 * DAY, hide: false, ...(d % 3 === 0 && PHOTO ? {photo: PHOTO} : {})}); }
+  for (let d = 0; d < 2000; d++) { const a = N_FRIENDS + 1 + Math.floor(rnd() * (N_USERS - N_FRIENDS - 1)); put(`discover/${uid(a)}_d${d}`, {by: uid(a), name: nameOf(a), kind: pick(['win', 'run', 'workout', 'photo']), text: 'Discover post ' + d, at: now0 - d * 6e5, exp: now0 + 20 * DAY, hide: false, ...(d % 3 === 0 && PHOTO ? {photo: PHOTO} : {})});
+    // v5.0.4: the author's real post behind the newest copies, so Discover shows cheers and comments.
+    if (d < 60) put(`public/${uid(a)}/events/d${d}`, {kind: 'win', text: 'Discover post ' + d, aud: 'crew', at: now0 - d * 6e5, reactions: d % 4 ? {[uid(a + 1)]: '🔥'} : {}, nc: 0}); }
   for (let n = 0; n < 300; n++) put(`notifs/${ME}/items/n${n}`, {kind: pick(['reaction', 'comment', 'accepted']), from: friends[n % friends.length], name: nameOf(1 + n % N_FRIENDS), emoji: '🔥', text: 'Leg day done', ref: 'e1', at: now0 - n * 36e5, read: n > 20});
   for (let r = 0; r < 40; r++) { const f = uid(N_FRIENDS + 1 + r); put(`requests/${f}_${ME}`, {from: f, to: ME, fromName: nameOf(N_FRIENDS + 1 + r), toName: "Load Tester", at: now0 - r * 36e5}); }
   for (let c = 0; c < 60; c++) {

@@ -23,7 +23,7 @@ const first=n=>String(n||'').split(' ')[0];
 const utcDay=()=>{const d=new Date();return d.getUTCFullYear()+'-'+(d.getUTCMonth()+1)+'-'+d.getUTCDate();};
 const reduceMotion=()=>{try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){return false;}};
 const isMuted=uid=>(S().muted||[]).includes(uid);
-const findEv=(uid,id)=>(SO().feed||[]).find(e=>e.uid===uid&&e.id===id)||((profPosts[uid]&&profPosts[uid].list)||[]).find(e=>e.id===id)||(uid===U().uid?(SO().myEv||{})[id]&&Object.assign({uid},(SO().myEv||{})[id]):null);
+const findEv=(uid,id)=>(SO().feed||[]).find(e=>e.uid===uid&&e.id===id)||(DST.orig[uid+'/'+id]||null)||((profPosts[uid]&&profPosts[uid].list)||[]).find(e=>e.id===id)||(uid===U().uid?(SO().myEv||{})[id]&&Object.assign({uid},(SO().myEv||{})[id]):null);
 const evKey=(uid,id)=>uid+'/'+id;
 const ago=ms=>A.timeLabel(ms);
 
@@ -320,7 +320,9 @@ export async function postComment(form){
   const key=uid+'/'+id, mineC={id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true};
   {const c0=A.cmtCache(); if(!Array.isArray(c0[key])) c0[key]=[]; c0[key].push(mineC);} /* comments still loading: show it on its own */ k.draft=''; k.err=''; A.renderLayer(); scrollCommentsEnd();
   try{
-    await A.fb.batch([{op:'set',path,data:{from:u.uid,name:first(A.myName()),text,at:A.fb.now()}},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]);
+    const stranger=uid!==u.uid&&!(SO().friends||[]).includes(uid); // v5.0.4: a public account's post, from Discover
+    await A.fb.batch([{op:'set',path,data:{from:u.uid,name:first(A.myName()),text,at:A.fb.now()}},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]
+      .concat(stranger?[{op:'set',path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}}]:[]));
     k.lastC=Date.now(); mineC.pending=false;
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
     const list=A.cmtCache()[key]; if(list&&!list.some(c=>c.id===cid)) list.push(mineC); // the list may have reloaded meanwhile
@@ -559,7 +561,16 @@ async function publishCity(id,evd){
 // ---------------- v4.5.0: Discover ----------------
 // Only an account that is clearly public (private === false) is copied to Discover, and only crew posts that are wins,
 // runs, workouts or photos. The copy goes when the post is deleted, when its audience changes, or when you go private.
-const DST={list:[],loading:false,loaded:false,err:false,at:0,cards:{},cardAt:{},denied:new Set()};
+const DST={list:[],loading:false,loaded:false,err:false,at:0,cards:{},cardAt:{},denied:new Set(),orig:{},origAt:{}};
+// v5.0.4 (owner): cheers and comments on Discover posts live on the author's real post. Load the real posts behind the copies
+// you can see (12 at a time, each at most every 5 minutes), so the cheer bar shows the real count and your own cheer.
+const evIdOf=p=>String(p.id||'').slice(String(p.by||'').length+1);
+function loadOrig(list){
+  if(!online()) return; const now=Date.now();
+  const need=list.filter(p=>p.by&&p.by!==U().uid&&!(DST.origAt[p.id]>now-300000)).slice(0,12); if(!need.length) return;
+  need.forEach(p=>{DST.origAt[p.id]=now;});
+  Promise.all(need.map(p=>{const id=evIdOf(p);return A.fb.get(`public/${p.by}/events/${id}`).then(d=>{if(d) DST.orig[p.by+'/'+id]=Object.assign({uid:p.by,id},d);}).catch(()=>{});})).then(()=>(A.renderSoon||A.render)());
+}
 export const discState=()=>DST;
 export async function publishDiscover(id,evd,city){
   if(S().private!==false) return;
@@ -636,8 +647,9 @@ function discoverHTML(){
   const me=U().uid, so=SO();
   const fl=flagged(); const list=DS.visible(DST.list.filter(p=>!fl.has('discover/'+p.id)),{me,blocked:S().blocked||[],hidden:discHidden(),denied:DST.denied,now:Date.now()});
   const cards=Object.assign({},DST.cards,so.pubs||{});
-  const st=pymkDay(), n=st.ids.length;
-  const h=DS.discoverHTML({list,suggest:suggestions(),seed:daySeed(),session:st,people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
+  const st=pymkDay(), n=st.ids.length; loadOrig(list);
+  const cheer=p=>{ if(p.hide===true) return ''; const ev=DST.orig[p.by+'/'+evIdOf(p)]||(p.by===me?findEv(me,evIdOf(p)):null); return ev?F.cheerBarHTML(ev,{myUid:me,online:online()}):''; };
+  const h=DS.discoverHTML({cheer,list,suggest:suggestions(),seed:daySeed(),session:st,people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
     private:S().private!==false,face:(id,n)=>A.av(id,n,40),when:v=>ago(CT_ms(v)),
     isFriend:uid=>(so.friends||[]).includes(uid),pending:uid=>(so.reqOut||[]).some(r=>r.to===uid)});
   if(st.ids.length!==n) A.ls.set(pymkKey(),JSON.stringify(st));
