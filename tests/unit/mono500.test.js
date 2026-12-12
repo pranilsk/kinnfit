@@ -270,3 +270,48 @@ test('Live run (5.3): status line, huge number, round Pause / Resume and hold-to
   assert.ok(r.includes('id="k3finish" data-act="k3" data-k3="r.finish" aria-describedby="k3finhelp" aria-label="Finish"'));
   assert.ok(css.includes('@media (prefers-reduced-motion:reduce){.kf-livedot{animation:none}}'));
 });
+
+test('Community (7.1) and event (7.3): icon band, title block, Joined / Chat / Members and I’m in / Chat / Calendar', () => {
+  const c = read('ui4/p8.js'), e = read('ui4/p5.js'), css = read('mono.css');
+  assert.ok(c.includes('kf-chero') && c.includes('kf-cact'));
+  assert.ok(e.includes('kf-chero') && e.includes('clchat') && e.includes('clcal'));
+  assert.ok(css.includes('.kf-chero'));
+});
+
+test('Club filters (6.5): Area, Distance, Activity, When, Reset, and "Show N" counts events and communities', () => {
+  const e = read('ui4/p5.js'), x = read('ui4/p4x.js');
+  assert.ok(e.includes('clfreset') && e.includes('kl-farea'));
+  assert.ok(e.includes('X.discoverRows().length + P8.nearClubs().length'), 'Show N counts everything the list shows');
+  assert.ok(x.includes('export function sheet(title, inner, sub, right)'));
+});
+
+test('Live workout (5.6): Finish top right, quiet time line, square ticks, rest pill floats', () => {
+  const w = read('ui4/p3w.js'), css = read('mono.css');
+  assert.ok(w.includes("right: `<button type=\"button\" class=\"kf-nppost kf-press\" ${K.act('w.finish')}>Finish</button>`"));
+  assert.ok(w.includes('class="kf-wlive"') && !w.includes('k3-timerbar'));
+  assert.ok(css.includes('.k3-tick.is-on{background:var(--kf-text)!important'));
+});
+
+test('History (8.3): Monday-first month with dots, each day once in its heading', async () => {
+  const w = read('ui4/p3w.js');
+  assert.ok(!w.includes("${s.date !== today() ? ', ' + esc(dayShort(s.date)) : ''}"), 'the date is no longer printed twice');
+  const src = w.slice(w.indexOf('export function monthGrid'), w.indexOf('export const histDate'));
+  assert.ok(src.includes("['M', 'T', 'W', 'T', 'F', 'S', 'S']") && src.includes('(first.getDay() + 6) % 7'), 'weeks start on Monday');
+  assert.ok(src.includes("K.act('w.hday', { day: k })"), 'workout days open that day');
+});
+
+test('Challenges (8.4, 8.5): Active / Past, cards with a bar and faces, Ideas prefill the form, big total with rank', () => {
+  const p = read('ui4/p6.js'), css = read('mono.css');
+  assert.ok(p.includes("[['active', 'Active'], ['past', 'Past']]") && p.includes('class="kf-chcard kf-press"'));
+  assert.ok(p.includes("REG.clicks.chidea = b => { const i = CH_IDEAS[+b.dataset.i]; if (!i) return; REG.clicks.chnew();"), 'ideas go through the normal new-challenge checks');
+  assert.ok(p.includes('class="kf-chhero"') && p.includes("' · you’re ' + ord(myRow.rank)"));
+  assert.ok(css.includes('.kf-mono-hide{display:none!important}'));
+});
+
+test('Chats (9.3, 9.4, 9.6): Make a plan with Send, floating message menu, Group info rows and Edit', () => {
+  const m = read('ui4/p4m.js'), css = read('mono.css');
+  assert.ok(m.includes("page(edit ? 'Edit plan' : 'Make a plan', `<form id=\"kcplanf\"") && m.includes('<button type="submit" form="kcplanf" class="kf-nppost kf-press"'));
+  assert.ok(m.includes('<div class="kf-msgact" hidden></div>') && css.includes('.k-sheet:has(.kf-msgact)'));
+  assert.ok(m.includes("return page('Group info',") && m.includes("REG.clicks.gedit = () =>"));
+  for (const k of ['chatmute', 'ginvpick', 'groupreport', 'gleave', 'renamego', 'nickgo', 'gmember']) assert.ok(m.slice(m.indexOf('REG.views.ginfo'), m.indexOf('REG.clicks.renamego')).includes(k), 'group info keeps ' + k);
+});

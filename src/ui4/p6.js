@@ -190,6 +190,15 @@ function chalRow(c, nowMs) {
   return `<button type="button" class="k-row is-link k6-chrow" ${act('chopen', {id: c.id})}><span class="k4-gtile" style="background:var(--k-volt)" aria-hidden="true">${icon('trophy', 22)}</span>
     <span class="k-row-main">${esc(c.title)}<small>${esc(c.target + ' ' + m.unit)} · ${esc(m.label)} · ${c.members.length} ${c.members.length === 1 ? 'person' : 'people'}</small>${mine && sc ? `<span class="k-progress k6-prog" role="progressbar" aria-label="Your progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></span>` : ''}</span>${phaseTag(c, nowMs)}</button>`;
 }
+// v5.0 Monochrome (Figma 8.4): Active / Past switch, a card per challenge with a bar and faces, and Ideas you can start in one tap.
+function chalCard(c, nowMs) {
+  const m = CH.metricOf(c), mine = c.members.includes(me()), sc = (ps.last[c.id]) || (mine ? X.myScore(c) : null), tgt = Math.max(1, CH.targetStored(c)), pct = sc ? Math.min(100, Math.round(sc.total / tgt * 100)) : 0;
+  const done = sc ? Math.round(sc.total / (m.scale || 1) * 10) / 10 : 0, p = CH.phase(c, nowMs), left = p === 'ended' ? 'Ended' : p === 'upcoming' ? 'Starts soon' : CH.daysLeft(c, today()) + (CH.daysLeft(c, today()) === 1 ? ' day left' : ' days left');
+  return `<button type="button" class="kf-chcard kf-press" ${act('chopen', {id: c.id})}><b class="kf-chcard-t">${esc(c.title)}</b><small>${mine && sc ? esc(done + ' / ' + c.target + ' ' + m.unit) : esc(c.target + ' ' + m.unit + ' · ' + m.label)} · ${esc(left)}</small>${mine ? `<span class="k-progress kf-chbar" role="progressbar" aria-label="Your progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></span>` : ''}<span class="kf-chfaces" aria-label="${c.members.length} ${c.members.length === 1 ? 'person' : 'people'}">${c.members.slice(0, 4).map(u => face(u, 24, nm(u))).join('')}</span></button>`;
+}
+export const CH_IDEAS = [{icon: 'fire', title: '7 workouts in 7 days', metric: 'workouts', target: 7, days: 7}, {icon: 'calendar', title: 'Log every day for 2 weeks', metric: 'days', target: 14, days: 14}, {icon: 'run', title: '50 km in 30 days', metric: 'distance', target: 50, days: 30}];
+REG.clicks.chidea = b => { const i = CH_IDEAS[+b.dataset.i]; if (!i) return; REG.clicks.chnew(); Object.assign(ps.form, {title: i.title, metric: i.metric, target: String(i.target), days: i.days}); draw(); };
+REG.clicks.chseg = b => { ps.chseg = b.dataset.v; draw(); };
 export function openChallenges() { X.loadChals(true); push({p: 'chlist'}); }
 REG.clicks.chlist = () => openChallenges();
 REG.views.chlist = () => {
@@ -200,9 +209,10 @@ REG.views.chlist = () => {
   else {
     if (inv.length) body += `<h3 class="k-group-title">Invites</h3><div class="k-list">${inv.map(c => `<div class="k-row k-row--static k4-inv"><span class="k-row-main">${esc(c.title)}<small>${esc(first(nm(c.invby && c.invby[me()] || c.by)))} invited you · ${esc(CH.metricOf(c).label)}, ${c.target} ${esc(CH.metricOf(c).unit)}</small></span><span class="k4-reqbtns">${btn('Accept', 'chaccept', {cls: 'k-btn--primary k-btn--small', auto: true, d: {id: c.id}, dis: ps.busy === 'acc' + c.id})}${small('Decline', 'chdecline', {d: {id: c.id}})}</span></div>`).join('')}</div>`;
     if (!free) body += banner('', 'info', 'You are in 3 active challenges, the most you can join. Leave or finish one to start or join another.');
-    if (act_.length) body += `<h3 class="k-group-title">Active</h3><div class="k-list">${act_.map(c => chalRow(c, now)).join('')}</div>`;
-    if (past.length) body += `<h3 class="k-group-title">Past</h3><div class="k-list">${past.map(c => chalRow(c, now)).join('')}</div>`;
-    if (!act_.length && !past.length && !inv.length) body += empty('trophy', 'No challenges yet', 'Challenge your friends to a week of workouts, minutes or distance. Everyone sees one leaderboard.', `<div class="k4-stack">${btn('Start a challenge', 'chnew', {icon: 'plus'})}</div>`);
+    const seg = ps.chseg === 'past' ? 'past' : 'active', shown = seg === 'past' ? past : act_;
+    body += `<div class="k-seg" role="tablist" aria-label="Challenges">${[['active', 'Active'], ['past', 'Past']].map(x => `<button type="button" role="tab" aria-selected="${seg === x[0]}" ${act('chseg', {v: x[0]})}>${x[1]}</button>`).join('')}</div>`;
+    body += shown.length ? `<div class="kf-chcards">${shown.map(c => chalCard(c, now)).join('')}</div>` : `<p class="k-help kf-chnone">${seg === 'past' ? 'Finished challenges show here.' : 'No active challenges. Start one below or tap +.'}</p>`;
+    if (seg === 'active' && free) body += `<section class="kf-wsec"><div class="kcr-sechead"><h2>Ideas</h2></div><div class="kcr-list">${CH_IDEAS.map((x, i) => `<div class="kcr-row kf-wtpl"><span class="kf-well" aria-hidden="true">${icon(x.icon, 20)}</span><span class="kcr-pt"><b>${esc(x.title)}</b></span><button type="button" class="kf-pill kf-pill--soft kf-press" ${act('chidea', {i})} aria-label="Start ${esc(x.title)}"${online() ? '' : ' disabled'}>Start</button></div>`).join('')}</div></section>`;
   }
   return page('Challenges', `<div class="k4-body">${body}</div>`, {right: free ? ibtn('plus', 'Start a challenge', 'chnew') : ''});
 };
@@ -243,7 +253,11 @@ REG.views.chdet = t => {
   const m = CH.metricOf(c), mine = c.members.includes(me()), live = CH.isLive(c, now), creator = c.by === me();
   const rows = CH.leaderboard(c, (ps.scores[c.id] || []).map(s => Object.assign({}, s, mine && s.uid === me() && ps.last[c.id] ? {total: ps.last[c.id].total} : {})), c.members);
   const myRow = rows.find(r => r.uid === me());
-  const hero = `<div class="k-block k-block--hero k6-hero"><span class="k6-herotag">${phaseTag(c, now)}</span><h2>${esc(c.title)}</h2><p>${esc(c.target + ' ' + m.unit)} · ${esc(m.label)} · ${esc(short(c.start))} to ${esc(short(c.end))}</p>
+  // v5.0 Monochrome (Figma 8.5): your total big, then target · days left · rank, then one thin bar.
+  const left = CH.phase(c, now) === 'ended' ? 'ended' : CH.phase(c, now) === 'upcoming' ? 'starts soon' : CH.daysLeft(c, today()) + (CH.daysLeft(c, today()) === 1 ? ' day left' : ' days left'), ord = n => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+  const mpct = myRow ? Math.min(100, Math.round(myRow.total / Math.max(1, CH.targetStored(c)) * 100)) : 0;
+  const mono = `<div class="kf-chhero">${myRow ? `<b class="kf-chbig num">${esc(CH.valueText(c.metric, myRow.total))}</b>` : `<b class="kf-chbig">${esc(m.label)}</b>`}<p>of ${esc(c.target + ' ' + m.unit)} · ${esc(left)}${myRow && myRow.rank ? ' · you’re ' + ord(myRow.rank) : ''}</p>${myRow ? `<span class="k-progress kf-chbar" role="progressbar" aria-label="Your progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${mpct}"><span style="width:${mpct}%"></span></span>` : ''}</div>`;
+  const hero = mono + `<div class="k-block k-block--hero k6-hero kf-mono-hide"><span class="k6-herotag">${phaseTag(c, now)}</span><h2>${esc(c.title)}</h2><p>${esc(c.target + ' ' + m.unit)} · ${esc(m.label)} · ${esc(short(c.start))} to ${esc(short(c.end))}</p>
     ${myRow ? `<p class="k6-herome"><b class="k-hero-num num">${esc(CH.valueText(c.metric, myRow.total))}</b> of ${esc(c.target + ' ' + m.unit)}${myRow.rank ? ' · #' + myRow.rank : ''}</p>` : ''}</div>`;
   let board;
   if (ps.scoreLoading[c.id] && !(ps.scores[c.id] || []).length) board = '<div class="k-skel k-skel--block"></div>';
@@ -251,7 +265,7 @@ REG.views.chdet = t => {
   else board = `<div class="k-list" role="list" aria-label="Leaderboard">${rows.map(r => `<div class="k-row k-row--static k6-lbrow${r.uid === me() ? ' is-me' : ''}" role="listitem"><span class="k6-rank num" aria-label="Rank ${r.rank}">${r.rank}</span>${face(r.uid, 36, r.uid === me() ? A().myName() : r.name || nm(r.uid))}<span class="k-row-main">${esc(r.uid === me() ? 'You' : r.name || first(nm(r.uid)))}${r.done ? ' <span class="k-tag k-tag--volt">Done</span>' : ''}<span class="k-progress k6-prog" role="progressbar" aria-label="${esc(r.uid === me() ? 'Your' : (r.name || 'Their') + '’s')} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}"><span style="width:${r.pct}%"></span></span></span><b class="num k6-val">${esc(CH.valueText(c.metric, r.total))}</b>${r.uid !== me() && mine ? ibtn('more', 'More about ' + (r.name || first(nm(r.uid))), 'chmem', {id: c.id, uid: r.uid}) : ''}</div>`).join('')}</div>`;
   const pend = (c.invited || []).map(u => first(nm(u))).filter(Boolean);
   const actions = [];
-  if (mine && live && (c.members.length + (c.invited || []).length) < CH.MAX_PEOPLE) actions.push(btn('Invite friends', 'chinvite', {icon: 'plus', d: {id: c.id}}));
+  if (mine && live && (c.members.length + (c.invited || []).length) < CH.MAX_PEOPLE) actions.push(`<button type="button" class="kf-pill kf-pill--soft kf-press kf-chinv" ${act('chinvite', {id: c.id})}>${icon('user-plus', 16)}<span>Invite</span></button>`);
   if (mine && !creator && live) actions.push(ghost('Leave challenge', 'chleave', {d: {id: c.id}}));
   if (creator && live) actions.push(btn('End challenge', 'chend', {cls: 'k-btn--danger', d: {id: c.id}}));
   const body = `<div class="k4-body">${offlineNote()}${hero}${live && mine ? '' : !live ? banner('', 'trophy', 'This challenge has ended. This is the final leaderboard.') : ''}<h3 class="k-group-title">Leaderboard</h3>${board}

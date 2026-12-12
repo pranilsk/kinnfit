@@ -85,10 +85,15 @@ function filterSummary(f) {
 REG.clicks.clfilters = () => openSheet({ t: 'clfilters' });
 REG.sheets.clfilters = () => {
   const f = cs.f;
-  return sheet('Filters', `<h3 class="kl-fh">Distance</h3><div class="k-chips kl-wrap" role="group" aria-label="Distance">${K.DISTANCES.map(d => chip('Within ' + d + ' km', 'cldist', f.maxKm === d, { v: d })).join('')}</div>
+  // v5.0 Monochrome (Figma 6.5): Show on top; Area row, distance, Activity, When, then Reset.
+  const c = cs.center || {}, n = X.discoverRows().length + P8.nearClubs().length;
+  return sheet('Filters', `<button type="button" class="kcr-row kf-press kl-farea" ${act('clarea')} aria-haspopup="dialog"><span class="kf-well" aria-hidden="true">${icon('map-pin', 20)}</span><span class="kcr-pt"><b>${esc(c.gps ? 'Near me' : c.label || 'Pick an area')}</b><small>Within ${f.maxKm} km</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>
+    <h3 class="kl-fh">Distance</h3><div class="k-chips kl-wrap" role="group" aria-label="Distance">${K.DISTANCES.map(d => chip('Within ' + d + ' km', 'cldist', f.maxKm === d, { v: d })).join('')}</div>
+    <h3 class="kl-fh">Activity</h3><div class="k-chips kl-wrap" role="group" aria-label="Activity">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>
     <h3 class="kl-fh">When</h3><div class="k-chips kl-wrap" role="group" aria-label="When">${K.WHENS.map(w => chip(w[1], 'clwhen', f.when === w[0], { v: w[0] })).join('')}</div>
-    <h3 class="kl-fh">Kind</h3><div class="k-chips kl-wrap" role="group" aria-label="Kind of event">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>
-    <div class="kl-sheetfoot">${btn('Show results', 'sheetclose')}</div>`);
+    <button type="button" class="kf-btn-text kl-freset" ${act('clfreset')}>Reset</button>`, '', `<button type="button" class="kf-nppost kf-press" ${act('sheetclose')}>Show ${n}</button>`);
+};
+REG.clicks.clfreset = () => { cs.f.kinds = []; cs.f.when = 'week'; cs.f.maxKm = 10; redraw();
 };
 // Empty state (Figma 64): distance slider, Kinni, one line, Widen + Create a club.
 function emptyNear(km) {
@@ -249,7 +254,10 @@ REG.views.club = t => {
   let tchg = '';
   if (member && !host && h.tchg && h.status !== 'off' && (+ls.get('kinn-hack-' + h.id) || 0) < h.tchg) tchg = banner('warn', 'clock', `<b>Time changed to ${esc(A().planTime(h.when))}.</b> Still going?`, `${small('I’m still in', 'clack', { d: { id: h.id } })}${small('Leave', 'clleave', { d: { id: h.id } })}`);
   const tag = s === 'cancelled' ? 'Cancelled' : s === 'ended' ? 'Ended' : host ? 'You’re hosting' : member ? 'You’re in' : s === 'asked' ? 'Request sent' : s === 'waitlisted' ? 'On the waiting list' : s === 'cancelled' ? 'Cancelled' : s === 'ended' ? 'Ended' : '';
-  const hero = `<div class="k-block ${kindBlock(h)} k5-hero"><span class="k5-herotop"><span class="k5-kind k5-kind--big" aria-hidden="true">${icon(k[2], 30)}</span>${tag ? `<span class="k-tag k5-herotag">${esc(tag)}</span>` : ''}</span><h2 class="k5-title">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><span>${esc(k[1])} · ${esc(A().planTime(h.when))} · ${h.dur} min</span></div>`;
+  // v5.0 Monochrome (Figma 7.3): picture band, big title, when · length · kind, then I'm in / Chat / Calendar for members.
+  const pill = (ic, l, key, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(key, { id: h.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
+  const mact = member && h.status !== 'off' && s !== 'ended' ? `<div class="kf-profact kf-cact">${pill('check', host ? 'Hosting' : 'I’m in', 'clmore', 'kf-pill--soft')}${pill('chat', 'Chat', 'clchat', 'kf-btn-text')}${pill('calendar', 'Calendar', 'clcal', 'kf-btn-text')}</div>` : '';
+  const hero = `<div class="kf-chero" aria-hidden="true">${icon(k[2], 56)}</div><div class="kf-chead"><h2 class="kf-ctitle">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><p class="kf-csub">${esc(A().planTime(h.when))} · ${h.dur} min · ${esc(k[1])}${tag && (!member || s === 'cancelled' || s === 'ended') ? ' · ' + esc(tag) : ''}</p></div>${mact}`;
   let notes = '';
   if (h.status === 'off') notes += banner('warn', 'alert', `<b>Cancelled by host.</b>${h.cx ? ' ' + esc(K.causeLabel(h.cx)) + '.' : ''}${h.cxm ? ' “' + esc(h.cxm) + '”' : ''}`);
   else if (s === 'ended') notes += banner('', 'check', 'This event has ended.');

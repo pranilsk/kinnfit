@@ -50,10 +50,10 @@ export function page(title, body, o = {}) {
     <header class="k-page-head">${o.noBack ? '' : ibtn(o.backIcon || 'back', o.backLabel || 'Back', 'back')}<h1 id="kct" tabindex="-1">${esc(title)}</h1><span class="k3-grow"></span>${o.right || ''}</header>
     <div class="k-page-body k3-body${o.cls ? ' ' + o.cls : ''}">${body}</div></div>`;
 }
-export function sheet(title, inner, sub) {
+export function sheet(title, inner, sub, right) {
   return `<div class="k-scrim" ${act('sheetclose')}></div>
     <div class="k-sheet k3-sheet" role="dialog" aria-modal="true" aria-labelledby="kcst"><div class="k-grabber" aria-hidden="true"></div>
-      <div class="k-sheet-head"><h2 id="kcst" tabindex="-1">${esc(title)}</h2>${ibtn('close', 'Close', 'sheetclose')}</div>${sub ? `<p class="k-help k3-sub">${esc(sub)}</p>` : ''}${inner}</div>`;
+      <div class="k-sheet-head"><h2 id="kcst" tabindex="-1">${esc(title)}</h2>${right || ibtn('close', 'Close', 'sheetclose')}</div>${sub ? `<p class="k-help k3-sub">${esc(sub)}</p>` : ''}${inner}</div>`;
 }
 export const offlineNote = () => online() ? '' : banner('warn', 'wifi-off', 'Needs internet. You can read, but changes wait until you are back online.');
 

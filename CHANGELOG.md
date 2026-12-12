@@ -2,6 +2,16 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.0.0 - Monochrome (12 Dec 2026; branch feat/monochrome)
+Rules publish needed: no. Push Worker deploy needed: no.
+
+- A new look for the whole app, built from the owner's Figma file "Kinnfit Monochrome": near-black screens, one quiet type scale, flat rows, round icon wells, white pill buttons and soft press animations.
+- Five tabs: Kin, Club, the + button, Track and Chats. Your photo (top left) opens your profile; the gear opens Settings.
+- New layouts for Kin (stories, crew feed, Discover, Inbox, comments, friend profiles, New post), Club (communities, events, map, filters), Create (run start, live run, workout start, live workout, food day, food search and portion, water), Track (Today, Progress, History calendar, Challenges with ideas, a challenge's leaderboard) and Chats (list, chat, Make a plan, message menu, Group info).
+- Workout History shows the month as a calendar with a dot on every workout day, and no longer prints each date twice.
+- Club filters: "Show N" now counts events and communities, matching the list.
+- Loading screens use soft shimmering placeholders; motion is turned off when the phone asks for reduced motion.
+
 ## 4.6.0 - Communities (11 Dec 2026; branch feat/communities)
 Rules publish needed: **yes** (before the site). Push Worker deploy needed: no.
 

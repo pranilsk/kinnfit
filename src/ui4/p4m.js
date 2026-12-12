@@ -289,7 +289,7 @@ REG.sheets.msg = s => {
   const m = msgOf(s.id), c = chatDoc(st.ch.id); if (!m || !c) return '';
   const mine = m.from === U().uid, canReact = !(c.type === 'dm' && C.dmState(c, U().uid, SO().friends, blocked()) !== 'ok');
   const mineR = (m.rx || {})[U().uid];
-  return sheet('Message', `<div class="k4-quote-prev">${esc(m.photo && !m.text ? 'Photo' : C.clip(m.text, 140))}</div>
+  return sheet('Message', `<div class="kf-msgact" hidden></div><div class="k4-quote-prev">${esc(m.photo && !m.text ? 'Photo' : C.clip(m.text, 140))}</div>
     ${canReact ? `<div class="k4-reacts" role="group" aria-label="React">${C.REACTIONS.map(e => `<button type="button" class="k4-rxbtn${mineR === e ? ' on' : ''}" ${act('react', { id: m.id, e })} aria-label="React ${esc(e)}" aria-pressed="${mineR === e}">${e}</button>`).join('')}</div>` : ''}
     <div class="k-list">${canReact ? navRow('chat', 'Reply', '', 'reply', { id: m.id }) : ''}${m.text ? navRow('copy', 'Copy', '', 'copymsg', { id: m.id }) : ''}
     ${!mine ? navRow('flag', 'Report', '', 'reportmsg', { id: m.id }) : ''}${navRow('trash', 'Delete for me', 'Only removes it from this phone', 'delme', { id: m.id })}${mine ? navRow('trash', 'Delete for everyone', '', 'delall', { id: m.id }) : ''}
@@ -321,18 +321,25 @@ REG.clicks.chatmute = async b => { const id = b.dataset.id, on = !chatMuted(id);
 
 // ---------------- group info (F8-08) ----------------
 REG.clicks.ginfo = b => { const id = (b.dataset.id) || (st.ch && st.ch.id); st.sheet = null; push({ p: 'ginfo', id }); };
+// v5.0 Monochrome (Figma 9.6): faces, name and "N members · made by" on top; Mute, Plans, Members, Add people, Leave as flat rows.
+// Edit (top right) shows the group name and nickname fields; Report stays a row.
+REG.clicks.gedit = () => { st.f.gedit = !st.f.gedit; draw(); };
 REG.views.ginfo = t => {
   const c = chatDoc(t.id); if (!c) return page('Group', '<p class="k-help">This group isn’t available.</p>');
-  const me = U().uid, admin = C.isAdmin(c, me), muted = chatMuted(c.id), full = C.groupRoom(c) <= 0;
-  const mem = c.members.map(m => `<div class="k-row k-row--static">${face(m, 38)}<span class="k-row-main">${esc(A().memberName(c, m))}<small>${C.isAdmin(c, m) ? 'Admin' : 'Member'}</small></span>${admin && m !== me ? `<button type="button" class="k-iconbtn" ${act('gmember', { uid: m, id: c.id })} aria-label="Options for ${esc(nm(m))}">${icon('more', 22)}</button>` : ''}</div>`).join('');
-  const inv = (c.invited || []).map(u => `<div class="k-row k-row--static">${face(u, 38)}<span class="k-row-main">${esc(nm(u))}<small>Invited</small></span>${admin ? small('Revoke', 'ginvrevoke', { d: { uid: u, id: c.id } }) : ''}</div>`).join('');
-  return page(c.name, `<p class="k-help">${c.members.length} member${c.members.length > 1 ? 's' : ''}${(c.invited || []).length ? ' · ' + c.invited.length + ' invited' : ''}</p>
-    ${admin ? `<form data-kcform="rename" class="k4-inline"><div class="k-field"><label class="k-label" for="kcrn">Group name</label><input class="k-input" id="kcrn" maxlength="40" data-kcin="rname" value="${esc(st.f.rname != null ? st.f.rname : c.name)}"></div>${small('Save name', 'renamego', { d: { id: c.id } })}</form>` : ''}
-    <form data-kcform="nick" class="k4-inline"><div class="k-field"><label class="k-label" for="kcnk">Your nickname here</label><input class="k-input" id="kcnk" maxlength="20" data-kcin="nick" value="${esc(st.f.nick != null ? st.f.nick : ((c.nicks || {})[me] || ''))}" placeholder="Optional"><span class="k-help">Nicknames always show next to the real name.</span></div>${small('Save', 'nickgo', { d: { id: c.id } })}</form>
-    <h2 class="k-group-title">Members</h2><div class="k-list">${mem}</div>
-    ${(c.invited || []).length ? `<h2 class="k-group-title">Invited</h2><div class="k-list">${inv}</div>` : ''}
-    ${admin ? `${btn(full ? 'Group is full' : 'Add people', 'ginvpick', { d: { id: c.id }, icon: 'plus', dis: full || !online() || !C.canInviteMore(c) })}<p class="k-help">People you invite join when they accept (${C.groupRoom(c)} places left, up to ${C.GINV_MAX} pending).</p>` : ''}
-    <div class="k-list">${swRow(muted, 'chatmute', 'Mute', 'Hides the unread count', { id: c.id })}${navRow('flag', 'Report group', '', 'groupreport', { id: c.id })}<button type="button" class="k-row k-row--danger is-link" ${act('gleave', { id: c.id })}>${icon('logout', 22)}<span class="k-row-main">Leave group</span></button></div>${offlineNote()}`);
+  const me = U().uid, admin = C.isAdmin(c, me), muted = chatMuted(c.id), full = C.groupRoom(c) <= 0, edit = !!st.f.gedit;
+  const nPlans = (SO().allPlans || []).filter(p => p.chatId === c.id && p.when > Date.now()).length;
+  const mem = c.members.map(m => `<div class="kcr-row">${face(m, 36)}<span class="kcr-pt"><b>${esc(A().memberName(c, m))}</b></span>${C.isAdmin(c, m) ? '<span class="kf-ginfo-tag">Admin</span>' : ''}${admin && m !== me ? `<button type="button" class="k-iconbtn" ${act('gmember', { uid: m, id: c.id })} aria-label="Options for ${esc(nm(m))}">${icon('more', 20)}</button>` : ''}</div>`).join('');
+  const inv = (c.invited || []).map(u => `<div class="kcr-row">${face(u, 36)}<span class="kcr-pt"><b>${esc(nm(u))}</b><small>Invited</small></span>${admin ? `<button type="button" class="kf-btn-text kf-press" ${act('ginvrevoke', { uid: u, id: c.id })}>Revoke</button>` : ''}</div>`).join('');
+  const by = c.createdBy ? (c.createdBy === me ? 'you' : A().memberName(c, c.createdBy)) : '';
+  const hero = `<div class="kf-ginfo-hero"><span class="kf-ginfo-faces" aria-hidden="true">${c.members.slice(0, 3).map(m => face(m, 44)).join('')}</span><h2 class="kf-ginfo-name">${esc(c.name)}</h2><p>${c.members.length} member${c.members.length > 1 ? 's' : ''}${(c.invited || []).length ? ' · ' + c.invited.length + ' invited' : ''}${by ? ' · made by ' + esc(by) : ''}</p></div>`;
+  const forms = edit ? `${admin ? `<form data-kcform="rename" class="k4-inline"><div class="k-field"><label class="k-label" for="kcrn">Group name</label><input class="k-input" id="kcrn" maxlength="40" data-kcin="rname" value="${esc(st.f.rname != null ? st.f.rname : c.name)}"></div>${small('Save name', 'renamego', { d: { id: c.id } })}</form>` : ''}
+    <form data-kcform="nick" class="k4-inline"><div class="k-field"><label class="k-label" for="kcnk">Your nickname here</label><input class="k-input" id="kcnk" maxlength="20" data-kcin="nick" value="${esc(st.f.nick != null ? st.f.nick : ((c.nicks || {})[me] || ''))}" placeholder="Optional"><span class="k-help">Nicknames always show next to the real name.</span></div>${small('Save', 'nickgo', { d: { id: c.id } })}</form>` : '';
+  const addRow = admin ? `<button type="button" class="kcr-row kf-press" ${act('ginvpick', { id: c.id })}${full || !online() || !C.canInviteMore(c) ? ' disabled' : ''}><span class="kf-ginfo-ic" aria-hidden="true">${icon('user-plus', 20)}</span><span class="kcr-pt"><b>${full ? 'Group is full' : 'Add people'}</b><small>${C.groupRoom(c)} places left · they join when they accept</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>` : '';
+  return page('Group info', `${hero}${forms}
+    <div class="kcr-list kf-ginfo-list">${swRow(muted, 'chatmute', 'Mute notifications', '', { id: c.id })}<button type="button" class="kcr-row kf-press" ${act('coming')}><span class="kf-ginfo-ic" aria-hidden="true">${icon('calendar', 20)}</span><span class="kcr-pt"><b>Plans</b></span><span class="kf-ginfo-tag">${nPlans ? nPlans + ' upcoming' : 'None yet'}</span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button></div>
+    <div class="kcr-sechead"><h2>Members</h2></div><div class="kcr-list kf-ginfo-list">${mem}${addRow}</div>
+    ${(c.invited || []).length ? `<div class="kcr-sechead"><h2>Invited</h2></div><div class="kcr-list kf-ginfo-list">${inv}</div>` : ''}
+    <div class="kcr-list kf-ginfo-list"><button type="button" class="kcr-row kf-press" ${act('groupreport', { id: c.id })}><span class="kf-ginfo-ic" aria-hidden="true">${icon('flag', 20)}</span><span class="kcr-pt"><b>Report group</b></span></button><button type="button" class="kcr-row kf-press kf-danger-row" ${act('gleave', { id: c.id })}><span class="kf-ginfo-ic" aria-hidden="true">${icon('logout', 20)}</span><span class="kcr-pt"><b>Leave group</b></span></button></div>${offlineNote()}`, { right: `<button type="button" class="kf-nppost kf-press" ${act('gedit')} aria-pressed="${edit}">${edit ? 'Done' : 'Edit'}</button>` });
 };
 REG.clicks.renamego = async b => { const c = chatDoc(b.dataset.id), n = String(st.f.rname != null ? st.f.rname : c.name).trim().slice(0, 40); if (!n) { toast('Give the group a name.'); return; } if (A().hasBadWords(n)) { toast(A().BAD_MSG); return; } if (!online()) { toast('Needs internet.'); return; } try { await A().fb.update('chats/' + c.id, { name: n }); toast('Group renamed.'); st.f.rname = null; } catch (e) { toast('Only admins can rename the group.'); } };
 REG.clicks.nickgo = async b => { const v = String(st.f.nick || '').trim().slice(0, 20); if (v && A().badName(v)) { toast('Pick a different nickname.'); return; } try { await A().fb.update('chats/' + b.dataset.id, { ['nicks.' + U().uid]: v ? v : A().fb.delField() }); toast(v ? 'Nickname saved.' : 'Nickname removed.'); } catch (e) { toast('Couldn’t save the nickname.'); } };
@@ -391,14 +398,16 @@ REG.clicks.plannew = b => { const id = b.dataset.id || (st.ch && st.ch.id); if (
 REG.clicks.planedit = b => { const p = planOf(b.dataset.id); if (!p) return; Object.assign(st.f, { pt: p.title, pp: p.place || '', pd: C.dayInput(p.when), ptm: C.timeInput(p.when), pr: +(ls.get('kinn-prem-' + p.id) || 60), perr: '', pbusy: false }); push({ p: 'plancomp', chat: b.dataset.chat || st.ch.id, id: p.id }); };
 REG.views.plancomp = t => {
   const edit = !!t.id, minDay = C.dayInput(Date.now()), maxDay = C.dayInput(Date.now() + C.PLAN_MAX_DAYS * C.DAY);
-  return page(edit ? 'Edit plan' : 'New plan', `<form data-kcform="planpost" novalidate>
+  // v5.0 Monochrome (Figma 9.3): "Make a plan" with Send top right; kind chips, then Where and When.
+  const busy = st.f.pbusy || !online();
+  return page(edit ? 'Edit plan' : 'Make a plan', `<form id="kcplanf" class="kf-planf" data-kcform="planpost" novalidate>
     <div class="k-chips" role="group" aria-label="Kind">${['Run', 'Walk', 'Gym', 'Yoga', 'Cycle', 'Sport', 'Hike'].map(k => chip(k, 'plankind', st.f.pt === k, { v: k })).join('')}</div>
     ${field('kcpt', 'What', { k: 'pt', max: 40, ph: 'Saturday long run', value: st.f.pt })}
     <div class="k3-row2">${field('kcpd', 'Day', { k: 'pd', type: 'date', value: st.f.pd, min: minDay, maxv: maxDay })}${field('kcptm', 'Time', { k: 'ptm', type: 'time', value: st.f.ptm })}</div>
     ${field('kcpp', 'Where', { k: 'pp', max: 60, ph: 'Cubbon Park, gate 1', value: st.f.pp, help: 'Public places only. Don’t share a home address.' })}
     <fieldset class="k3-fs"><legend class="k-label">Reminder</legend><div class="k-chips">${C.REMINDERS.map(r => chip(r[1], 'planrem', +st.f.pr === r[0], { v: r[0] })).join('')}</div><span class="k-help">We can’t send a push for this. You get a note in the app when it’s close, and “Add to calendar” gives your phone a real alarm.</span></fieldset>
     ${st.f.perr ? err(st.f.perr) : ''}${offlineNote()}
-    <button type="submit" class="k-btn k-btn--primary"${st.f.pbusy || !online() ? ' disabled' : ''}>${st.f.pbusy ? 'Saving…' : edit ? 'Save changes' : 'Post plan'}</button></form>`);
+    </form>`, { right: `<button type="submit" form="kcplanf" class="kf-nppost kf-press"${busy ? ' disabled' : ''}>${st.f.pbusy ? 'Saving…' : edit ? 'Save' : 'Send'}</button>` });
 };
 REG.clicks.plankind = b => { st.f.pt = b.dataset.v; draw(); };
 REG.clicks.planrem = b => { st.f.pr = +b.dataset.v; draw(); };

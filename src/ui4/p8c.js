@@ -53,7 +53,7 @@ export function feedHTML(c) {
   const role = roleOf(c), s = KC.settingsOf(c), can = KC.may(s.post, role);
   const o = { me: me(), mod: KC.isMod(role), blocked: blocked(), flagged: flagged(), cid: c.id };
   const list = KC.feedOf(f.list, o), pin = c.pin ? KC.feedOf([f.pin && f.pin.id === c.pin ? f.pin : f.list.find(p => p.id === c.pin)].filter(Boolean), o)[0] : null;
-  const comp = can ? `<button type="button" class="kc-composer kf-press" ${act('kcpostnew', { id: c.id })}${online() ? '' : ' disabled'}>${face(me(), 40)}<span>Share with the community…</span>${icon('edit', 22)}</button>`
+  const comp = can ? `<button type="button" class="kc-composer kf-press" ${act('kcpostnew', { id: c.id })}${online() ? '' : ' disabled'}>${face(me(), 40)}<span class="kc-ctext">Share with the community…</span>${icon('edit', 22)}</button>`
     : `<p class="k-help">${icon('lock', 14)} ${esc(KC.whoLabel(s.post))} can post here. You can read and clap.</p>`;
   let body;
   if (!f.loaded && !online()) body = '<p class="k-help">Needs internet to load the posts.</p>';

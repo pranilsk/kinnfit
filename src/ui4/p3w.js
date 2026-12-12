@@ -170,17 +170,18 @@ function exCard(id) {
       ${r.pr ? `<span class="k-tag k-tag--volt k3-pr">${icon('trophy', 14)} New best</span>` : ''}${r.err ? `<span class="k-error k3-seterr" role="alert">${icon('alert', 16)}<span>${esc(r.err)}</span></span>` : ''}</div>`).join('');
   return `<section class="k-card k3-ex" aria-labelledby="k3e-${id}"><div class="k3-exh"><button type="button" class="k3-exname" ${K.act('w.exinfo', { id })}><h2 class="k-h2" id="k3e-${id}">${esc(ex.name)}</h2><small class="k-help">${esc(ex.group)} · ${esc(A().EQUIP[ex.kind] || '')}</small></button>${K.iconBtn('trash', 'Remove ' + ex.name + ' from this workout', 'w.delex', { id })}</div>
     ${lt ? `<p class="k-help k3-last">${esc(lt)}</p>` : '<p class="k-help k3-last">First time. Add what you lift.</p>'}
-    <div class="k3-sethead" aria-hidden="true"><span>#</span><span>${unitW}</span><span>${unitR}</span><span>Done</span></div>${rowHTML}
+    <div class="k3-sethead" aria-hidden="true"><span>Set</span><span>${unitW}</span><span>${unitR}</span><span></span></div>${rowHTML}
     ${K.small('Add set', 'w.addset', { d: { id }, icon: 'plus' })}</section>`;
 }
 function livePage() {
   const exs = [...new Set(w.rows.map(r => r.ex))], n = doneRows().length;
-  const bar = `<div class="k3-timerbar" role="group" aria-label="Workout"><div><small>${w.past ? dayShort(w.day) : 'Time'}</small><b id="k3wt" class="num">${w.past ? esc(w.name) : L.mmss(elapsed())}</b></div><div><small>Sets</small><b class="num" id="k3ws">${n}</b></div>${K.btn('Finish', 'w.finish', { cls: 'k-btn--volt k-btn--small', auto: true })}</div>`;
+  // v5.0 Monochrome (Figma 5.6): time and sets in one quiet line under the title; Finish sits top right.
+  const bar = `<p class="kf-wlive" role="group" aria-label="Workout"><span><span class="k-sr">${w.past ? 'Date' : 'Time'} </span><b id="k3wt" class="num">${w.past ? esc(dayShort(w.day)) : L.mmss(elapsed())}</b></span> · <span>Sets <b class="num" id="k3ws">${n}</b></span></p>`;
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>${online() ? '' : K.banner('warn', 'wifi-off', 'You are offline. Every set is saved on this phone.')}${bar}
     ${exs.length ? exs.map(exCard).join('') : K.empty('dumbbell', 'Add your first exercise', 'Pick an exercise, then tick each set as you finish it.')}
     <div class="k-stack">${K.btn('Add exercise', 'w.addex', { cls: 'k-btn--ghost', icon: 'plus' })}${K.btn('Discard workout', 'w.discard', { cls: 'k-btn--ghost k3-danger' })}</div>
     <div class="k3-restslot" id="k3rest" aria-live="polite">${restPill()}</div>`;
-  return K.page(w.name, body, { back: 'back', backLabel: 'Back. Workout keeps running', right: '' });
+  return K.page(w.name, body, { back: 'back', backLabel: 'Back. Workout keeps running', right: `<button type="button" class="kf-nppost kf-press" ${K.act('w.finish')}>Finish</button>` });
 }
 export function onInput(e) {
   const t = e.target; if (!g || !w || !t.dataset || !t.dataset.k3in) return false;
@@ -429,11 +430,21 @@ function deleteTpl(id) {
 
 // ---------------- history (F4-08 to F4-10) ----------------
 function sessions() { return S().sessions.filter(s => s.sets.length).slice().sort((a, b) => a.date < b.date ? 1 : -1); }
+// v5.0 Monochrome (Figma 8.3): this month as a Monday-first calendar with a dot on workout days, then each day's workout as a row.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export function monthGrid(todayKey, days) {
+  const [y, m] = todayKey.split('-').map(Number), first = new Date(y, m - 1, 1), lead = (first.getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+  const key = d => y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  const cells = Array.from({ length: lead }, () => '<span class="kf-cal-gap" aria-hidden="true"></span>').concat(Array.from({ length: n }, (_, i) => { const k = key(i + 1), has = days.has(k), now = k === todayKey;
+    return has ? `<button type="button" class="kf-cal-day has kf-press${now ? ' is-today' : ''}" ${K.act('w.hday', { day: k })} aria-label="${esc(dayShort(k))}, workout"><b class="num">${i + 1}</b><i aria-hidden="true"></i></button>` : `<span class="kf-cal-day${now ? ' is-today' : ''}"><b class="num">${i + 1}</b></span>`; }));
+  return `<div class="kf-cal"><h2 class="kf-cal-month">${MONTHS[m - 1]}</h2><div class="kf-cal-grid" role="group" aria-label="${MONTHS[m - 1]}">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="kf-cal-dow" aria-hidden="true">${d}</span>`).join('')}${cells.join('')}</div></div>`;
+}
+export const histDate = (k, t) => k === t ? 'Today, ' + dayShort(k) : dayLbl(k) === dayShort(k) ? dayShort(k) : dayLbl(k) + ', ' + dayShort(k);
 function historyPage() {
-  const list = sessions().slice(0, 60);
+  const list = sessions().slice(0, 60), t = today();
   const rows = list.map(s => { const exs = new Set(s.sets.map(x => x.ex)).size, meta = ((S().wmeta || {})[s.date] || [])[0];
-    return `<button type="button" class="k-row is-link" ${K.act('w.hday', { day: s.date })}><span class="k-row-main">${esc(meta ? meta.name : 'Workout')}<small>${esc(dayLbl(s.date))}${s.date !== today() ? ', ' + esc(dayShort(s.date)) : ''} · ${s.sets.length} sets · ${exs} exercises · ${fmt(L.setVolume(s.sets))} kg</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`; }).join('');
-  return K.page('History', list.length ? `<div class="k-list">${rows}</div>` : K.empty('dumbbell', 'Your workouts will show here', 'Finish a workout and it appears in this list.', K.btn('Start a workout', 'w.startempty')), { back: 'back' });
+    return `<h3 class="kf-hday">${esc(histDate(s.date, t))}</h3><div class="kcr-list"><button type="button" class="kcr-row kf-press" ${K.act('w.hday', { day: s.date })}><span class="kf-well" aria-hidden="true">${icon('dumbbell', 20)}</span><span class="kcr-pt"><b>${esc(meta ? meta.name : 'Workout')}</b><small>${s.sets.length} sets · ${exs} ${exs === 1 ? 'exercise' : 'exercises'} · ${fmt(L.setVolume(s.sets))} kg</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button></div>`; }).join('');
+  return K.page('History', list.length ? monthGrid(t, new Set(list.map(x => x.date))) + rows : K.empty('dumbbell', 'Your workouts will show here', 'Finish a workout and it appears in this list.', K.btn('Start a workout', 'w.startempty')), { back: 'back' });
 }
 function detailPage() {
   const s = S().sessions.find(x => x.date === g.day); const k = g.day;

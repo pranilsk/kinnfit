@@ -744,3 +744,131 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .kf-live .k3-finhelp{text-align:center;margin:0}
 .kf-roundbtn--dark.k3-hold::after{width:100%!important;height:100%;transition:none!important;transform:scale(0)}
 .kf-livetop .kf-iconbtn{background:none!important;color:var(--kf-text)}
+
+/* ---------- 43 · Community and event pages (Figma 7.1–7.3) ---------- */
+.kf-chero{display:flex;align-items:center;justify-content:center;height:200px;margin:-8px -16px 0;background:linear-gradient(160deg,var(--kf-surface-3),var(--kf-surface-1) 70%);color:var(--kf-icon)}
+.kf-chead{padding:16px 0 4px}
+.kf-ctitle{margin:0;font:700 28px/34px var(--kf-font-body)!important;letter-spacing:-.02em;color:var(--kf-text)}
+.kf-csub{margin:4px 0 0;font:400 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-cact{justify-content:flex-start;padding:8px 0 4px}
+.kc-quick:empty{display:none}
+.k5-page .k-seg{margin:8px 0}
+.kc-post{background:none!important;border:0!important;border-bottom:1px solid var(--kf-line)!important;border-radius:0!important;box-shadow:none!important;margin:0 -16px!important;padding:12px 16px!important}
+.kc-post .kc-photo,.kc-post img.kc-photo{margin:8px -16px 0;width:calc(100% + 32px);max-width:none;border-radius:0}
+.kc-composer{background:none!important;border:0!important;padding:8px 0!important}
+.kc-composer{display:flex!important;align-items:center;gap:12px;width:100%;color:var(--kf-text-3)}
+.kc-composer>.kc-ctext{flex:1;min-height:40px;display:flex;align-items:center;padding:0 16px;border-radius:999px;background:var(--kf-surface-2);font:400 14px/20px var(--kf-font-body);text-align:left}
+.kc-composer>svg{display:none}
+
+/* ---------- 44 · Club filters (Figma 6.5) ---------- */
+.kl-fh{margin:16px 0 8px!important;font:600 14px/20px var(--kf-font-body)!important;letter-spacing:0!important;text-transform:none!important;color:var(--kf-text)!important}
+.kl-farea{margin:0 -16px;width:calc(100% + 32px)}
+.kl-freset{display:block;margin-top:12px;min-height:44px;padding:0;border:0;background:none;font:400 13px/18px var(--kf-font-body);color:var(--kf-text-2)}
+
+/* ---------- 45 · Live workout (Figma 5.6) ---------- */
+.kf-wlive{margin:-4px 0 12px;text-align:center;font:400 13px/18px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-wlive b{font-weight:600;color:var(--kf-text)}
+.k3-ex{background:var(--kf-surface-1)!important;border:1px solid var(--kf-line)!important;border-radius:16px!important;padding:14px 16px 10px!important;box-shadow:none!important}
+.k3-exh{display:flex;align-items:center;justify-content:space-between}
+.k3-exname{border:0;background:none;padding:0;text-align:left;color:var(--kf-text)}
+.k3-exname .k-h2{font:600 16px/22px var(--kf-font-body)!important;margin:0}
+.k3-exname small{font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-3)!important}
+.k3-exh .k-iconbtn{color:var(--kf-text-3)}
+.k3-last{font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-3)!important;margin:2px 0 8px!important}
+.k3-sethead{display:grid!important;grid-template-columns:32px 1fr 1fr 32px 32px;gap:8px;font:600 10px/14px var(--kf-font-body)!important;letter-spacing:.06em;text-transform:uppercase;color:var(--kf-text-3)!important;padding:0 6px}
+.k3-set{display:grid!important;grid-template-columns:32px 1fr 1fr 32px 32px;gap:8px;align-items:center;min-height:40px;padding:0 6px;border-radius:8px;margin:2px 0}
+.k3-set.is-done{background:var(--kf-surface-2)}
+.k3-setn{font:400 14px/20px var(--kf-font-body);color:var(--kf-text)}
+.k3-set .k3-in{min-height:36px!important;height:36px!important;padding:0!important;border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;text-align:left!important;font:600 16px/20px var(--kf-font-body)!important;color:var(--kf-text)!important}
+.k3-set .k3-in::placeholder{color:var(--kf-text-3);font-weight:400}
+.k3-set .k3-in:focus{background:var(--kf-surface-3)!important;padding:0 6px!important}
+.k3-tick{display:inline-flex;align-items:center;justify-content:center;width:24px!important;height:24px!important;min-height:24px!important;padding:0!important;border:1.5px solid var(--kf-text-3)!important;border-radius:6px!important;background:none!important;color:transparent!important;justify-self:center;position:relative}
+.k3-tick::before{content:"";position:absolute;inset:-10px}
+.k3-tick svg{width:16px;height:16px}
+.k3-tick.is-on{background:var(--kf-text)!important;border-color:var(--kf-text)!important;color:var(--kf-ink)!important}
+.k3-setdel{color:var(--kf-text-3)!important;opacity:.6;width:32px!important;height:32px!important}
+.k3-ex .k-btn--small{background:none!important;border:0!important;padding:0!important;min-height:36px!important;justify-content:flex-start!important;font:400 13px/18px var(--kf-font-body)!important;color:var(--kf-text-2)!important;box-shadow:none!important;width:auto!important}
+.k3-restpill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;border:1px solid var(--kf-line);border-radius:999px;background:rgba(31,32,36,.92);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);color:var(--kf-text);font:600 15px/20px var(--kf-font-body);z-index:20}
+
+/* ---------- 46 · History (Figma 8.3) ---------- */
+.kf-cal-month{margin:0 0 10px;text-align:center;font:600 16px/22px var(--kf-font-body)!important;color:var(--kf-text)}
+.kf-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;text-align:center}
+.kf-cal-dow{font:400 11px/16px var(--kf-font-body);color:var(--kf-text-3);padding-bottom:4px}
+.kf-cal-day{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-height:40px;padding-top:4px;border:0;background:none;color:var(--kf-text-3)}
+.kf-cal-day b{font:400 14px/18px var(--kf-font-body)}
+.kf-cal-day.has{color:var(--kf-text)}
+.kf-cal-day.has b{font-weight:600}
+.kf-cal-day i{width:5px;height:5px;border-radius:50%;background:var(--kf-text)}
+.kf-cal-day.is-today b{text-decoration:underline;text-underline-offset:4px}
+.kf-hday{margin:20px 0 4px;font:600 14px/20px var(--kf-font-body)!important;color:var(--kf-text)}
+.kf-hday+.kcr-list{margin:0 -16px}
+
+/* ---------- 47 · Challenges (Figma 8.4) ---------- */
+.kf-chcards{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.kf-chcard{display:flex;flex-direction:column;gap:6px;width:100%;padding:16px;border:1px solid var(--kf-line);border-radius:16px;background:var(--kf-surface-1);color:var(--kf-text);text-align:left}
+.kf-chcard-t{font:600 17px/22px var(--kf-font-body)}
+.kf-chcard small{font:400 12px/16px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-chbar{height:4px!important;margin:6px 0 2px;border-radius:2px!important;background:var(--kf-surface-3)!important}
+.kf-chbar>span{background:var(--kf-text)!important;border-radius:2px}
+.kf-chfaces{display:flex;padding-top:4px}
+.kf-chfaces>*{width:24px!important;height:24px!important;margin-right:-6px;border:2px solid var(--kf-surface-1);border-radius:50%;font-size:10px!important}
+.kf-chnone{margin:12px 0 0}
+
+/* ---------- 48 · Challenge (Figma 8.5) ---------- */
+.kf-mono-hide{display:none!important}
+.kf-chhero{padding:4px 0 8px}
+.kf-chbig{display:block;font:700 32px/38px var(--kf-font-display,var(--kf-font-body));letter-spacing:-.01em;color:var(--kf-text)}
+.kf-chhero p{margin:2px 0 6px;font:400 13px/18px var(--kf-font-body);color:var(--kf-text-2)}
+.k6-lbrow{margin:0 -16px!important;padding:0 16px!important;min-height:55px;border-bottom:1px solid var(--kf-line)!important;background:none!important;border-radius:0!important;gap:12px}
+.k6-lbrow.is-me{background:var(--kf-surface-1)!important}
+.k6-rank{min-width:14px;font:400 13px/18px var(--kf-font-body)!important;color:var(--kf-text-3)!important;background:none!important}
+.k6-lbrow .k-row-main{font:400 15px/20px var(--kf-font-body)!important}
+.k6-lbrow .k-row-end,.k6-lbrow .num:last-child{font:400 13px/18px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-chinv{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;width:auto!important}
+
+/* ---------- 49 · Group info (Figma 9.6) ---------- */
+.kf-ginfo-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:4px 0 12px}
+.kf-ginfo-faces{display:flex;margin-bottom:10px}
+.kf-ginfo-faces>*{width:44px!important;height:44px!important;margin:0 -4px;border:2px solid var(--kf-bg);border-radius:50%}
+.kf-ginfo-name{margin:0;font:700 20px/26px var(--kf-font-display,var(--kf-font-body))!important;color:var(--kf-text)}
+.kf-ginfo-hero p{margin:4px 0 0;font:400 12px/16px var(--kf-font-body);color:var(--kf-text-3)}
+.kf-ginfo-list{margin:0 -16px}
+.kf-ginfo-list>.k-row{min-height:50px;padding:0 16px!important;border-bottom:1px solid var(--kf-line)!important;background:none!important;border-radius:0!important}
+.kf-ginfo-ic{display:inline-flex;width:24px;justify-content:center;color:var(--kf-icon)}
+.kf-ginfo-tag{font:400 13px/18px var(--kf-font-body);color:var(--kf-text-2);white-space:nowrap}
+.kf-danger-row,.kf-danger-row .kcr-pt b,.kf-danger-row .kf-ginfo-ic{color:#F2555A!important}
+
+/* ---------- 50 · Message actions (Figma 9.4): reactions pill, the message, a floating menu ---------- */
+.k-sheet:has(.kf-msgact){left:16px!important;right:16px!important;bottom:auto!important;top:28%!important;max-width:240px!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;transform:none;display:flex;flex-direction:column;gap:12px}
+.k-sheet:has(.kf-msgact) .k-grabber,.k-sheet:has(.kf-msgact) .k-sheet-head{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.k-sheet:has(.kf-msgact) .k4-reacts{order:-1;display:inline-flex!important;align-self:flex-start;gap:2px;padding:4px 8px;border-radius:999px;background:var(--kf-surface-2);border:1px solid var(--kf-line)}
+.k-sheet:has(.kf-msgact) .k4-rxbtn{width:32px;height:36px;min-height:36px;padding:0;border:0;background:none;font-size:20px;border-radius:50%}
+.k-sheet:has(.kf-msgact) .k4-rxbtn.on{background:var(--kf-surface-3)}
+.k-sheet:has(.kf-msgact) .k4-quote-prev{padding:10px 12px;border:1px solid var(--kf-line);border-radius:14px;background:var(--kf-surface-1);font:400 14px/20px var(--kf-font-body);color:var(--kf-text)}
+.k-sheet:has(.kf-msgact) .k-list{margin:0!important;padding:6px 0;border:1px solid var(--kf-line);border-radius:14px;background:var(--kf-surface-2)}
+.k-sheet:has(.kf-msgact) .k-row{min-height:42px!important;padding:0 16px!important;border:0!important;background:none!important;gap:12px}
+.k-sheet:has(.kf-msgact) .k-row small,.k-sheet:has(.kf-msgact) .k-row-end{display:none!important}
+.k-sheet:has(.kf-msgact) .k-row-main{font:400 15px/20px var(--kf-font-body)!important}
+.k-sheet:has(.kf-msgact) .k-row[data-kc="delme"],.k-sheet:has(.kf-msgact) .k-row[data-kc="delall"],.k-sheet:has(.kf-msgact) .k-row--danger{color:#F2555A!important}
+.k-scrim:has(+.k-sheet .kf-msgact){background:rgba(0,0,0,.72)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.k-sheet:has(.kf-msgact) .k-list>*{box-shadow:none!important;border-top:0!important}
+.kcr-list.kf-ginfo-list>.k-row.k-row--static{padding:0 16px!important;margin:0!important}
+
+/* ---------- 51 · Make a plan (Figma 9.3) ---------- */
+.kf-planf{display:flex;flex-direction:column;gap:16px}
+.kf-planf .k-field{margin:0!important;gap:6px}
+.kf-planf .k-label,.kf-planf legend{font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-2)!important;text-transform:none!important;letter-spacing:0!important;margin-bottom:6px}
+.kf-planf .k-input{min-height:48px;border-radius:14px!important;background:var(--kf-surface-1)!important;border:1px solid var(--kf-line)!important;font-size:16px!important}
+.kf-planf .k3-row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kf-planf .k3-fs{margin:0;padding:0;border:0}
+.kf-planf .k-help{margin-top:6px}
+
+/* ---------- 52 · Edit profile (Figma 10.2): same field style as the rest of Monochrome ---------- */
+.sheet:has(#pform) h2{font:600 17px/22px var(--kf-font-body)!important;letter-spacing:0!important;text-align:center}
+.sheet:has(#pform) .sub{display:block;text-align:center;font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-3)!important}
+#pform{gap:6px!important}
+#pform .label{margin-top:12px;font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-2)!important;text-transform:none!important;letter-spacing:0!important}
+#pform .input{min-height:48px;padding:0 14px!important;border-radius:14px!important;background:var(--kf-surface-1)!important;border:1px solid var(--kf-line)!important;color:var(--kf-text)!important;font:400 16px/22px var(--kf-font-body)!important;box-shadow:none!important}
+#pform textarea.input{padding:12px 14px!important;min-height:72px}
+#pform .cta{margin-top:20px}
+.setcard:empty{display:none!important}
