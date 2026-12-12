@@ -63,16 +63,16 @@ export function mutualText(via, pubs) {
 }
 
 // ---------- markup ----------
+// v5.0.2 (owner): People you may know is a row of small cards you swipe left and right: photo, name, why, Add; × hides one.
+function personCardHTML(uid, name, sub, o) {
+  return `<li class="kf-scard"><button type="button" class="kf-psugg-x" data-act="k2" data-k2="suggx" data-uid="${esc(uid)}" aria-label="Don’t suggest ${esc(name)}">${icon('close', 16)}</button>
+    <button type="button" class="kf-scard-open kf-press" data-act="kc" data-kc="person" data-uid="${esc(uid)}" aria-label="${esc(name)}’s profile">${o.face(uid, name)}<b>${esc(name)}</b><small>${esc(sub)}</small></button>
+    <button type="button" class="kf-pill kf-pill--soft kf-press" data-act="kc" data-kc="sendreq" data-uid="${esc(uid)}" data-name="${esc(name)}"${o.online ? '' : ' disabled'} aria-label="Add ${esc(name)}">Add</button></li>`;
+}
+const cardRow = (cls, title, items) => `<section class="kf-psugg ${cls}" aria-label="${title}"><div class="kcr-sechead"><h2>${title}</h2></div><ul class="kf-scards" role="list">${items}</ul></section>`;
 export function suggestRowHTML(list, o) {
   if (!list.length) return '';
-  // v5.0 Monochrome (Figma 3.2): flat rows, photo, name, mutual friends, a soft Add pill. Hide stays as a quiet ×.
-  return `<section class="kf-psugg" aria-label="People you may know"><div class="kcr-sechead"><h2>People you may know</h2></div>
-    <ul class="kcr-list" role="list">${list.map(s => {
-      const p = o.cards[s.uid] || {}, name = p.name || 'KinnFit member';
-      return `<li class="kcr-row kf-psugg-row"><button type="button" class="kf-psugg-open kf-press" data-act="kc" data-kc="person" data-uid="${esc(s.uid)}" aria-label="${esc(name)}’s profile">${o.face(s.uid, name)}<span class="kcr-pt"><b>${esc(name)}</b><small>${esc(mutualText(s.via, o.pubs))}</small></span></button>
-        <button type="button" class="kf-pill kf-pill--soft kf-press" data-act="kc" data-kc="sendreq" data-uid="${esc(s.uid)}" data-name="${esc(name)}"${o.online ? '' : ' disabled'} aria-label="Add ${esc(name)}">Add</button>
-        <button type="button" class="kf-psugg-x" data-act="k2" data-k2="suggx" data-uid="${esc(s.uid)}" aria-label="Don’t suggest ${esc(name)}">${icon('close', 16)}</button></li>`;
-    }).join('')}</ul></section>`;
+  return cardRow('', 'People you may know', list.map(s => { const p = o.cards[s.uid] || {}; return personCardHTML(s.uid, p.name || 'KinnFit member', mutualText(s.via, o.pubs), o); }).join(''));
 }
 // v5.0.2 (owner): new people see random profiles to add. Only public accounts that posted to Discover (they chose to be
 // seen), never a private account. Not you, friends, people you asked or who asked you, blocked or dismissed. A new order
@@ -87,22 +87,21 @@ export function randomPeople(list, o = {}) {
 }
 export function peopleRowHTML(list, o) {
   if (!list.length) return '';
-  return `<section class="kf-psugg kf-people" aria-label="Say hi to people on KinnFit"><div class="kcr-sechead"><h2>Say hi to people on KinnFit</h2></div>
-    <ul class="kcr-list" role="list">${list.map(s => `<li class="kcr-row kf-psugg-row"><button type="button" class="kf-psugg-open kf-press" data-act="kc" data-kc="person" data-uid="${esc(s.uid)}" aria-label="${esc(s.name)}’s profile">${o.face(s.uid, s.name)}<span class="kcr-pt"><b>${esc(s.name)}</b><small>${esc(s.city || 'Public account')}</small></span></button>
-        <button type="button" class="kf-pill kf-pill--soft kf-press" data-act="kc" data-kc="sendreq" data-uid="${esc(s.uid)}" data-name="${esc(s.name)}"${o.online ? '' : ' disabled'} aria-label="Add ${esc(s.name)}">Add</button>
-        <button type="button" class="kf-psugg-x" data-act="k2" data-k2="suggx" data-uid="${esc(s.uid)}" aria-label="Don’t suggest ${esc(s.name)}">${icon('close', 16)}</button></li>`).join('')}</ul></section>`;
+  return cardRow('kf-people', 'Say hi to people on KinnFit', list.map(p => personCardHTML(p.uid, p.name, p.city || 'On KinnFit', o)).join(''));
 }
 const KIND_IC = {win: 'trophy', run: 'run', workout: 'dumbbell', photo: 'camera'};
 export function postHTML(p, o) {
   const mine = p.by === o.me, review = p.hide === true;
+  // v5.0.2 (owner): Add sits right beside the name; no "Public" label (everything on Discover is public).
+  const add = !mine && !o.isFriend(p.by) && !o.pending(p.by) ? `<button type="button" class="k-dadd kf-press" data-act="kc" data-kc="sendreq" data-uid="${esc(p.by)}" data-name="${esc(p.name)}"${o.online ? '' : ' disabled'} aria-label="Add ${esc(p.name)}">${icon('plus', 14)}Add</button>` : '';
   const photo = p.photo ? `<img class="k-postphoto" src="${pic(p.photo)}" alt="Photo shared by ${esc(p.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">` : '';
   return `<article class="k-post kf-post k-dpost" aria-label="${esc(mine ? 'Your' : p.name + '’s')} post">
     <header class="k-posthead"><button type="button" class="k-facebtn" data-act="kc" data-kc="person" data-uid="${esc(p.by)}" aria-label="${esc(p.name)}’s profile">${o.face(p.by, p.name)}</button>
-      <span class="k-postwho"><b>${esc(mine ? 'You' : p.name)}</b><span class="k-postmeta">${p.city ? icon('pin', 12) + esc(p.city) + ' · ' : ''}${esc(o.when(p.at))} · Public</span></span>
+      <span class="k-postwho"><span class="k-dname"><b>${esc(mine ? 'You' : p.name)}</b>${add}</span><span class="k-postmeta">${p.city ? icon('pin', 12) + esc(p.city) + ' · ' : ''}${esc(o.when(p.at))}</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="dmenu" data-id="${esc(p.id)}" aria-label="More options for this post" aria-haspopup="dialog">${icon('more', 24)}</button></header>
     ${review ? `<p class="k-banner k-banner--warn k-dreview">${icon('flag', 18)}<span>Hidden while it’s being reviewed. Only you can see it.</span></p>` : ''}
     ${photo}${p.text && !/^Shared a moment\b/.test(p.text) ? `<p class="k-posttext"><span class="k-postic" aria-hidden="true">${icon(KIND_IC[p.kind] || 'trophy', 18)}</span><span>${esc(p.text)}</span></p>` : ''}
-    ${!mine && !o.isFriend(p.by) && !o.pending(p.by) ? `<div class="k-postfoot"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="kc" data-kc="sendreq" data-uid="${esc(p.by)}" data-name="${esc(p.name)}"${o.online ? '' : ' disabled'}>${icon('plus', 18)}Add ${esc(String(p.name).split(' ')[0])}</button></div>` : ''}</article>`;
+    </article>`;
 }
 export function discoverHTML(o) {
   const sug = suggestRowHTML(o.suggest, o) + (o.people ? peopleRowHTML(o.people, o) : '');

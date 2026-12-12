@@ -49,7 +49,9 @@ test('no borders: feed and Discover posts are flat, the photo is edge to edge on
   const html = postHTML({ id: 'a_1', by: 'a', name: 'Asha', kind: 'win', text: 'Easy 5K', at: 1, city: 'Bengaluru' },
     { me: 'me', face: () => '', when: () => 'now', isFriend: () => false, pending: () => false, online: true });
   assert.match(html, /class="k-post kf-post k-dpost"/); assert.doesNotMatch(html, /k-card/);
-  assert.match(html, /Bengaluru · now · Public/, 'the city shows on the post');
+  assert.match(html, /Bengaluru · now<\/span>/, 'the city shows on the post, with no Public label (owner, 12 Dec)');
+  assert.match(html, /<span class="k-dname"><b>Asha<\/b><button type="button" class="k-dadd kf-press" data-act="kc" data-kc="sendreq"/, 'Add sits beside the name');
+  assert.doesNotMatch(html, /k-postfoot/);
 });
 
 test('public posts carry the city (never the area); no city when hidden or for private accounts and stories', () => {
@@ -82,4 +84,14 @@ test('new people see random public profiles: not friends, not asked, not blocked
   const p2 = read('ui4/p2.js');
   assert.ok(p2.includes("if((so.friends||[]).length>=5) return [];"), 'only for people with few friends');
   assert.ok(p2.includes('+peopleHTML(8); // v5.0.2: new people see random public profiles to add'));
+});
+
+test('People you may know and Say hi are small cards you swipe left and right', async () => {
+  const D = await import('../../src/ui4/discover.js');
+  const h = D.suggestRowHTML([{ uid: 'b', via: ['a'] }, { uid: 'c', via: ['a'] }], { cards: { b: { name: 'Meera' }, c: { name: 'Dev' } }, pubs: { a: { name: 'Asha K' } }, face: () => '<i></i>', online: true });
+  assert.match(h, /<ul class="kf-scards" role="list">/); assert.equal((h.match(/<li class="kf-scard">/g) || []).length, 2);
+  assert.match(h, /data-k2="suggx"/); assert.match(h, /data-kc="sendreq" data-uid="b"/);
+  const css = read('mono.css');
+  assert.ok(css.includes('.kf-scards{list-style:none;display:flex;gap:10px;margin:0 -16px;padding:2px 16px 6px;overflow-x:auto;scroll-snap-type:x mandatory;'));
+  assert.match(D.peopleRowHTML([{ uid: 'x', name: 'Sara', city: 'Pune' }], { face: () => '', online: true }), /<li class="kf-scard">/);
 });

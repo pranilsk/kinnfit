@@ -611,7 +611,7 @@ function discoverHTML(){
   const me=U().uid, so=SO();
   const fl=flagged(); const list=DS.visible(DST.list.filter(p=>!fl.has('discover/'+p.id)),{me,blocked:S().blocked||[],hidden:discHidden(),denied:DST.denied,now:Date.now()});
   const cards=Object.assign({},DST.cards,so.pubs||{});
-  return DS.discoverHTML({list,suggest:suggestions(),people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
+  return DS.discoverHTML({list,suggest:suggestions().slice(0,12),people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
     private:S().private!==false,face:(id,n)=>A.av(id,n,40),when:v=>ago(CT_ms(v)),
     isFriend:uid=>(so.friends||[]).includes(uid),pending:uid=>(so.reqOut||[]).some(r=>r.to===uid)});
 }

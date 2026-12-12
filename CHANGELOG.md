@@ -9,6 +9,7 @@ All notable changes to KinnFit. Newest first.
 - No borders: feed and Discover posts are flat and the photo runs edge to edge on a phone; community cards have no outline.
 - Public accounts: posts go to Discover with the city (never the area); the Public in {city} switch is gone. Hide the city in Privacy and safety (Show my city on posts) or on one post.
 - New people (under 5 friends) see a shuffled list of public accounts to add, on Kin, Discover and Add friends.
+- People you may know and the list of people to add are small cards you swipe left and right. Discover posts have Add beside the name and no "Public" label.
 - Privacy policy updated (city on public posts, people to add); everyone agrees again on next open.
 - Rules: a Discover copy may carry a city (string, 1-40 characters). Rules publish: yes.
 
