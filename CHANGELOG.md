@@ -19,6 +19,10 @@ All notable changes to KinnFit. Newest first.
 - Communities show as wide post-style cards edge to edge: the cover, grey details, and ⋯ for Join and the other options.
 - Search communities by name from the Communities tab (anywhere, not only nearby).
 - Community names are unique: a name already taken (any spacing or capitals) is refused with suggestions. Rules publish: yes.
+- Photos: camera posts and stories are saved at full quality (up to 1920 px) and, after 24 hours, saved again at the everyday size (1440 px, still sharp). Discover copies use the everyday size. Rules publish: yes.
+- Club top is small: Club title, a slim Communities | Crew switch, one bar with search, area, Filters and map; your communities as one row of chips; the activity chips moved into Filters. Community settings moved to the ⋯ menu.
+- The map shows communities as round pins with their cover photo; tap one for its card (details, about, Open, Join).
+- Your profile circle shows only on Kin; other tabs start with their title.
 - Privacy policy updated (city on public posts, people to add); everyone agrees again on next open.
 - Rules: a Discover copy may carry a city (string, 1-40 characters). Rules publish: yes.
 

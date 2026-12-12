@@ -353,7 +353,11 @@ service cloud.firestore {
         allow create, update: if verified() && notSusp() && me() == uid && modKeep()
           && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud', 'nf', 'hide', 'ok'])
           && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
-          && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
+          // v5.0.2 (owner): a full-quality photo (up to 700 000 characters) while the post is under 26 hours old, or left as it was;
+          // after a day the author's app saves it again at the everyday size (220 000).
+          && (!('photo' in newData()) || okPhoto(newData().photo, 220000)
+            || (okPhoto(newData().photo, 700000) && ((newData().at is timestamp && newData().at > request.time - duration.value(26, 'h'))
+              || (request.method == 'update' && newData().photo == resource.data.get('photo', '')))))
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
           && (!('aud' in newData()) || newData().aud in ['crew', 'close', 'me'])
           && str(newData().text, 120) && str(newData().kind, 20);

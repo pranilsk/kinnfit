@@ -21,6 +21,7 @@ export function heroHTML(cover, iconName, ownAct, alt, removeAct) {
 }
 // On a list card: the cover as a wide strip, or '' when there is none.
 export const cardCoverHTML = (cover, cls) => isCover(cover) ? `<span class="${cls || 'kf-cardcover'}" aria-hidden="true"><img src="${pic(cover)}" alt="" loading="lazy" decoding="async"></span>` : '';
+export const coverSrc = cover => isCover(cover) ? pic(cover) : '';
 // Pick a picture and make the cover from it (the middle is kept, 2:1). A = the app's helpers (pickImage, shrinkImage, toast).
 export function pickCover(A, done) {
   A.pickImage(f => A.shrinkImage(f, {hq: true, ratio: COVER_RATIO, max: COVER_PX, maxBytes: COVER_MAX}).then(done).catch(e => A.toast((e && e.message) || 'Couldn’t add that photo.')));

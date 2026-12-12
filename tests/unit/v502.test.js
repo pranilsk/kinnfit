@@ -154,3 +154,29 @@ test('communities: unique name key, search merge, post-like cards with ⋯, cove
   assert.ok(read('ui4/clubs.js').includes('{ cover: f.cover }') && read('ui4/kclub.js').includes('{ cover: f.cover }'));
   assert.ok(read('mono.css').includes('.kl-list .kf-cpost{width:100vw;margin-left:calc(50% - 50vw)'), 'cards to the screen edges');
 });
+
+test('photos: full quality first, the everyday size after 24 hours; rules allow big photos only on young posts (owner)', async () => {
+  const app = read('app.js'), p2 = read('ui4/p2.js'), rules = read('firestore.rules');
+  assert.ok(app.includes('const PHOTO_FULL={max:1920,maxBytes:680000};') && app.includes('const PQ=opt.full?PHOTO_FULL:PHOTO_HQ;'));
+  assert.ok(app.includes('function downsizePhoto(d,o)') && app.includes('P2.init({downsizePhoto,'));
+  assert.ok(p2.includes('bigPhotos(l=>l.filter(x=>x.id!==id).concat([{id,t:Date.now()}]))'), 'a big photo is remembered when posted');
+  assert.ok(p2.includes('d.photo=await A.downsizePhoto(d.photo)'), 'Discover gets the everyday size');
+  assert.ok(p2.includes('await A.fb.update(path,{photo:small})'));
+  const m = p2.match(/export const BIG_PHOTO=215000, SHRINK_AFTER=24\*3600e3;\nconst bigKey[^\n]*\nfunction bigPhotos[^\n]*\nexport const dueToShrink=([^\n]*)/) || p2.replace(/\r\n/g, '\n').match(/export const dueToShrink=([^\n]*)/);
+  const SHRINK_AFTER = 24 * 3600e3, due = new Function('SHRINK_AFTER', 'return ' + m[1].replace(/;$/, ''))(SHRINK_AFTER);
+  const now = 10 * SHRINK_AFTER;
+  assert.deepEqual(due([{ id: 'a', t: now - SHRINK_AFTER - 1 }, { id: 'b', t: now - 1000 }], now).map(x => x.id), ['a'], 'only posts older than a day');
+  assert.equal(due(Array.from({ length: 9 }, (_, i) => ({ id: 'x' + i, t: 0 })), now).length, 5, 'five at a time');
+  assert.ok(rules.includes("|| (okPhoto(newData().photo, 700000) && ((newData().at is timestamp && newData().at > request.time - duration.value(26, 'h'))"));
+  assert.ok(!read('ui4/p8.js').includes("small('Settings', 'kcset'"), 'community settings moved to ⋯');
+});
+
+test('Club top is small: Club title, slim switch, one bar with search and icons, no chip row; profile circle only on Kin (owner)', () => {
+  const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), css = read('mono.css'), app = read('app.js');
+  assert.ok(p5.includes('<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchBoxHTML()}${areaI}${filtI}${view}</div>'));
+  assert.ok(app.includes("function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML("), 'Club stays the title; the switch is the row below');
+  assert.ok(!p8.includes('</span></div>${chips}${l.length ?'), 'no chip row above the communities');
+  assert.ok(p8.includes('fk.includes(c.kind)') && p8.includes('c.km <= fkm'), 'Filters narrow communities too');
+  assert.ok(css.includes('.kf-tabhead:not([data-page="kin"]) .kf-tabhead-me{display:none!important}'));
+  assert.ok(p5.includes('function drawClubPins()') && p5.includes("el.className = 'k5-kpin'") && p8.includes('export function mapCardHTML(c)'), 'community pins with photos and a card');
+});

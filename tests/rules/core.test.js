@@ -2256,3 +2256,13 @@ test('v4.6: claps are your own; three reports hide a post or a chat message; nob
     await assertFails(updateDoc(doc(verified('bob'), path), { hide: false }));
   }
 });
+
+test('v5.0.2: a full-quality post photo is allowed while the post is new; after a day only the everyday size', async () => {
+  const big = 'data:image/jpeg;base64,' + 'A'.repeat(500000), small = 'data:image/jpeg;base64,' + 'B'.repeat(150000);
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/events/fq1'), evt({ at: serverTimestamp(), photo: big })));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/events/fq2'), evt({ at: serverTimestamp(), photo: big + 'A'.repeat(250000) }))); // over 700 000
+  await seed('public/alice/events/old1', evt({ at: Timestamp.fromMillis(Date.now() - 30 * 3600e3), photo: big }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'public/alice/events/old1'), { text: 'Edited' }));  // the big photo left as it was
+  await assertFails(updateDoc(doc(verified('alice'), 'public/alice/events/old1'), { photo: big.replace('AAAA', 'CCCC') })); // a new big one on an old post
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'public/alice/events/old1'), { photo: small }));    // shrunk after a day
+});

@@ -1011,3 +1011,59 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba
 .kf-cpost-pic{border-radius:0}
 .kf-cpost .kf-cpost-open{padding:0!important;margin:0!important;width:100%!important}.kf-cpost .kf-cpost-pic{width:100%!important;margin:0!important;max-width:none!important}
 .kl-list .kf-cpost{padding:0!important}
+
+/* ===== 64. v5.0.2 (owner): the Club top takes at most ~20% of the screen ===== */
+.kf-tabhead:has(+ .kf-seg),.kf-tabhead[data-page="club"]{min-height:0;padding-top:6px;padding-bottom:4px}
+.kf-tabhead[data-page="club"] h1,.kf-tabhead[data-page="club"] .t-title1,.kf-tabhead[data-page="club"] .t-largetitle{font-size:22px;line-height:1.1}
+.kf-tabhead[data-page="club"] + .kf-seg,.kf-tabhead[data-page="club"] ~ .kf-seg{margin-top:4px;margin-bottom:6px}
+.kf-seg[aria-label] button,.kf-seg [role="tab"]{min-height:36px}
+.kl-bar--slim{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.kl-bar--slim .kf-csearch{flex:1;min-width:0;margin:0}
+.kl-bar--slim .kf-csearch .k-input{min-height:40px;height:40px}
+.kl-bar--slim .kf-iconbtn{flex:none;width:40px;height:40px;min-width:40px}
+/* Your communities: one thin row of chips */
+.kl-sec:has(#kcrings){margin:0 0 8px}
+.kl-sec:has(#kcrings) .kcr-sechead{display:none}
+.kc-rings{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0;margin:0}
+.kc-rings::-webkit-scrollbar{display:none}
+.kc-rings .kc-ringbtn{flex:none;display:inline-flex;flex-direction:row;align-items:center;gap:6px;min-height:36px;padding:0 12px 0 4px;border:0;border-radius:999px;background:rgba(255,255,255,.07);width:auto;max-width:180px}
+.kc-rings .kc-ring{width:28px;height:28px;min-width:28px;border-radius:999px;margin:0}
+.kc-rings .kc-ring svg,.kc-rings .kc-ring img{width:18px;height:18px}
+.kc-rings .kc-ringbtn>span:last-child{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.kf-tabhead[data-page="club"]{align-items:center;gap:10px;padding-top:4px;padding-bottom:6px}
+
+
+.kf-tabhead[data-page="club"] .kf-seg button,.kf-tabhead[data-page="club"] .kf-seg [role="tab"]{min-height:34px;font-size:14px;padding:0 8px}
+.kl-body:has(> .kl-bar--slim){gap:10px!important;row-gap:10px!important}
+.kl-bar--slim{margin:0!important}
+.kl-sec:has(#kcrings){margin:0!important}
+.kc-rings .kc-ringbtn{width:auto!important;max-width:none!important;height:36px}
+.kc-rings .kc-ringbtn>span:last-child{width:auto!important;max-width:140px;display:block!important;-webkit-line-clamp:unset!important;line-height:36px;text-align:left}
+.kf-tabhead[data-page="club"]{min-height:0!important;padding-top:0!important;padding-bottom:0!important;margin-bottom:8px!important}
+.kf-tabhead[data-page="club"] .kf-iconbtn,.kf-tabhead[data-page="club"] .kf-avatarbtn{width:36px;height:36px;min-width:36px}
+.kf-tabhead[data-page="club"] .kf-seg button,.kf-tabhead[data-page="club"] .kf-seg [role="tab"]{min-height:32px}
+.kl-body:has(> .kl-bar--slim){margin-top:-6px!important}
+.kf-tabhead[data-page="club"] .kf-seg button,.kf-tabhead[data-page="club"] .kf-seg [role="tab"]{padding:0 4px!important;font-size:13px;white-space:nowrap;overflow:visible;text-overflow:clip;min-width:0}
+
+/* ===== 65. v5.0.2 (owner): community pins on the map, with their cover photo, and a card on tap ===== */
+.k5-kpin{width:46px;height:46px;padding:0;border:2px solid #fff;border-radius:999px;overflow:hidden;background:#1c1d21;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:pointer}
+.k5-kpin img{width:100%;height:100%;object-fit:cover;display:block}
+.k5-kpin.is-sel{width:58px;height:58px;border-width:3px;z-index:2}
+.kf-kmap{position:relative;display:flex;gap:12px;align-items:flex-start;margin-top:10px;padding:10px;border-radius:20px;background:var(--kf-pop-glass,rgba(26,27,31,.62));-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);box-shadow:var(--kf-pop-rim,none)}
+.kf-kmap-pic{flex:none;width:96px;height:96px;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.kf-kmap-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.kf-kmap-txt{flex:1;min-width:0;padding-right:28px}
+.kf-kmap-txt b{display:block;font-size:16px}
+.kf-kmap-txt small{display:block;color:var(--kf-text-2,#9a9aa0);font-size:12px;margin-top:2px}
+.kf-kmap-txt p{margin:6px 0 8px;font-size:13px;color:var(--kf-text-2,#b5b5ba);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.kf-kmap-x{position:absolute;top:4px;right:4px;width:40px;height:40px;border:0;background:none;color:inherit;display:flex;align-items:center;justify-content:center}
+
+/* v5.0.2 (owner): Club title on top (compact), the Communities | Crew switch on its own slim row below */
+.kf-tabhead[data-page="club"] h1{font-size:24px!important;line-height:36px!important;margin:0}
+.kf-tabhead[data-page="club"] + .kf-seg{margin:6px 0 10px!important;padding:2px}
+.kf-tabhead[data-page="club"] + .kf-seg button,.kf-tabhead[data-page="club"] + .kf-seg [role="tab"]{min-height:32px!important;font-size:14px}
+.kf-tabhead[data-page="club"] + .kf-seg{margin:-16px 0 0!important;min-height:0!important;height:auto}
+
+/* ===== 66. v5.0.2 (owner): your profile circle only on Kin; every other tab starts with its title at the top left ===== */
+.kf-tabhead:not([data-page="kin"]) .kf-tabhead-me{display:none!important}
+.kf-tabhead:not([data-page="kin"]) .kf-tabhead-text{padding-left:0!important;margin-left:0!important}

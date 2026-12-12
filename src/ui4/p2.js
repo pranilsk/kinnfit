@@ -147,7 +147,7 @@ async function loadFeedNow(force){
   k.feedErr=bad>0&&online()&&!so.feed.length; // v4.5.1: its own flag; k.err is the comment box's, and a comment error used to hide the whole feed
   k.feedPart=bad>0&&online()&&crew&&!hasCrew(so.feed); // my posts loaded but nobody else's did: say so
   if(bad){ feedAt=0; retryFeedSoon(); } else { feedTries=0; feedOkAt=Date.now(); A.ls.set('kinn-feedat-'+me,String(Date.now())); }
-  saveCache(); if(!so.feedLoaded) await warmPhotos(so.feed); if(!mine()) return; so.feedLoaded=true; draw(); A.loadMyEvents(); dropOldStories();
+  saveCache(); if(!so.feedLoaded) await warmPhotos(so.feed); if(!mine()) return; so.feedLoaded=true; draw(); A.loadMyEvents(); dropOldStories(); shrinkOldPhotos();
 }
 // A story lasts 24 hours: after that the phone that posted it deletes it (the viewers already stop showing it).
 export const isStory=e=>!!e&&e.kind==='story';
@@ -526,8 +526,25 @@ export async function publishEvent(id,evd,o){
   try{ await withTimeout(A.fb.set(`public/${U().uid}/events/${id}`,Object.assign({at:A.fb.now()},evd),true),10000); }
   catch(e){ return {ok:false,msg:'Couldn’t post. Your text is kept. Try again.'}; }
   if(o&&o.city) await publishCity(id,evd);
+  if(evd.photo&&evd.photo.length>BIG_PHOTO) bigPhotos(l=>l.filter(x=>x.id!==id).concat([{id,t:Date.now()}]));
   await publishDiscover(id,evd,o&&o.dcity);
   return {ok:true};
+}
+// v5.0.2 (owner): full-quality photos go back to a decent size after 24 hours. The app that posted remembers which of its
+// posts carry a big photo and, once a day has passed, saves the photo again at the everyday size (app.js downsizePhoto).
+export const BIG_PHOTO=215000, SHRINK_AFTER=24*3600e3;
+const bigKey=()=>'kinn-bigph-'+(U()?U().uid:'');
+function bigPhotos(fn){ let l=[]; try{ l=JSON.parse(A.ls.get(bigKey())||'[]'); }catch(e){} if(!Array.isArray(l)) l=[]; if(fn){ l=fn(l).slice(-60); try{ A.ls.set(bigKey(),JSON.stringify(l)); }catch(e){} } return l; }
+export const dueToShrink=(l,now)=>(l||[]).filter(x=>x&&x.id&&now-(+x.t||0)>=SHRINK_AFTER).slice(0,5);
+let shrinking=false;
+export async function shrinkOldPhotos(){
+  if(shrinking||!online()||!U()||!A.downsizePhoto) return; const due=dueToShrink(bigPhotos(),Date.now()); if(!due.length) return; shrinking=true;
+  try{ for(const x of due){ const path=`public/${U().uid}/events/${x.id}`;
+    try{ const ev=await A.fb.get(path); let done=!ev||!ev.photo||ev.photo.length<=BIG_PHOTO;
+      if(!done){ const small=await A.downsizePhoto(ev.photo); if(small&&small.length<ev.photo.length){ await A.fb.update(path,{photo:small}); const row=(SO().feed||[]).find(r=>r.id===x.id&&r.uid===U().uid); if(row) row.photo=small; } done=true; }
+      if(done) bigPhotos(l=>l.filter(y=>y.id!==x.id));
+    }catch(e){ /* try again next time */ } } }
+  finally{ shrinking=false; }
 }
 // ---------------- v2 E6 (spec 62): the Discover copy of a post, only when the author switched "Public in {city}" on ----------------
 async function publishCity(id,evd){
@@ -549,6 +566,7 @@ export async function publishDiscover(id,evd,city){
   const cur=await A.fb.get(`public/${U().uid}/events/${id}`).catch(()=>null); if(cur) evd=Object.assign({},evd,{nf:cur.nf,hide:cur.hide});
   const d=DS.mirrorDoc(evd,{id,uid:U().uid,name:A.myName(),private:false,city,now:A.fb.now(),exp:new Date(Date.now()+DS.DAYS*864e5)});
   if(!d) return;
+  if(d.photo&&d.photo.length>BIG_PHOTO&&A.downsizePhoto){ try{ d.photo=await A.downsizePhoto(d.photo); }catch(e){ delete d.photo; } } // v5.0.2: Discover keeps the everyday size
   const p='discover/'+DS.discoverId(U().uid,id);
   try{ await A.fb.del(p).catch(()=>{}); await A.fb.set(p,d); DST.at=0; }catch(e){ /* the post is with the crew; Discover is a bonus */ }
 }

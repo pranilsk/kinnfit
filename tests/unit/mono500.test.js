@@ -386,7 +386,7 @@ test('v5.0.1 (owner): post photos are saved and shown square; stories are saved 
   assert.deepEqual(cropBox(2000, 1000, 1), { x: 500, y: 0, w: 1000, h: 1000 }, 'a wide photo keeps its middle square');
   assert.deepEqual(cropBox(1000, 2000, 1), { x: 0, y: 500, w: 1000, h: 1000 }, 'a tall photo keeps its middle square');
   assert.deepEqual(cropBox(2000, 1000, 9 / 16), { x: 719, y: 0, w: 563, h: 1000 }, 'a story is phone-shaped');
-  assert.ok(app.includes('const story=m!==\'post\';shrinkImage(f,{hq:true,ratio:story?STORY_RATIO:POST_RATIO})'), 'camera and gallery crop a story 9:16 and a post square (v5.0.2: one camera for both)');
+  assert.ok(app.includes('const story=m!==\'post\';shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO})'), 'camera and gallery crop a story 9:16 and a post square (v5.0.2: one camera for both)');
   assert.ok(app.includes('ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO'), 'post photo picker crops square');
   assert.ok(css.includes('.kf-post .k-postphoto{width:calc(100% + 32px);max-width:none;margin:0 -16px;border-radius:0;aspect-ratio:1/1;'), 'feed shows posts square');
   assert.ok(!css.includes('aspect-ratio:390/250'), 'no more half-height strip');

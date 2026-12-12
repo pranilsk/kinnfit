@@ -136,7 +136,10 @@ function discoverBody() {
       + (rest.length ? `<section class="kl-sec" aria-labelledby="kleh"><div class="kl-head"><h2 id="kleh">More events</h2><span>${rest.length} more</span></div><div class="kl-list">${rest.map(eventRowHTML).join('')}</div></section>` : '')
       + `<div class="kl-actions">${btn('Start a community', 'kcnew', { icon: 'plus' })}${ghost('Host an event', 'clhost', { icon: 'plus' })}</div>`;
   }
-  return `<div class="kl-bar kl-bar--mono">${area}${filt}<span class="k3-grow"></span>${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
+  // v5.0.2 (owner): one slim bar: search communities, then the area, Filters and map as round icons (the top used half the screen).
+  const areaI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-areabtn" ${act('clarea')} aria-haspopup="dialog" aria-label="Area: ${esc((c.gps ? 'Near me' : c.label || 'Pick an area') + ', ' + f.maxKm + ' km')}">${icon('map-pin', 20)}</button>`;
+  const filtI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-filterbtn" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 20)}</button>`;
+  return `<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchBoxHTML()}${areaI}${filtI}${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
     <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Always free. No phone numbers.</p>`;
 }
 function mapBody(list) {
@@ -144,7 +147,7 @@ function mapBody(list) {
   if (sel) cs.sel = sel.id;
   return `<div class="k5-mapwrap"><div class="k5-map" id="k5map" data-own="1" tabindex="0" role="application" aria-label="Map of events. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
     <div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clzoom', { v: -1 })}${ibtn('target', 'Centre on the search area', 'clrecenter')}</div></div>
-    ${sel ? `<div class="k5-car" aria-label="Events on the map"><div class="k5-carnav">${ibtn('back', 'Previous event', 'clcar', { v: -1 })}<span class="k-help" role="status" aria-live="polite">Event ${i + 1} of ${list.length}</span>${ibtn('chevron', 'Next event', 'clcar', { v: 1 })}</div>${cardHTML(sel)}</div>` : ''}`;
+    ${cs.ksel && P8.nearClubs().some(c => c.id === cs.ksel) ? P8.mapCardHTML(P8.nearClubs().find(c => c.id === cs.ksel)) : sel ? `<div class="k5-car" aria-label="Events on the map"><div class="k5-carnav">${ibtn('back', 'Previous event', 'clcar', { v: -1 })}<span class="k-help" role="status" aria-live="polite">Event ${i + 1} of ${list.length}</span>${ibtn('chevron', 'Next event', 'clcar', { v: 1 })}</div>${cardHTML(sel)}</div>` : ''}`;
 }
 function mineBody() {
   const b = K.myBuckets(Object.values(cs.byId).filter(Boolean), X.ctx()), tabs = [['going', 'Going'], ['hosting', 'Hosting'], ['requested', 'Requested'], ['past', 'Past']];
@@ -183,7 +186,23 @@ REG.clicks.cluseloc = async () => { if (await X.useMyLocation()) { closeSheet();
 // ---------------- the map (F9-02): approximate circles only ----------------
 const circleGeo = (lat, lng, km) => { const pts = []; for (let i = 0; i <= 48; i++) { const t = i / 48 * 2 * Math.PI; pts.push([lng + km / (111.32 * Math.cos(lat * Math.PI / 180)) * Math.cos(t), lat + km / 110.57 * Math.sin(t)]); } return pts; };
 const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
-export function destroyMap() { try { if (cs.map) cs.map.remove(); } catch (e) { /* gone */ } cs.map = null; cs.mapEl = null; cs.me = null; }
+export function destroyMap() { try { if (cs.map) cs.map.remove(); } catch (e) { /* gone */ } cs.map = null; cs.mapEl = null; cs.me = null; cs.kpins = {}; }
+// v5.0.2 (owner): communities on the map as round pins with their cover photo (or the activity's icon); a tap shows their card.
+function drawClubPins() {
+  const m = cs.map; if (!m || !window.maplibregl) return; cs.kpins = cs.kpins || {};
+  const l = P8.nearClubs().filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lng)), ids = new Set(l.map(c => c.id));
+  for (const id of Object.keys(cs.kpins)) if (!ids.has(id)) { try { cs.kpins[id].remove(); } catch (e) { /* gone */ } delete cs.kpins[id]; }
+  for (const c of l) {
+    let mk = cs.kpins[c.id];
+    if (!mk) { const el = document.createElement('button'); el.type = 'button'; el.className = 'k5-kpin';
+      el.addEventListener('click', e => { e.stopPropagation(); cs.ksel = c.id; redraw(); });
+      mk = cs.kpins[c.id] = new window.maplibregl.Marker({ element: el }).setLngLat([c.lng, c.lat]).addTo(m); }
+    const el = mk.getElement(), src = CV.coverSrc(c.cover), sig = (src ? 'p' + src.length : 'i' + c.kind) + (cs.ksel === c.id ? 's' : '');
+    if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.classList.toggle('is-sel', cs.ksel === c.id); el.setAttribute('aria-label', c.name + ', community. Show details');
+      el.innerHTML = src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(c.kind)[2], 22); }
+  }
+}
+REG.clicks.clkselx = () => { cs.ksel = ''; redraw(); };
 function mapFailed() { cs.mapFail = true; destroyMap(); cs.mode = 'list'; cs.mapMsg = 'The map didn’t load. Showing the list.'; redraw(); }
 function recenterMap() { if (cs.map && cs.center) { try { cs.map.jumpTo({ center: [cs.center.lng, cs.center.lat], zoom: cs.f.maxKm > 12 ? 10 : 11.3 }); } catch (e) { /* not ready */ } } }
 function circlesData() {
@@ -202,10 +221,11 @@ function drawCircles() {
     m.on('mouseenter', 'k5-fill', () => { m.getCanvas().style.cursor = 'pointer'; }); m.on('mouseleave', 'k5-fill', () => { m.getCanvas().style.cursor = ''; });
   }
   m.setFilter('k5-sel', ['==', ['get', 'id'], cs.sel || '']);
+  drawClubPins();
   if (!cs.me && window.maplibregl) { const el = document.createElement('div'); el.className = 'k5-me'; el.setAttribute('aria-hidden', 'true'); cs.me = new window.maplibregl.Marker({ element: el }).setLngLat([cs.center.lng, cs.center.lat]).addTo(m); }
 }
 function selectClub(id, fly) {
-  cs.sel = id; const h = cs.byId[id]; redraw();
+  cs.ksel = ''; cs.sel = id; const h = cs.byId[id]; redraw();
   if (cs.map && h && fly !== false) { try { if (reduced()) cs.map.jumpTo({ center: [h.lng, h.lat] }); else cs.map.flyTo({ center: [h.lng, h.lat], duration: 600 }); } catch (e) { /* ignore */ } }
 }
 export function onRender() {

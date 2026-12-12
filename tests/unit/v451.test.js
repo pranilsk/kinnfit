@@ -16,7 +16,7 @@ function lift(text, head) {
 async function load(fails, k) {
   const ctx = { U: () => ({ uid: 'me' }), SO: () => so, S: () => ({ blocked: [] }), K: () => k, isMuted: () => false, online: () => true,
     amInClose: async () => false, listEvents: async (id) => { if (fails) throw new Error('down'); return [{ id: 'e' + id, at: 5 }]; },
-    readCache: () => [], saveCache() {}, dropOldStories() {}, feedAt: 0, feedRetryT: null, feedTries: 0, feedOkAt: 0, FEED_WAIT: 1000, FEED_SHOW_MAX: 5000, warmPhotos: async () => {}, within: (p) => p, retryFeedSoon() {}, setInterval, clearInterval, clearTimeout, A: { ls: { set() {} }, render() {}, loadMyEvents() {} }, Date, Object, Set, Promise, String, Error };
+    readCache: () => [], saveCache() {}, dropOldStories() {}, feedAt: 0, feedRetryT: null, feedTries: 0, feedOkAt: 0, FEED_WAIT: 1000, FEED_SHOW_MAX: 5000, warmPhotos: async () => {}, shrinkOldPhotos() {}, within: (p) => p, retryFeedSoon() {}, setInterval, clearInterval, clearTimeout, A: { ls: { set() {} }, render() {}, loadMyEvents() {} }, Date, Object, Set, Promise, String, Error };
   const so = { friends: ['f1'], feed: [], feedLoaded: false };
   vm.runInNewContext(lift(src('ui4/p2.js'), 'async function loadFeedNow(force){') + '\nthis.run=loadFeedNow;', ctx);
   await ctx.run(true); return so;

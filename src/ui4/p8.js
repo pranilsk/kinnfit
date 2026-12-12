@@ -97,6 +97,17 @@ export function clubRowHTML(c) {
     <span class="kf-cpost-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${tag ? `<span class="kl-tag kf-tint--${tag[1]}">${esc(tag[0])}</span>` : ''}</span></button>
     <button type="button" class="kf-cpost-more kf-press" ${act('kcmore', { id: c.id })} aria-label="More options for ${esc(c.name)}">${icon('more', 22)}</button></article>`;
 }
+// v5.0.2 (owner): the card under the map when a community's pin is tapped: cover, details, about, Open and Join.
+export function mapCardHTML(c) {
+  if (!visible(c)) return '';
+  const k = K.kindOf(c.kind), art = K.kindArt(k[0]), s = myState(c), isIn = s === 'owner' || s === 'member';
+  const meta = [k[1], c.km != null ? K.kmAbout(c.km) : areaOf(c), c.n + ' ' + (c.n === 1 ? 'member' : 'members')].join(' · ');
+  const pic = CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-kmap-pic') : `<span class="kf-kmap-pic kf-tint--${art[1]}" aria-hidden="true">${i3d(art[0], 40)}</span>`;
+  const join = !isIn && c.mode !== 'invite' && !['asked', 'approved'].includes(s) ? small(c.mode === 'ask' ? 'Ask to join' : 'Join', 'kcjoin', { icon: 'plus', d: { id: c.id }, dis: !online() }) : '';
+  return `<div class="kf-kmap" role="dialog" aria-label="${esc(c.name)}">${pic}<div class="kf-kmap-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${c.about ? `<p>${esc(c.about)}</p>` : ''}
+    <div class="k4-actions">${small(isIn ? 'Open' : 'See community', 'kcopen', { d: { id: c.id } })}${join}</div></div>
+    <button type="button" class="kf-kmap-x kf-press" ${act('clkselx')} aria-label="Close">${icon('close', 18)}</button></div>`;
+}
 export const nearClubs = () => ks.near.filter(visible).sort((a, b) => a.km - b.km);
 export const nearLoading = () => ks.loading && !ks.near.length;
 // v5.0.2 (owner): search communities by name, anywhere (the name index), plus the ones nearby.
@@ -121,18 +132,22 @@ function searchHTML() {
   const body = `<section class="kl-sec" aria-labelledby="kcqh" aria-live="polite"><div class="kl-head"><h2 id="kcqh">Communities</h2><span>${l.length}</span></div>${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : ks.qbusy ? '<div class="k-skel k-skel--block"></div>' : `<p class="k-help">No community called “${esc(ks.q.trim())}” yet. Start one with that name.</p>`}</section>`;
   return { box, body };
 }
+// v5.0.2 (owner): the search box sits in the Club tab's top bar (p5.js), so the top stays small.
+export const searchBoxHTML = () => searchHTML().box;
 export function discoverHTML() {
-  const sr = searchHTML(); if (sr.body) return sr.box + sr.body;
-  return sr.box + discoverListHTML();
+  const sr = searchHTML(); if (sr.body) return sr.body;
+  return discoverListHTML();
 }
 function discoverListHTML() {
   const near = nearClubs(); if (!near.length) return nearLoading() ? '<div class="k-skel k-skel--block"></div>' : '';
   const ce = cs.center || X.defaultCenter(), ar = nearestArea(ce.lat, ce.lng), kinds = KC.kindsIn(near);
   const pill = (label, k, on, v) => `<button type="button" class="k-chip" ${act(k, { v })} aria-pressed="${on}">${esc(label)}</button>`;
   const chips = `<div class="kc-chips kc-scroll" role="group" aria-label="Filter communities">${ar ? pill('All ' + ar.area[1], 'kcscope', ks.scope === 'city', 'city') + pill('Only ' + ar.area[0], 'kcscope', ks.scope === 'area', 'area') : ''}${kinds.length > 1 ? kinds.map(k => pill(k[1], 'kckind', ks.kind === k[0], k[0])).join('') : ''}</div>`;
-  const all = KC.filterNear(near, ks), l = all.slice(0, ks.all ? 60 : 6);
+  // v5.0.2 (owner): no chip row here; the Filters sheet (area, distance, activity) narrows communities as well as events.
+  const fk = (cs.f && cs.f.kinds) || [], fkm = (cs.f && cs.f.maxKm) || 99;
+  const all = KC.filterNear(near, ks).filter(c => (!fk.length || fk.includes(c.kind)) && (c.km == null || c.km <= fkm)), l = all.slice(0, ks.all ? 60 : 6);
   const more = !ks.all && all.length > l.length ? `<button type="button" class="kl-seeall" ${act('kcall')}>See all ${all.length} communities</button>` : '';
-  return `<section class="kl-sec" aria-labelledby="kcnearh"><div class="kl-head"><h2 id="kcnearh">Communities near you</h2><span>${all.length}</span></div>${chips}${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : '<p class="k-help">None match. Try all of the city or another activity.</p>'}${more}</section>`;
+  return `<section class="kl-sec" aria-labelledby="kcnearh"><div class="kl-head"><h2 id="kcnearh">Communities near you</h2><span>${all.length}</span></div>${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : '<p class="k-help">None match these filters. Change them in Filters.</p>'}${more}</section>`;
 }
 export function mineHTML() {
   const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || [])])], l = ids.map(id => ks.byId[id]).filter(visible);
@@ -187,7 +202,7 @@ REG.views.kclub = t => {
   if (isIn) { // v4.6.0: a community you are in opens on its feed
     const tab = t.tab || 'feed', seg = `<div class="k-seg" role="tablist" aria-label="Community">${[['feed', 'Feed'], ['events', up.length ? 'Events · ' + up.length : 'Events'], ['about', 'About']].map(x => `<button type="button" role="tab" aria-selected="${tab === x[0]}" ${act('kctab', { v: x[0] })}>${x[1]}</button>`).join('')}</div>`;
     const pill = (ic, l, k, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(k, { id: c.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
-    const quick = `<div class="kf-profact kf-cact">${pill('check', own ? 'Yours' : 'Joined', 'kcmore', 'kf-pill--soft')}${pill('chat', 'Chat', 'kcchat', 'kf-btn-text')}${pill('users', 'Members', 'kcmembers', 'kf-btn-text')}</div><div class="k4-actions kc-quick">${own ? small('Settings', 'kcset', { icon: 'settings', d: { id: c.id } }) : ''}${mod && !own ? small('New event', 'kcevent', { icon: 'plus', d: { id: c.id }, dis: !online() }) : ''}</div>`;
+    const quick = `<div class="kf-profact kf-cact">${pill('check', own ? 'Yours' : 'Joined', 'kcmore', 'kf-pill--soft')}${pill('chat', 'Chat', 'kcchat', 'kf-btn-text')}${pill('users', 'Members', 'kcmembers', 'kf-btn-text')}</div><div class="k4-actions kc-quick">${mod && !own ? small('New event', 'kcevent', { icon: 'plus', d: { id: c.id }, dis: !online() }) : ''}</div>`;
     const body = tab === 'feed' ? CO.feedHTML(c) : tab === 'events' ? evs : `${about}${rules}${spot}${facts}${ownerBar}${inner}`;
     const waiting = own && asks && tab !== 'about' ? banner('', 'users', `<b>${asks} ${asks === 1 ? 'person wants' : 'people want'}</b> to join.`, small('See requests', 'kcreqs', { d: { id: c.id } })) : '';
     return page(c.name, `${hero}${waiting}${quick}${seg}${body}`, head);

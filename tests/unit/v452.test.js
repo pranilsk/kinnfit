@@ -14,7 +14,7 @@ function app(list, over) {
   const ctx = {
     U: () => ({ uid: 'me' }), SO: () => so, S: () => ({ blocked: [] }), K: () => k, isMuted: () => false, online: () => true, document: { hidden: false },
     amInClose: async () => false, listEvents: (id) => { calls[id] = (calls[id] || 0) + 1; return list(id, calls[id]); },
-    readCache: () => [], saveCache() {}, dropOldStories() {}, feedAt: 0, A: { ls: { set() {} }, render() {}, loadMyEvents() {} },
+    readCache: () => [], saveCache() {}, dropOldStories() {}, shrinkOldPhotos() {}, feedAt: 0, A: { ls: { set() {} }, render() {}, loadMyEvents() {} },
     Date, Object, Set, Promise, String, Error, setInterval, clearInterval, clearTimeout,
     // Long waits (the 12 s limit, the retries) don't hold the test up: limits run at once, retries are kept for the test to run.
     setTimeout: (fn, ms) => { if (ms === 12000) return setTimeout(fn, 40); retries.push({ fn, ms }); return 0; },
