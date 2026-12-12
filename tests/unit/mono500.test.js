@@ -386,9 +386,23 @@ test('v5.0.1 (owner): post photos are saved and shown square; stories are saved 
   assert.deepEqual(cropBox(2000, 1000, 1), { x: 500, y: 0, w: 1000, h: 1000 }, 'a wide photo keeps its middle square');
   assert.deepEqual(cropBox(1000, 2000, 1), { x: 0, y: 500, w: 1000, h: 1000 }, 'a tall photo keeps its middle square');
   assert.deepEqual(cropBox(2000, 1000, 9 / 16), { x: 719, y: 0, w: 563, h: 1000 }, 'a story is phone-shaped');
-  assert.ok(app.includes('SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{hq:true,ratio:STORY_RATIO})'), 'story camera and gallery crop 9:16');
+  assert.ok(app.includes('const story=m!==\'post\';shrinkImage(f,{hq:true,ratio:story?STORY_RATIO:POST_RATIO})'), 'camera and gallery crop a story 9:16 and a post square (v5.0.2: one camera for both)');
   assert.ok(app.includes('ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO'), 'post photo picker crops square');
   assert.ok(css.includes('.kf-post .k-postphoto{width:calc(100% + 32px);max-width:none;margin:0 -16px;border-radius:0;aspect-ratio:1/1;'), 'feed shows posts square');
   assert.ok(!css.includes('aspect-ratio:390/250'), 'no more half-height strip');
   assert.ok(css.includes('.k-sv-photo{width:100%!important;height:100%!important;object-fit:cover!important}'), 'story fills the viewer');
+});
+
+test('v5.0.1 (owner): opening the app keeps the skeleton until the feed and its first photos are ready', async () => {
+  const p2 = read('ui4/p2.js');
+  assert.ok(p2.includes('Date.now()-t0<FEED_SHOW_MAX) return;'), 'no half-filled feed after 0.7 s any more');
+  assert.ok(p2.includes('saveCache(); if(!so.feedLoaded) await warmPhotos(so.feed);'), 'photos are decoded before the feed shows');
+  const P2src = p2.match(/export function warmPhotos\(rows,o=\{\}\)\{[\s\S]*?\n\}/)[0];
+  const warmPhotos = new Function('PHOTO_WARM_MAX', 'PHOTO_WARM_N', 'photoSrc', 'return ' + P2src.replace('export ', ''))(2500, 4, s => s);
+  let decoded = 0; class Img { decode() { decoded++; return Promise.resolve(); } }
+  const ph = 'data:image/jpeg;base64,AAAA';
+  await warmPhotos([{ photo: ph }, { text: 'words' }, { photo: ph }, { photo: ph }, { photo: ph }, { photo: ph }], { Image: Img });
+  assert.equal(decoded, 4, 'only the first 4 photos are waited for');
+  class Slow { decode() { return new Promise(() => {}); } }
+  const t = Date.now(); await warmPhotos([{ photo: ph }], { Image: Slow, wait: 50 }); assert.ok(Date.now() - t < 1000, 'a photo that never decodes does not hold the feed');
 });

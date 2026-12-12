@@ -26,6 +26,7 @@ export function mirrorDoc(ev, o) {
   if (!KINDS.includes(kind)) return null;
   const d = {by: o.uid, name: String(o.name || '').slice(0, 40), kind, text: String(ev.text || '').slice(0, 120), at: o.now, exp: o.exp, hide: false};
   if (ev.photo && !/^run-/.test(String(o.id || ''))) d.photo = ev.photo;
+  if (typeof o.city === 'string' && o.city.trim()) d.city = o.city.trim().slice(0, 40); // v5.0.2 (owner): the city, never the area
   if (Number.isInteger(ev.nf) && ev.nf > 0) d.nf = ev.nf; // a re-made copy (after an edit) keeps the post's report count; the rules check it
   return d.name ? d : null;
 }
@@ -73,20 +74,38 @@ export function suggestRowHTML(list, o) {
         <button type="button" class="kf-psugg-x" data-act="k2" data-k2="suggx" data-uid="${esc(s.uid)}" aria-label="Don’t suggest ${esc(name)}">${icon('close', 16)}</button></li>`;
     }).join('')}</ul></section>`;
 }
+// v5.0.2 (owner): new people see random profiles to add. Only public accounts that posted to Discover (they chose to be
+// seen), never a private account. Not you, friends, people you asked or who asked you, blocked or dismissed. A new order
+// each visit (seed), at most 8.
+export function randomPeople(list, o = {}) {
+  const skip = new Set([o.me].concat(o.friends || [], o.pending || [], o.blocked || [], o.dismissed || [])), seen = new Map();
+  (list || []).forEach(p => { if (p && p.by && p.name && p.hide !== true && !skip.has(p.by) && !seen.has(p.by)) seen.set(p.by, {uid: p.by, name: p.name, city: p.city || ''}); });
+  let x = (o.seed >>> 0) || 1; const rnd = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const out = [...seen.values()];
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out.slice(0, o.max || 8);
+}
+export function peopleRowHTML(list, o) {
+  if (!list.length) return '';
+  return `<section class="kf-psugg kf-people" aria-label="Say hi to people on KinnFit"><div class="kcr-sechead"><h2>Say hi to people on KinnFit</h2></div>
+    <ul class="kcr-list" role="list">${list.map(s => `<li class="kcr-row kf-psugg-row"><button type="button" class="kf-psugg-open kf-press" data-act="kc" data-kc="person" data-uid="${esc(s.uid)}" aria-label="${esc(s.name)}’s profile">${o.face(s.uid, s.name)}<span class="kcr-pt"><b>${esc(s.name)}</b><small>${esc(s.city || 'Public account')}</small></span></button>
+        <button type="button" class="kf-pill kf-pill--soft kf-press" data-act="kc" data-kc="sendreq" data-uid="${esc(s.uid)}" data-name="${esc(s.name)}"${o.online ? '' : ' disabled'} aria-label="Add ${esc(s.name)}">Add</button>
+        <button type="button" class="kf-psugg-x" data-act="k2" data-k2="suggx" data-uid="${esc(s.uid)}" aria-label="Don’t suggest ${esc(s.name)}">${icon('close', 16)}</button></li>`).join('')}</ul></section>`;
+}
 const KIND_IC = {win: 'trophy', run: 'run', workout: 'dumbbell', photo: 'camera'};
 export function postHTML(p, o) {
   const mine = p.by === o.me, review = p.hide === true;
   const photo = p.photo ? `<img class="k-postphoto" src="${pic(p.photo)}" alt="Photo shared by ${esc(p.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">` : '';
-  return `<article class="k-card k-post k-dpost" aria-label="${esc(mine ? 'Your' : p.name + '’s')} post">
+  return `<article class="k-post kf-post k-dpost" aria-label="${esc(mine ? 'Your' : p.name + '’s')} post">
     <header class="k-posthead"><button type="button" class="k-facebtn" data-act="kc" data-kc="person" data-uid="${esc(p.by)}" aria-label="${esc(p.name)}’s profile">${o.face(p.by, p.name)}</button>
-      <span class="k-postwho"><b>${esc(mine ? 'You' : p.name)}</b><span class="k-postmeta">${esc(o.when(p.at))} · Public</span></span>
+      <span class="k-postwho"><b>${esc(mine ? 'You' : p.name)}</b><span class="k-postmeta">${p.city ? icon('pin', 12) + esc(p.city) + ' · ' : ''}${esc(o.when(p.at))} · Public</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="dmenu" data-id="${esc(p.id)}" aria-label="More options for this post" aria-haspopup="dialog">${icon('more', 24)}</button></header>
     ${review ? `<p class="k-banner k-banner--warn k-dreview">${icon('flag', 18)}<span>Hidden while it’s being reviewed. Only you can see it.</span></p>` : ''}
     ${photo}${p.text && !/^Shared a moment\b/.test(p.text) ? `<p class="k-posttext"><span class="k-postic" aria-hidden="true">${icon(KIND_IC[p.kind] || 'trophy', 18)}</span><span>${esc(p.text)}</span></p>` : ''}
     ${!mine && !o.isFriend(p.by) && !o.pending(p.by) ? `<div class="k-postfoot"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="kc" data-kc="sendreq" data-uid="${esc(p.by)}" data-name="${esc(p.name)}"${o.online ? '' : ' disabled'}>${icon('plus', 18)}Add ${esc(String(p.name).split(' ')[0])}</button></div>` : ''}</article>`;
 }
 export function discoverHTML(o) {
-  const sug = suggestRowHTML(o.suggest, o);
+  const sug = suggestRowHTML(o.suggest, o) + (o.people ? peopleRowHTML(o.people, o) : '');
   let posts;
   if (o.offline && !o.list.length) posts = `<section class="k-card k-quiet"><h2>Needs internet</h2><p>Connect to see Discover.</p></section>`;
   else if (o.loading && !o.list.length) posts = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';

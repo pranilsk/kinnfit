@@ -904,3 +904,43 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 /* ---------- 56 · v5.0.1 (owner): post photos are square everywhere; stories fill the screen ---------- */
 .kf-npform .winphoto:not(.nophoto) .winphotoimg{width:120px!important;height:120px!important;aspect-ratio:1/1!important;object-fit:cover}
 .k-sv-photo{width:100%!important;height:100%!important;object-fit:cover!important}
+.kf-post .k-postphoto{background:var(--kf-skeleton)!important} /* v5.0.1: a photo still decoding shows the skeleton colour, not a blank or half-drawn box */
+
+/* ===== 57. v5.0.2 (owner): camera-first Post, glass photo editor, no borders ===== */
+/* Feed and Discover posts: no card, no outline; the photo runs edge to edge on a phone. */
+.k-post.kf-post.k-dpost{border:0!important}
+@media (max-width:500px){.kf-post .k-postphoto{width:100vw;margin-left:calc(50% - 50vw);margin-right:0}}
+.kf-ccard-btn{border:0!important;background:var(--kf-surface-2)}
+/* Camera: Post / Story switch, small glass buttons down the right, a square guide for a post photo. */
+.k-cam-rail{position:absolute;z-index:2;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:14px;align-items:center}
+.k-cam-ritem,.ed-ritem{display:flex;flex-direction:column;align-items:center;gap:3px}
+.k-cam-ritem small,.ed-ritem small{font:500 11px/1.2 var(--kf-font-body);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.5);max-width:64px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k-cam-rbtn{width:44px;height:44px}
+.k-cam-modes{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(0,0,0,.32)}
+.k-cam-mode{min-width:72px;height:36px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.72);font:600 14px/1 var(--kf-font-body)}
+.k-cam-mode.is-on{background:rgba(255,255,255,.22);color:#fff}
+.k-cam-square{position:absolute;z-index:1;left:0;right:0;top:50%;transform:translateY(-50%);aspect-ratio:1/1;pointer-events:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)}
+.k-cam .is-gallery{border-radius:14px}
+/* Photo editor: full-screen photo (a post photo square at the top), glass buttons on the right, words and Share at the bottom. */
+.sheet.sheet--story{overflow:hidden}
+.storyed-bg.is-square{position:absolute;inset:0 0 auto 0;height:auto;aspect-ratio:1/1;object-fit:cover}
+.ed-close{position:absolute;z-index:3;left:12px;top:calc(12px + env(safe-area-inset-top,0px))}
+.ed-close,.ed-rbtn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:0;color:#fff;background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6)}
+.ed-rbtn b{font:700 16px/1 var(--kf-font-body)}
+.ed-rbtn.is-on{background:#fff;color:#0D111B}
+.ed-rail{position:absolute;z-index:3;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:12px;align-items:center}
+.sheet--story #winform.ed-form{position:absolute;z-index:2;left:0;right:0;bottom:0;margin:0;padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));border-radius:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border:0;display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow-y:auto}
+.sheet--story #winform.ed-form.is-post{top:min(100vw,100%);background:#000;justify-content:flex-start;max-height:none}
+.sheet--story #winform.is-post .ed-post{margin-top:auto}
+.ed-capwrap{display:flex;gap:10px;align-items:flex-start}
+.sheet--story #winform .ed-cap{flex:1;width:100%;min-height:44px;resize:none;border:0;border-radius:22px;padding:11px 16px;font:400 16px/22px var(--kf-font-body);color:#fff;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.sheet--story #winform.is-post .ed-cap{background:transparent;padding:6px 0;border-radius:0}
+.ed-ach{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:20px;background:rgba(20,22,28,.55);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.ed-share{display:flex;gap:8px;align-items:center}
+.sheet--story #winform .ed-pill{flex:1;min-width:0;height:48px;padding:0 8px 0 6px;border:0;border-radius:24px;display:flex;align-items:center;gap:8px;color:#fff;background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);font:600 14px/1 var(--kf-font-body);white-space:nowrap}
+.sheet--story #winform .ed-pill .kf-av,.sheet--story #winform .ed-pill svg{flex:none}
+.sheet--story #winform .ed-go{flex:none;width:48px;height:48px;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;color:#0D111B}
+.sheet--story #winform .ed-go *{color:#0D111B}
+.sheet--story #winform .ed-post{height:50px;border:0;border-radius:25px;background:#fff;color:#0D111B;font:600 16px/1 var(--kf-font-body)}
+.sheet--story #winform .ed-saveonly{height:44px;border:0;background:transparent;color:rgba(255,255,255,.78);font:500 14px/1 var(--kf-font-body)}
+.sheet--story #winform .formmsg:empty{display:none}

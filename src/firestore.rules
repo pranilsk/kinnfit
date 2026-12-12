@@ -1135,10 +1135,11 @@ service cloud.firestore {
       allow create: if verified() && notSusp() && pid.matches('^' + me() + '_[A-Za-z0-9_-]{1,60}$') && profilePublic(me())
         && get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.get('aud', 'crew') == 'crew'
         && get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.get('hide', false) != true
-        && newData().keys().hasOnly(['by', 'name', 'kind', 'text', 'photo', 'at', 'exp', 'hide', 'nf']) && newData().get('hide', false) == false && newData().by == me()
+        && newData().keys().hasOnly(['by', 'name', 'kind', 'text', 'photo', 'at', 'exp', 'hide', 'nf', 'city']) && newData().get('hide', false) == false && newData().by == me()
         && newData().get('nf', 0) == get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.get('nf', 0)
         && okName(newData().name) && str(newData().name, 40) && newData().kind in ['win', 'run', 'workout', 'photo']
         && str(newData().text, 120) && (!('photo' in newData()) || okPhoto(newData().photo, 220000))
+        && (!('city' in newData()) || (str(newData().city, 40) && newData().city.size() > 0)) // v5.0.2: the author's city, never the area
         && newData().at == request.time && newData().exp is timestamp && newData().exp > request.time
         && newData().exp <= request.time + duration.value(30, 'd') + duration.value(1, 'h');
       // A report: the count goes up by one per person. The 3rd hides it and takes its words and photo off until the owner reviews it.

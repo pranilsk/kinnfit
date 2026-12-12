@@ -2042,6 +2042,13 @@ test('v4.5.0: only a public account copies its crew post to Discover, and anyone
   await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e4'), dpost('alice')));                      // review: a re-made copy keeps the post's 2 reports
   await assertSucceeds(setDoc(doc(verified('alice'), 'discover/alice_e4'), dpost('alice', { nf: 2 })));
   await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e1'), dpost('alice', { exp: inDays(45) })));
+  // v5.0.2 (owner): a public post may carry the author's city (never the area): a short, non-empty word.
+  await seed('public/alice/events/e5', { kind: 'win', text: 'x', aud: 'crew' });
+  await seed('public/alice/events/e6', { kind: 'win', text: 'x', aud: 'crew' });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'discover/alice_e5'), dpost('alice', { city: 'Bengaluru' })));
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e6'), dpost('alice', { city: 'x'.repeat(41) })));
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e6'), dpost('alice', { city: '' })));
+  await assertFails(setDoc(doc(verified('alice'), 'discover/alice_e6'), dpost('alice', { city: 12 })));
   await seed('public/carol', Object.assign(card('Carol'), { private: true }));
   await seed('public/carol/events/e1', { kind: 'win', text: 'x', aud: 'crew' });
   await assertFails(setDoc(doc(verified('carol'), 'discover/carol_e1'), dpost('carol', { name: 'Carol' }))); // private account

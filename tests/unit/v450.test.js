@@ -36,7 +36,7 @@ test('Discover copies only crew wins, runs, workouts and photos from public acco
   assert.equal(run.text, 'Shared a run'); assert.equal('photo' in run, false);
   // the app only copies when the account is clearly public (private === false), never when the setting is missing
   const p2 = src('ui4/p2.js');
-  assert.match(lift(p2, 'async function publishDiscover(id,evd){'), /if\(S\(\)\.private!==false\) return;/);
+  assert.match(lift(p2, 'async function publishDiscover(id,evd,city){'), /if\(S\(\)\.private!==false\) return;/);
 });
 
 test('Discover hides reported, blocked, expired and hidden-after-reports posts (but the author still sees theirs)', () => {

@@ -345,7 +345,7 @@ export function composeExtrasHTML(s,o){
   const aud=AUD[s.aud]?s.aud:o.defaultAud;
   return `${audiencePickerHTML(aud,o)}
     <div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2nums">Show numbers</span><small>Distance, time, weight and reps appear on the post. Off by default.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!s.showNums}" aria-labelledby="k2nums" data-act="k2" data-k2="nums"><i></i></button></div>
-    ${o.city&&aud==='crew'?`<div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2city">Public in ${esc(o.city)}</span><small>Also show this post’s words and your first name to people in ${esc(o.city)} on Discover for 30 days. No photo, numbers or area. Off by default.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!s.pubCity}" aria-labelledby="k2city" data-act="k2" data-k2="pubcity"><i></i></button></div>`:''}
+    
     <details class="k-details"><summary>Camera or photos blocked? How to allow</summary><p class="k-help">iPhone: Settings, then your browser or KinnFit, then Camera and Photos, then Allow. Android: tap the lock icon by the address, then Permissions, then allow Camera and Photos. You can still post without a photo.</p></details>
     <p class="k-help">Photos are shared with the audience you pick. Food, weight, water and sleep are never shared.</p>`;
 }
