@@ -202,3 +202,52 @@ test('slim switches and Club bar, profile hairline, no visible posts heading (ow
   assert.ok(css.includes('.kl-bar--slim .kf-csearch .k-input{min-height:34px!important;height:34px!important;'));
   assert.ok(!read('ui4/p2.js').includes('Photo or text · newest first'));
 });
+
+test('v5.0.3: the story row leaves room above the bubbles so a story ring is not cropped (owner)', () => {
+  const css = read('mono.css');
+  const last = css.lastIndexOf('.kf-tabhead--bare + .k-stories{');
+  assert.ok(css.slice(last).startsWith('.kf-tabhead--bare + .k-stories{padding-top:4px!important;'), 'the last rule for the row keeps 4 px for the 2 px ring');
+});
+
+test('v5.0.3: Discover has one even gap between blocks and no explainer under Near you (owner)', () => {
+  const css = read('mono.css');
+  assert.ok(css.includes('.k-home{gap:14px!important}') && css.includes('.k-home>.kf-csugg,.k-home>.kf-psugg,.k-home>.k-dtitle,.k-home>.k-group-title{margin-top:0!important}'));
+  assert.ok(!read('ui4/feed.js').includes('chose to share with the city. Only their first name'));
+});
+
+test('v5.0.3: Discover shows people and public posts only, no communities (owner)', () => {
+  const p2 = read('ui4/p2.js'), line = p2.split('\n').find(l => l.includes("if(k.seg==='discover') return"));
+  assert.ok(line && line.includes('${seg}${discoverHTML()}') && !line.includes('commRow'), 'communities stay on Club');
+});
+
+test('v5.0.3: People you may know shows at most 6 a session, in a new mix each session (owner)', async () => {
+  const DS = await import('../../src/ui4/discover.js');
+  const all = Array.from({ length: 20 }, (_, i) => ({ uid: 'u' + i, via: [] }));
+  const people = Array.from({ length: 10 }, (_, i) => ({ uid: 'p' + i, name: 'P' + i }));
+  const o = { cards: {}, pubs: {}, face: () => '', online: true, people };
+  const count = h => (h.match(/class="kf-scard"/g) || []).length;
+  assert.equal(count(DS.suggestRowHTML(all, { ...o, seed: 1 })), 6);
+  assert.equal(count(DS.suggestRowHTML(all.slice(0, 2), { ...o, seed: 1 })), 6, 'public accounts fill the rest up to 6');
+  const ids = s => (DS.suggestRowHTML(all, { ...o, seed: s }).match(/data-uid="(u\d+)"/g) || []).join();
+  assert.notEqual(ids(1), ids(987654), 'another session shows another mix');
+  assert.equal(ids(5), ids(5), 'the same session keeps its mix while you scroll');
+});
+
+test('v5.0.3: 6 people a day per user: × does not refill, all 6 gone hides the row, the next day brings different people (owner)', async () => {
+  const DS = await import('../../src/ui4/discover.js');
+  const o = { cards: {}, pubs: {}, face: () => '', online: true, people: [] };
+  const uids = h => [...new Set((h.match(/data-uid="(u\d+)"/g) || []).map(x => x.slice(10, -1)))];
+  let all = Array.from({ length: 20 }, (_, i) => ({ uid: 'u' + i, via: [] }));
+  const day1 = { ids: [] };
+  const first = uids(DS.suggestRowHTML(all, { ...o, seed: 3, session: day1 }));
+  assert.equal(first.length, 6); assert.equal(day1.ids.length, 6);
+  all = all.filter(s => s.uid !== first[0]); // × on one person
+  assert.equal(uids(DS.suggestRowHTML(all, { ...o, seed: 3, session: day1 })).length, 5, 'no one new comes in');
+  all = all.filter(s => !first.includes(s.uid)); // × on all 6
+  assert.equal(DS.suggestRowHTML(all, { ...o, seed: 3, session: day1 }), '', 'the row goes away for the day');
+  const day2 = { ids: [], prev: first };
+  const next = uids(DS.suggestRowHTML(Array.from({ length: 20 }, (_, i) => ({ uid: 'u' + i, via: [] })), { ...o, seed: 9, session: day2 }));
+  assert.equal(next.length, 6); assert.ok(next.every(u => !first.includes(u)), 'a different 6 the next day');
+  const p2 = read('ui4/p2.js');
+  assert.ok(p2.includes("const pymkKey=()=>'kinn-pymk-'+U().uid;") && p2.includes('st.day!==today()'), 'kept per user, per day');
+});

@@ -2,6 +2,14 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.0.3 - Story ring and a tighter Discover (12 Dec 2026; branch fix/v5.0.3-story-ring)
+- Kin: your story ring and new-story rings were cut off at the top of the story row; the row now leaves room for them.
+- Discover shows only people you may know and public posts; communities stay on Club.
+- Discover: one even gap between blocks (was 30-40 px) and no explainer line under Near you.
+- People you may know: at most 6 people a day per user, everywhere the row shows. × does not bring a new one; when all 6 are gone the row hides until tomorrow; the next day brings 6 different people (random order if there are not enough new ones).
+- Release check: the preview now seeds your own story and an unseen friend story, and tools/check-clipping.js finds any ring, outline or shadow cut off by its container (kinnfit-verify runs it on every tab before a release).
+- Rules publish: no.
+
 ## 5.0.2 - Camera-first posts, public city, people to add (12 Dec 2026; branch fix/v5.0.2-loading)
 - Opening the app: the skeleton stays until the feed and its first photos are ready (no half-loaded feed).
 - Create > Post opens the camera straight away, with a Post / Story switch, a glass gallery button and a Write button for words only. A post photo has a square guide.

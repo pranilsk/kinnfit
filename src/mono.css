@@ -1134,3 +1134,10 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba
 .k-stories .k-ring .av,.k-stories .k-ring .kf-av{width:100%!important;height:100%!important;font-size:17px!important}
 .k-stories .k-story-btn{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;outline-offset:2px}
 .k-stories .k-story-plus{top:26px!important;left:calc(50% + 6px)!important}
+/* v5.0.3 (owner): the story row scrolls sideways, so it crops anything outside it; leave 4 px above the bubbles so a story ring is never cut off */
+.kf-tabhead--bare + .k-stories{padding-top:4px!important;margin-top:-14px!important}
+/* v5.0.3 (owner): Discover on Kin had 30-40 px between blocks (the 16 px page gap plus 20-24 px margins); keep one even 14 px gap */
+.k-home{gap:14px!important}
+.k-home>.kf-csugg,.k-home>.kf-psugg,.k-home>.k-dtitle,.k-home>.k-group-title{margin-top:0!important}
+.k-home>.k-dtitle{margin-bottom:-6px!important}
+.k-home>.kc-kinseg{margin-bottom:0!important}
