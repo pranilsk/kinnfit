@@ -2,6 +2,12 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.0.4 - Cheer and comment on Discover (12 Dec 2026; branch feature/v5.0.4-discover-cheers)
+- Discover posts have the cheer bar and comments. They live on the author's real post, so the author sees every cheer and comment in one place and gets a notification.
+- Who: any verified member, on a public account's crew posts, unless either has blocked the other. Someone who is not a friend waits 30 seconds between comments on one post. The author can delete any comment; anyone can report one.
+- Privacy policy: says who sees cheers and comments on public posts.
+- Rules publish: yes (cheers, comments, the 30-second stamp clast/{uid}, notifications from non-friends limited to their own cheer or comment).
+
 ## 5.0.3 - Story ring and a tighter Discover (12 Dec 2026; branch fix/v5.0.3-story-ring)
 - Kin: your story ring and new-story rings were cut off at the top of the story row; the row now leaves room for them.
 - Discover shows only people you may know and public posts; communities stay on Club.

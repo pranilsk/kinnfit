@@ -121,7 +121,7 @@ export function postHTML(p, o) {
       <span class="k-postwho"><button type="button" class="k-dname" data-act="kc" data-kc="person" data-uid="${esc(p.by)}"><b>${esc(mine ? 'You' : p.name)}</b></button><span class="k-postmeta">${p.city ? icon('pin', 12) + esc(p.city) + ' · ' : ''}${esc(o.when(p.at))}</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="dmenu" data-id="${esc(p.id)}" aria-label="More options for this post" aria-haspopup="dialog">${icon('more', 24)}</button></header>
     ${review ? `<p class="k-banner k-banner--warn k-dreview">${icon('flag', 18)}<span>Hidden while it’s being reviewed. Only you can see it.</span></p>` : ''}
-    ${photo}${p.text && !/^Shared a moment\b/.test(p.text) ? `<p class="k-posttext"><span class="k-postic" aria-hidden="true">${icon(KIND_IC[p.kind] || 'trophy', 18)}</span><span>${esc(p.text)}</span></p>` : ''}
+    ${photo}${o.cheer ? o.cheer(p) : ''}${p.text && !/^Shared a moment\b/.test(p.text) ? `<p class="k-posttext"><span class="k-postic" aria-hidden="true">${icon(KIND_IC[p.kind] || 'trophy', 18)}</span><span>${esc(p.text)}</span></p>` : ''}
     </article>`;
 }
 export function discoverHTML(o) {

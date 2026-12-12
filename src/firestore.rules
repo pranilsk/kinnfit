@@ -1,5 +1,7 @@
 rules_version = '2';
 // KinnFit security rules (v4.6.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v5.0.4: anyone verified may cheer and comment on a public account's crew posts (Discover); non-friends wait 30 s between
+// comments on one post (events/{eid}/clast/{uid}) and may notify the author only of their own cheer or comment.
 // v4.6.0: Communities (docs/adr/0007-communities.md): a club gains house rules, who can post and chat, photos, links, slow mode, a pinned
 // post, admin and mentor roles, a feed (posts), 3-report hiding on posts and chat messages, and a cap of 200 members.
 // v4.3.0: posts are hidden from people the owner blocked (R10-01); Club join and waitlist names pass okName (R10-02).
@@ -218,8 +220,12 @@ service cloud.firestore {
     // A nudge is create-only: its id carries the UTC date, so it is one per friend per day from any device.
     match /notifs/{uid}/items/{nid} {
       function noteOk() {
-        return verified() && me() != uid && isFriend(uid) && !blockedEither(uid)
+        return verified() && me() != uid && !blockedEither(uid)
           && nid.matches('.*_' + me())
+          // v5.0.4: someone who is not a friend may tell the author only about their own cheer or comment on a public account's post.
+          && (isFriend(uid) || (profilePublic(uid) && ((newData().kind == 'reaction' && nid == 'rx_' + newData().ref + '_' + me())
+            || (newData().kind == 'comment' && nid.matches('^cm_[a-z0-9]+_' + me() + '$')
+              && get(/databases/$(database)/documents/public/$(uid)/events/$(newData().ref)/comments/$(nid.split('_')[1])).data.from == me()))))
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
           && newData().from == me() && okName(newData().fromName)
           && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'kcinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel', 'partner_end']
@@ -331,6 +337,9 @@ service cloud.firestore {
       match /events/{eid} {
         function closeMember() { return exists(/databases/$(database)/documents/public/$(uid)/close/$(me())) && isFriend(uid); }
         function audSees(a) { return a == 'crew' || (a == 'close' && closeMember()); }
+        // v5.0.4 (owner): anyone verified may cheer and comment on a public account's crew posts (what Discover shows),
+        // unless either has blocked the other. Friends keep their own rules below.
+        function publicCrew(a, hidden) { return !isFriend(uid) && profilePublic(uid) && a == 'crew' && hidden != true && !blockedEither(uid); }
         // v4.3.0 (R10-01): someone the owner blocked can no longer read their posts either (the card was already hidden).
         allow read: if verified() && (me() == uid
           || (resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)) && !blockedBy(uid))
@@ -361,14 +370,14 @@ service cloud.firestore {
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
           && (!('aud' in newData()) || newData().aud in ['crew', 'close', 'me'])
           && str(newData().text, 120) && str(newData().kind, 20);
-        allow update: if verified() && notSusp() && isFriend(uid) && !blockedEither(uid) && audSees(resource.data.get('aud', 'crew'))
+        allow update: if verified() && notSusp() && ((isFriend(uid) && !blockedEither(uid) && audSees(resource.data.get('aud', 'crew'))) || publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)))
           && changed().hasOnly(['reactions', 'seen'])
           && newData().get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([me()])
           && newData().get('seen', {}).diff(resource.data.get('seen', {})).affectedKeys().hasOnly([me()])
           && (!(me() in newData().get('reactions', {})) || str(newData().reactions[me()], 8))
           && (!(me() in newData().get('seen', {})) || newData().seen[me()] is timestamp);
         // Comment count: the owner or a friend who can see the post can only add or remove 1 at a time.
-        allow update: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(resource.data.get('aud', 'crew'))))
+        allow update: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(resource.data.get('aud', 'crew'))) || publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)))
           && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
           && ((newData().nc == resource.data.get('nc', 0) + 1 && notSusp()) || newData().nc == resource.data.get('nc', 0) - 1);
         allow delete: if (signedIn() && me() == uid) || isAdmin();
@@ -380,13 +389,24 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('nf', 0) == get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('nf', 0) + 1;
           allow delete: if isAdmin();
         }
-        // Comments: only the post's owner and friends who can see the post can read or write them.
+        // v5.0.4: when someone who is not a friend last commented on this post (for the 30-second wait). Only they write it.
+        match /clast/{cu} {
+          allow get: if verified() && me() == cu;
+          allow create, update: if verified() && notSusp() && me() == cu && me() != uid && newData().keys().hasOnly(['p']) && newData().p == request.time;
+          allow delete: if (signedIn() && (me() == cu || me() == uid)) || isAdmin();
+        }
+        // Comments: the post's owner, friends who can see the post, and (v5.0.4) anyone on a public account's crew post.
         // You can delete your own comments; the owner can delete any comment on their post.
         match /comments/{cid} {
           function parentAud() { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('aud', 'crew'); }
-          allow read: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(parentAud()))); // v4.3.0: not if the owner blocked you
+          function parentHidden() { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('hide', false); }
+          allow read: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(parentAud())) || publicCrew(parentAud(), parentHidden())); // v4.3.0: not if the owner blocked you
           allow get: if isAdmin(); // P7: one reported comment by id
-          allow create: if verified() && notSusp() && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud())))
+          allow create: if verified() && notSusp() && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud()))
+            // v5.0.4: someone who is not a friend waits 30 seconds between comments on one post (their clast/{me} stamp).
+            || (publicCrew(parentAud(), parentHidden()) && getAfter(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me())).data.p == request.time
+              && (!exists(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me()))
+                || get(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me())).data.p < request.time - duration.value(30, 's'))))
             && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()
             && okName(newData().name) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
             && newData().at == request.time;

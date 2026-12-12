@@ -1,3 +1,7 @@
+UPDATING TO v5.0.4 (12 Dec 2026) - Cheer and comment on Discover
+Rules publish: yes. The deploy workflow publishes the rules first, then the site.
+- Anyone verified can cheer and comment on public accounts' crew posts (30 seconds between comments for non-friends).
+
 UPDATING TO v5.0.3 (12 Dec 2026) - Story ring fix and a tighter Discover
 Rules publish: no. Site only (run the deploy workflow).
 - Story rings no longer cut off; Discover is people and public posts only, with even gaps.

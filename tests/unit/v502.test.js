@@ -251,3 +251,16 @@ test('v5.0.3: 6 people a day per user: × does not refill, all 6 gone hides the 
   const p2 = read('ui4/p2.js');
   assert.ok(p2.includes("const pymkKey=()=>'kinn-pymk-'+U().uid;") && p2.includes('st.day!==today()'), 'kept per user, per day');
 });
+
+test('v5.0.4: Discover posts carry a cheer bar and comments that live on the real post; strangers stamp the 30-second wait (owner)', async () => {
+  const DS = await import('../../src/ui4/discover.js');
+  const p = { id: 'bob_e1', by: 'bob', name: 'Bob', kind: 'win', text: 'Ran 10k', at: 1 };
+  const o = { me: 'me', face: () => '', when: () => 'now', cheer: q => `<div class="kf-cheerbar" data-for="${q.id}"></div>` };
+  assert.match(DS.postHTML(p, o), /<div class="kf-cheerbar" data-for="bob_e1"><\/div>/);
+  assert.ok(!DS.postHTML(p, { ...o, cheer: undefined }).includes('kf-cheerbar'), 'no bar without the callback');
+  const p2 = read('ui4/p2.js');
+  assert.ok(p2.includes("const evIdOf=p=>String(p.id||'').slice(String(p.by||'').length+1);") && p2.includes('A.fb.get(`public/${p.by}/events/${id}`)'), 'the real post behind the copy');
+  assert.ok(p2.includes("(DST.orig[uid+'/'+id]||null)"), 'cheer and comment find the real post');
+  assert.ok(p2.includes('path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}'), 'someone who is not a friend stamps clast with the comment');
+  assert.ok(read('privacy.html').includes('Since version 5.0.4 any signed-in member can also cheer and comment on those posts'));
+});

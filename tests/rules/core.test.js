@@ -2266,3 +2266,50 @@ test('v5.0.2: a full-quality post photo is allowed while the post is new; after 
   await assertFails(updateDoc(doc(verified('alice'), 'public/alice/events/old1'), { photo: big.replace('AAAA', 'CCCC') })); // a new big one on an old post
   await assertSucceeds(updateDoc(doc(verified('alice'), 'public/alice/events/old1'), { photo: small }));    // shrunk after a day
 });
+
+// ===== v5.0.4: cheers and comments on public accounts' posts (Discover) =====
+test('v5.0.4: anyone verified cheers and comments on a public crew post; private, close-only and blocked are refused', async () => {
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/pat', { ...card('Pat'), private: true });
+  await seed('public/alice/events/d1', evt({ aud: 'crew', nc: 0 }));
+  await seed('public/alice/events/d2', evt({ aud: 'close' }));
+  await seed('public/pat/events/d3', evt({ aud: 'crew' }));
+  await seed('public/alice/events/d1/comments/k0', { from: 'alice', name: 'Alice', text: 'hello', at: 1 });
+  const zed = verified('zed'); // not a friend of anyone
+  await assertSucceeds(updateDoc(doc(zed, 'public/alice/events/d1'), { 'reactions.zed': '🔥' }));
+  await assertFails(updateDoc(doc(zed, 'public/alice/events/d1'), { 'reactions.bob': '🔥' })); // only your own cheer
+  await assertFails(updateDoc(doc(zed, 'public/alice/events/d2'), { 'reactions.zed': '🔥' })); // close friends only
+  await assertFails(updateDoc(doc(zed, 'public/pat/events/d3'), { 'reactions.zed': '🔥' })); // private account
+  await assertSucceeds(getDoc(doc(zed, 'public/alice/events/d1/comments/k0')));
+  const send = (db, cid, u = 'zed') => { const b = writeBatch(db);
+    b.set(doc(db, `public/alice/events/d1/comments/${cid}`), { from: u, name: u, text: 'Great run', at: serverTimestamp() });
+    b.set(doc(db, `public/alice/events/d1/clast/${u}`), { p: serverTimestamp() });
+    b.update(doc(db, 'public/alice/events/d1'), { nc: 1 }); return b.commit(); };
+  await assertSucceeds(send(zed, 'c1'));
+  await assertFails(send(zed, 'c2')); // 30 seconds between comments for someone who is not a friend
+  await seed('public/alice/events/d1/clast/zed', { p: Timestamp.fromMillis(Date.now() - 31000) });
+  await seed('public/alice/events/d1', evt({ aud: 'crew', nc: 0 }));
+  await assertSucceeds(send(zed, 'c3'));
+  await assertFails(setDoc(doc(zed, 'public/alice/events/d1/comments/c4'), { from: 'zed', name: 'zed', text: 'no stamp', at: serverTimestamp() })); // must stamp clast
+  await assertFails(setDoc(doc(zed, 'public/alice/events/d2/comments/c5'), { from: 'zed', name: 'zed', text: 'x', at: serverTimestamp() }));
+  // hidden after 3 reports: no cheers or comments from strangers
+  await seed('public/alice/events/d4', evt({ aud: 'crew', hide: true, nf: 3 }));
+  await assertFails(updateDoc(doc(zed, 'public/alice/events/d4'), { 'reactions.zed': '🔥' }));
+  // blocked either way: refused
+  await seed('users/alice', { blocked: ['zed'] });
+  await assertFails(updateDoc(doc(zed, 'public/alice/events/d1'), { 'reactions.zed': '' }));
+  await assertFails(getDoc(doc(zed, 'public/alice/events/d1/comments/k0')));
+});
+
+test('v5.0.4: someone who is not a friend notifies the author only of their own cheer or comment on a public post', async () => {
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/pat', { ...card('Pat'), private: true });
+  await seed('public/alice/events/d1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/d1/comments/cabc', { from: 'zed', name: 'zed', text: 'hi', at: 1 });
+  const zed = verified('zed'), at = serverTimestamp();
+  await assertSucceeds(setDoc(doc(zed, 'notifs/alice/items/rx_d1_zed'), { from: 'zed', fromName: 'Zed', kind: 'reaction', emoji: '🔥', ref: 'd1', at }));
+  await assertSucceeds(setDoc(doc(zed, 'notifs/alice/items/cm_cabc_zed'), { from: 'zed', fromName: 'Zed', kind: 'comment', text: 'hi', ref: 'd1', at }));
+  await assertFails(setDoc(doc(zed, 'notifs/alice/items/cm_cnone_zed'), { from: 'zed', fromName: 'Zed', kind: 'comment', text: 'hi', ref: 'd1', at })); // no such comment
+  await assertFails(setDoc(doc(zed, 'notifs/alice/items/nudge_x_zed'), { from: 'zed', fromName: 'Zed', kind: 'nudge', at })); // other kinds stay friends-only
+  await assertFails(setDoc(doc(zed, 'notifs/pat/items/rx_d3_zed'), { from: 'zed', fromName: 'Zed', kind: 'reaction', emoji: '🔥', ref: 'd3', at })); // private account
+});
