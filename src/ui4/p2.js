@@ -605,7 +605,7 @@ export function peopleList(max){
 }
 export const peopleHTML=max=>DS.peopleRowHTML(peopleList(max),{face:(id,n)=>A.av(id,n,40),online:online()});
 // v5.0.1 (Figma 7.2): Add friends also shows People you may know.
-REG.pymk=()=>{ const so=SO(); return DS.suggestRowHTML(suggestions().slice(0,6),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online()})+peopleHTML(8); };
+REG.pymk=()=>{ const so=SO(); return DS.suggestRowHTML(suggestions().slice(0,6),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
 function discoverHTML(){
   loadDiscover(false);
   const me=U().uid, so=SO();

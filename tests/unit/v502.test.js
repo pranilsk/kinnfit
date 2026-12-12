@@ -50,7 +50,8 @@ test('no borders: feed and Discover posts are flat, the photo is edge to edge on
     { me: 'me', face: () => '', when: () => 'now', isFriend: () => false, pending: () => false, online: true });
   assert.match(html, /class="k-post kf-post k-dpost"/); assert.doesNotMatch(html, /k-card/);
   assert.match(html, /Bengaluru · now<\/span>/, 'the city shows on the post, with no Public label (owner, 12 Dec)');
-  assert.match(html, /<span class="k-dname"><b>Asha<\/b><button type="button" class="k-dadd kf-press" data-act="kc" data-kc="sendreq"/, 'Add sits beside the name');
+  assert.doesNotMatch(html, /data-kc="sendreq"/, 'no Add on a Discover post (owner): you add from the profile');
+  assert.match(html, /<button type="button" class="k-dname" data-act="kc" data-kc="person" data-uid="a"><b>Asha<\/b><\/button>/, 'the name opens the profile');
   assert.doesNotMatch(html, /k-postfoot/);
 });
 
@@ -94,4 +95,41 @@ test('People you may know and Say hi are small cards you swipe left and right', 
   const css = read('mono.css');
   assert.ok(css.includes('.kf-scards{list-style:none;display:flex;gap:10px;margin:0 -16px;padding:2px 16px 6px;overflow-x:auto;scroll-snap-type:x mandatory;'));
   assert.match(D.peopleRowHTML([{ uid: 'x', name: 'Sara', city: 'Pune' }], { face: () => '', online: true }), /<li class="kf-scard">/);
+  // One row, not two (owner): public accounts join the end of People you may know, each person once.
+  const one = D.suggestRowHTML([{ uid: 'b', via: ['a'] }], { cards: { b: { name: 'Meera' } }, pubs: { a: { name: 'Asha K' } }, face: () => '', online: true, people: [{ uid: 'b', name: 'Meera' }, { uid: 'x', name: 'Sara', city: 'Pune' }] });
+  assert.equal((one.match(/<li class="kf-scard">/g) || []).length, 2); assert.match(one, /<small>Pune<\/small>/);
+  assert.equal((one.match(/<section/g) || []).length, 1);
+  assert.doesNotMatch(read('ui4/discover.js'), /suggestRowHTML\(o\.suggest, o\) \+ \(o\.people/, 'Discover shows one row');
+});
+
+test('Club shows Communities first, then Crew; every popup is liquid glass (owner)', () => {
+  assert.ok(read('ui4/shell.js').includes("options:[['clubs','Communities'],['crew','Crew']]"));
+  const css = read('mono.css');
+  assert.ok(css.includes('.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.sheet:has(.kf-nphead),.k-dialog,.kf-menu,.k-menu{background:var(--kf-pop-glass)!important;-webkit-backdrop-filter:blur(36px) saturate(1.7);backdrop-filter:blur(36px) saturate(1.7);'));
+  assert.ok(css.lastIndexOf('--kf-pop-glass') > css.lastIndexOf('.kf-sheet,.k-sheet,.sheet{background:var(--kf-surface-1)!important'), 'the glass comes after the old solid sheet rule');
+  assert.match(css, /@supports not \(\(backdrop-filter:blur\(1px\)\) or \(-webkit-backdrop-filter:blur\(1px\)\)\)\{\.kf-sheet,\.k-sheet,\.sheet:not\(\.sheet--story\),\.k-dialog/, 'solid where blur is missing');
+});
+
+test('Activity: Other asks what it was and saves that name (owner)', () => {
+  const p3r = read('ui4/p3r.js');
+  assert.ok(p3r.includes("${m.kind === 'Other' ? K.field('k3mo', 'What was it?'"));
+  assert.ok(p3r.includes("if (m.kind === 'Other' && !oname) { m.oerr = 'Say what the activity was.';"));
+  assert.ok(p3r.includes('const id = \'a\' + Date.now(), raw = { id, kind,'), 'the typed name is saved as the activity');
+  const src = p3r.match(/export const otherName = v => [^\n]*/)[0].replace('export ', '');
+  const otherName = new Function(src + '; return otherName;')();
+  assert.equal(otherName('  Bad   minton '), 'Bad minton'); assert.equal(otherName('x'.repeat(50)).length, 40); assert.equal(otherName(''), '');
+});
+
+test('a refused community name says why and gives examples from its area (owner)', async () => {
+  const KC = await import('../../src/ui4/kclub.js');
+  const short = KC.checkForm({ name: 'ab', areaName: 'Indiranagar, Bengaluru' }).name;
+  assert.match(short, /^Use 3 to 40 characters\. A good name says what you do and where, like “Indiranagar Morning Runners” or “Indiranagar Weekend Cyclists”\.$/);
+  const off = KC.checkForm({ name: 'KinnFit Runners', areaName: 'HSR Layout, Bengaluru' }).name;
+  assert.match(off, /Names can’t use “KinnFit”\./); assert.match(off, /so no community looks like it’s run by us/); assert.match(off, /“HSR Layout Morning Runners”/);
+  assert.match(KC.nameHelp('words', 'x', ''), /Keep it friendly[\s\S]*“Koramangala Morning Runners”/, 'a default area when none is picked');
+  assert.ok(read('ui4/p8.js').includes("e.name = KC.nameHelp("), 'the bad-word check explains too');
+});
+
+test('the kinnfit lockup is centred in the Kin header (owner)', () => {
+  assert.ok(read('mono.css').includes('.kf-tabhead--bare .kf-wordmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);'));
 });

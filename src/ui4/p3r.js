@@ -462,7 +462,8 @@ function manualPage() {
   const kc = L.estKcal(m.kind, m.int, m.min, bodyKg());
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>
     <form data-k3form="r.manual" class="k-stack" novalidate>
-      <fieldset class="k3-fs"><legend class="k-label">What did you do?</legend><div class="k-chips">${L.ACT_KINDS.map(k => K.chip(k, 'r.mkind', m.kind === k, { v: k })).join('')}</div></fieldset>
+      <fieldset class="k3-fs"><legend class="k-label">What did you do?</legend><div class="k-chips">${L.ACT_KINDS.map(k => K.chip(k, 'r.mkind', m.kind === k, { v: k })).join('')}</div>
+        ${m.kind === 'Other' ? K.field('k3mo', 'What was it?', { name: 'oname', value: m.oname || '', ph: 'Badminton, pilates, gardening…', err: m.oerr, help: 'Up to 40 letters.' }) : ''}</fieldset>
       <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips">${[15, 30, 45, 60].map(n => K.chip(n + ' min', 'r.mmin', m.min === n && !m.custom, { v: n })).join('')}</div>
         ${K.field('k3mm', 'Or type minutes', { name: 'min', inputmode: 'numeric', value: m.min, err: m.err, help: L.MIN_ACT + ' to ' + L.MAX_ACT + ' minutes.' })}</fieldset>
       <div class="k3-grid2">${K.field('k3md', 'Date', { type: 'date', name: 'day', value: m.day, min: addDays(today(), -30), maxv: today() })}${K.field('k3mt', 'Start time', { type: 'time', name: 'time', value: m.time })}</div>
@@ -471,17 +472,22 @@ function manualPage() {
       <button class="k-btn k-btn--primary" type="submit">Add ${m.min} minutes</button></form>`;
   return K.page('Log an activity', body, { back: 'back' });
 }
-function readMan(form) { const m = r.man; if (!form) return m; m.day = form.elements.day.value || m.day; m.time = form.elements.time.value || m.time; const v = num(form.elements.min.value); if (v !== m.min) { m.min = isNaN(v) ? 0 : v; m.custom = ![15, 30, 45, 60].includes(m.min); } return m; }
+// v5.0.2 (owner): Other asks what the activity was; the name is saved as the activity (calories use the Other estimate).
+export const otherName = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+function readMan(form) { const m = r.man; if (!form) return m; if (form.elements.oname) m.oname = form.elements.oname.value; m.day = form.elements.day.value || m.day; m.time = form.elements.time.value || m.time; const v = num(form.elements.min.value); if (v !== m.min) { m.min = isNaN(v) ? 0 : v; m.custom = ![15, 30, 45, 60].includes(m.min); } return m; }
 function addManual(form) {
   const m = readMan(form), startMs = (() => { const [h, mi] = String(m.time || '00:00').split(':').map(Number), d = new Date(m.day + 'T00:00'); d.setHours(h || 0, mi || 0, 0, 0); return d.getTime(); })();
   let p = L.actProblem(m.min, startMs, Date.now()); if (!p && (m.day > today() || m.day < addDays(today(), -30))) p = 'Pick a date from the last 30 days.';
   if (p) { m.err = p; draw(); const i = document.getElementById('k3mm'); if (i) i.focus(); return; }
   m.err = '';
-  const id = 'a' + Date.now(), raw = { id, kind: m.kind, min: Math.round(m.min), kcal: L.estKcal(m.kind, m.int, m.min, bodyKg()), int: m.int, start: startMs, src: 'manual' };
-  S().acts.push({ date: m.day, kind: m.kind, min: raw.min, id, _raw: raw }); A().dayWrite(m.day, { acts: A().fb.arrAdd(raw) });
+  const oname = m.kind === 'Other' ? otherName(m.oname) : '';
+  if (m.kind === 'Other' && !oname) { m.oerr = 'Say what the activity was.'; draw(); const i = document.getElementById('k3mo'); if (i) i.focus(); return; }
+  m.oerr = ''; const kind = oname || m.kind;
+  const id = 'a' + Date.now(), raw = { id, kind, min: Math.round(m.min), kcal: L.estKcal(m.kind, m.int, m.min, bodyKg()), int: m.int, start: startMs, src: 'manual' };
+  S().acts.push({ date: m.day, kind, min: raw.min, id, _raw: raw }); A().dayWrite(m.day, { acts: A().fb.arrAdd(raw) });
   try { A().countArea(raw.min); } catch (e) { /* optional */ }
   r.man = null; r.page = 'saved'; r.savedAct = { raw, day: m.day }; draw();
-  A().announce('Saved. ' + m.kind + ', ' + raw.min + ' minutes.');
+  A().announce('Saved. ' + kind + ', ' + raw.min + ' minutes.');
 }
 function savedPage() {
   const s = r.savedAct, a = s.raw;

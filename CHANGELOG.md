@@ -9,7 +9,12 @@ All notable changes to KinnFit. Newest first.
 - No borders: feed and Discover posts are flat and the photo runs edge to edge on a phone; community cards have no outline.
 - Public accounts: posts go to Discover with the city (never the area); the Public in {city} switch is gone. Hide the city in Privacy and safety (Show my city on posts) or on one post.
 - New people (under 5 friends) see a shuffled list of public accounts to add, on Kin, Discover and Add friends.
-- People you may know and the list of people to add are small cards you swipe left and right. Discover posts have Add beside the name and no "Public" label.
+- People you may know is one row of small cards you swipe left and right (friends of friends, then public accounts); × hides a person for good. Discover posts have no Add button and no "Public" label: tap the photo or name to open the profile and send a request there.
+- Club shows Communities first, then Crew. Every popup (sheets, menus, confirm dialogs) is liquid glass.
+- Activity: choosing Other asks what it was, and saves that name.
+- Create > Food opens the Food day (meals, totals, search) instead of jumping to search.
+- A refused community name says why and suggests names from your area.
+- The kinnfit logo sits in the middle of the Kin header.
 - Privacy policy updated (city on public posts, people to add); everyone agrees again on next open.
 - Rules: a Discover copy may carry a city (string, 1-40 characters). Rules publish: yes.
 

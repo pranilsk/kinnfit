@@ -70,9 +70,12 @@ function personCardHTML(uid, name, sub, o) {
     <button type="button" class="kf-pill kf-pill--soft kf-press" data-act="kc" data-kc="sendreq" data-uid="${esc(uid)}" data-name="${esc(name)}"${o.online ? '' : ' disabled'} aria-label="Add ${esc(name)}">Add</button></li>`;
 }
 const cardRow = (cls, title, items) => `<section class="kf-psugg ${cls}" aria-label="${title}"><div class="kcr-sechead"><h2>${title}</h2></div><ul class="kf-scards" role="list">${items}</ul></section>`;
+// One row (owner): friends of friends first, then public accounts (o.people). × hides a person for good.
 export function suggestRowHTML(list, o) {
-  if (!list.length) return '';
-  return cardRow('', 'People you may know', list.map(s => { const p = o.cards[s.uid] || {}; return personCardHTML(s.uid, p.name || 'KinnFit member', mutualText(s.via, o.pubs), o); }).join(''));
+  const more = (o.people || []).filter(p => !list.some(s => s.uid === p.uid));
+  if (!list.length && !more.length) return '';
+  return cardRow('', 'People you may know', list.map(s => { const p = o.cards[s.uid] || {}; return personCardHTML(s.uid, p.name || 'KinnFit member', mutualText(s.via, o.pubs), o); }).join('')
+    + more.map(p => personCardHTML(p.uid, p.name, p.city || 'On KinnFit', o)).join(''));
 }
 // v5.0.2 (owner): new people see random profiles to add. Only public accounts that posted to Discover (they chose to be
 // seen), never a private account. Not you, friends, people you asked or who asked you, blocked or dismissed. A new order
@@ -92,19 +95,18 @@ export function peopleRowHTML(list, o) {
 const KIND_IC = {win: 'trophy', run: 'run', workout: 'dumbbell', photo: 'camera'};
 export function postHTML(p, o) {
   const mine = p.by === o.me, review = p.hide === true;
-  // v5.0.2 (owner): Add sits right beside the name; no "Public" label (everything on Discover is public).
-  const add = !mine && !o.isFriend(p.by) && !o.pending(p.by) ? `<button type="button" class="k-dadd kf-press" data-act="kc" data-kc="sendreq" data-uid="${esc(p.by)}" data-name="${esc(p.name)}"${o.online ? '' : ' disabled'} aria-label="Add ${esc(p.name)}">${icon('plus', 14)}Add</button>` : '';
+  // v5.0.2 (owner): no Add on the post and no "Public" label. Tapping the photo or the name opens the profile, where you add them.
   const photo = p.photo ? `<img class="k-postphoto" src="${pic(p.photo)}" alt="Photo shared by ${esc(p.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">` : '';
   return `<article class="k-post kf-post k-dpost" aria-label="${esc(mine ? 'Your' : p.name + '’s')} post">
     <header class="k-posthead"><button type="button" class="k-facebtn" data-act="kc" data-kc="person" data-uid="${esc(p.by)}" aria-label="${esc(p.name)}’s profile">${o.face(p.by, p.name)}</button>
-      <span class="k-postwho"><span class="k-dname"><b>${esc(mine ? 'You' : p.name)}</b>${add}</span><span class="k-postmeta">${p.city ? icon('pin', 12) + esc(p.city) + ' · ' : ''}${esc(o.when(p.at))}</span></span>
+      <span class="k-postwho"><button type="button" class="k-dname" data-act="kc" data-kc="person" data-uid="${esc(p.by)}"><b>${esc(mine ? 'You' : p.name)}</b></button><span class="k-postmeta">${p.city ? icon('pin', 12) + esc(p.city) + ' · ' : ''}${esc(o.when(p.at))}</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="dmenu" data-id="${esc(p.id)}" aria-label="More options for this post" aria-haspopup="dialog">${icon('more', 24)}</button></header>
     ${review ? `<p class="k-banner k-banner--warn k-dreview">${icon('flag', 18)}<span>Hidden while it’s being reviewed. Only you can see it.</span></p>` : ''}
     ${photo}${p.text && !/^Shared a moment\b/.test(p.text) ? `<p class="k-posttext"><span class="k-postic" aria-hidden="true">${icon(KIND_IC[p.kind] || 'trophy', 18)}</span><span>${esc(p.text)}</span></p>` : ''}
     </article>`;
 }
 export function discoverHTML(o) {
-  const sug = suggestRowHTML(o.suggest, o) + (o.people ? peopleRowHTML(o.people, o) : '');
+  const sug = suggestRowHTML(o.suggest, o);
   let posts;
   if (o.offline && !o.list.length) posts = `<section class="k-card k-quiet"><h2>Needs internet</h2><p>Connect to see Discover.</p></section>`;
   else if (o.loading && !o.list.length) posts = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';

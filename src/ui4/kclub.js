@@ -9,10 +9,22 @@ export const MAX_EVS = 10;
 export const freeId = (uid, used) => ['1', '2', '3'].map(s => uid + '_' + s).find(id => !(used || []).includes(id)) || '';
 
 const BAD_NAME = /(kinnfit|kinn ?team|official|admin|moderator|support)/i;
+// v5.0.2 (owner): a refused name says why and gives examples, using the community's own area when it has one.
+export function nameExamples(areaName) {
+  const a = String(areaName || '').split(',')[0].trim().slice(0, 20) || 'Koramangala';
+  return '“' + a + ' Morning Runners” or “' + a + ' Weekend Cyclists”';
+}
+export function nameHelp(kind, name, areaName) {
+  const ex = nameExamples(areaName);
+  if (kind === 'length') return 'Use 3 to 40 characters. A good name says what you do and where, like ' + ex + '.';
+  if (kind === 'official') { const w = (String(name || '').match(BAD_NAME) || [''])[0];
+    return (w ? 'Names can’t use “' + w + '”. ' : '') + 'Words like KinnFit, official, admin, moderator and support are kept for KinnFit, so no community looks like it’s run by us. Try ' + ex + '.'; }
+  return 'That name has a word we don’t allow on KinnFit. Keep it friendly and say what you do, like ' + ex + '.';
+}
 export function checkForm(f) {
   const e = {}, name = String(f.name || '').trim(), about = String(f.about || '').trim();
-  if (name.length < 3 || name.length > 40) e.name = 'Use 3 to 40 characters.';
-  else if (BAD_NAME.test(name) || /^ *kinn *$/i.test(name)) e.name = 'That name can’t be used. Communities can’t look official.';
+  if (name.length < 3 || name.length > 40) e.name = nameHelp('length', name, f.areaName);
+  else if (BAD_NAME.test(name) || /^ *kinn *$/i.test(name)) e.name = nameHelp('official', name, f.areaName);
   if (!KINDS.some(k => k[0] === f.kind)) e.kind = 'Pick an activity.';
   if (about.length > 200) e.about = 'Keep it to 200 characters.';
   if (!MODES.some(m => m[0] === f.mode)) e.mode = 'Pick who can join.';
