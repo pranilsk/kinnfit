@@ -68,6 +68,8 @@ const P0 = {
   swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
   // v2 tab bar (01-foundations section 6): club = location pin, track = activity pulse
   pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+  hash: '<path d="M5 9h14M5 15h14M10.5 4 8.5 20M15.5 4l-2 16"/>', // v5.0.2: Numbers in the photo editor
+  'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
   pulse: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>'
 };
 // v5.0 Monochrome (Figma 03 Icons): 24 px grid, 1.7 px stroke, round caps. These replace the older drawings of the same name.

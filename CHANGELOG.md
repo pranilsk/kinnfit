@@ -2,6 +2,16 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.0.2 - Camera-first posts, public city, people to add (12 Dec 2026; branch fix/v5.0.2-loading)
+- Opening the app: the skeleton stays until the feed and its first photos are ready (no half-loaded feed).
+- Create > Post opens the camera straight away, with a Post / Story switch, a glass gallery button and a Write button for words only. A post photo has a square guide.
+- New photo editor for posts and stories: full-screen photo (square for a post), small glass buttons down the right (Text, Win, Who sees this, Numbers, City, Retake), words and Share at the bottom. Stories share to Your story or Close friends.
+- No borders: feed and Discover posts are flat and the photo runs edge to edge on a phone; community cards have no outline.
+- Public accounts: posts go to Discover with the city (never the area); the Public in {city} switch is gone. Hide the city in Privacy and safety (Show my city on posts) or on one post.
+- New people (under 5 friends) see a shuffled list of public accounts to add, on Kin, Discover and Add friends.
+- Privacy policy updated (city on public posts, people to add); everyone agrees again on next open.
+- Rules: a Discover copy may carry a city (string, 1-40 characters). Rules publish: yes.
+
 ## 5.0.1 - Full app test fixes (12 Dec 2026; branch fix/v5.0.1-audit)
 - Create: the Event and Community tiles work (they did nothing) and close the Create sheet first.
 - Track: the Today next-event card opens the event (it did nothing).

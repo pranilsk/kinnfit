@@ -29,16 +29,23 @@ export const zoomLabel = s => (s < 1 ? '.' + String(Math.round(s * 10)) : String
 export function cropFor(w, h, z) { z = Math.max(1, z || 1); const cw = Math.round(w / z), ch = Math.round(h / z); return { x: Math.round((w - cw) / 2), y: Math.round((h - ch) / 2), w: cw, h: ch }; }
 const zoomRow = (o) => !o.stops || o.stops.length < 2 ? '' : `<div class="k-cam-zoom" role="group" aria-label="Zoom">${o.stops.map(s => `<button type="button" class="k-cam-z${s === o.zoom ? ' is-on' : ''}" data-cam="zoom" data-z="${s}" aria-pressed="${s === o.zoom}" aria-label="Zoom ${s} times">${zoomLabel(s)}</button>`).join('')}</div>`;
 
+// v5.0.2 (owner): Create > Post opens this camera too. A Post / Story switch above the shutter, small glass buttons down the
+// right side (switch camera, and for a post "Write" for words only), and a square guide when taking a post photo.
+export const CAM_MODES = ['post', 'story'];
+export const camMode = m => (CAM_MODES.includes(m) ? m : 'story');
 export function camHTML(o = {}) {
   const b = (k, ic, label, cls) => `<button type="button" class="k-cam-btn${cls ? ' ' + cls : ''}" data-cam="${k}" aria-label="${label}">${icon(ic, 24)}</button>`;
-  return `<div class="k-cam" role="dialog" aria-modal="true" aria-label="Story camera">
+  const mode = camMode(o.mode), r = (k, ic, label) => `<span class="k-cam-ritem"><button type="button" class="k-cam-btn k-cam-rbtn" data-cam="${k}" aria-label="${label}">${icon(ic, 20)}</button><small aria-hidden="true">${label.split(' ')[0]}</small></span>`;
+  const rail = `<div class="k-cam-rail">${o.err ? '' : r('flip', 'refresh', 'Flip camera')}${mode === 'post' ? r('write', 'edit', 'Write words only') : ''}</div>`;
+  const modes = `<div class="k-cam-modes" role="group" aria-label="What to share">${CAM_MODES.map(m => `<button type="button" class="k-cam-mode${m === mode ? ' is-on' : ''}" data-cam="mode" data-m="${m}" aria-pressed="${m === mode}">${m === 'post' ? 'Post' : 'Story'}</button>`).join('')}</div>`;
+  return `<div class="k-cam is-${mode}" role="dialog" aria-modal="true" aria-label="${mode === 'post' ? 'Post camera' : 'Story camera'}">${mode === 'post' ? '<span class="k-cam-square" aria-hidden="true"></span>' : ''}
     <video class="k-cam-video${o.front ? ' is-front' : ''}" playsinline autoplay muted aria-hidden="true"></video>
     ${o.err ? `<div class="k-cam-off" role="alert"><b>Camera is off</b><span>${o.err}</span>
       <button type="button" class="k-cam-pill" data-cam="native">${icon('camera', 20)}Use phone camera</button></div>` : ''}
-    <div class="k-cam-top">${b('close', 'close', 'Close camera')}${o.err ? '' : b('flip', 'refresh', 'Switch camera')}</div>
+    <div class="k-cam-top">${b('close', 'close', 'Close camera')}</div>${rail}
     <div class="k-cam-bottom">
       <button type="button" class="k-cam-hint" data-cam="gallery">${icon('chevron-up', 18)}<span>Swipe up for gallery</span></button>
-      ${o.err ? '' : zoomRow(o)}
+      ${o.err ? '' : zoomRow(o)}${o.fixed ? '' : modes}
       <div class="k-cam-row">${b('gallery', 'image', 'Open gallery', 'is-gallery')}
         <button type="button" class="k-cam-shutter" data-cam="shoot" aria-label="Take photo"${o.err ? ' disabled' : ''}><i></i></button>
         <span class="k-cam-btn is-spacer" aria-hidden="true"></span></div>
@@ -104,7 +111,7 @@ async function setZoom(z) {
 }
 function paint(err) {
   if (!st) return;
-  const wrap = document.createElement('div'); wrap.innerHTML = camHTML({ err, front: st.facing === 'user' });
+  const wrap = document.createElement('div'); wrap.innerHTML = camHTML({ err, front: st.facing === 'user', mode: st.mode, fixed: st.o.fixed });
   const el = wrap.firstElementChild; st.el.replaceWith(el); st.el = el; bind();
 }
 
@@ -114,7 +121,7 @@ async function shoot() {
   // A real still photo at the sensor's full size, where the browser offers it (Android Chrome). Selfies and digital zoom use the frame.
   if (!front && dz === 1 && typeof ImageCapture === 'function') {
     const me = st;
-    try { const blob = await new ImageCapture(st.stream.getVideoTracks()[0]).takePhoto(); if (st !== me) return; /* closed meanwhile */ if (blob && blob.size) { closeCam(false); o.onFile(new File([blob], 'photo.jpg', { type: blob.type || 'image/jpeg' })); return; } } catch (e) { /* use the frame */ }
+    try { const blob = await new ImageCapture(st.stream.getVideoTracks()[0]).takePhoto(); if (st !== me) return; /* closed meanwhile */ if (blob && blob.size) { closeCam(false); o.onFile(new File([blob], 'photo.jpg', { type: blob.type || 'image/jpeg' }), me.mode); return; } } catch (e) { /* use the frame */ }
   }
   const cr = cropFor(v.videoWidth, v.videoHeight, dz);
   const c = document.createElement('canvas'); c.width = cr.w; c.height = cr.h;
@@ -122,11 +129,18 @@ async function shoot() {
   if (front) { g.translate(cr.w, 0); g.scale(-1, 1); } // selfies look the way the person saw them
   g.drawImage(v, cr.x, cr.y, cr.w, cr.h, 0, 0, cr.w, cr.h);
   const me2 = st;
-  c.toBlob(b => { if (!b || st !== me2) return; closeCam(false); o.onFile(new File([b], 'photo.jpg', { type: 'image/jpeg' })); }, 'image/jpeg', 0.95); // a photo was taken: the camera turns off now
+  c.toBlob(b => { if (!b || st !== me2) return; closeCam(false); o.onFile(new File([b], 'photo.jpg', { type: 'image/jpeg' }), me2.mode); }, 'image/jpeg', 0.95); // a photo was taken: the camera turns off now
 }
 
-function gallery() { const o = st.o; o.pick(f => { closeCam(); o.onFile(f); }, {}); }
-function native() { const o = st.o; o.pick(f => { closeCam(); o.onFile(f); }, { camera: true }); }
+function gallery() { const o = st.o, m = st.mode; o.pick(f => { closeCam(); o.onFile(f, m); }, {}); }
+function native() { const o = st.o, m = st.mode; o.pick(f => { closeCam(); o.onFile(f, m); }, { camera: true }); }
+// Switch Post / Story without restarting the camera: only the labels, the square guide and the rail change.
+function setMode(m) {
+  if (!st) return; st.mode = camMode(m);
+  const wrap = document.createElement('div'); wrap.innerHTML = camHTML({ mode: st.mode, front: st.facing === 'user', fixed: st.o.fixed, stops: st.stops, zoom: st.zoom });
+  const fresh = wrap.firstElementChild, v = st.el.querySelector('video');
+  fresh.querySelector('video').replaceWith(v); st.el.replaceWith(fresh); st.el = fresh; bind(); if (v.play) v.play().catch(() => {}); // moving the video can pause it
+}
 
 function bind() {
   const el = st.el;
@@ -137,6 +151,8 @@ function bind() {
     else if (k === 'shoot') shoot();
     else if (k === 'gallery') gallery();
     else if (k === 'native') native();
+    else if (k === 'mode') setMode(b.dataset.m);
+    else if (k === 'write') { const o = st.o; closeCam(); if (o.onWrite) o.onWrite(); }
     else if (k === 'flip') { st.facing = st.facing === 'user' ? 'environment' : 'user'; start(); }
     else if (k === 'zoom') setZoom(Number(b.dataset.z) || 1);
   });
@@ -149,8 +165,9 @@ function bind() {
 // o: {pick(cb, {camera}), onFile(file)}
 export function openCam(o) {
   closeCam();
-  const wrap = document.createElement('div'); wrap.innerHTML = camHTML({});
-  st = { el: wrap.firstElementChild, stream: null, facing: warm ? warm.facing : 'environment', o, y0: null, hw: false, stops: null, zoom: 1 };
+  const mode = camMode(o.mode);
+  const wrap = document.createElement('div'); wrap.innerHTML = camHTML({ mode, fixed: o.fixed });
+  st = { el: wrap.firstElementChild, stream: null, facing: warm ? warm.facing : 'environment', o, y0: null, hw: false, stops: null, zoom: 1, mode };
   st.onKey = e => { if (e.key === 'Escape' && st) { e.stopPropagation(); closeCam(); } };
   document.addEventListener('keydown', st.onKey, true);
   document.body.appendChild(st.el); bind(); start();

@@ -29,12 +29,12 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.0.1';
+const VERSION = '5.0.2';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
 // v4.1.0: bumped so everyone agrees once to the clubs, Discover, levels and monthly report text (owner decision, 4 Dec 2026).
-const TERMS_VERSION = '2026-12-11'; // v4.2: privacy notice adds profile bio and link, 24-hour stories, posts that stay
+const TERMS_VERSION = '2026-12-12'; // v5.0.2: public posts show your city, new people see public accounts to add. v4.2: privacy notice adds profile bio and link, 24-hour stories, posts that stay
 
 // ---------------- food list (approximate values per typical serving; check against the Indian Food Composition Tables) ----------------
 const FOODS = [
@@ -1797,13 +1797,39 @@ function winSummary(w){
   const noun={run:'run',swim:'swim',cycle:'ride',walk:'walk'}[t], verb={run:'ran',swim:'swam',cycle:'cycled',walk:'walked'}[t];
   return {title:dstr+' '+noun,stat:sec?fmtTime(sec):dstr,sub:pace,text:verb+' '+dstr+(sec?' in '+fmtTime(sec):'')+(pace?' · '+pace:'')};
 }
-const isStoryEditor=s=>!!(s&&s.type==='achieve'&&s.story&&!s.editId&&typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/');
+// v5.0.2 (owner): a new post or story with a photo opens the full-screen editor: the photo, small glass buttons down the right
+// side, the words and Share at the bottom. No borders, no long form. Editing a saved achievement keeps the sheet below.
+const isStoryEditor=s=>!!(s&&s.type==='achieve'&&!s.editId&&typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/');
+function photoEditor(s){
+  const story=!!s.story, t=s.wtype||'', showAch=s.showAch||!!t, aud=P2.chosenAud(s), city=P2.postCity(s);
+  const rb=(act,ic,label,o={})=>`<span class="ed-ritem"><button type="button" class="ed-rbtn${o.on?' is-on':''}" ${act} aria-label="${esc(o.aria||label)}"${o.on!=null?` aria-pressed="${!!o.on}"`:''}>${o.txt||K_ICON(ic,20)}</button><small aria-hidden="true">${esc(label)}</small></span>`;
+  const rail=`<div class="ed-rail">${story?rb('data-act="edtext"','','Text',{txt:'<b>Aa</b>',aria:'Write on your story'}):''}
+    ${rb(showAch?'data-act="winachoff"':'data-act="winachon"','trophy','Win',{on:showAch,aria:showAch?'Remove the achievement':'Add an achievement'})}
+    ${story?'':rb('data-act="k2" data-k2="edaud"',P2.audIcon(aud),P2.audLabel(aud).split(' ')[0],{aria:'Who sees this: '+P2.audLabel(aud)+'. Tap to change'})}
+    ${rb('data-act="k2" data-k2="nums"','hash','Numbers',{on:!!s.showNums,aria:'Show numbers on the post'})}
+    ${city.can?rb('data-act="k2" data-k2="edcity"','pin',city.on?city.name:'City off',{on:city.on,aria:city.on?'Your city, '+city.name+', shows on this post. Tap to hide it':'Your city is hidden on this post. Tap to show it'}):''}
+    ${rb('data-act="storyretake"','camera','Retake')}</div>`;
+  const exs=myGym().concat(EXERCISES.filter(e=>!myGym().includes(e))).concat((S.customEx||[]).filter(e=>!myGym().includes(e))), cardio=['run','swim','cycle','walk'].includes(t);
+  const ach=showAch?`<div class="ed-ach"><div class="chips" role="group" aria-label="Achievement type">${WIN_TYPES.map(x=>`<button type="button" class="chip" data-act="wintype" data-v="${x[0]}" aria-pressed="${t===x[0]}">${winIcon(x[0])} ${x[1]}</button>`).join('')}</div>
+      ${cardio?`<div class="grid2"><div><label class="label" for="wdist">Distance (${t==='swim'?'m':'km'})</label><input class="input" id="wdist" inputmode="decimal" placeholder="${t==='swim'?'1000':'5'}" value="${esc(s.dist||'')}"></div><div><label class="label" for="wtime">Time (optional)</label><input class="input" id="wtime" inputmode="numeric" placeholder="27:30" value="${esc(s.time||'')}"></div></div>`:''}
+      ${t==='gym'?`<label class="label" for="wex">Exercise</label><select class="input" id="wex">${exs.map(e=>`<option value="${esc(e.id)}" ${s.ex===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select><div class="grid2"><div><label class="label" for="wkg">Weight (kg)</label><input class="input" id="wkg" inputmode="decimal" value="${s.kg!=null?esc(s.kg):''}"></div><div><label class="label" for="wreps">Reps</label><input class="input" id="wreps" inputmode="numeric" value="${s.reps!=null?esc(s.reps):''}"></div></div>`:''}
+      ${t==='other'?`<label class="label" for="wtitle">What did you do?</label><input class="input" id="wtitle" maxlength="80" placeholder="First 10 pull-ups, finished a trek…" value="${esc(s.title||'')}">`:''}</div>`:'';
+  const share=story
+    ?`<div class="ed-share"><button type="submit" class="ed-pill" data-aud="crew"${!online?' disabled':''}>${av(U.uid,myName(),30)}<span>Your story</span></button><button type="button" class="ed-pill" data-act="k2" data-k2="edclose"${!online?' disabled':''}>${K_ICON('star',18)}<span>Close friends</span></button><button type="submit" class="ed-go" aria-label="Share to your story"${!online?' disabled':''}>${K_ICON('arrow-right',22)}</button></div>`
+    :`<button type="submit" class="ed-post"${!online?' disabled':''}>Post to ${esc(P2.audLabel(aud))}</button>`;
+  return `<img class="storyed-bg${story?'':' is-square'}" src="${pic(s.photo)}" alt="Your ${story?'story':'post'} photo">
+    <h2 class="k-sr">${story?'Share to your story':'New post'}</h2>
+    <button type="button" class="ed-close" data-act="closesheet" aria-label="Close">${K_ICON('close',22)}</button>${rail}
+    <form id="winform" class="ed-form${story?' is-story':' is-post'}">${ach}
+      ${story?'':`<div class="ed-capwrap">${av(U.uid,myName(),34)}`}<label class="k-sr" for="wnote">Say something (optional)</label><textarea class="ed-cap" id="wnote" maxlength="80" rows="${story?1:2}" placeholder="${story?'Add words':'Say something about it'}">${esc(s.note||'')}</textarea>${story?'':'</div>'}
+      <p class="formmsg" id="winerr" role="alert">${s.msg?esc(s.msg):''}</p>
+      ${share}${story?'':'<button type="button" class="ed-saveonly" data-act="winsaveonly">Save without posting</button>'}</form>`;
+}
 function achieveSheet(s){
+  if(isStoryEditor(s)) return photoEditor(s);
   const t=s.wtype||'', cardio=['run','swim','cycle','walk'].includes(t), hasPhoto=typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/', showAch=s.showAch||!!t;
   const exs=myGym().concat(EXERCISES.filter(e=>!myGym().includes(e))).concat((S.customEx||[]).filter(e=>!myGym().includes(e)));
-  const photoBlock=isStoryEditor(s)
-    ? `<img class="storyed-bg" src="${pic(s.photo)}" alt="Your story photo"><div class="storyed-top"><button type="button" class="storyed-btn" data-act="closesheet" aria-label="Close">${K_ICON('close',22)}</button><button type="button" class="storyed-btn storyed-pill" data-act="storyretake">${K_ICON('camera',20)}Retake</button></div>`
-    : hasPhoto
+  const photoBlock=hasPhoto
     ? `<div class="winphoto"><img class="winphotoimg" src="${pic(s.photo)}" alt="Your story photo"><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="chip kf-press" data-act="winphotocam">${K_ICON('camera',16)}Retake</button><button type="button" class="chip kf-press" data-act="winphoto">${K_ICON('image',16)}Change</button><button type="button" class="chip kf-press" data-act="winphotodel">${K_ICON('close',16)}Remove</button></div></div>`
     : `<div class="kf-npadd"><span class="kf-nplabel" id="kfnpadd">Add (optional)</span><div class="k-chips kch-chips" role="group" aria-labelledby="kfnpadd">${showAch?'':`<button type="button" class="k-chip kf-press" data-act="winachon">${K_ICON('trophy',16)}Achievement</button>`}<button type="button" class="k-chip kf-press" data-act="winphoto">${K_ICON('image',16)}Photo</button><button type="button" class="k-chip kf-press" data-act="winphotocam">${K_ICON('camera',16)}Camera</button></div></div>`;
   const sed=isStoryEditor(s);
@@ -1815,7 +1841,6 @@ function achieveSheet(s){
     <form id="winform" class="stack${mono?' kf-npform':''}">
     ${mono?note:''}${sed?'':photoBlock}
     ${s.editId||hasPhoto||showAch?'':'<p class="small-note kf-nphint" style="margin:0">Add a photo or an achievement to post.</p>'}${mono?'':note}
-    ${sed?`<details class="storyed-more"${showAch?' open':''}><summary>More options</summary><div class="stack">`:''}
     ${showAch?`<div class="card" style="gap:10px;margin:2px 0"><div class="row between"><span class="label" style="margin:0">Achievement</span><button type="button" class="linkbtn" data-act="winachoff" style="font-size:12.5px">Remove</button></div>
       <div class="chips" role="group" aria-label="Type">${WIN_TYPES.map(x=>`<button type="button" class="chip" data-act="wintype" data-v="${x[0]}" aria-pressed="${t===x[0]}">${winIcon(x[0])} ${x[1]}</button>`).join('')}</div>
       ${cardio?`<div class="grid2"><div><label class="label" for="wdist">Distance (${t==='swim'?'m':'km'})</label><input class="input" id="wdist" inputmode="decimal" placeholder="${t==='swim'?'1000':'5'}" value="${esc(s.dist||'')}"></div><div><label class="label" for="wtime">Time (optional)</label><input class="input" id="wtime" inputmode="numeric" placeholder="27:30" value="${esc(s.time||'')}"></div></div>`:''}
@@ -1823,7 +1848,7 @@ function achieveSheet(s){
       ${t==='other'?`<label class="label" for="wtitle">What did you do?</label><input class="input" id="wtitle" maxlength="80" placeholder="First 10 pull-ups, finished a trek…" value="${esc(s.title||'')}">`:''}
       ${!t?`<span class="small-note">Pick a type above to add your stats.</span>`:''}</div>`
      :mono?'':`<button type="button" class="cta ghost small" data-act="winachon" style="justify-content:center">${gi('trophy')} Add an achievement${hasPhoto?' (optional)':''}</button>`}
-    ${s.editId?'':P2.composeExtras(s)}${sed?'</div></details>':''}
+    ${s.editId?'':P2.composeExtras(s)}
     <p class="formmsg" id="winerr" role="alert">${s.msg?esc(s.msg):''}</p>
     ${mono?'':`<button class="cta" type="submit"${!online&&!s.editId?' disabled':''}>${s.editId?'Save changes':'Post to '+P2.audLabel(P2.chosenAud(s))} ${ICON.arrow}</button>`}${s.editId?'':`<button type="button" class="${mono?'kf-btn-text kf-npsave kf-press':'cta ghost'}" data-act="winsaveonly">Save without posting</button>`}</form>`;
 }
@@ -1831,7 +1856,9 @@ function achieveSheet(s){
 // v4.0.0-alpha.3: the camera and photos never open by themselves; the person taps Camera or Gallery.
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
 // v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
-function openStoryCam(){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{hq:true,ratio:STORY_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story:true};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'))}); }
+// v5.0.2 (owner): Create > Post opens the camera too, with a Post / Story switch. A post photo is square, a story fills the phone.
+function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';shrinkImage(f,{hq:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));}}); }
+function openStoryCam(){ openPostCam('story'); }
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
   ['dist','time','kg','reps','title','note'].forEach(k=>{const v=g('w'+k);if(v!==undefined)s[k]=v;});
@@ -2342,7 +2369,7 @@ function bindLayerForms(){
       else {const ti=(s.title||'').trim().slice(0,80);if(!ti){err.textContent='Say what you did.';busy.delete('win');return;}w.title=ti;}
       // Post first: if it fails the form and text are kept (Retry), and nothing is saved twice.
       const aud=P2.chosenAud(s), posting=s.post!==false;
-      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story),{city:!!s.pubCity});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
+      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story),{dcity:P2.postCity(s).on?P2.postCity(s).name:''});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
@@ -2353,7 +2380,7 @@ function bindLayerForms(){
       // "Save without posting" on a photo keeps it on your profile with the audience Only me.
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
       if(saveOnly&&!online){err.textContent=(hasPhoto?'A photo':'A post')+' needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
-      const r=await P2.publishEvent('win-'+id,P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto),{city:!!s.pubCity&&!s.story});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
+      const r=await P2.publishEvent('win-'+id,P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto),{dcity:P2.postCity(s).on?P2.postCity(s).name:''});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
       busy.delete('win');view.sheet=null;renderLayer();render();
       if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
     }});}
@@ -2439,9 +2466,10 @@ async function onActClick(e){
   if(a==='winsaveonly'){readWinForm();if(view.sheet&&view.sheet.type==='achieve'){view.sheet.post=false;const f=$('#winform');if(f&&f.requestSubmit)f.requestSubmit();}return;}
   if(a==='reactors'){if(b.dataset.clearrx||b.dataset.uid===U.uid){ls.set('kinn-rx-'+U.uid,JSON.stringify(rxKeys().slice(-500)));}view.sheet={type:'reactors',uid:b.dataset.uid,id:b.dataset.id};renderLayer();render();return;}
   if(a==='wintype'){readWinForm();view.sheet.wtype=b.dataset.v;view.sheet.showAch=true;renderLayer();return;}
+  if(a==='edtext'){const n=$('#wnote');if(n){n.focus();}return;}
   if(a==='winachon'){readWinForm();view.sheet.showAch=true;if(!view.sheet.wtype)view.sheet.wtype='run';renderLayer();return;}
   if(a==='winachoff'){readWinForm();view.sheet.showAch=false;view.sheet.wtype='';renderLayer();return;}
-  if(a==='storyretake'){readWinForm();view.sheet=null;renderLayer();openStoryCam();return;}
+  if(a==='storyretake'){readWinForm();const st=!!(view.sheet&&view.sheet.story);view.sheet=null;renderLayer();openPostCam(st?'story':'post');return;}
   if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{hq:true,ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
   if(a==='winphotodel'){readWinForm();if(view.sheet)view.sheet.photo=null;renderLayer();return;}
   if(a==='winshare'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(w){b.disabled=true;await shareWin(w);b.disabled=false;}return;}
@@ -2710,7 +2738,7 @@ P2.init({renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,
   deleteEvent:path=>delEventWithComments(path),sendDMQuiet,
-  openCompose:()=>openStoryCompose(),openStoryCam:()=>openStoryCam(),
+  openCompose:()=>openStoryCompose(),openStoryCam:()=>openStoryCam(),openPostCam:m=>openPostCam(m),
   shareMyLink:async()=>{const t='Add me on KinnFit: my username is @'+(S.username||'')+'.';try{if(navigator.share){await navigator.share({text:t});}else{await navigator.clipboard.writeText(t);toast('Copied. Paste it in a message.');}}catch(e){}},
   shareWinEvent:id=>{const w=(S.wins||[]).find(x=>'win-'+x.id===id);if(w)shareWin(w);else toast('You can share a picture of your achievements.');},
   openDiscReport:(path,uid,text)=>{P7.openReport({title:'Report post',chat:'discover',msg:path,about:uid,text:String(text||'').slice(0,200)});},
