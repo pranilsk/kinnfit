@@ -29,7 +29,7 @@ function home(c){
       setRow('go','ban','Privacy and safety',priv,'',' data-sec="privacy"')
       +setRow('k2','users','Close friends','',String(c.closeN||0),' data-k2="closeopen"'))
     +setGroup('App',
-      setRow('legacy','bell','Notifications','',c.pushOn?'On':'Off',' data-sec="notif"')
+      setRow('kc','bell','Notifications','',c.pushOn?'On':'Off',' data-kc="alsetfromset"')
       +setRow('go','sun','Units and display','',c.units||'km · kg',' data-sec="appearance"')
       +setRow('go','download','Your data',c.away?'On a break':'Download, break or delete','',' data-sec="data"')
       +setRow('go','info','Help, feedback and legal','','',' data-sec="help"')

@@ -159,7 +159,7 @@ test('Kin header: the kinnfit lockup, then search, bell and profile; no greeting
   const B = await import('../../src/ui4/brand.js');
   const h = F.homeHeaderHTML({ bare: true, icons: '<div class="kf-tabhead-act"><i class="icons"></i></div>' });
   assert.ok(h.startsWith('<header class="kf-tabhead kf-tabhead--bare" data-page="kin"><h1 class="kf-wordmark kf-greet" tabindex="-1">' + B.kfLockup(22) + '<span class="k-sr">KinnFit, Kin</span></h1>'));
-  assert.match(h, /<div class="kf-tabhead-act"><button type="button" class="kf-iconbtn kf-press kf-search-btn" aria-label="Find friends" data-act="tab" data-tab="friends">[\s\S]*?<\/button><i class="icons"><\/i><\/div><\/header>$/);
+  assert.match(h, /<div class="kf-tabhead-act"><button type="button" class="kf-iconbtn kf-press kf-search-btn" aria-label="Find friends" data-act="kc" data-kc="add">[\s\S]*?<\/button><i class="icons"><\/i><\/div><\/header>$/);
   assert.ok(!/Good (morning|afternoon|evening)|crew is moving/.test(h));
 });
 // v4.2 (owner): a story lasts 24 hours and never shows on the wall; posts stay on the wall and the profile for good.

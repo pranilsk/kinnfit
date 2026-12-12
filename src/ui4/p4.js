@@ -92,10 +92,13 @@ function reqRow(r) {
 }
 // Club · Crew (v5.0 Monochrome, Figma 6.1): Requests · N, the "haven't moved this week" nudge card, Active today, Your crew.
 // Rows are flat with a bottom divider; Add friends is the person-plus icon in the top bar.
+// v5.0.1 (Figma 6.1): what a friend did today, from a post of theirs already in your feed ("Ran 5.2 km · 7:42 am").
+const lastToday = uid => { const now = Date.now(), tsMs = C.tsMs, todayLine = C.todayLine; const evs = (SO().feed || []).filter(e => e.uid === uid).sort((a, b) => tsMs(b.at) - tsMs(a.at)); for (const e of evs) { const t = todayLine(e, now); if (t) return t; } return ''; };
+// v5.0.1 (Figma 6.1): "2 mutual" on a request, from the friend list a public card already shows.
 const secHead = (title, more) => `<div class="kcr-sechead"><h2>${esc(title)}</h2>${more || ''}</div>`;
 function reqRowMono(r) {
   const un = (SO().pubs[r.from] || {}).username;
-  return `<div class="kcr-row kcr-req">${face(r.from, 40, r.fromName)}<button type="button" class="kcr-pt" ${act('person', { uid: r.from })}><b>${esc(r.fromName || 'Someone')}</b><small>${r.inv ? 'From your invite link' : un ? '@' + esc(un) : 'Wants to be friends'}</small></button>
+  return `<div class="kcr-row kcr-req">${face(r.from, 40, r.fromName)}<button type="button" class="kcr-pt" ${act('person', { uid: r.from })}><b>${esc(r.fromName || 'Someone')}</b><small>${(n => r.inv ? 'From your invite link' : n ? n + ' mutual' : un ? '@' + esc(un) : 'Wants to be friends')(C.mutualN(SO().pubs[r.from], SO().friends))}</small></button>
     <span class="kcr-reqbtns"><button type="button" class="kf-btn-text kf-press" ${act('decline', { uid: r.from })}${online() ? '' : ' disabled'} aria-label="Decline ${esc(r.fromName || 'request')}">Decline</button><button type="button" class="kf-pill kf-btn--primary kf-press" ${act('accept', { uid: r.from })}${online() ? '' : ' disabled'} aria-label="Accept ${esc(r.fromName || 'request')}">Accept</button></span></div>`;
 }
 function crewBody() {
@@ -106,8 +109,8 @@ function crewBody() {
   const qw = cv.quietWeek || [];
   const qt = qw.length === 1 ? first(qw[0].name) + ' hasn’t moved this week' : qw.length + ' haven’t moved this week';
   const quiet = qw.length ? `<div class="kcr-nudge"><span class="kcr-stack" aria-hidden="true">${qw.slice(0, 2).map(x => face(x.id, 28, x.name)).join('')}</span><span class="kcr-pt"><b>${esc(qt)}</b><small>A nudge is a friendly ping</small></span><button type="button" class="kf-pill kf-press kcr-nudgebtn" data-act="k2" data-k2="nudgeopen" data-uid="${esc(qw[0].id)}" aria-label="Nudge ${esc(first(qw[0].name))}">${icon('nudge', 18)}<span>Nudge</span></button></div>` : '';
-  const prow = (x, chev) => { const s_ = A().statusOf(x.p); return `<button type="button" class="kcr-row kf-press" ${act('friend', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="kcr-pt"><b>${esc(x.p.name)}</b><small>${esc(s_.text)}</small></span>${chev ? `<span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span>` : ''}</button>`; };
-  const active = cv.active.length && !st.all ? `<section class="kcr-sec" aria-label="Active today">${secHead('Active today')}<div class="kcr-list">${cv.active.slice(0, 5).map(x => prow(x, false)).join('')}</div></section>` : '';
+  const prow = (x, chev, act_) => { const s_ = A().statusOf(x.p), line = act_ ? lastToday(x.id) : ''; return `<button type="button" class="kcr-row kf-press" ${act('friend', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="kcr-pt"><b>${esc(x.p.name)}</b><small>${esc(line || s_.text)}</small></span>${chev ? `<span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span>` : ''}</button>`; };
+  const active = cv.active.length && !st.all ? `<section class="kcr-sec" aria-label="Active today">${secHead('Active today')}<div class="kcr-list">${cv.active.slice(0, 5).map(x => prow(x, false, true)).join('')}</div></section>` : '';
   const qs = st.q.trim().toLowerCase();
   const rest = st.all ? all : all.filter(x => !cv.active.includes(x));
   const pool = st.all ? (qs ? all.filter(x => String((x.p && x.p.name) || '').toLowerCase().includes(qs) || String((x.p && x.p.username) || '').toLowerCase().includes(qs)) : all) : rest.slice(0, 5);
@@ -172,24 +175,32 @@ REG.sheets.reqmore = s => { const r = SO().reqIn.find(x => x.from === s.uid) || 
 REG.clicks.seg = b => { st.seg = b.dataset.v; const ch = st.seg === 'chats' || st.seg === 'groups'; A().view.tab = ch ? 'chats' : 'people'; if (!ch) A().view.clubSeg = 'crew'; A().render(); window.scrollTo(0, 0); A().announce(({ friends: 'Friends', requests: 'Requests', chats: 'Chats', groups: 'Groups' })[st.seg]); };
 
 // ---------------- add a friend (F7-02) and the person preview (F7-03) ----------------
+// v5.0.1: a name typed in Add friends also finds people already in your crew (their names are already yours to see).
+export function friendMatches(q) {
+  q = String(q || '').trim().replace(/^@/, '').toLowerCase(); if (q.length < 2) return [];
+  const pubs = SO().pubs || {};
+  return (SO().friends || []).filter(u => { const p = pubs[u] || {}; return String(p.name || '').toLowerCase().split(/\s+/).some(w => w.startsWith(q)) || String(p.name || '').toLowerCase().startsWith(q) || String(p.username || '').toLowerCase().startsWith(q); }).slice(0, 8);
+}
 REG.clicks.add = () => { st.f.uname = ''; st.lk = { state: 'idle' }; push({ p: 'add' }); };
 REG.views.add = () => {
   const lk = st.lk, un = S().username;
-  const msg = { bad: 'Usernames are 3 to 20 letters, numbers or _.', notfound: 'No one has @' + (lk.name || '') + '. Check the spelling.', self: 'That’s your own @username.', offline: 'Needs internet to search.', error: 'Couldn’t reach that account. Try again.', limit: SEND_MSG.limit }[lk.state];
+  const msg = { bad: 'Usernames are 3 to 20 letters, numbers or _.', notfound: 'No one has @' + (lk.name || '') + '.' + ((lk.fm || []).length ? ' Friends with that name are below.' : ' Check the spelling.'), self: 'That’s your own @username.', offline: 'Needs internet to search.', error: 'Couldn’t reach that account. Try again.', limit: SEND_MSG.limit }[lk.state];
   const well = n => `<span class="kf-well" aria-hidden="true">${icon(n, 20)}</span>`;
   const row = (n, t, sub, k, extra) => `<button type="button" class="kcr-row kf-press" ${act(k)}>${well(n)}<span class="kcr-pt"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>`;
   return page('Add friends', `<form data-kcform="lookup" class="k-form kcr-addform" role="search" novalidate>
       <div class="kf-searchfield">${icon('search', 18)}<label class="k-sr" for="kcun">Friend’s @username</label><input class="k-input" id="kcun" type="search" enterkeyhint="search" data-kcin="uname" maxlength="21" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="@username" value="${esc(st.f.uname || '')}" aria-describedby="kcun-h"></div>
       <span class="k-sr" id="kcun-h">Type your friend’s @username, then search.</span>
-      ${msg ? err(msg) : ''}${lk.state === 'searching' ? '<p class="k-help" role="status">Searching…</p>' : ''}<button type="submit" class="k-sr">Find</button></form>
+      ${msg ? ((lk.fm || []).length ? `<p class="k-help" role="status">${esc(msg)}</p>` : err(msg)) : ''}${lk.state === 'searching' ? '<p class="k-help" role="status">Searching…</p>' : ''}<button type="submit" class="k-sr">Find</button></form>
     ${lk.state === 'found' ? personCard(lk.uid, lk.pub) : ''}
-    <div class="kcr-list">${un ? row('share', 'Share my @' + esc(un), '', 'shareuser') : ''}${row('qr', 'My code', 'Friends scan to add you', 'mycode')}${row('send', 'Invite link', 'You approve every request', 'invites')}</div>`);
+    ${(lk.fm || []).length ? `<section class="kcr-sec" aria-label="In your crew"><div class="kcr-sechead"><h2>In your crew</h2></div><div class="kcr-list">${lk.fm.map(u => { const p = (SO().pubs || {})[u] || {}, n = p.name || 'Friend'; return `<button type="button" class="kcr-row kf-press" data-act="friend" data-uid="${esc(u)}">${face(u, 40, n)}<span class="kcr-pt"><b>${esc(n)}</b><small>${p.username ? '@' + esc(p.username) + ' · ' : ''}Friends</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>`; }).join('')}</div></section>` : ''}
+    <div class="kcr-list">${un ? row('share', 'Share my @' + esc(un), '', 'shareuser') : ''}${row('qr', 'My code', 'Friends scan to add you', 'mycode')}${row('send', 'Invite link', 'You approve every request', 'invites')}</div>${REG.pymk ? REG.pymk() : ''}`);
 };
 REG.views.add.after = () => { if (!st.f.uname && !st.sheet) { const i = document.getElementById('kcun'); if (i && document.activeElement === document.body) i.focus(); } };
 REG.submits.lookup = async () => {
   // v4.2.2 (U4): a typed name with other characters, or the wrong length, is explained instead of searched for.
   const raw = String(st.f.uname || '').trim().replace(/^@/, '').toLowerCase();
-  if (!/^[a-z0-9_]{3,20}$/.test(raw)) { st.lk = { state: 'bad', name: raw }; draw(); return; }
+  const fm = friendMatches(raw);
+  if (!/^[a-z0-9_]{3,20}$/.test(raw)) { st.lk = fm.length ? { state: 'friends', name: raw, fm } : { state: 'bad', name: raw }; draw(); return; }
   const name = raw;
   if (name.length < 3) { st.lk = { state: 'notfound', name }; draw(); return; }
   if (!online()) { st.lk = { state: 'offline' }; draw(); return; }
@@ -197,10 +208,10 @@ REG.submits.lookup = async () => {
   st.lk = { state: 'searching', name }; draw();
   try {
     const rec = await A().fb.get('usernames/' + name);
-    if (!rec || !rec.uid || lookupBlocked(rec.uid)) { st.lk = { state: 'notfound', name }; draw(); return; }
+    if (!rec || !rec.uid || lookupBlocked(rec.uid)) { st.lk = { state: 'notfound', name, fm }; draw(); return; }
     const pub = await A().fb.get('public/' + rec.uid).catch(() => null);
-    if (!pub || pub.away === true) { st.lk = { state: 'notfound', name }; draw(); return; }
-    SO().pubs[rec.uid] = pub; st.lk = { state: 'found', uid: rec.uid, pub, name }; draw();
+    if (!pub || pub.away === true) { st.lk = { state: 'notfound', name, fm }; draw(); return; }
+    SO().pubs[rec.uid] = pub; st.lk = { state: 'found', uid: rec.uid, pub, name, fm: fm.filter(u => u !== rec.uid) }; draw();
   } catch (e) { st.lk = { state: 'error', name }; draw(); }
 };
 // One card for a person who is not (yet) a friend. A private account shows only the name and @username.

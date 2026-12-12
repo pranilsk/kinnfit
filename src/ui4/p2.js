@@ -499,6 +499,8 @@ export function profilePostsHTML(uid,pub,friend){
   const shown=c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)), n=shown.length;
   return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>`+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
 }
+// v5.0.1: a words-only post (no photo key at all; the rules allow it).
+export function textEvent(note,aud){ return {kind:'win',text:String(note||'').slice(0,116),aud:F.AUD[aud]?aud:'crew'}; }
 export function photoEvent(note,photo,aud){ return {kind:'win',text:(note||'Shared a moment 📸').slice(0,116),photo,aud:F.AUD[aud]?aud:'crew'}; }
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
 export async function publishEvent(id,evd,o){
@@ -575,6 +577,8 @@ function suggestions(){
   if(need.length&&online()){ need.forEach(s=>{DST.cardAt[s.uid]=Date.now();}); Promise.all(need.map(s=>A.fb.get('public/'+s.uid).then(p=>{if(p)DST.cards[s.uid]=p;}).catch(()=>{}))).then(()=>(A.renderSoon||A.render)()); }
   return list.filter(s=>so.pubs[s.uid]||DST.cards[s.uid]);
 }
+// v5.0.1 (Figma 7.2): Add friends also shows People you may know.
+REG.pymk=()=>{ const so=SO(); return DS.suggestRowHTML(suggestions().slice(0,6),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online()}); };
 function discoverHTML(){
   loadDiscover(false);
   const me=U().uid, so=SO();

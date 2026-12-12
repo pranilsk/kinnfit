@@ -29,7 +29,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.0.0';
+const VERSION = '5.0.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -199,6 +199,9 @@ function pickImage(cb,opt){const i=document.createElement('input');i.type='file'
 // step with high-quality smoothing (sharp, no jagged edges), then saved at the best JPEG quality that fits the size limit;
 // only if even 0.6 does not fit does the picture get a little smaller. Profile photos and others keep the simple path.
 const PHOTO_HQ={max:1440,maxBytes:210000};
+// v5.0.1 (owner): a post photo is square and a story fills the phone screen (9:16). The middle of the picture is kept.
+const POST_RATIO=1, STORY_RATIO=9/16;
+function cropBox(w,h,ratio){if(!ratio)return {x:0,y:0,w,h};let cw=w,ch=Math.round(w/ratio);if(ch>h){ch=h;cw=Math.round(h*ratio);}return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch};}
 function bestFit(img,w,h,max,maxBytes){
   let sc=Math.min(1,max/Math.max(w,h));
   for(let round=0;round<5;round++){
@@ -215,7 +218,8 @@ function shrinkImage(file,opt){opt=opt||{};if(opt.hq){return new Promise((resolv
     if(!file||!/^image\//.test(file.type)){reject(new Error('Please pick an image.'));return;}
     const img=new Image(),url=URL.createObjectURL(file);
     img.onload=()=>{URL.revokeObjectURL(url);try{const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h){reject(new Error('Couldn’t read that image.'));return;}
-      const d=bestFit(img,w,h,PHOTO_HQ.max,PHOTO_HQ.maxBytes); if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
+      let src=img,sw=w,sh=h; if(opt.ratio){const b=cropBox(w,h,opt.ratio);const c=document.createElement('canvas');c.width=b.w;c.height=b.h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,b.x,b.y,b.w,b.h,0,0,b.w,b.h);src=c;sw=b.w;sh=b.h;}
+      const d=bestFit(src,sw,sh,PHOTO_HQ.max,PHOTO_HQ.maxBytes); if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
     img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Couldn’t read that image.'));};
     img.src=url;});}
   const square=!!opt.square,max=opt.max||256,maxBytes=opt.maxBytes||0;let q=opt.quality||0.72;
@@ -782,16 +786,16 @@ function todayModel(T,d,mins,needP){
   const wmin=sess.reduce((n,x)=>n+x.sets.length*3,0)+acts.reduce((n,a)=>n+(+a.min||0),0);
   const wname=sess.length?(sess[0].name||'Workout'):acts.length?acts[0].kind:'';
   const goals=[
-    {icon:'dumbbell',label:'Workout',value:wname?wname+' · '+wmin+' min':'Not yet',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
+    {icon:'dumbbell',label:'Workout',value:wname?(wname==='Workout'?'':wname+' · ')+wmin+' min':'Not yet',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
     {icon:'run',label:'Move',value:fmt(mins)+' / 150 min',done:mins>=150,pct:mins/150,act:'data-act="sheet" data-sheet="activity"',addLabel:'Log activity'},
     {icon:'water',label:'Water',value:wat+' / 8',done:wat>=8,pct:wat/8,act:'data-act="k3" data-k3="log" data-q="water"',addLabel:'Log water'},
     {icon:'food',label:'Protein',value:fmt(d.p)+' / '+T.p+' g',done:T.p>0&&d.p>=T.p,pct:T.p?d.p/T.p:0,act:'data-act="k3" data-k3="log" data-q="food"',addLabel:'Log food'}];
   const left=goals.filter(g=>!g.done);
-  const tip=!left.length?'Every goal is done. Rest well.':left.length===1&&left[0].label==='Protein'&&needP>0?`Protein is the last one. ${fmt(needP)} g more closes the day.`:d.kcal===0?'Nothing logged yet today. Start with what you ate last.':left.map(g=>g.label).join(', ')+' still to go.';
+  const tip=!left.length?'Every goal is done. Rest well.':left.length===1&&left[0].label==='Protein'&&needP>0?`Protein is the last one. ${fmt(needP)} g more closes the day.`:d.kcal===0&&left.length===goals.length?'Nothing logged yet today. Start with what you ate last.':left.map(g=>g.label).join(', ')+' still to go.'; // v5.0.1: never "nothing logged" when a goal is already done
   let next=null;
   try{ const now=Date.now(); const ev=(P5.myClubs()||[]).map(h=>({h,t:+new Date(h.when&&h.when.toMillis?h.when.toMillis():h.when)})).filter(x=>x.t>now&&x.h.status!=='cancelled').sort((a,b)=>a.t-b.t)[0];
     if(ev){ const dt=new Date(ev.t), hh=dt.getHours(), mm=dt.getMinutes(); const time=(hh%12||12)+(mm?':'+String(mm).padStart(2,'0'):'')+(hh<12?' am':' pm');
-      next={title:WD[dt.getDay()]+' '+time+' · '+String(ev.h.title||'Event'),sub:[ev.h.place,'you’re going'].filter(Boolean).join(' · '),act:`data-act="k3" data-k3="clopen" data-id="${esc(ev.h.id)}"`}; } }catch(e){ /* clubs not loaded yet */ }
+      next={title:WD[dt.getDay()]+' '+time+' · '+String(ev.h.title||'Event'),sub:[ev.h.place,'you’re going'].filter(Boolean).join(' · '),act:`data-act="kc" data-kc="clopen" data-id="${esc(ev.h.id)}"`}; } }catch(e){ /* clubs not loaded yet */ }
   return {week:TD.weekOf(k,activeOn),goals,tip,next,editAct:'data-act="k4" data-k4="legacy" data-sec="plan"'};
 }
 // ---- Track · Today (v2 reskin) ----
@@ -1827,7 +1831,7 @@ function achieveSheet(s){
 // v4.0.0-alpha.3: the camera and photos never open by themselves; the person taps Camera or Gallery.
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
 // v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
-function openStoryCam(){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{hq:true}).then(d=>{view.sheet={type:'achieve',photo:d,story:true};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'))}); }
+function openStoryCam(){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{hq:true,ratio:STORY_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story:true};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'))}); }
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
   ['dist','time','kg','reps','title','note'].forEach(k=>{const v=g('w'+k);if(v!==undefined)s[k]=v;});
@@ -2301,7 +2305,9 @@ function bindLayerForms(){
   if(view.sheet&&view.sheet.type==='avcrop'){ initCrop(); }
   const wf=$('#winform'); if(wf&&!wf._kb){wf._kb=1;wf.addEventListener('submit',async e=>{e.preventDefault();readWinForm();const s=view.sheet,t=s.wtype||'',err=$('#winerr');
     const hasPhoto=typeof s.photo==='string'&&s.photo.slice(0,11)==='data:image/', note=(s.note||'').trim().slice(0,80), ach=s.showAch&&t;
-    if(!hasPhoto&&!ach){ err.textContent='Add a photo, or add an achievement.'; return; }
+    // v5.0.1 (Figma 4.4): the photo is optional; words alone make a post. A story still needs a photo.
+    if(!hasPhoto&&!ach&&!note){ err.textContent='Write something, or add a photo or an achievement.'; return; }
+    if(!hasPhoto&&!ach&&s.story&&s.post!==false){ err.textContent='A story needs a photo. Turn off Story to post words only.'; return; }
     // The caption keeps its text when a word is filtered (inline message, nothing is cleared).
     if(note&&hasBadWords(note)){ err.textContent=BAD_MSG; const wn=$('#wnote'); if(wn){wn.setAttribute('aria-invalid','true');wn.focus();} return; }
     if(busy.has('win'))return; busy.add('win'); setTimeout(()=>busy.delete('win'),14000);
@@ -2346,8 +2352,8 @@ function bindLayerForms(){
       // photo-only story (optional caption)
       // "Save without posting" on a photo keeps it on your profile with the audience Only me.
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
-      if(saveOnly&&!online){err.textContent='A photo needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
-      const r=await P2.publishEvent('win-'+id,P2.asStory(P2.photoEvent(note,s.photo,aud),!!s.story&&!saveOnly),{city:!!s.pubCity&&!s.story});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
+      if(saveOnly&&!online){err.textContent=(hasPhoto?'A photo':'A post')+' needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
+      const r=await P2.publishEvent('win-'+id,P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto),{city:!!s.pubCity&&!s.story});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
       busy.delete('win');view.sheet=null;renderLayer();render();
       if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
     }});}
@@ -2376,7 +2382,7 @@ async function onActClick(e){
   const a=b.dataset.act;
   if(a==='k4'){ if(b.tagName==='A'||b.dataset.k4==='legal') e.preventDefault(); return P1.click(b.dataset.k4,b,e); }
   if(a==='k2'){ return P2.click(b.dataset.k2,b,e); }
-  if(a==='kc'){ return P4.click(b.dataset.kc,b,e); } // v4.0.0-alpha.5: Crew and Chats
+  if(a==='kc'){ if(b.closest('.kf-create')&&view.sheet){ view.sheet=null; renderLayer(); } return P4.click(b.dataset.kc,b,e); } // v5.0.1: Event and Community in Create close the sheet first // v4.0.0-alpha.5: Crew and Chats
   if(a==='k3'){ return P3.click(b.dataset.k3,b,e); } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
   if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
@@ -2436,7 +2442,7 @@ async function onActClick(e){
   if(a==='winachon'){readWinForm();view.sheet.showAch=true;if(!view.sheet.wtype)view.sheet.wtype='run';renderLayer();return;}
   if(a==='winachoff'){readWinForm();view.sheet.showAch=false;view.sheet.wtype='';renderLayer();return;}
   if(a==='storyretake'){readWinForm();view.sheet=null;renderLayer();openStoryCam();return;}
-  if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{hq:true}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
+  if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{hq:true,ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
   if(a==='winphotodel'){readWinForm();if(view.sheet)view.sheet.photo=null;renderLayer();return;}
   if(a==='winshare'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(w){b.disabled=true;await shareWin(w);b.disabled=false;}return;}
   if(a==='windel'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(!w)return;S.wins=S.wins.filter(x=>x!==w);saveUser({wins:fb.arrDel(w)});
