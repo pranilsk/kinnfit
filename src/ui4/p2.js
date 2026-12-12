@@ -203,7 +203,9 @@ export function homeHTML(){
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
   let body='';
   const seg=F.kinSegHTML(k.seg||'crew');
-  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${seg}${REG.commRow?REG.commRow():''}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
+  // v5.0 Monochrome (Figma 3.2): Discover keeps the stories row above the Crew / Discover switch.
+  const bar=F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n)=>A.av(id,n,58)});
+  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${bar}${seg}${REG.commRow?REG.commRow():''}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
   if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')});
   else if(k.feedErr) body=F.feedErrorHTML();
   else {
@@ -221,7 +223,7 @@ export function homeHTML(){
   const off=!online()?A.offlineBanner()+F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
   // v4.2 (owner): no greeting or title on Kin; just the bell and your profile, top right.
   return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off}
-    ${F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
+    ${bar}
     ${seg}${recap}${body}${A.extraBanners()}</div>`;
 }
 export const closeRow=()=>F.closeRowHTML();

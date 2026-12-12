@@ -64,13 +64,13 @@ export function mutualText(via, pubs) {
 // ---------- markup ----------
 export function suggestRowHTML(list, o) {
   if (!list.length) return '';
-  return `<section class="k-sugg" aria-label="People you may know"><h2 class="k-group-title">People you may know</h2>
-    <ul class="k-sugg-row" role="list">${list.map(s => {
+  // v5.0 Monochrome (Figma 3.2): flat rows, photo, name, mutual friends, a soft Add pill. Hide stays as a quiet ×.
+  return `<section class="kf-psugg" aria-label="People you may know"><div class="kcr-sechead"><h2>People you may know</h2></div>
+    <ul class="kcr-list" role="list">${list.map(s => {
       const p = o.cards[s.uid] || {}, name = p.name || 'KinnFit member';
-      return `<li class="k-sugg-card"><button type="button" class="k-sugg-face" data-act="kc" data-kc="person" data-uid="${esc(s.uid)}" aria-label="${esc(name)}’s profile">${o.face(s.uid, name)}</button>
-        <b class="k-sugg-name">${esc(name)}</b><small class="k-sugg-mut">${esc(mutualText(s.via, o.pubs))}</small>
-        <button type="button" class="k-btn k-btn--primary k-btn--small" data-act="kc" data-kc="sendreq" data-uid="${esc(s.uid)}" data-name="${esc(name)}"${o.online ? '' : ' disabled'}>Add</button>
-        <button type="button" class="k-sugg-x" data-act="k2" data-k2="suggx" data-uid="${esc(s.uid)}" aria-label="Don’t suggest ${esc(name)}">${icon('close', 16)}</button></li>`;
+      return `<li class="kcr-row kf-psugg-row"><button type="button" class="kf-psugg-open kf-press" data-act="kc" data-kc="person" data-uid="${esc(s.uid)}" aria-label="${esc(name)}’s profile">${o.face(s.uid, name)}<span class="kcr-pt"><b>${esc(name)}</b><small>${esc(mutualText(s.via, o.pubs))}</small></span></button>
+        <button type="button" class="kf-pill kf-pill--soft kf-press" data-act="kc" data-kc="sendreq" data-uid="${esc(s.uid)}" data-name="${esc(name)}"${o.online ? '' : ' disabled'} aria-label="Add ${esc(name)}">Add</button>
+        <button type="button" class="kf-psugg-x" data-act="k2" data-k2="suggx" data-uid="${esc(s.uid)}" aria-label="Don’t suggest ${esc(name)}">${icon('close', 16)}</button></li>`;
     }).join('')}</ul></section>`;
 }
 const KIND_IC = {win: 'trophy', run: 'run', workout: 'dumbbell', photo: 'camera'};
@@ -93,5 +93,5 @@ export function discoverHTML(o) {
   else if (o.err && !o.list.length) posts = `<section class="k-banner k-banner--error" role="alert">${icon('alert', 20)}<span class="k-banner-main"><b>Couldn’t load Discover.</b><span>Try again.</span></span><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="dretry">Try again</button></section>`;
   else if (!o.list.length) posts = `<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('users', 32)}</span><h2>Nothing here yet</h2><p>Wins, runs and workouts that public accounts share with their crew show here.</p></section>`;
   else posts = `<div class="k-feed">${o.list.map(p => postHTML(p, o)).join('')}</div>`;
-  return `${sug}<h2 class="k-group-title k-dtitle">From public accounts</h2>${o.private ? `<p class="k-help">${icon('lock', 14)} Your account is private, so your posts don’t show here.</p>` : ''}${posts}`;
+  return `${sug}<div class="kcr-sechead k-dtitle"><h2>From public accounts</h2></div>${o.private ? `<p class="k-help">${icon('lock', 14)} Your account is private, so your posts don’t show here.</p>` : ''}${posts}`;
 }

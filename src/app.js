@@ -1800,24 +1800,28 @@ function achieveSheet(s){
   const photoBlock=isStoryEditor(s)
     ? `<img class="storyed-bg" src="${pic(s.photo)}" alt="Your story photo"><div class="storyed-top"><button type="button" class="storyed-btn" data-act="closesheet" aria-label="Close">${K_ICON('close',22)}</button><button type="button" class="storyed-btn storyed-pill" data-act="storyretake">${K_ICON('camera',20)}Retake</button></div>`
     : hasPhoto
-    ? `<div class="winphoto"><img class="winphotoimg" src="${pic(s.photo)}" alt="Your story photo"><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="chip" data-act="winphotocam">📷 Retake</button><button type="button" class="chip" data-act="winphoto">🖼 Change</button><button type="button" class="chip" data-act="winphotodel">Remove</button></div></div>`
-    : `<div class="winphoto nophoto"><span style="font-size:36px" aria-hidden="true">📷</span><span class="label" style="text-align:center">Add a photo</span><div class="row" style="gap:8px;width:100%"><button type="button" class="cta ghost" data-act="winphotocam" style="flex:1">📷 Camera</button><button type="button" class="cta ghost" data-act="winphoto" style="flex:1">🖼 Gallery</button></div></div>`;
+    ? `<div class="winphoto"><img class="winphotoimg" src="${pic(s.photo)}" alt="Your story photo"><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="chip kf-press" data-act="winphotocam">${K_ICON('camera',16)}Retake</button><button type="button" class="chip kf-press" data-act="winphoto">${K_ICON('image',16)}Change</button><button type="button" class="chip kf-press" data-act="winphotodel">${K_ICON('close',16)}Remove</button></div></div>`
+    : `<div class="kf-npadd"><span class="kf-nplabel" id="kfnpadd">Add (optional)</span><div class="k-chips kch-chips" role="group" aria-labelledby="kfnpadd">${showAch?'':`<button type="button" class="k-chip kf-press" data-act="winachon">${K_ICON('trophy',16)}Achievement</button>`}<button type="button" class="k-chip kf-press" data-act="winphoto">${K_ICON('image',16)}Photo</button><button type="button" class="k-chip kf-press" data-act="winphotocam">${K_ICON('camera',16)}Camera</button></div></div>`;
   const sed=isStoryEditor(s);
-  return `${sed?photoBlock:''}<h2${sed?' class="k-sr"':''}>${s.editId?'Edit achievement':'Share a win'}</h2>
-    <form id="winform" class="stack">
-    ${sed?'':photoBlock}
-    ${s.editId||hasPhoto||showAch?'':'<p class="small-note" style="margin:0">Add a photo or an achievement to post.</p>'}<label class="label" for="wnote">Say something (optional)</label><input class="input" id="wnote" maxlength="80" placeholder="Sunday long run with the crew" value="${esc(s.note||'')}">
+  // v5.0 Monochrome (Figma 5.10): × / New post / Post on top, your photo beside the words, then Add (optional) and Who sees this.
+  const mono=!sed&&!s.editId;
+  const head=mono?`<div class="kf-nphead"><button type="button" class="kf-iconbtn kf-press" data-act="closesheet" aria-label="Close">${K_ICON('close',24)}</button><h2>New post</h2><button type="submit" form="winform" class="kf-nppost kf-press"${!online?' disabled':''}>Post</button></div>`:`<h2${sed?' class="k-sr"':''}>${s.editId?'Edit achievement':'Share a win'}</h2>`;
+  const note=mono?`<div class="kf-npnote">${av(U.uid,myName(),40)}<label class="k-sr" for="wnote">Say something (optional)</label><textarea class="input" id="wnote" maxlength="80" rows="2" placeholder="Say something about it">${esc(s.note||'')}</textarea></div>`:`<label class="label" for="wnote">Say something (optional)</label><input class="input" id="wnote" maxlength="80" placeholder="Sunday long run with the crew" value="${esc(s.note||'')}">`;
+  return `${sed?photoBlock:''}${head}
+    <form id="winform" class="stack${mono?' kf-npform':''}">
+    ${mono?note:''}${sed?'':photoBlock}
+    ${s.editId||hasPhoto||showAch?'':'<p class="small-note kf-nphint" style="margin:0">Add a photo or an achievement to post.</p>'}${mono?'':note}
     ${sed?`<details class="storyed-more"${showAch?' open':''}><summary>More options</summary><div class="stack">`:''}
-    ${showAch?`<div class="card" style="gap:10px;margin:2px 0"><div class="row between"><span class="label" style="margin:0">🏆 Achievement</span><button type="button" class="linkbtn" data-act="winachoff" style="font-size:12.5px">Remove</button></div>
+    ${showAch?`<div class="card" style="gap:10px;margin:2px 0"><div class="row between"><span class="label" style="margin:0">Achievement</span><button type="button" class="linkbtn" data-act="winachoff" style="font-size:12.5px">Remove</button></div>
       <div class="chips" role="group" aria-label="Type">${WIN_TYPES.map(x=>`<button type="button" class="chip" data-act="wintype" data-v="${x[0]}" aria-pressed="${t===x[0]}">${winIcon(x[0])} ${x[1]}</button>`).join('')}</div>
       ${cardio?`<div class="grid2"><div><label class="label" for="wdist">Distance (${t==='swim'?'m':'km'})</label><input class="input" id="wdist" inputmode="decimal" placeholder="${t==='swim'?'1000':'5'}" value="${esc(s.dist||'')}"></div><div><label class="label" for="wtime">Time (optional)</label><input class="input" id="wtime" inputmode="numeric" placeholder="27:30" value="${esc(s.time||'')}"></div></div>`:''}
       ${t==='gym'?`<label class="label" for="wex">Exercise</label><select class="input" id="wex">${exs.map(e=>`<option value="${esc(e.id)}" ${s.ex===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select><div class="grid2"><div><label class="label" for="wkg">Weight (kg)</label><input class="input" id="wkg" inputmode="decimal" value="${s.kg!=null?esc(s.kg):''}"></div><div><label class="label" for="wreps">Reps</label><input class="input" id="wreps" inputmode="numeric" value="${s.reps!=null?esc(s.reps):''}"></div></div>`:''}
       ${t==='other'?`<label class="label" for="wtitle">What did you do?</label><input class="input" id="wtitle" maxlength="80" placeholder="First 10 pull-ups, finished a trek…" value="${esc(s.title||'')}">`:''}
       ${!t?`<span class="small-note">Pick a type above to add your stats.</span>`:''}</div>`
-     :`<button type="button" class="cta ghost small" data-act="winachon" style="justify-content:center">${gi('trophy')} Add an achievement${hasPhoto?' (optional)':''}</button>`}
+     :mono?'':`<button type="button" class="cta ghost small" data-act="winachon" style="justify-content:center">${gi('trophy')} Add an achievement${hasPhoto?' (optional)':''}</button>`}
     ${s.editId?'':P2.composeExtras(s)}${sed?'</div></details>':''}
     <p class="formmsg" id="winerr" role="alert">${s.msg?esc(s.msg):''}</p>
-    <button class="cta" type="submit"${!online&&!s.editId?' disabled':''}>${s.editId?'Save changes':'Post to '+P2.audLabel(P2.chosenAud(s))} ${ICON.arrow}</button>${s.editId?'':`<button type="button" class="cta ghost" data-act="winsaveonly">Save without posting</button>`}</form>`;
+    ${mono?'':`<button class="cta" type="submit"${!online&&!s.editId?' disabled':''}>${s.editId?'Save changes':'Post to '+P2.audLabel(P2.chosenAud(s))} ${ICON.arrow}</button>`}${s.editId?'':`<button type="button" class="${mono?'kf-btn-text kf-npsave kf-press':'cta ghost'}" data-act="winsaveonly">Save without posting</button>`}</form>`;
 }
 // Story-first: open the camera/gallery straight away, then show the compose sheet with the photo.
 // v4.0.0-alpha.3: the camera and photos never open by themselves; the person taps Camera or Gallery.

@@ -221,3 +221,24 @@ test('Friend profile (4.4) follows Figma and keeps Cheer in the menu', () => {
   assert.ok(p4.includes("navRow('heart', 'Send a cheer'"), 'Cheer moved into the friend menu, not removed');
   assert.ok(p2.includes('<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?\'post\':\'posts\'}</h2>'));
 });
+
+test('Kin Discover (3.2): stories on top, flat suggestion rows, community cards with See all', async () => {
+  const p2 = read('ui4/p2.js'), c = read('ui4/p8c.js'), D = await import('../../src/ui4/discover.js');
+  assert.ok(p2.includes("if(k.seg==='discover') return `<div class=\"k-home\">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${bar}${seg}"));
+  const h = D.suggestRowHTML([{ uid: 'b', via: ['a'] }], { cards: { b: { name: 'Meera Iyer' } }, pubs: { a: { name: 'Asha K' } }, face: () => '<i></i>', online: true });
+  assert.ok(h.includes('<h2>People you may know</h2>') && h.includes('class="kf-pill kf-pill--soft kf-press"') && h.includes('<small>Friends with Asha</small>'));
+  assert.ok(h.includes('data-k2="suggx"'), 'hiding a suggestion still works');
+  assert.ok(c.includes('class="kf-ccard-btn kf-press"') && c.includes('<div class="kcr-sechead"><h2>Communities near you</h2>${go}</div>'));
+  assert.ok(read('ui4/discover.js').includes('<h2>From public accounts</h2>'), 'no false "near you" on public posts');
+});
+
+test('New post (5.10): × / New post / Post, photo beside the words, Add chips, chip audience, no emoji', () => {
+  const app = read('app.js'), css = read('mono.css');
+  const s = app.slice(app.indexOf('function achieveSheet(s){'), app.indexOf('function openStoryCompose(){'));
+  assert.ok(s.includes('<h2>New post</h2><button type="submit" form="winform" class="kf-nppost kf-press"'));
+  assert.ok(s.includes('<span class="kf-nplabel" id="kfnpadd">Add (optional)</span>') && s.includes('data-act="winphoto">${K_ICON(\'image\',16)}Photo</button>'));
+  assert.ok(s.includes('class="kf-npnote">${av(U.uid,myName(),40)}'));
+  assert.ok(!/[📷🖼🏆]/u.test(s), 'no emoji icons in the compose sheet');
+  assert.ok(s.includes("data-act=\"winsaveonly\">Save without posting</button>"), 'Save without posting stays');
+  assert.ok(css.includes('.kf-npform .k-aud-group{flex-direction:row!important}'));
+});
