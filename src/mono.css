@@ -1113,3 +1113,10 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba
 .kc-rings .kc-ring{width:24px!important;height:24px!important;min-width:24px!important}
 .kc-rings .kc-ring>*{width:16px!important;height:16px!important}
 .kc-rings .kc-ringbtn>span:last-child{line-height:32px!important;font-size:12.5px!important}
+/* v5.0.2 (owner): smaller story bubbles (44 px) with the + sitting on the bubble's corner */
+.k-stories .k-story{width:56px!important;gap:3px!important}
+.k-stories .k-ring,.k-stories .k-story-btn>span:first-child{width:44px!important;height:44px!important;min-width:44px!important}
+.k-stories .k-ring .av{width:44px!important;height:44px!important;font-size:17px!important}
+.k-stories .k-story-plus{top:28px!important;left:calc(50% + 8px)!important;width:18px!important;height:18px!important}
+.k-stories .k-story-plus svg{width:12px;height:12px}
+.k-stories .k-story>:last-child:not(button){font-size:11px!important;line-height:13px}
