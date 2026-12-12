@@ -20,7 +20,7 @@ export function page(title, body, o = {}) {
 export function sheet(title, inner, o = {}) {
   return `<div class="k-scrim" ${act('sheetclose')}></div>
     <div class="k-sheet k3-sheet" role="dialog" aria-modal="true" aria-labelledby="k3st"><div class="k-grabber" aria-hidden="true"></div>
-      <div class="k-sheet-head"><h2 id="k3st" tabindex="-1">${esc(title)}</h2>${iconBtn('close', 'Close', 'sheetclose')}</div>
+      <div class="k-sheet-head"><h2 id="k3st" tabindex="-1">${esc(title)}</h2>${o.right || iconBtn('close', 'Close', 'sheetclose')}</div>
       ${o.sub ? `<p class="k-help k3-sub">${o.sub}</p>` : ''}${inner}</div>`;
 }
 export const field = (id, label, o = {}) => `<div class="k-field"><label class="k-label" for="${id}">${esc(label)}</label>

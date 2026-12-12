@@ -153,10 +153,11 @@ function resultsHTML() {
   return `<div class="k-list">${rows}</div><div class="k3-row2">${K.small('Not listed? Add your own', 'f.custom', { d: { name: q } })}${K.small('Quick add calories', 'f.quick')}</div>`;
 }
 function searchPage() {
-  const body = `<div class="k-field"><label class="k-label" for="k3q">Search food</label><input class="k-input" id="k3q" type="search" inputmode="search" placeholder="Roti, dal, idli" value="${esc(f.q)}" autocomplete="off" enterkeyhint="search"></div>
-    ${K.tabs([['all', 'All'], ['recent', 'Recent'], ['favs', 'Favourites'], ['mine', 'Mine']], f.tab, 'f.tab', 'Food lists')}
+  // v5.0 Monochrome (Figma 5.8): one search field with Cancel, list chips, flat rows with a round +.
+  const body = `<div class="kf-searchfield kf-fsearch">${icon('search', 18)}<label class="k-sr" for="k3q">Search food</label><input class="k-input" id="k3q" type="search" inputmode="search" placeholder="Search food" value="${esc(f.q)}" autocomplete="off" enterkeyhint="search"><button type="button" class="kf-fcancel" ${K.act('f.qclear')}>Cancel</button></div>
+    <div class="kf-ftabs">${K.tabs([['all', 'All'], ['recent', 'Recent'], ['favs', 'Favourites'], ['mine', 'My foods']], f.tab, 'f.tab', 'Food lists')}</div>
     <div id="k3res" role="region" aria-label="Results" aria-live="polite">${resultsHTML()}</div>`;
-  return K.page('Add to ' + f.slot, body, { back: 'back', right: `<span id="k3sync-w" role="status">${syncChip()}</span>` });
+  return K.page('Add to ' + f.slot.toLowerCase(), body, { back: 'back', right: `<span id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</span>` });
 }
 export function onInput(e) {
   if (!f) return false;
@@ -202,20 +203,19 @@ function portionSheet(s) {
   const fd = foodOf(s.food); if (!fd) return K.sheet('Food', '<p class="k-help">That food is not available any more.</p>');
   const g = L.gramsOf(fd.serving), fav = (S().favFoods || []).includes(fd.id);
   const step = s.unit === 'g' ? 10 : 0.5, shown = s.unit === 'g' ? Math.round(s.qty) : r2(s.qty);
-  const inner = `<form data-k3form="f.portion" class="k-stack" novalidate>
-    <div class="k3-foodhead"><div><b>${esc(fd.name)}</b><small class="k-help">${esc(fd.serving)} · ${fmt(fd.kcal)} kcal</small></div>
-      <button type="button" class="k-iconbtn" ${K.act('f.fav', { id: fd.id })} aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${icon('star', 24)}</button></div>
-    <div class="k3-qtyrow"><label class="k-label" for="k3qty">Amount</label>
-      <div class="k3-stepper"><button type="button" class="k-iconbtn k3-step" ${K.act('f.qty', { v: -step })} aria-label="Less">${icon('minus', 24)}</button>
-      <input class="k-input k3-qty" id="k3qty" inputmode="decimal" value="${shown}" aria-describedby="k3unit-l"><button type="button" class="k-iconbtn k3-step" ${K.act('f.qty', { v: step })} aria-label="More">${icon('plus', 24)}</button></div>
-      <label class="k-label k3-unitl" for="k3unit" id="k3unit-l">Unit</label>
-      <select class="k-input k3-unit" id="k3unit"><option value="serving"${s.unit === 'g' ? '' : ' selected'}>× ${esc(fd.serving)}</option>${g ? `<option value="g"${s.unit === 'g' ? ' selected' : ''}>grams</option>` : ''}</select></div>
-    <div role="group" aria-label="Meal"><span class="k-label">Meal</span><div class="k-chips">${L.SLOTS.map(x => K.chip(x, 'f.slot', s.slot === x, { v: x })).join('')}</div></div>
+  // v5.0 Monochrome (Figma 5.8): food name and Add on top, a big − amount + row, four numbers, meal chips.
+  const inner = `<form data-k3form="f.portion" id="k3pform" class="k-stack kf-portion" novalidate>
+    <p class="kf-portion-meta"><span>${esc(fd.serving)} · ${fmt(fd.kcal)} kcal · ${esc(dayShort(f.day))}</span><button type="button" class="k-iconbtn kf-portion-fav" ${K.act('f.fav', { id: fd.id })} aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${icon('star', 20)}</button></p>
+    <div class="kf-water-row kf-portion-q"><button type="button" class="kf-wbtn kf-press k3-step" ${K.act('f.qty', { v: -step })} aria-label="Less">${icon('minus', 22)}</button>
+      <span class="kf-portion-v"><label class="k-sr" for="k3qty">Amount</label><input class="kf-portion-in num" id="k3qty" inputmode="decimal" value="${shown}" aria-describedby="k3unit-l">
+      <label class="k-sr" for="k3unit" id="k3unit-l">Unit</label><select class="kf-portion-unit" id="k3unit"${g ? '' : ' disabled'}><option value="serving"${s.unit === 'g' ? '' : ' selected'}>× ${esc(fd.serving)}</option>${g ? `<option value="g"${s.unit === 'g' ? ' selected' : ''}>grams</option>` : ''}</select></span>
+      <button type="button" class="kf-wbtn kf-press k3-step" ${K.act('f.qty', { v: step })} aria-label="More">${icon('plus', 22)}</button></div>
     <div id="k3prev" aria-live="polite">${previewHTML(s)}</div>
+    <div role="group" aria-label="Meal"><div class="k-chips kch-chips">${L.SLOTS.map(x => K.chip(x, 'f.slot', s.slot === x, { v: x })).join('')}</div></div>
     ${err2(s.err)}
-    <button class="k-btn k-btn--primary" id="k3commit" type="submit">${esc(addLabel(s))}</button>
-    ${s.edit ? K.btn('Remove from ' + dayLbl(f.day).toLowerCase(), 'f.rmsheet', { cls: 'k-btn--ghost' }) : ''}</form>`;
-  return K.sheet(`${s.slot}, ${dayShort(f.day)}`, inner, { sub: s.edit ? 'Change the amount or move it to another meal.' : '' });
+    <button class="k-sr" id="k3commit" type="submit" tabindex="-1">${esc(addLabel(s))}</button>
+    ${s.edit ? `<button type="button" class="kf-btn-text kf-press kf-portion-rm" ${K.act('f.rmsheet')}>${icon('trash', 18)}<span>Remove from ${esc(dayLbl(f.day).toLowerCase())}</span></button>` : ''}</form>`;
+  return K.sheet(fd.name, inner, { sub: s.edit ? 'Change the amount or move it to another meal.' : '', right: `<button type="submit" form="k3pform" class="kf-nppost kf-press" aria-label="${esc(addLabel(s))}">${s.edit ? 'Save' : 'Add'}</button>` });
 }
 const err2 = m => m ? K.err(m) : '';
 const offBanner = () => online() ? '' : K.banner('warn', 'wifi-off', 'You are offline. Logs are saved on this phone and sync when you are back online.');
@@ -506,6 +506,7 @@ export function click(name, b) {
     case 'calpick': setDay(d.day); return;
     case 'add': f.slot = d.slot; f.page = 'search'; f.q = ''; f.tab = 'all'; draw(); focusSearch(); return;
     case 'tab': f.tab = d.v; draw(); return;
+    case 'qclear': { const i = document.getElementById('k3q'); if (f.q || (i && i.value)) { f.q = ''; if (i) { i.value = ''; i.focus(); } PG.patch('k3res', resultsHTML()); } else back(); return; }
     case 'pick': openPortion(d.id); return;
     case 'edit': { const e = entriesOf(f.day).find(x => x.id === d.id); if (e) { f.slot = e.slot; openPortion(e.food, e); } return; }
     case 'rm': removeOne(d.id); return;

@@ -242,3 +242,22 @@ test('New post (5.10): × / New post / Post, photo beside the words, Add chips, 
   assert.ok(s.includes("data-act=\"winsaveonly\">Save without posting</button>"), 'Save without posting stays');
   assert.ok(css.includes('.kf-npform .k-aud-group{flex-direction:row!important}'));
 });
+
+test('Food search and portion (5.8): Cancel, chips, round +, name and Add on top, toast wide enough', async () => {
+  const f = read('ui4/p3f.js'), kit = read('ui4/kit.js'), css = read('mono.css');
+  assert.ok(f.includes('class="kf-searchfield kf-fsearch"') && f.includes("K.act('f.qclear')}>Cancel</button>") && f.includes("['mine', 'My foods']"));
+  assert.ok(f.includes("case 'qclear':"));
+  assert.ok(f.includes("return K.sheet(fd.name, inner,") && f.includes('<button type="submit" form="k3pform" class="kf-nppost kf-press"'));
+  assert.ok(kit.includes("${o.right || iconBtn('close', 'Close', 'sheetclose')}"));
+  const K = await import('../../src/ui4/kit.js');
+  assert.ok(K.sheet('T', '').includes('aria-label="Close"'), 'sheets keep their close button by default');
+  assert.ok(css.includes('.k-toast,.toast{width:max-content;max-width:min(92vw,520px)!important}'));
+});
+
+test('Workout start (5.5): × Workout +, templates with Start, "Or" rows keep every tool', () => {
+  const w = read('ui4/p3w.js');
+  assert.ok(w.includes('<h2>Your templates</h2>') && w.includes('<h2>Or</h2>'));
+  assert.ok(w.includes("K.act('w.starttpl', { id: t.id })} aria-label=\"Start ${esc(t.name)}\">Start</button>"));
+  assert.ok(w.includes("right: full ? '' : K.iconBtn('plus', 'New routine', 'w.newtpl')"));
+  for (const k of ['w.startempty', 'w.repeat', 'w.warm', 'w.interval', 'w.restset', 'w.past', 'w.history']) assert.ok(w.includes(`'${k}')`), k);
+});

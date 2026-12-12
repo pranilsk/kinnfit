@@ -679,3 +679,43 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .kf-npform .k-aud-dot{display:none!important}
 .kf-nphead .kf-iconbtn{background:none!important}
 .kf-npform .k-field>.k-linkbtn{align-self:flex-start;margin-top:8px;min-height:36px;font:400 13px/18px var(--kf-font-body)!important;color:var(--kf-text-2)!important;text-decoration:none!important}
+
+/* ---------- 40 · Food search and portion (Figma 5.8) ---------- */
+.kf-fsearch{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.kf-fsearch .k-input{flex:1}
+.kf-fcancel{flex:none;min-height:44px;padding:0 4px;border:0;background:none;font:400 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-ftabs .k-seg{display:flex!important;gap:8px;padding:0!important;border:0!important;background:none!important;overflow-x:auto;scrollbar-width:none}
+.kf-ftabs .k-seg>button{flex:none!important;min-height:32px!important;padding:0 14px!important;border:1px solid var(--kf-line)!important;border-radius:999px!important;background:var(--kf-surface-2)!important;color:var(--kf-text)!important;font:600 13px/18px var(--kf-font-body)!important;box-shadow:none!important}
+.kf-ftabs .k-seg>button[aria-selected="true"]{background:var(--kf-surface-3)!important;border-color:var(--kf-surface-3)!important}
+#k3res .k-list{margin:8px -16px 0;border:0!important;background:none!important;border-radius:0!important}
+#k3res .k3-entry{display:flex;align-items:center;min-height:62px;padding:0 16px!important;border:0!important;border-bottom:1px solid var(--kf-line)!important;border-radius:0!important;background:none!important}
+#k3res .k3-entry-main{flex:1;min-width:0;border:0;background:none;padding:10px 0;text-align:left;color:var(--kf-text)}
+#k3res .k-row-main{font:400 15px/20px var(--kf-font-body)!important;color:var(--kf-text)!important}
+#k3res .k-row-main small{display:block;font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-2)!important}
+#k3res .k3-plus{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--kf-surface-2);color:var(--kf-icon)}
+.kf-portion{gap:14px!important}
+.kf-portion-meta{display:flex;align-items:center;justify-content:space-between;margin:-6px 0 0;font:400 12px/16px var(--kf-font-body);color:var(--kf-text-2)}
+.kf-portion-fav{width:40px!important;height:40px!important;color:var(--kf-text-2)}
+.kf-portion-fav[aria-pressed="true"]{color:var(--kf-text)}
+.kf-portion-v{display:flex;flex-direction:column;align-items:center;gap:0}
+.kf-portion-in{width:110px;border:0;background:none;text-align:center;font:700 28px/34px var(--kf-font-body);color:var(--kf-text);padding:0}
+.kf-portion-unit{appearance:none;-webkit-appearance:none;border:0;background:none;text-align:center;text-align-last:center;font:400 13px/18px var(--kf-font-body);color:var(--kf-text-2);padding:2px 4px;min-height:28px}
+.kf-portion-unit:disabled{opacity:1;color:var(--kf-text-2)}
+.kf-portion .k3-prev{display:grid!important;grid-template-columns:repeat(4,1fr);gap:0;margin:0;padding:0!important;border:0!important;background:none!important}
+.kf-portion .k3-prev>div{display:flex;flex-direction:column-reverse;align-items:center}
+.kf-portion .k3-prev dd{margin:0;font:700 17px/22px var(--kf-font-body);color:var(--kf-text)}
+.kf-portion .k3-prev dt{font:400 12px/16px var(--kf-font-body);color:var(--kf-text-2);text-transform:lowercase}
+.kf-portion-rm{align-self:center;display:inline-flex;align-items:center;gap:6px;min-height:44px;border:0;background:none;color:var(--kf-text-2);font:600 13px/18px var(--kf-font-body)}
+.k3-sheet .k-sheet-head .kf-nppost{margin-right:-4px}
+.kf-portion .kf-portion-in{font:700 28px/34px var(--kf-font-body)!important;min-height:36px!important;height:auto!important;border:0!important;background:none!important;box-shadow:none!important}
+/* v5.0: a toast at left:50% only had half the screen to grow into, so long messages wrapped into a narrow box. */
+.k-toast,.toast{width:max-content;max-width:min(92vw,520px)!important}
+
+/* ---------- 41 · Workout start (Figma 5.5) ---------- */
+.kf-wsec{margin-top:16px}
+.kf-wsec .kcr-sechead{display:flex;align-items:center;justify-content:space-between}
+.kf-wsec .kcr-list{margin:0 -16px}
+.kf-wtpl{display:flex;align-items:center;gap:8px;padding:9px 16px!important}
+.kf-wtpl-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;padding:0;color:var(--kf-text);text-align:left}
+.kf-wtpl .kf-pill{min-height:32px;padding:0 16px;border:0;border-radius:999px;font:600 13px/18px var(--kf-font-body);color:var(--kf-text)}
+.kf-wempty{margin:0 0 4px}
