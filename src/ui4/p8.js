@@ -114,19 +114,21 @@ export const nearLoading = () => ks.loading && !ks.near.length;
 ks.q = ks.q || ''; ks.qres = ks.qres || [];
 async function runSearch() {
   const q = ks.q.trim().toLowerCase(), key = KC.nameKey(q), w = KC.nameWords(q).pop() || '';
-  if (q.length < 2) { ks.qres = []; ks.qbusy = false; draw(); return; }
-  ks.qbusy = true; draw();
+  if (q.length < 2) { ks.qres = []; ks.qbusy = false; X.redraw(); return; }
+  ks.qbusy = true; X.redraw();
   const [a, b] = await Promise.all([fb().list(KC.NAMES, { idFrom: key, idTo: key + '\uf8ff', limit: 20 }).catch(() => []),
     w.length >= 2 ? fb().list(KC.NAMES, { where: [['w', 'array-contains', w]], limit: 20 }).catch(() => []) : []]);
   if (ks.q.trim().toLowerCase() !== q) return; // the person kept typing
   const ids = KC.searchMerge(q, a.concat(b), nearClubs());
   await Promise.all(ids.filter(id => ks.byId[id] === undefined).map(id => fb().get(P(id)).then(c => keep(id, c), () => null)));
-  ks.qres = ids.filter(id => visible(ks.byId[id])); ks.qbusy = false; draw();
+  ks.qres = ids.filter(id => visible(ks.byId[id])); ks.qbusy = false; X.redraw();
 }
-REG.inputs.kcq = v => { ks.q = v; clearTimeout(ks.qt); ks.qt = setTimeout(runSearch, 300); const el = document.getElementById('kcq'); draw(); const n = document.getElementById('kcq'); if (n && el !== n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
-REG.clicks.kcqx = () => { ks.q = ''; ks.qres = []; draw(); };
+REG.inputs.kcq = v => { ks.q = v; clearTimeout(ks.qt); ks.qt = setTimeout(runSearch, 300); const el = document.getElementById('kcq'); X.redraw(); const n = document.getElementById('kcq'); if (n && el !== n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
+REG.clicks.kcqx = () => { ks.q = ''; ks.qres = []; ks.sopen = false; X.redraw(); };
+export const searchOpen = () => !!(ks.sopen || ks.q);
+REG.clicks.kcsearch = () => { if (searchOpen()) { REG.clicks.kcqx(); return; } ks.sopen = true; X.redraw(); const el = document.getElementById('kcq'); if (el) el.focus(); };
 function searchHTML() {
-  const box = `<div class="kf-csearch" role="search">${icon('search', 18)}<label class="k-sr" for="kcq">Search communities</label><input class="k-input" id="kcq" type="search" data-kcin="kcq" value="${esc(ks.q)}" placeholder="Search communities" autocomplete="off" enterkeyhint="search" maxlength="40">${ks.q ? `<button type="button" class="kf-csearch-x" ${act('kcqx')} aria-label="Clear search">${icon('close', 18)}</button>` : ''}</div>`;
+  const box = `<div class="kf-csearch" role="search">${icon('search', 18)}<label class="k-sr" for="kcq">Search communities</label><input class="k-input" id="kcq" type="search" data-kcin="kcq" value="${esc(ks.q)}" placeholder="Search communities" autocomplete="off" enterkeyhint="search" maxlength="40"><button type="button" class="kf-csearch-x" ${act('kcqx')} aria-label="Close search">${icon('close', 18)}</button></div>`;
   if (ks.q.trim().length < 2) return { box, body: '' };
   const l = ks.qres.map(id => ks.byId[id]).filter(visible);
   const body = `<section class="kl-sec" aria-labelledby="kcqh" aria-live="polite"><div class="kl-head"><h2 id="kcqh">Communities</h2><span>${l.length}</span></div>${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : ks.qbusy ? '<div class="k-skel k-skel--block"></div>' : `<p class="k-help">No community called “${esc(ks.q.trim())}” yet. Start one with that name.</p>`}</section>`;

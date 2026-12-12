@@ -1120,3 +1120,17 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba
 .k-stories .k-story-plus{top:28px!important;left:calc(50% + 8px)!important;width:18px!important;height:18px!important}
 .k-stories .k-story-plus svg{width:12px;height:12px}
 .k-stories .k-story>:last-child:not(button){font-size:11px!important;line-height:13px}
+
+/* ===== 70. v5.0.2 (owner): one search on Club (header icon opens it), bell only on Kin, slim Kin switch ===== */
+.kl-bar--slim .k-hide{display:none!important}
+.kl-bar--slim .kl-area{flex:1;min-width:0;min-height:34px;height:34px;padding:0 12px;font-size:14px}
+.kl-bar--slim .kl-area span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kf-tabhead:not([data-page="kin"]) [data-tab="alerts"]{display:none!important}
+.kc-kinseg{min-height:0!important;height:auto!important;padding:2px!important;align-items:center;border-radius:999px}
+.kc-kinseg>*{border-radius:999px!important}
+/* v5.0.2 (owner): story bubbles all 44 px outside; a new story keeps its ring around a 38 px photo; the + sits on the corner */
+.k-stories .k-ring{box-sizing:border-box!important;width:44px!important;height:44px!important;min-width:44px!important;padding:0!important}
+.k-stories .k-ring.is-new,.k-stories .k-ring.is-mine{padding:3px!important}
+.k-stories .k-ring .av,.k-stories .k-ring .kf-av{width:100%!important;height:100%!important;font-size:17px!important}
+.k-stories .k-story-btn{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;outline-offset:2px}
+.k-stories .k-story-plus{top:26px!important;left:calc(50% + 6px)!important}

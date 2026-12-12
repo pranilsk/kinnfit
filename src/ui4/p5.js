@@ -37,7 +37,8 @@ const kindBlock = h => 'k-block--' + K.kindOf(h.kind)[3];
 export function clubsPage() {
   if (!cs.center) cs.center = X.defaultCenter();
   // v4.2 (owner, Figma 27/64): no Discover | Mine switch and no header +. Yours opens from one row; hosting sits at the bottom.
-  const head = A().clubHead(`<button type="button" class="kf-iconbtn kf-press" aria-label="Search an area" aria-haspopup="dialog" ${act('clarea')}>${icon('search', 24)}</button>`);
+  // v5.0.2 (owner): one search: the header's search icon opens community search in the bar below.
+  const head = A().clubHead(`<button type="button" class="kf-iconbtn kf-press" aria-label="Search communities" aria-expanded="${P8.searchOpen()}" ${act('kcsearch')}>${icon('search', 24)}</button>`);
   const mine = cs.seg === 'mine';
   const back = mine ? `<button type="button" class="kcr-backlink" ${act('clseg', { v: 'discover' })}>${icon('back', 18)}<span>Communities</span></button>` : '';
   return head + `<div class="k4-body kl-body" role="tabpanel">${offlineNote()}${afterBanner()}${back}${mine ? P8.mineHTML() + '<h2 class="kl-h">Your events</h2>' + mineBody() : discoverBody()}</div>`;
@@ -139,7 +140,7 @@ function discoverBody() {
   // v5.0.2 (owner): one slim bar: search communities, then the area, Filters and map as round icons (the top used half the screen).
   const areaI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-areabtn" ${act('clarea')} aria-haspopup="dialog" aria-label="Area: ${esc((c.gps ? 'Near me' : c.label || 'Pick an area') + ', ' + f.maxKm + ' km')}">${icon('map-pin', 20)}</button>`;
   const filtI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-filterbtn" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 20)}</button>`;
-  return `<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchBoxHTML()}${areaI}${filtI}${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
+  return `<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchOpen() ? P8.searchBoxHTML() : area}${areaI.replace('kl-areabtn', 'kl-areabtn' + (P8.searchOpen() ? '' : ' k-hide'))}${filtI}${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
     <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Always free. No phone numbers.</p>`;
 }
 function mapBody(list) {

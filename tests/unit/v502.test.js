@@ -173,7 +173,9 @@ test('photos: full quality first, the everyday size after 24 hours; rules allow 
 
 test('Club top is small: Club title, slim switch, one bar with search and icons, no chip row; profile circle only on Kin (owner)', () => {
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), css = read('mono.css'), app = read('app.js');
-  assert.ok(p5.includes('<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchBoxHTML()}${areaI}${filtI}${view}</div>'));
+  assert.ok(p5.includes('${P8.searchOpen() ? P8.searchBoxHTML() : area}') && p5.includes('aria-label="Search communities"'), 'one search: the header icon opens it in the bar');
+  assert.ok(p8.includes('REG.clicks.kcsearch = () =>') && p8.includes('ks.sopen = true; X.redraw();'), 'the Club tab itself redraws');
+  assert.ok(css.includes('.kf-tabhead:not([data-page="kin"]) [data-tab="alerts"]{display:none!important}'), 'the bell only on Kin');
   assert.ok(app.includes("function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML("), 'Club stays the title; the switch is the row below');
   assert.ok(!p8.includes('</span></div>${chips}${l.length ?'), 'no chip row above the communities');
   assert.ok(p8.includes('fk.includes(c.kind)') && p8.includes('c.km <= fkm'), 'Filters narrow communities too');

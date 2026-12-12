@@ -25,6 +25,7 @@ All notable changes to KinnFit. Newest first.
 - Your profile circle shows only on Kin; other tabs start with their title.
 - Slimmer tops: Kin header, story bubbles and Crew | Discover; Club switch, search bar, icons and chips one size smaller; your communities row scrolls to the screen edges.
 - Profile: less space above and below, thinner buttons, a hairline before the grid, and no "N posts · newest first" line.
+- Club has one search: the header search icon opens community search (the area pill picks the area). The bell shows only on Kin. Story bubbles are 44 px with the + on the corner.
 - Privacy policy updated (city on public posts, people to add); everyone agrees again on next open.
 - Rules: a Discover copy may carry a city (string, 1-40 characters). Rules publish: yes.
 
