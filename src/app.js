@@ -15,6 +15,7 @@ import * as P3 from './ui4/p3.js';
 import * as P4 from './ui4/p4.js';
 import * as CR4 from './ui4/crew.js';
 import * as P5 from './ui4/p5.js';
+import * as TD from './ui4/trackday.js';
 import * as P6 from './ui4/p6.js';
 import * as P7 from './ui4/p7.js';
 import * as SF from './ui4/safety.js';
@@ -28,7 +29,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '4.6.0';
+const VERSION = '5.0.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -296,7 +297,7 @@ let importOffer = false;
 
 function emptyState(){return {profile:null, theme:ls.get('kinn-theme')||'auto', custom:[], blocked:[], food:{}, weights:{}, sessions:[], acts:[], flags:{}, challenge:null, shareFeed:true, stats:null, favFoods:[], templates:[], restSec:90, avatar:null, water:{}, sleep:{}, sleepd:{}, wnote:{}, wmeta:{}, wins:[], favFriends:[], chatMute:[], notifSeenAt:0, bgoal:null, shareBday:false, private:true, away:false};}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme);
-  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{const dark=S.theme==='auto'?/dark/.test(m.media):S.theme==='dark';m.content=dark?'#0D111B':'#F3F6FB';});}
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{const dark=S.theme==='auto'?/dark/.test(m.media):S.theme==='dark';m.content='#08080A'; /* v5.0 Monochrome: one dark theme */});}
 let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(msg):'';clearTimeout(toastT);if(msg)toastT=setTimeout(()=>toast(''),TOAST_MS);}
 
 // ---------------- saving ----------------
@@ -771,12 +772,27 @@ function vToday(){
   // v2 reskin (C2, spec 65/65b): week strip, Calories hero, Protein / Move / Water tiles, Up next. One top card at a time
   // (comeback before starter; both still run so the starter completion check is unchanged). Same numbers and routes as before.
   const stk=P6.streakMilestoneCard()||P6.levelUpCard(), cb=comebackCard(), sc=starterCard(), top=stk||cb||sc;
-  return trackHead()+weekStrip()+caloriesHero(T,d)+todayTiles(T,d,mins)+upNextCard(T,d,needP)+top+runLauncher()+dailyCard()+`
-  ${todayActsCard()}
-  <div class="grid2">
-    <button class="card" data-act="k3" data-k3="log" data-q="gym" style="text-align:left;gap:6px"><span class="label">Next lift</span><span style="font-weight:800;font-size:15px">${nextEx?esc(nextEx.e.name):'Log your first set'}</span><span class="small-note" style="color:var(--accent)">${nextEx?esc(nextEx.n.text.replace('Next time: ','')):'Log workout'}</span></button>
-    <button class="card" data-act="tab" data-tab="progress" style="text-align:left;gap:6px"><span class="label">Weight, 7-day avg</span><span class="num" style="font-weight:800;font-size:15px">${w7?r1(w7)+' kg':'Not logged'}</span><span class="small-note" style="color:${w7&&w7prev&&w7<w7prev?'var(--good)':'var(--muted)'}">${w7&&w7prev?kgDiff(w7,w7prev,'last week'):'Log a few days to see a trend'}</span></button>
-  </div>`;
+  void top; void w7; void w7prev; void nextEx; void activeN; // v5.0: these cards are not in the Monochrome Today screen; computing them keeps the starter check running
+  return trackHead()+TD.trackTodayHTML(todayModel(T,d,mins,needP));
+}
+// v5.0 Monochrome (Figma 8.1): the numbers behind Track · Today. Workout, Move, Water and Protein are the four goals
+// (a web app cannot read steps, so Move uses the active minutes KinnFit already counts).
+function todayModel(T,d,mins,needP){
+  const k=today(), wat=S.water[k]||0, sess=S.sessions.filter(x=>x.date===k&&x.sets&&x.sets.length), acts=S.acts.filter(a=>a.date===k);
+  const wmin=sess.reduce((n,x)=>n+x.sets.length*3,0)+acts.reduce((n,a)=>n+(+a.min||0),0);
+  const wname=sess.length?(sess[0].name||'Workout'):acts.length?acts[0].kind:'';
+  const goals=[
+    {icon:'dumbbell',label:'Workout',value:wname?wname+' · '+wmin+' min':'Not yet',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
+    {icon:'run',label:'Move',value:fmt(mins)+' / 150 min',done:mins>=150,pct:mins/150,act:'data-act="sheet" data-sheet="activity"',addLabel:'Log activity'},
+    {icon:'water',label:'Water',value:wat+' / 8',done:wat>=8,pct:wat/8,act:'data-act="k3" data-k3="log" data-q="water"',addLabel:'Log water'},
+    {icon:'food',label:'Protein',value:fmt(d.p)+' / '+T.p+' g',done:T.p>0&&d.p>=T.p,pct:T.p?d.p/T.p:0,act:'data-act="k3" data-k3="log" data-q="food"',addLabel:'Log food'}];
+  const left=goals.filter(g=>!g.done);
+  const tip=!left.length?'Every goal is done. Rest well.':left.length===1&&left[0].label==='Protein'&&needP>0?`Protein is the last one. ${fmt(needP)} g more closes the day.`:d.kcal===0?'Nothing logged yet today. Start with what you ate last.':left.map(g=>g.label).join(', ')+' still to go.';
+  let next=null;
+  try{ const now=Date.now(); const ev=(P5.myClubs()||[]).map(h=>({h,t:+new Date(h.when&&h.when.toMillis?h.when.toMillis():h.when)})).filter(x=>x.t>now&&x.h.status!=='cancelled').sort((a,b)=>a.t-b.t)[0];
+    if(ev){ const dt=new Date(ev.t), hh=dt.getHours(), mm=dt.getMinutes(); const time=(hh%12||12)+(mm?':'+String(mm).padStart(2,'0'):'')+(hh<12?' am':' pm');
+      next={title:WD[dt.getDay()]+' '+time+' · '+String(ev.h.title||'Event'),sub:[ev.h.place,'you’re going'].filter(Boolean).join(' · '),act:`data-act="k3" data-k3="clopen" data-id="${esc(ev.h.id)}"`}; } }catch(e){ /* clubs not loaded yet */ }
+  return {week:TD.weekOf(k,activeOn),goals,tip,next,editAct:'data-act="k4" data-k4="legacy" data-sec="plan"'};
 }
 // ---- Track · Today (v2 reskin) ----
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -836,20 +852,19 @@ function bmiCard(){
 const GEAR_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>';
 // Profile = your achievements only. Everything else lives behind the gear (Settings).
 function vMe(){
-  const p=S.profile, wins=(S.wins||[]).slice().reverse();
-  // v4.2 (owner): once you have posted, the empty "Your achievements live here" card goes; the Achievements section only shows when it has some.
-  const posts=P2.myPostsHTML(Object.values(social.myEv||{}),wins.map(w=>'win-'+w.id),U.uid), showAch=wins.length>0||!posts;
-  return `<header class="kf-tabhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Profile</h1></div><div class="kf-tabhead-act">${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</div></header>
-  <section class="card idcard profhead" aria-label="Your profile">
-    <div class="idtop"><button data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="avbtn">${av(U.uid,myName(),96)}<span class="avedit" aria-hidden="true">✎</span></button>
-      <div class="idwho"><h2 class="idname">${esc(p.name||'You')}</h2><span class="idhandle num">@${esc(S.username||'…')}</span>${P2.profileStatsHTML(P2.myPostCount(Object.values(social.myEv||{})),P2.crewCount(social.friends,S.blocked))}${bioLinkHTML(S.bio,S.link)}
-        <span class="pillrow">${S.private?`<span class="pill lock">${ICON.lock} Private</span>`:`<span class="pill pub">Public</span>`}${wins.length?`<span class="pill">${wins.length} win${wins.length>1?'s':''}</span>`:''}</span></div></div>
-    <div class="row" style="gap:8px"><button class="cta small ghost" data-act="sheet" data-sheet="profile" style="flex:1;justify-content:center">Edit profile</button><button class="cta small ghost" data-act="shareuser" style="flex:1;justify-content:center">Share @${esc(S.username||'me')}</button></div>
+  // v5.0 Monochrome (Figma 10.1): back, @username and the gear; photo, name, bio, four numbers, Edit profile and Share, then every post in one grid.
+  const p=S.profile, evs=Object.values(social.myEv||{});
+  const level=P6.myLevel();
+  const myEv=social.myEv||{}, priv=(S.wins||[]).filter(w=>!myEv['win-'+w.id]).slice().reverse().map(w=>{const sm=winSummary(w);return {val:sm.stat||w.title||'Win',sub:'Only you',label:sm.text||'Win'};});
+  const posts=P2.myPostsHTML(evs,[],U.uid,priv);
+  return `<header class="kf-tabhead kf-profhead" data-page="profile">${KF.kfIconBtn({icon:'back',label:'Back',act:'data-act="tab" data-tab="home"'})}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>
+  <section class="kf-prof" aria-label="Your profile">
+    <button type="button" data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="kf-profav kf-press">${av(U.uid,myName(),88)}</button>
+    <h2 class="kf-profname">${esc(p.name||'You')}</h2>${S.bio||S.link?`<div class="kf-profbio">${bioLinkHTML(S.bio,S.link)}</div>`:''}
+    ${P2.profileStatsHTML(P2.myPostCount(evs),P2.crewCount(social.friends,S.blocked),activity().streak||0,level)}
+    <div class="kf-profact"><button type="button" class="kf-pill kf-press kf-pill--soft" data-act="sheet" data-sheet="profile">Edit profile</button><button type="button" class="kf-pill kf-press kf-btn-text" data-act="shareuser">${K_ICON('share',16)}<span>Share</span></button></div>
   </section>
-  ${!showAch?'':`<div class="row between" style="margin:6px 4px 0"><h2 class="sechead" style="margin:0">Achievements</h2><button class="chip" data-act="sheet" data-sheet="achieve">+ Add</button></div>`}
-  ${!showAch?'':wins.length?`<div class="achgrid">${wins.map(achReelCard).join('')}</div><p class="small-note" style="text-align:center">${S.private?'Only your crew can see these while your profile is private.':'Your crew — and anyone, while your profile is public — can see these.'} They stay here until you delete them.</p>`
-    :`<section class="card emptyach"><span class="emptyachic" aria-hidden="true">${gi('trophy')}</span><b>Your achievements live here</b><span class="small-note">Share a win with a photo — a bench PR, a first 5k — and it stays on your profile until you delete it.</span><button class="cta accent" data-act="sheet" data-sheet="achieve" style="justify-content:center;max-width:220px">Add your first</button></section>`}
-  ${posts}`;
+  ${posts||`<div class="kf-empty-posts"><p>Your posts show here, newest first.</p><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="quick">Share something</button></div>`}`;
 }
 // A reel-ratio (9:16) achievement card: your photo if there is one, otherwise a tinted card.
 function achReelCard(w){
@@ -1019,6 +1034,7 @@ function renderLayer(){
   if(tmr&&!(view.sheet&&view.sheet.type==='timer')) stopTmr(); // v4.4.0 (audit client 18): closing the timer any way (Escape, Back, scrim) stops it
 
   const L=$('#layer'), had=!!L.firstElementChild;
+  document.documentElement.classList.toggle('kf-create-open',!!(view.sheet&&view.sheet.type==='quick')); // v5.0: the + turns into an x while Create is open
   // Speed 1.2 (was v4.2.5 for posts and comments only): an open sheet whose kind did not change is updated in place, so
   // typing, scroll and photos stay. A new sheet, a different kind, another post, or the photo crop is drawn fresh.
   const html=sheetHTML(), key=layerKey();
@@ -1784,24 +1800,28 @@ function achieveSheet(s){
   const photoBlock=isStoryEditor(s)
     ? `<img class="storyed-bg" src="${pic(s.photo)}" alt="Your story photo"><div class="storyed-top"><button type="button" class="storyed-btn" data-act="closesheet" aria-label="Close">${K_ICON('close',22)}</button><button type="button" class="storyed-btn storyed-pill" data-act="storyretake">${K_ICON('camera',20)}Retake</button></div>`
     : hasPhoto
-    ? `<div class="winphoto"><img class="winphotoimg" src="${pic(s.photo)}" alt="Your story photo"><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="chip" data-act="winphotocam">📷 Retake</button><button type="button" class="chip" data-act="winphoto">🖼 Change</button><button type="button" class="chip" data-act="winphotodel">Remove</button></div></div>`
-    : `<div class="winphoto nophoto"><span style="font-size:36px" aria-hidden="true">📷</span><span class="label" style="text-align:center">Add a photo</span><div class="row" style="gap:8px;width:100%"><button type="button" class="cta ghost" data-act="winphotocam" style="flex:1">📷 Camera</button><button type="button" class="cta ghost" data-act="winphoto" style="flex:1">🖼 Gallery</button></div></div>`;
+    ? `<div class="winphoto"><img class="winphotoimg" src="${pic(s.photo)}" alt="Your story photo"><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="chip kf-press" data-act="winphotocam">${K_ICON('camera',16)}Retake</button><button type="button" class="chip kf-press" data-act="winphoto">${K_ICON('image',16)}Change</button><button type="button" class="chip kf-press" data-act="winphotodel">${K_ICON('close',16)}Remove</button></div></div>`
+    : `<div class="kf-npadd"><span class="kf-nplabel" id="kfnpadd">Add (optional)</span><div class="k-chips kch-chips" role="group" aria-labelledby="kfnpadd">${showAch?'':`<button type="button" class="k-chip kf-press" data-act="winachon">${K_ICON('trophy',16)}Achievement</button>`}<button type="button" class="k-chip kf-press" data-act="winphoto">${K_ICON('image',16)}Photo</button><button type="button" class="k-chip kf-press" data-act="winphotocam">${K_ICON('camera',16)}Camera</button></div></div>`;
   const sed=isStoryEditor(s);
-  return `${sed?photoBlock:''}<h2${sed?' class="k-sr"':''}>${s.editId?'Edit achievement':'Share a win'}</h2>
-    <form id="winform" class="stack">
-    ${sed?'':photoBlock}
-    ${s.editId||hasPhoto||showAch?'':'<p class="small-note" style="margin:0">Add a photo or an achievement to post.</p>'}<label class="label" for="wnote">Say something (optional)</label><input class="input" id="wnote" maxlength="80" placeholder="Sunday long run with the crew" value="${esc(s.note||'')}">
+  // v5.0 Monochrome (Figma 5.10): × / New post / Post on top, your photo beside the words, then Add (optional) and Who sees this.
+  const mono=!sed&&!s.editId;
+  const head=mono?`<div class="kf-nphead"><button type="button" class="kf-iconbtn kf-press" data-act="closesheet" aria-label="Close">${K_ICON('close',24)}</button><h2>New post</h2><button type="submit" form="winform" class="kf-nppost kf-press"${!online?' disabled':''}>Post</button></div>`:`<h2${sed?' class="k-sr"':''}>${s.editId?'Edit achievement':'Share a win'}</h2>`;
+  const note=mono?`<div class="kf-npnote">${av(U.uid,myName(),40)}<label class="k-sr" for="wnote">Say something (optional)</label><textarea class="input" id="wnote" maxlength="80" rows="2" placeholder="Say something about it">${esc(s.note||'')}</textarea></div>`:`<label class="label" for="wnote">Say something (optional)</label><input class="input" id="wnote" maxlength="80" placeholder="Sunday long run with the crew" value="${esc(s.note||'')}">`;
+  return `${sed?photoBlock:''}${head}
+    <form id="winform" class="stack${mono?' kf-npform':''}">
+    ${mono?note:''}${sed?'':photoBlock}
+    ${s.editId||hasPhoto||showAch?'':'<p class="small-note kf-nphint" style="margin:0">Add a photo or an achievement to post.</p>'}${mono?'':note}
     ${sed?`<details class="storyed-more"${showAch?' open':''}><summary>More options</summary><div class="stack">`:''}
-    ${showAch?`<div class="card" style="gap:10px;margin:2px 0"><div class="row between"><span class="label" style="margin:0">🏆 Achievement</span><button type="button" class="linkbtn" data-act="winachoff" style="font-size:12.5px">Remove</button></div>
+    ${showAch?`<div class="card" style="gap:10px;margin:2px 0"><div class="row between"><span class="label" style="margin:0">Achievement</span><button type="button" class="linkbtn" data-act="winachoff" style="font-size:12.5px">Remove</button></div>
       <div class="chips" role="group" aria-label="Type">${WIN_TYPES.map(x=>`<button type="button" class="chip" data-act="wintype" data-v="${x[0]}" aria-pressed="${t===x[0]}">${winIcon(x[0])} ${x[1]}</button>`).join('')}</div>
       ${cardio?`<div class="grid2"><div><label class="label" for="wdist">Distance (${t==='swim'?'m':'km'})</label><input class="input" id="wdist" inputmode="decimal" placeholder="${t==='swim'?'1000':'5'}" value="${esc(s.dist||'')}"></div><div><label class="label" for="wtime">Time (optional)</label><input class="input" id="wtime" inputmode="numeric" placeholder="27:30" value="${esc(s.time||'')}"></div></div>`:''}
       ${t==='gym'?`<label class="label" for="wex">Exercise</label><select class="input" id="wex">${exs.map(e=>`<option value="${esc(e.id)}" ${s.ex===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select><div class="grid2"><div><label class="label" for="wkg">Weight (kg)</label><input class="input" id="wkg" inputmode="decimal" value="${s.kg!=null?esc(s.kg):''}"></div><div><label class="label" for="wreps">Reps</label><input class="input" id="wreps" inputmode="numeric" value="${s.reps!=null?esc(s.reps):''}"></div></div>`:''}
       ${t==='other'?`<label class="label" for="wtitle">What did you do?</label><input class="input" id="wtitle" maxlength="80" placeholder="First 10 pull-ups, finished a trek…" value="${esc(s.title||'')}">`:''}
       ${!t?`<span class="small-note">Pick a type above to add your stats.</span>`:''}</div>`
-     :`<button type="button" class="cta ghost small" data-act="winachon" style="justify-content:center">${gi('trophy')} Add an achievement${hasPhoto?' (optional)':''}</button>`}
+     :mono?'':`<button type="button" class="cta ghost small" data-act="winachon" style="justify-content:center">${gi('trophy')} Add an achievement${hasPhoto?' (optional)':''}</button>`}
     ${s.editId?'':P2.composeExtras(s)}${sed?'</div></details>':''}
     <p class="formmsg" id="winerr" role="alert">${s.msg?esc(s.msg):''}</p>
-    <button class="cta" type="submit"${!online&&!s.editId?' disabled':''}>${s.editId?'Save changes':'Post to '+P2.audLabel(P2.chosenAud(s))} ${ICON.arrow}</button>${s.editId?'':`<button type="button" class="cta ghost" data-act="winsaveonly">Save without posting</button>`}</form>`;
+    ${mono?'':`<button class="cta" type="submit"${!online&&!s.editId?' disabled':''}>${s.editId?'Save changes':'Post to '+P2.audLabel(P2.chosenAud(s))} ${ICON.arrow}</button>`}${s.editId?'':`<button type="button" class="${mono?'kf-btn-text kf-npsave kf-press':'cta ghost'}" data-act="winsaveonly">Save without posting</button>`}</form>`;
 }
 // Story-first: open the camera/gallery straight away, then show the compose sheet with the photo.
 // v4.0.0-alpha.3: the camera and photos never open by themselves; the person taps Camera or Gallery.
@@ -2068,7 +2088,8 @@ function vHome(){ return P2.homeHTML(); }
 function homeBanners(){ return P7.rulesBanner()+P3.banners()+P4.banners()+P6.banners()+(importOffer?`<div class="k-banner">${K_ICON('info',20)}<span class="k-banner-main"><span>Logs from the earlier version are saved on this phone.</span><span class="k-banner-actions"><button class="k-btn k-btn--primary k-btn--small is-auto" data-act="import">Bring them over</button></span></span></div>`:'')+pushCard()+installBanner(); }
 function trackHead(){
   const d=new Date(), dn=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  return header('Track','',dn[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()])+K.trackSegHTML(view.trackSeg||'today');
+  void dn; // v5.0 (Figma 8.1): your photo, Track, then the calendar (history) and the bell
+  return tabHead('Track','',KF.kfIconBtn({icon:'calendar',label:'History',act:'data-act="youseg" data-seg="progress"'}))+offlineBanner()+K.trackSegHTML(view.trackSeg||'today');
 }
 function normTab(){
   const t=view.tab;
@@ -2203,7 +2224,7 @@ async function acceptPartner(r){
 // ---------------- render ----------------
 function captureInputs(root){const st={};root.querySelectorAll('input[id],textarea[id],select[id]').forEach(el=>{if(el.type==='checkbox')st[el.id]={c:el.checked};else st[el.id]={v:el.value};});const a=document.activeElement;return {st, focus:a&&root.contains(a)?a.id:null, sel:a&&a.selectionStart!=null?[a.selectionStart,a.selectionEnd]:null};}
 function restoreInputs(root,snap){Object.keys(snap.st).forEach(id=>{const el=root.querySelector('#'+CSS.escape(id));if(!el)return;if('c' in snap.st[id])el.checked=snap.st[id].c;else if(id!=='search')el.value=snap.st[id].v;});if(snap.focus){const el=root.querySelector('#'+CSS.escape(snap.focus));if(el){el.focus();if(snap.sel&&el.setSelectionRange)try{el.setSelectionRange(snap.sel[0],snap.sel[1]);}catch(e){}}}}
-function hideSplash(){const sp=document.getElementById('splash');if(!sp||sp.dataset.out)return;sp.dataset.out='1';try{ls.set('kinn-opens',String((+(ls.get('kinn-opens')||0))+1));}catch(e){}const wait=Math.max(0,1400-performance.now());setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),450);},wait);}
+function hideSplash(){const sp=document.getElementById('splash');if(!sp||sp.dataset.out)return;sp.dataset.out='1';try{ls.set('kinn-opens',String((+(ls.get('kinn-opens')||0))+1));}catch(e){}const wait=Math.max(0,800-performance.now());/* v5.0: the lap takes 760 ms; then a 200 ms exit */setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),220);},wait);}
 // Back button / swipe-back: close the open layer instead of dropping out of the app; press back twice to leave.
 let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}

@@ -46,38 +46,36 @@ export function offlineBannerHTML(pending){
   const n=pending|0;
   return `<div class="kf-banner kf-tint--butter kf-offline" role="status">${i3d('signal',24)}<p><b>You’re offline</b><br>${n?`${n} ${n===1?'log':'logs'} will sync when you’re back.`:'Anything you log is saved on this phone and syncs when you’re back.'}</p></div>`;
 }
-// Track chips: Today · Food · Gym · Progress. Food and Gym open the existing P3 logging screens.
+// Track segment (v5.0, Figma 8.1): Today | Progress. Food and Gym moved to the Create sheet.
 export function trackSegHTML(current){
-  const c=(v,label,act)=>kfChip({label,selected:current===v,act});
-  return kfChipRow(
-    c('today','Today','data-act="youseg" data-seg="today"')
-    +c('food','Food','data-act="k3" data-k3="log" data-q="food"')
-    +c('gym','Gym','data-act="k3" data-k3="log" data-q="gym"')
-    +c('progress','Progress','data-act="youseg" data-seg="progress"'),'Track');
+  return kfSeg({options:[['today','Today'],['progress','Progress']],selected:current==='progress'?'progress':'today',label:'Track',act:v=>`data-act="youseg" data-seg="${v}"`});
 }
-// The Plus sheet (inner HTML, inside the app's bottom sheet). Tiles and rows route to the P3 logging screens
-// (data-act="k3" data-k3="log"). state = {workout, run, online}: a workout or run in progress reads "Back to your ...";
-// sharing a win needs internet (US-013).
+// The Create sheet (v5.0 Monochrome, Figma 5.1): the only place to start anything. Four groups of tiles:
+// TRACK (Run/walk, Workout, Activity, Timer), LOG (Food, Water, Sleep, Weight), SHARE (Story, Post),
+// TOGETHER (Plan, Event, Challenge, Community). Logging tiles route to the P3 screens (data-act="k3" data-k3="log").
+// state = {workout, run, online}: a workout or run in progress shows a Resume line at the top; sharing needs internet.
 export function logSheetHTML(state){
   const st=state||{}, off=st.online===false;
-  const tile=(q,tone,art,title,sub)=>`<button type="button" class="kf-logtile kf-tint--${tone} kf-press" data-act="k3" data-k3="log" data-q="${q}">${kfTile(art,tone,'l')}<span class="kf-logtile-text"><span class="kf-logtile-title">${esc(title)}</span><span class="kf-logtile-sub">${esc(sub)}</span></span></button>`;
-  const row=(art,tone,title,sub,act)=>kfRow({leading:{art,tone},title,subtitle:sub,act});
-  return `<h2 id="logtitle" class="t-title2 kf-logsheet-title">Log something</h2>
-    ${kfSection({label:'Log'})}
-    <div class="kf-loggrid">
-      ${tile('food','peach','curry','Food','What did you eat?')}
-      ${tile('gym','rose','dumbbell',st.workout?'Back to your workout':'Workout',st.workout?'It is still running':'Sets and reps')}
-      ${tile('weight','sky','scale','Weight','Today’s weigh-in')}
-      ${tile('water','sky','drop','Water','Glasses today')}
-    </div>
-    ${kfList(row('sleepy','lavender','Sleep','Hours last night','data-act="k3" data-k3="log" data-q="sleep"'))}
-    ${kfSection({label:'Start moving'})}
-    ${kfList(
-      row('run','mint',st.run?'Back to your run':'Track a run or walk',st.run?'It is still running':'GPS route, pace and distance','data-act="k3" data-k3="log" data-q="run"')
-      +row('notebook','butter','Add a past activity','A walk, class or sport you already did','data-act="k3" data-k3="log" data-q="activity"')
-      +row('target','peach','Join a challenge','Levels 1 to 100','data-act="openchallenges"')
-      +row('watch','sky','Timer','For any exercise','data-act="opentimer"'))}
-    ${kfList(off
-      ?`<button type="button" class="kf-row has-sub is-off kf-press" aria-disabled="true" data-act="k3" data-k3="log" data-q="win">${kfTile('trophy','butter')}<span class="kf-row-main"><span class="kf-row-title">Share a win with your crew</span><span class="kf-row-sub">Needs internet</span></span></button>`
-      :row('trophy','butter','Share a win with your crew','Your crew will see it','data-act="k3" data-k3="log" data-q="win"'))}`;
+  const tile=(ic,label,act,o)=>`<button type="button" class="kf-ctile kf-press"${o&&o.off?' aria-disabled="true"':''}${o&&o.dis?' disabled':''} ${act}>${icon(ic,24)}<span>${esc(label)}</span>${o&&o.sub?`<span class="sr">, ${esc(o.sub)}</span>`:''}</button>`;
+  const log=q=>`data-act="k3" data-k3="log" data-q="${q}"`;
+  const group=(name,tiles)=>`<h3 class="kf-cgroup">${name}</h3><div class="kf-cgrid">${tiles}</div>`;
+  const live=st.workout?['Workout running','gym','Back to your workout']:st.run?['Run running','run','Back to your run']:null;
+  return `<div class="kf-create"><div class="kf-create-head"><h2 id="logtitle" class="t-title2" tabindex="-1">Create</h2><button type="button" class="kf-iconbtn kf-press kf-create-x" data-act="closesheet" aria-label="Close">${icon('close',22)}</button></div>
+    ${live?`<button type="button" class="kf-create-live kf-press" ${log(live[1])} aria-label="${esc(live[2])}"><i aria-hidden="true"></i><span>${esc(live[0])}</span><b>Resume</b></button>`:''}
+    ${group('Track',
+      tile('run','Run / walk',log('run'),{sub:st.run?'Back to your run':'GPS route, pace and distance'})
+      +tile('dumbbell','Workout',log('gym'),{sub:st.workout?'Back to your workout':'Sets and reps'})
+      +tile('flame','Activity',log('activity'),{sub:'A walk, class or sport you already did'})
+      +tile('timer','Timer','data-act="opentimer"'))}
+    ${group('Log',
+      tile('food','Food',log('food'))+tile('water','Water',log('water'))+tile('moon','Sleep',log('sleep'))+tile('weight','Weight',log('weight')))}
+    ${group('Share',
+      tile('camera','Story','data-act="k2" data-k2="storycam"',{dis:off,sub:off?'Needs internet':''})
+      +tile('edit','Post','data-act="k2" data-k2="compose"',{dis:off,sub:off?'Needs internet':''})
+      +tile('trophy','Win',log('win'),{off,sub:off?'Needs internet':'Share a win with your crew'}))}
+    ${group('Together',
+      tile('calendar','Plan','data-act="tab" data-tab="chats"',{sub:'Pick a chat, then make a plan'})
+      +tile('pin','Event','data-act="k3" data-k3="clhost"')
+      +tile('sparkle','Challenge','data-act="openchallenges"')
+      +tile('users','Community','data-act="k3" data-k3="kcnew"'))}</div>`;
 }

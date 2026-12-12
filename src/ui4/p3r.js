@@ -103,18 +103,24 @@ function gpsState() {
   if (p === 'none') return { ic: 'ban', t: 'No GPS on this device', sub: 'You can track time only.', tag: 'Unavailable' };
   return { ic: 'signal', t: 'Location will be asked', sub: 'We explain why before your phone asks.', tag: 'Not yet allowed' };
 }
+// v5.0 Monochrome (Figma 5.2): a dark map with your dot, kind chips, one GPS line and a round Start button.
+// Voice, keep-on, route hiding, Log an activity, History and Route privacy sit behind the settings icon.
 function startPage() {
-  const gs = gpsState(), c = priv();
-  const cards = KINDS.map(k => `<button type="button" class="k-opt-card${r.kind === k[0] ? ' is-on' : ''}" ${K.act('r.kind', { v: k[0] })} aria-pressed="${r.kind === k[0]}">${icon(k[2], 28)}${k[1]}</button>`).join('');
+  const gs = gpsState(), ok = gs.tag === 'Ready' || r.kind === 'skip';
+  const chips = KINDS.map(k => `<button type="button" class="k-chip kf-press" ${K.act('r.kind', { v: k[0] })} aria-pressed="${r.kind === k[0]}">${k[1]}</button>`).join('');
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>
-    <div class="k3-kinds" role="group" aria-label="What are you tracking?">${cards}</div>
-    <div class="k-card k3-gps"><span class="k3-gpsic" aria-hidden="true">${icon(gs.ic, 28)}</span><span class="k-row-main"><b>${esc(gs.t)}</b><small class="k-help">${esc(gs.sub)}</small></span>${gs.tag ? `<span class="k-tag">${esc(gs.tag)}</span>` : ''}</div>
-    <div class="k-list">${K.swRow(r.voice, 'r.voice', 'Voice updates', 'Says your distance and time every kilometre')}${K.swRow(r.keepOn, 'r.keepon', 'Keep screen on', 'Stops the screen sleeping while you track')}${K.swRow(r.hide, 'r.hide', 'Hide start and end of shared map', `Hides the first and last ${c} m when you share this run`)}</div>
-    ${K.btn('Start ' + kindName(r.kind).toLowerCase(), 'r.start', { cls: 'k-btn--volt k3-startbtn' })}
+    <div class="kf-runmap" aria-hidden="true"><span class="kf-runmap-acc"></span><span class="kf-runmap-dot"></span></div>
+    <div class="k-chips kch-chips kf-runkinds" role="group" aria-label="What are you tracking?">${chips}</div>
+    <p class="kf-gpsline${ok ? ' is-ok' : ''}"><span class="kf-gpsdot" aria-hidden="true"></span><span><b>${esc(gs.t)}</b>${ok ? '' : `<small>${esc(gs.sub)}</small>`}</span></p>
+    <div class="kf-startwrap"><button type="button" class="kf-startbtn kf-press" ${K.act('r.start')} aria-label="Start ${esc(kindName(r.kind).toLowerCase())}">Start</button></div>`;
+  return K.page(kindName(r.kind), body, { back: 'close', backIcon: 'close', backLabel: 'Close tracker', right: K.iconBtn('settings', 'Tracking settings', 'r.opts') });
+}
+function optsSheet() {
+  const c = priv();
+  return K.sheet('Tracking settings', `<div class="k-list">${K.swRow(r.voice, 'r.voice', 'Voice updates', 'Says your distance and time every kilometre')}${K.swRow(r.keepOn, 'r.keepon', 'Keep screen on', 'Stops the screen sleeping while you track')}${K.swRow(r.hide, 'r.hide', 'Hide start and end of shared map', `Hides the first and last ${c} m when you share this run`)}</div>
     <div class="k-list"><button type="button" class="k-row is-link" ${K.act('r.manual')}>${icon('edit', 22)}<span class="k-row-main">Log an activity instead<small>A walk, class or sport you already did</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>
       <button type="button" class="k-row is-link" ${K.act('r.history')}>${icon('clock', 22)}<span class="k-row-main">History<small>Past runs and activities</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>
-      <button type="button" class="k-row is-link" ${K.act('r.privacy')}>${icon('lock', 22)}<span class="k-row-main">Route privacy<small>Shared maps hide ${c} m at each end</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button></div>`;
-  return K.page('Track', body, { back: 'close', backLabel: 'Close tracker' });
+      <button type="button" class="k-row is-link" ${K.act('r.privacy')}>${icon('lock', 22)}<span class="k-row-main">Route privacy<small>Shared maps hide ${c} m at each end</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button></div>`);
 }
 async function pressStart() {
   if (run && active()) return;
@@ -207,12 +213,12 @@ function updateGps() {
   if (!run) return;
   PG.setText('k3gps', gpsText());
   const ban = document.getElementById('k3gpslost'); if (ban) ban.hidden = run.gps.state !== 'lost';
-  const ch = document.getElementById('k3gpschip'); if (ch) { ch.textContent = gpsText(); ch.className = 'k3-chip is-' + run.gps.state; }
+  const ch = document.getElementById('k3gpschip'); if (ch && run.src === 'gps') ch.textContent = gpsText();
 }
 function paceNow() { const s = elapsedS(); return run.dist > 30 ? L.paceStr(s, run.dist) : '--'; }
 function updateStats() {
   if (!run || !r || r.page !== 'live') return;
-  const s = elapsedS(); PG.setText('k3rt', L.mmss(s)); PG.setText('k3rd', run.src === 'gps' ? (run.dist < 950 ? Math.round(run.dist) : (run.dist / 1000).toFixed(2)) : '--'); PG.setText('k3rdu', run.dist < 950 ? 'm' : 'km'); PG.setText('k3rp', run.src === 'gps' ? paceNow() : '--'); PG.setText('k3rk', String(kcalRun(run.kind, s, run.dist)));
+  const s = elapsedS(); PG.setText('k3rt', L.mmss(s)); PG.setText('k3rd', run.src === 'gps' ? (run.dist < 950 ? Math.round(run.dist) : (run.dist / 1000).toFixed(2)) : L.mmss(s)); if (run.src === 'gps') PG.setText('k3rdu', run.dist < 950 ? 'metres' : 'kilometres'); PG.setText('k3rp', run.src === 'gps' ? paceNow() : '--'); PG.setText('k3rk', String(kcalRun(run.kind, s, run.dist)));
   const svg = document.getElementById('k3rsvg'); if (svg && run.pts.length > 1 && run.pts.length % 3 === 0) svg.innerHTML = routeInner(run.pts, true);
 }
 function routeInner(pts, live) {
@@ -220,18 +226,22 @@ function routeInner(pts, live) {
   const a = d.split(' ')[0].split(','), b = d.split(' ').pop().split(',');
   return `<polyline points="${d}" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${a[0]}" cy="${a[1]}" r="5" class="k3-dot-a"/><circle cx="${b[0]}" cy="${b[1]}" r="6" class="k3-dot-b"/>`;
 }
+// v5.0 Monochrome (Figma 5.3): a status line with lock, one huge distance, three numbers, the map, then a round Pause.
+// Paused shows a round Resume beside a round hold-to-finish button.
 function livePage() {
   const s = elapsedS(), paused = run.status === 'paused', gps = run.src === 'gps';
   const offline = !online() && gps;
-  const body = `<div class="k3-live"><div class="k3-lhero">
-      <div class="k3-lbig"><span id="k3rd" class="num">${gps ? (run.dist < 950 ? Math.round(run.dist) : (run.dist / 1000).toFixed(2)) : '--'}</span><span id="k3rdu" class="k3-lunit">${gps ? (run.dist < 950 ? 'm' : 'km') : ''}</span></div>
-      <div class="k3-lrow"><div><b id="k3rt" class="num">${L.mmss(s)}</b><small>time</small></div><div><b id="k3rp" class="num">${gps ? paceNow() : '--'}</b><small>pace /km</small></div><div><b id="k3rk" class="num">${kcalRun(run.kind, s, run.dist)}</b><small>kcal</small></div></div>
-      ${paused ? `<p class="k3-paused" role="status">Paused</p>` : ''}${gps ? `<p class="k3-chip is-${run.gps.state}" id="k3gpschip" role="status">${esc(gpsText())}</p>` : '<p class="k3-chip">Time only. No route is saved.</p>'}</div>
+  const big = gps ? (run.dist < 950 ? Math.round(run.dist) : (run.dist / 1000).toFixed(2)) : L.mmss(s);
+  const top = `<div class="kf-livetop"><p class="kf-livestat${paused ? ' is-paused' : ''}" role="status"><span class="kf-livedot" aria-hidden="true"></span>${paused ? 'Paused' : 'Live'} · <span id="k3gpschip">${gps ? esc(gpsText()) : 'Time only'}</span></p>
+      <button type="button" class="kf-iconbtn kf-press" ${K.act('r.voicelive')} aria-pressed="${!!run.voice}" aria-label="Voice updates ${run.voice ? 'on' : 'off'}">${icon('volume', 20)}</button><button type="button" class="kf-iconbtn kf-press" ${K.act('r.lock')} aria-label="Lock screen">${icon('lock', 20)}</button></div>`;
+  const body = `<div class="k3-live kf-live">${top}
+    <div class="kf-livebig"><span id="k3rd" class="num">${big}</span><small id="k3rdu">${gps ? (run.dist < 950 ? 'metres' : 'kilometres') : 'time only, no route saved'}</small></div>
+    <div class="kf-liverow"><div><b id="k3rt" class="num">${L.mmss(s)}</b><small>time</small></div><div><b id="k3rp" class="num">${gps ? paceNow() : '--'}</b><small>pace /km</small></div><div><b id="k3rk" class="num">${kcalRun(run.kind, s, run.dist)}</b><small>kcal</small></div></div>
     <div class="k-banner k-banner--warn" id="k3gpslost" role="alert"${run.gps.state === 'lost' ? '' : ' hidden'}>${icon('alert', 20)}<span class="k-banner-main"><span><b>GPS signal lost.</b> Still timing.</span></span></div>
-    ${gps ? `<div class="k3-map"><svg id="k3rsvg" viewBox="0 0 320 200" role="img" aria-label="Your route so far">${routeInner(run.pts, true)}</svg>${offline ? '<span class="k3-mapnote">Map unavailable offline. Your route is still recorded.</span>' : ''}</div>` : ''}
-    <div class="k3-lctl">${paused ? K.btn('Resume', 'r.resume2', { cls: 'k-btn--volt' }) : K.btn('Pause', 'r.pause', { cls: 'k-btn--ghost k3-ondark-b', icon: 'pause' })}<button type="button" class="k-btn k-btn--primary k3-hold k3-finish" id="k3finish" data-act="k3" data-k3="r.finish" aria-describedby="k3finhelp">${icon('stop', 20)}<span>Hold to finish</span></button></div>
+    ${gps ? `<div class="kf-runmap kf-livemap"><svg id="k3rsvg" viewBox="0 0 320 200" role="img" aria-label="Your route so far">${routeInner(run.pts, true)}</svg>${offline ? '<span class="k3-mapnote">Map unavailable offline. Your route is still recorded.</span>' : ''}</div>` : ''}
+    <div class="kf-livectl">${paused ? `<button type="button" class="kf-roundbtn kf-press" ${K.act('r.resume2')} aria-label="Resume">${icon('play', 28)}</button>` : `<button type="button" class="kf-roundbtn kf-press" ${K.act('r.pause')} aria-label="Pause">${icon('pause', 28)}</button>`}
+      <button type="button" class="kf-roundbtn kf-roundbtn--dark k3-hold k3-finish" id="k3finish" data-act="k3" data-k3="r.finish" aria-describedby="k3finhelp" aria-label="Finish">${icon('stop', 24)}</button></div>
     <p class="k-help k3-finhelp" id="k3finhelp">Hold to save it now, or tap to check first.</p>
-    <div class="k3-row2">${K.small('Lock screen', 'r.lock', { icon: 'lock' })}${K.small('Voice ' + (run.voice ? 'on' : 'off'), 'r.voicelive', { icon: 'volume' })}</div>
     ${run.locked ? lockOverlay() : ''}</div>`;
   return K.page(kindName(run.kind), body, { back: 'back', backLabel: 'Back. Your run keeps going', dark: true });
 }
@@ -332,6 +342,7 @@ function summaryPage() {
 // ---------------- sheets ----------------
 function sheetHTML(s) {
   switch (s.type) {
+    case 'opts': return optsSheet();
     case 'primer': return K.sheet('Use your location while you track', `<div class="k-stack"><p>KinnFit uses your location <b>only while you track</b> a run, walk or ride, to measure distance and draw your route. It stops when you finish.</p>
       <ul class="k-changes"><li>Your full route is private to you.</li><li>Shared maps hide the first and last ${priv()} m, so your home stays private.</li><li>You can track time only if you prefer.</li></ul>
       ${K.btn('Continue', 'r.primerok')}${K.btn('Track time only', 'r.timeonly', { cls: 'k-btn--ghost' })}</div>`);
@@ -493,6 +504,7 @@ export function click(name, b) {
   switch (name) {
     case 'r.sync': r.sheet = { type: 'sync' }; draw(); return;
     case 'r.kind': r.kind = d.v; draw(); return;
+    case 'r.opts': r.sheet = { type: 'opts' }; draw(); return;
     case 'r.voice': r.voice = !r.voice; draw(); return;
     case 'r.keepon': r.keepOn = !r.keepOn; draw(); return;
     case 'r.hide': r.hide = !r.hide; draw(); return;
@@ -517,10 +529,10 @@ export function click(name, b) {
     case 'r.cardpost': cardPost(); return;
     case 'r.done': close(); return;
     case 'r.del': deleteAct(d.id); return;
-    case 'r.history': r.page = 'history'; draw(); return;
+    case 'r.history': r.page = 'history'; r.sheet = null; draw(); return;
     case 'r.open': openDetail(d.id); return;
     case 'r.tostart': r.page = 'start'; draw(); refreshPerm(); return;
-    case 'r.privacy': r.from = r.page === 'live' ? 'live' : ''; r.page = 'privacy'; draw(); return;
+    case 'r.privacy': r.from = r.page === 'live' ? 'live' : ''; r.page = 'privacy'; r.sheet = null; draw(); return;
     case 'r.rp': S().routePriv = +d.v; A().saveUser({ routePriv: +d.v }); draw(); A().toast('Shared maps will hide ' + d.v + ' m at each end.'); return;
     case 'r.manual': r.man = r.man || null; r.page = 'manual'; r.sheet = null; draw(); return;
     case 'r.mkind': readMan(document.querySelector('[data-k3form="r.manual"]')).kind = d.v; draw(); return;

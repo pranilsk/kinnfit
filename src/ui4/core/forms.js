@@ -19,7 +19,7 @@ export function withError(o,msg,html){ return Object.assign({},o,msg?{error:true
 // Step header: Back, "Step n of N", and a progress bar (role=progressbar so screen readers hear the position).
 export function stepHeader(n,total,title,backK4){
   return `<div class="k-stephead">${backK4?`<button type="button" class="k-iconbtn" data-act="k4" data-k4="${backK4}" aria-label="Back">${icon('back',24)}</button>`:'<span style="width:44px"></span>'}
-    <span class="k-stepno">Step ${n} of ${total}</span><span style="width:44px"></span></div>
+    <span class="k-stepno"><span class="sr">Step </span>${n} of ${total}</span><span style="width:44px"></span></div>
     <div class="k-progress" role="progressbar" aria-label="${esc(title||'Progress')}" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${n}" aria-valuetext="Step ${n} of ${total}"><span style="width:${Math.round(n/total*100)}%"></span></div>`;
 }
 export function banner(kind,msg,extra){
@@ -43,5 +43,5 @@ export function navRow(k4,ic,label,value,data){
 export const group=(title,inner)=>`<section class="k-group" aria-label="${esc(title)}"><h2 class="k-group-title">${esc(title)}</h2><div class="k-list">${inner}</div></section>`;
 // Full-screen page used by Settings. Header with Back, title; focus lands on the title when it opens.
 export function page(title,body,backK4){
-  return `<div class="k-page" role="dialog" aria-modal="true" aria-labelledby="kpt"><header class="k-page-head">${backK4?`<button type="button" class="k-iconbtn" data-act="k4" data-k4="${backK4}" aria-label="${backK4==='closeset'?'Close settings':'Back'}">${icon(backK4==='closeset'?'close':'back',24)}</button>`:''}<h1 id="kpt" tabindex="-1">${esc(title)}</h1></header><div class="k-page-body">${body}</div></div>`;
+  return `<div class="k-page" role="dialog" aria-modal="true" aria-labelledby="kpt"><header class="k-page-head">${backK4?`<button type="button" class="k-iconbtn" data-act="k4" data-k4="${backK4}" aria-label="${backK4==='closeset'?'Close settings':'Back'}">${icon('back',24)}</button>`:''}<h1 id="kpt" tabindex="-1">${esc(title)}</h1></header><div class="k-page-body">${body}</div></div>`;
 }

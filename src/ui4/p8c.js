@@ -53,7 +53,7 @@ export function feedHTML(c) {
   const role = roleOf(c), s = KC.settingsOf(c), can = KC.may(s.post, role);
   const o = { me: me(), mod: KC.isMod(role), blocked: blocked(), flagged: flagged(), cid: c.id };
   const list = KC.feedOf(f.list, o), pin = c.pin ? KC.feedOf([f.pin && f.pin.id === c.pin ? f.pin : f.list.find(p => p.id === c.pin)].filter(Boolean), o)[0] : null;
-  const comp = can ? `<button type="button" class="kc-composer kf-press" ${act('kcpostnew', { id: c.id })}${online() ? '' : ' disabled'}>${face(me(), 40)}<span>Share with the community…</span>${icon('edit', 22)}</button>`
+  const comp = can ? `<button type="button" class="kc-composer kf-press" ${act('kcpostnew', { id: c.id })}${online() ? '' : ' disabled'}>${face(me(), 40)}<span class="kc-ctext">Share with the community…</span>${icon('edit', 22)}</button>`
     : `<p class="k-help">${icon('lock', 14)} ${esc(KC.whoLabel(s.post))} can post here. You can read and clap.</p>`;
   let body;
   if (!f.loaded && !online()) body = '<p class="k-help">Needs internet to load the posts.</p>';
@@ -162,6 +162,7 @@ REG.commRow = () => {
   if (known && online() && Date.now() - rowAt > 300000) { rowAt = Date.now(); Promise.resolve().then(() => loadNear(false)); }
   const l = known ? nearClubs().slice(0, 8) : [];
   const go = `<button type="button" class="kl-seeall" data-act="tab" data-tab="clubs">${l.length ? 'See all' : 'Find one near you'}</button>`;
-  if (!l.length) return `<section class="k-sugg" aria-label="Communities"><h2 class="k-group-title">Communities near you</h2><p class="k-help">Run clubs, gym groups and walks in your area. No phone numbers needed.</p>${go}</section>`;
-  return `<section class="k-sugg" aria-label="Communities near you"><h2 class="k-group-title">Communities near you</h2><ul class="k-sugg-row" role="list">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<li class="k-sugg-card"><button type="button" class="k-sugg-face kc-ring kf-tint--${a[1]}" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}">${i3d(a[0], 36)}</button><b class="k-sugg-name">${esc(c.name)}</b><small class="k-sugg-mut">${esc(K.kmAbout(c.km))} · ${c.n} ${c.n === 1 ? 'member' : 'members'}</small>${small('View', 'kcopen', { d: { id: c.id } })}</li>`; }).join('')}</ul>${go}</section>`;
+  if (!l.length) return `<section class="k-sugg kf-csugg" aria-label="Communities"><div class="kcr-sechead"><h2>Communities near you</h2></div><p class="k-help">Run clubs, gym groups and walks in your area. No phone numbers needed.</p>${go}</section>`;
+  // v5.0 Monochrome (Figma 3.2): "Communities near you · See all", then wide cards with a picture area, the name and members.
+  return `<section class="k-sugg kf-csugg" aria-label="Communities near you"><div class="kcr-sechead"><h2>Communities near you</h2>${go}</div><ul class="k-sugg-row" role="list">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<li class="kf-ccard"><button type="button" class="kf-ccard-btn kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}"><span class="kf-ccard-art" aria-hidden="true">${i3d(a[0], 44)}</span><span class="kf-ccard-txt"><b>${esc(c.name)}</b><small>${c.n} ${c.n === 1 ? 'member' : 'members'} · ${esc(K.kmAbout(c.km))}</small></span></button></li>`; }).join('')}</ul></section>`;
 };

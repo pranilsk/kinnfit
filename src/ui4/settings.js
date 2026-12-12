@@ -6,33 +6,35 @@ import {field,withError,banner,btn,switchRow,radios,navRow,group,page} from './c
 import {usernameProblem} from './setup.js';
 import {grievanceContact,GRIEVANCE_ACK,GRIEVANCE_RESOLVE} from './safety.js';
 
-export const PARENT={home:null,profile:'home',username:'profile',privacy:'home',account:'home',email:'account',password:'account',data:'home',break:'data',delete:'account',appearance:'home',help:'home',about:'home',legal:'about'};
+export const PARENT={home:null,profile:'home',username:'profile',privacy:'home',account:'home',email:'account',password:'account',data:'home',break:'data',delete:'account',appearance:'home',help:'home',about:'help',legal:'about'};
 const yes=b=>b?'On':'Off';
 const fmtDate=ms=>new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
 // A row that opens a ui4 page (Safety centre, My reports, Privacy checkup in ui4/p7.js) through the shared page stack.
 const kcRow=(ic,label,sub,k)=>`<button type="button" class="k-row is-link" data-act="kc" data-kc="${k}">${icon(ic,22)}<span class="k-row-main">${esc(label)}${sub?`<small>${esc(sub)}</small>`:''}</span><span class="k-row-end">${icon('chevron',20)}</span></button>`;
 
-// ---- F12-05 Settings home ----
+// ---- F12-05 Settings home (v5.0 Monochrome, Figma 10.3) ----
+// Search box, then You / People / App. Rows: icon in a round well, label, an optional small line under it, a value on the right.
+// Edit profile lives on Profile; Blocked people and Sharing and nudges live inside Privacy and safety; About and legal inside Help.
+const setRow=(k4,ic,label,sub,value,data)=>`<button type="button" class="kcr-row kf-press kf-setrow" data-act="${k4==='kc'?'kc':k4==='k2'?'k2':'k4'}"${k4==='kc'||k4==='k2'?'':` data-k4="${k4}"`}${data||''} data-find="${esc((label+' '+(sub||'')).toLowerCase())}"><span class="kf-well" aria-hidden="true">${icon(ic,20)}</span><span class="kcr-pt"><b>${esc(label)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${value?`<span class="kf-setval">${esc(value)}</span>`:''}<span class="kcr-chev" aria-hidden="true">${icon('chevron',20)}</span></button>`;
+const setGroup=(title,inner)=>`<section class="kcr-sec kf-setgroup" aria-label="${esc(title)}"><div class="kcr-sechead"><h2>${esc(title)}</h2></div><div class="kcr-list">${inner}</div></section>`;
 function home(c){
+  const priv=(c.private?'Private':'Public')+(c.blocked?' · '+c.blocked+' blocked':'');
   return page('Settings',
-    group('Account',
-      navRow('go','user','Edit profile',c.name,' data-sec="profile"')
-      +navRow('go','lock','Account and security',c.email,' data-sec="account"'))
-    +group('Privacy and safety',
-      navRow('go','shield','Privacy and safety',c.private?'Private':'Public',' data-sec="privacy"')
-      +navRow('legacy','ban','Blocked people',c.blocked?String(c.blocked):'None',' data-sheet="blocked"'))
-    +group('Goals and alerts',
-      navRow('legacy','target','Plan and targets','',' data-sec="plan"')
-      +navRow('legacy','scale','Body and BMI','',' data-sec="body"')
-      +navRow('legacy','bell','Notifications',c.pushOn?'On':'',' data-sec="notif"')
-      +navRow('legacy','share','Sharing and nudges','',' data-sec="sharing"'))
-    +group('App',
-      navRow('go','sun','Appearance and units',{auto:'Automatic',light:'Light',dark:'Dark'}[c.theme]||'Automatic',' data-sec="appearance"')
-      +navRow('go','download','Your data',c.away?'On a break':'',' data-sec="data"'))
-    +group('Help',
-      navRow('go','info','Help and feedback','',' data-sec="help"')
-      +navRow('go','flag','About and legal','v'+c.version,' data-sec="about"')
-      +(c.isOwner?navRow('owner','settings','Owner dashboard',''):''))
+    `<div class="kf-searchfield kf-setsearch">${icon('search',18)}<label class="k-sr" for="setq">Search settings</label><input class="k-input" id="setq" type="search" placeholder="Search settings" autocomplete="off" data-setfind="1"></div><p class="k-help kf-setnone" role="status" hidden>No setting matches that.</p>`
+    +setGroup('You',
+      setRow('go','lock','Account and security',c.email,'',' data-sec="account"')
+      +setRow('legacy','flag','Goals and targets','Plan, calories and protein','',' data-sec="plan"')
+      +setRow('legacy','scale','Body and BMI','','',' data-sec="body"'))
+    +setGroup('People',
+      setRow('go','ban','Privacy and safety',priv,'',' data-sec="privacy"')
+      +setRow('k2','users','Close friends','',String(c.closeN||0),' data-k2="closeopen"'))
+    +setGroup('App',
+      setRow('legacy','bell','Notifications','',c.pushOn?'On':'Off',' data-sec="notif"')
+      +setRow('go','sun','Units and display','',c.units||'km · kg',' data-sec="appearance"')
+      +setRow('go','download','Your data',c.away?'On a break':'Download, break or delete','',' data-sec="data"')
+      +setRow('go','info','Help, feedback and legal','','',' data-sec="help"')
+      +(c.isOwner?setRow('owner','settings','Owner dashboard','',''):''))
+    +`<p class="kf-setver">KinnFit ${esc(c.version)}</p>`
     ,'closeset');
 }
 
@@ -87,11 +89,10 @@ function privacy(c){
     <p class="k-help">Need help or want to report something? Open the Safety centre or Help and feedback.</p>`,'back');
 }
 
-// ---- F12-11 Appearance and units ----
+// ---- F12-11 Units and display (v5.0 Monochrome: one dark look, so the theme choice is gone) ----
 function appearance(c){
-  return page('Appearance and units',`
-    ${radios('theme','Theme',[['auto','Automatic','Follows your phone'],['light','Light'],['dark','Dark']],c.theme,'ap.theme')}
-    <p class="k-help">Text size and reduced motion follow your phone settings.</p>
+  return page('Units and display',`
+    <p class="k-help">KinnFit has one dark look. Text size and reduced motion follow your phone settings.</p>
     <div class="k-list"><div class="k-row k-row--static"><span class="k-row-main">Units<small>KinnFit uses kilograms, centimetres and kilometres.</small></span></div>
     ${c.standalone?'':navRow('legacy','plus','Add to home screen','',' data-sheet="install"')}</div>`,'back');
 }
@@ -109,7 +110,7 @@ function help(c){
   const mail=c.contactEmail, gr=grievanceContact(mail);
   return page('Help and feedback',`
     <div class="k-list">${FAQ.map((q,i)=>`<details class="k-faq"><summary>${esc(q[0])}</summary><p>${esc(q[1])}</p></details>`).join('')}</div>
-    <div class="k-list">${kcRow('shield','Safety centre','Helplines, reporting and how to reach us','safety')}${navRow('legacy','chat','Send feedback','We read everything',' data-sheet="feedback"')}
+    <div class="k-list">${kcRow('shield','Safety centre','Helplines, reporting and how to reach us','safety')}${navRow('legacy','chat','Send feedback','We read everything',' data-sheet="feedback"')}${navRow('go','flag','About and legal','v'+c.version,' data-sec="about"')}
     ${mail?`<a class="k-row is-link" href="mailto:${esc(mail)}?subject=${encodeURIComponent('KinnFit help (v'+c.version+')')}">${icon('mail',22)}<span class="k-row-main">Email us<small>We reply within 24 hours</small></span><span class="k-row-end">${icon('chevron',20)}</span></a>`:''}</div>
     <section class="k-card"><b>Grievance Officer</b><span class="k-help">${gr.email?`Email <a class="k-link" href="mailto:${esc(gr.email)}">${esc(gr.email)}</a>. `:'Email us using the address in the Privacy Policy. '}We acknowledge within ${GRIEVANCE_ACK} and resolve within ${GRIEVANCE_RESOLVE}. If someone is in immediate danger, call 112.</span></section>`,'back');
 }

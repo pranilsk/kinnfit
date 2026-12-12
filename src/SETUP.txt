@@ -1,3 +1,9 @@
+UPDATING TO v5.0.0 (12 Dec 2026) - Monochrome
+Rules publish: no. Only the site changes.
+What people will notice:
+- The whole app has the new Monochrome look from the Figma file.
+- Workout History is a month calendar; Challenges has Active / Past and one-tap ideas.
+
 UPDATING TO v4.6.0 (11 Dec 2026) - Communities
 Rules publish: yes. Publish firestore.rules first, then the site. Everyone is asked to agree to the updated terms once.
 What people will notice:

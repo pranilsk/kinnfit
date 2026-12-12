@@ -68,7 +68,7 @@ function ctx(){
   const S=A.getS(), U=A.getU()||{};
   const next=S.usernameChangedAt?S.usernameChangedAt+30*864e5:0;
   return {email:U.email||'',emailVerified:!!U.emailVerified,name:(S.profile&&S.profile.name)||'',username:S.username||'',private:S.private!==false,shareBday:S.shareBday===true,theme:S.theme||'auto',
-    away:S.away===true,blocked:(S.blocked||[]).length,pushOn:A.pushOn(),usernameNext:next>Date.now()?next:0,offline:!online(),version:A.VERSION,isOwner:A.isAdminUser(),
+    away:S.away===true,blocked:(S.blocked||[]).length,closeN:(S.closeFriends||[]).length,units:'km · kg',pushOn:A.pushOn(),usernameNext:next>Date.now()?next:0,offline:!online(),version:A.VERSION,isOwner:A.isAdminUser(),
     contactEmail:A.supportEmail(),standalone:A.isStandalone(),lastExport:A.ls.get('kinn-last-export')||'',checkAt:+(A.ls.get('kinn-checkup-'+(U.uid||''))||0)||0};
 }
 const coolLeft=t=>t&&t>Date.now()?Math.ceil((t-Date.now())/1000):0;
@@ -90,8 +90,16 @@ function tickCool(){
 }
 
 // ---------------- typing ----------------
+// v5.0 (Figma 10.3): "Search settings" hides the rows and groups that don't match. Nothing is saved.
+export function filterSettings(root,q){
+  q=String(q||'').trim().toLowerCase(); let any=false;
+  root.querySelectorAll('.kf-setgroup').forEach(g=>{let n=0;g.querySelectorAll('[data-find]').forEach(r=>{const on=!q||r.dataset.find.includes(q);r.hidden=!on;if(on)n++;});g.hidden=!n;if(n)any=true;});
+  const none=root.querySelector('.kf-setnone'); if(none) none.hidden=any;
+  return any;
+}
 export function input(e){
-  const t=e.target; if(!t||!t.dataset||!t.dataset.k4in) return;
+  const t=e.target; if(t&&t.dataset&&t.dataset.setfind){filterSettings(t.closest('.k-page')||document,t.value);return;}
+  if(!t||!t.dataset||!t.dataset.k4in) return;
   const key=t.dataset.k4in, v=view(), val=t.type==='checkbox'?t.checked:t.value;
   // A new keystroke clears the field's old error.
   if(t.id){ t.removeAttribute('aria-invalid'); const er=document.getElementById(t.id+'-e'); if(er) er.hidden=true; }

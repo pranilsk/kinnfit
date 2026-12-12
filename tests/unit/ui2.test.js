@@ -23,51 +23,60 @@ test('tokens: the old names and v4 --k-* colours point at the Ocean tokens', () 
   for (const a of ['--bg:var(--kf-bg)', '--ink:var(--kf-label)', '--accent:var(--kf-accent)', '--k-bg:var(--kf-bg)', '--k-ink:var(--kf-label)', '--k-primary:var(--kf-accent)']) assert.ok(css.includes(a), a);
   assert.ok(!/--k-bg:#0D0D12/.test(css), 'the old v4 dark colours are gone');
 });
-test('tokens: theme-color metas and the manifest use the new canvas colours', () => {
+test('tokens: theme-color metas and the manifest use the Monochrome ink (v5.0, one dark theme)', () => {
   const idx = read('index.html');
-  assert.match(idx, /theme-color" content="#F3F6FB" media="\(prefers-color-scheme: light\)"/);
-  assert.match(idx, /theme-color" content="#0D111B" media="\(prefers-color-scheme: dark\)"/);
-  assert.equal(JSON.parse(read('manifest.webmanifest')).theme_color, '#F3F6FB');
+  assert.match(idx, /theme-color" content="#08080A" media="\(prefers-color-scheme: light\)"/);
+  assert.match(idx, /theme-color" content="#08080A" media="\(prefers-color-scheme: dark\)"/);
+  const man = JSON.parse(read('manifest.webmanifest'));
+  assert.equal(man.theme_color, '#08080A');
+  assert.equal(man.background_color, '#08080A');
 });
 
 // ---------------- fonts (A2) ----------------
-test('fonts: Bricolage Grotesque and Figtree are loaded and Manrope is gone from the app', () => {
+test('fonts (v5.0): Plus Jakarta Sans is self-hosted; no page loads Google Fonts, and Manrope is gone', () => {
+  assert.ok(existsSync(new URL('fonts/plus-jakarta-sans-latin.woff2', SRC)) && existsSync(new URL('fonts/OFL.txt', SRC)), 'font file and its licence');
   for (const f of ['index.html', 'privacy.html', 'terms.html', 'guidelines.html']) {
     const s = read(f);
-    assert.ok(s.includes('family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;500;600;700'), f);
+    assert.ok(!/fonts\.googleapis\.com/.test(s), f + ' still loads Google Fonts');
     assert.ok(!/Manrope/.test(s), f + ' still names Manrope');
   }
+  for (const f of ['privacy.html', 'terms.html', 'guidelines.html']) assert.ok(read(f).includes("src:url(fonts/plus-jakarta-sans-latin.woff2)"), f);
+  assert.match(read('mono.css'), /@font-face\{font-family:'Plus Jakarta Sans';[^}]*src:url\(fonts\/plus-jakarta-sans-latin\.woff2\)/);
+  assert.match(read('_headers'), /font-src 'self'/);
   for (const f of ['style.css', 'app.js', 'ui4/p3r.js']) assert.ok(!/Manrope/.test(read(f)), f + ' still names Manrope');
   assert.match(css, /--font:var\(--kf-font-body\)/);
 });
 
 // ---------------- art helpers (A4) ----------------
-test('i3d: every listed icon has a file, and every file is listed', () => {
-  const files = readdirSync(new URL('assets/3d/', SRC)).filter(f => f.endsWith('.webp')).map(f => f.slice(0, -5)).sort();
-  assert.deepEqual([...A.I3D_NAMES].sort(), files);
-  assert.equal(files.length, 54);
+test('i3d (v5.0): every listed name maps to a real line icon, and the 3D image files are gone', async () => {
+  const I = await import('../../src/ui4/icons.js');
+  assert.equal(A.I3D_NAMES.length, 54);
+  for (const n of A.I3D_NAMES) assert.ok(I.ICON_NAMES.includes(A.I3D_LINE[n]), n + ' -> ' + A.I3D_LINE[n]);
+  assert.ok(!existsSync(new URL('assets/3d/', SRC)) && !existsSync(new URL('assets/kinni/', SRC)));
 });
-test('i3d: decorative by default, labelled when given alt text, escaped, sized and lazy', () => {
+test('i3d: decorative by default, labelled when given alt text, escaped and sized', () => {
   const d = A.i3d('fire', 32);
-  assert.match(d, /src="assets\/3d\/fire\.webp" width="32" height="32" alt="" aria-hidden="true" loading="lazy"/);
+  assert.match(d, /^<svg class="i3d" width="32" height="32" viewBox="0 0 24 24"[^>]*aria-hidden="true"/);
   const l = A.i3d('trophy', 24, 'New "best" <PR>');
-  assert.ok(l.includes('alt="New &quot;best&quot; &lt;PR&gt;"'));
-  assert.ok(!l.includes('aria-hidden'));
+  assert.ok(l.startsWith('<span class="i3d-l" role="img" aria-label="New &quot;best&quot; &lt;PR&gt;">'));
   assert.equal(A.i3d('nope'), '');
   assert.equal(A.i3d('../fire'), '');
 });
-test('kinni: six poses, each on its own tint, file present; unknown poses render nothing', () => {
-  assert.deepEqual(A.KINNI_POSES, { wave: 'lavender', fuel: 'peach', celebrate: 'mint', rest: 'sky', curious: 'butter', nudge: 'rose' });
-  for (const p of Object.keys(A.KINNI_POSES)) assert.ok(existsSync(new URL(`assets/kinni/kinni-${p}.webp`, SRC)), p);
+test('kinni (v5.0): six poses, each a line icon in a round well (64 px, never over 88); unknown poses render nothing', async () => {
+  const I = await import('../../src/ui4/icons.js');
+  assert.deepEqual(Object.keys(A.KINNI_POSES), ['wave', 'fuel', 'celebrate', 'rest', 'curious', 'nudge']);
+  for (const p of Object.keys(A.KINNI_POSES)) assert.ok(I.ICON_NAMES.includes(A.KINNI_ICON[p]), p);
+  assert.match(A.kinni('wave'), /class="kinni kf-glyph" style="--kinni-size:64px;width:64px;height:64px" aria-hidden="true"><svg width="28"/);
   const k = A.kinni('celebrate', { size: 120 });
-  assert.match(k, /class="kinni kinni--mint" style="--kinni-size:120px"/);
-  assert.match(k, /src="assets\/kinni\/kinni-celebrate\.webp" width="102" height="102" alt="" aria-hidden="true"/);
+  assert.match(k, /--kinni-size:88px/);
+  assert.ok(k.includes(I.icon('trophy', 39)));
   assert.equal(A.kinni('angry'), '');
 });
-test('art: the service worker caches the helper and the above-the-fold art', () => {
+test('art: the service worker caches the helpers, the Monochrome layer and the font, and no longer the 3D art', () => {
   const sw = read('sw.js');
-  assert.ok(sw.includes("'ui4/art.js'"));
-  for (const f of ['assets/kinni/kinni-wave.webp', 'assets/3d/fire.webp']) assert.ok(sw.includes(`'${f}'`), f);
+  for (const f of ["'ui4/art.js'", "'ui4/brand.js'", "'fonts/plus-jakarta-sans-latin.woff2'"]) assert.ok(sw.includes(f), f);
+  assert.match(sw, /'mono\.css\?v=[\d.]+'/);
+  assert.ok(!/assets\/(3d|kinni)\//.test(sw), 'no retired art');
 });
 
 // ---------------- hard-coded colours (A5) ----------------
@@ -172,10 +181,13 @@ test('zoom off (ADR 0003): viewport blocks zoom, iPhone pinch is cancelled excep
   assert.match(cssNC, /html\{touch-action:pan-y\}/);
 });
 
-test('profile: the empty "Your achievements live here" card only shows when you have no achievements and no posts', () => {
+test('profile (v5.0 Figma 10.1): wins saved without posting still show, as private tiles at the end of the one grid', async () => {
   const app = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
-  assert.match(app, /showAch=wins\.length>0\|\|!posts;/);
-  assert.match(app, /\$\{!showAch\?'':wins\.length\?/);
+  assert.match(app, /priv=\(S\.wins\|\|\[\]\)\.filter\(w=>!myEv\['win-'\+w\.id\]\)/);
+  const P = await import('../../src/ui4/p2.js');
+  const h = P.myPostsHTML([], [], 'me', [{ val: '100 kg', sub: 'Only you', label: 'Deadlift 100 kg' }]);
+  assert.ok(h.includes('<h2>1 post</h2>') && h.includes('aria-label="Private win, only you see it: Deadlift 100 kg"') && h.includes('<b>100 kg</b>'));
+  assert.ok(!h.includes('data-k2="post"'), 'a private win opens nothing');
 });
 
 test('profile: partner link and close friends live in Edit profile, not on the profile page', () => {
@@ -185,11 +197,14 @@ test('profile: partner link and close friends live in Edit profile, not on the p
   assert.match(app, /s\.type==='profile'\?`<h3 class="sechead k-edpeople">People<\/h3>\$\{P6\.coupleCard\(\)\}\$\{P2\.closeRow\(\)\}`/);
 });
 
-test('crew: Close friends, My code, Invite link and Blocked people sit behind the ⋯ menu, not on the page', () => {
+test('crew (v5.0 Figma 6.1/6.2): the Crew page stays clean; My code and Invite link live on Add friends, Close friends on the story audience, Blocked in Settings', () => {
   const p4 = readFileSync(new URL('../../src/ui4/p4.js', import.meta.url), 'utf8');
   const body = p4.slice(p4.indexOf('function crewBody()'), p4.indexOf('// Crew ⋯ menu'));
   assert.ok(!/Blocked people|'mycode'|'Invite link'|closeopen/.test(body));
-  assert.match(body, /act\('crewmore'\)[^>]*aria-label="More crew options"/);
-  const menu = p4.slice(p4.indexOf('REG.sheets.crewmore'), p4.indexOf('REG.clicks.crewclose'));
-  for (const w of ['Close friends', 'My code', 'Invite link', 'Blocked people']) assert.ok(menu.includes(w), w);
+  const add = p4.slice(p4.indexOf('REG.views.add = '), p4.indexOf('REG.views.add.after'));
+  assert.ok(add.includes("'My code'") && add.includes("'mycode'") && add.includes("'Invite link'") && add.includes("'invites'"));
+  const feed = readFileSync(new URL('../../src/ui4/feed.js', import.meta.url), 'utf8');
+  assert.ok(feed.includes('data-k2="closeopen">Edit Close friends'));
+  const set = readFileSync(new URL('../../src/ui4/settings.js', import.meta.url), 'utf8');
+  assert.ok(set.includes("'Blocked people'") && set.includes('data-sheet="blocked"'));
 });

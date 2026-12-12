@@ -112,9 +112,11 @@ REG.clicks.kcall = () => { ks.all = true; redraw(); };
 REG.clicks.kcscope = b => { ks.scope = b.dataset.v; redraw(); };
 REG.clicks.kckind = b => { ks.kind = ks.kind === b.dataset.v ? '' : b.dataset.v; redraw(); };
 // Your communities, as a side-scrolling row of icons at the top of the tab.
-export function ringsHTML() {
-  const l = (S().kclubs || []).map(id => ks.byId[id]).filter(visible); if (!l.length) return '';
-  return `<section class="kl-sec" aria-labelledby="kcrings"><h2 id="kcrings" class="kl-h">Your communities</h2><div class="kc-rings">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<button type="button" class="kc-ringbtn kf-press" ${act('kcopen', { id: c.id })}><span class="kc-ring kf-tint--${a[1]}" aria-hidden="true">${i3d(a[0], 34)}</span><span>${esc(c.name)}</span></button>`; }).join('')}</div></section>`;
+// v5.0 (Figma 6.3): "Yours" with See all (your communities and events), square tiles under it.
+export function ringsHTML(nMine) {
+  const l = (S().kclubs || []).map(id => ks.byId[id]).filter(visible);
+  if (!l.length) return nMine ? `<section class="kl-sec" aria-labelledby="kcrings"><div class="kcr-sechead"><h2 id="kcrings">Yours</h2><button type="button" class="kcr-seeall" ${act('clseg', { v: 'mine' })}>See all ${nMine}</button></div></section>` : '';
+  return `<section class="kl-sec" aria-labelledby="kcrings"><div class="kcr-sechead"><h2 id="kcrings">Yours</h2><button type="button" class="kcr-seeall" ${act('clseg', { v: 'mine' })}>See all</button></div><div class="kc-rings">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<button type="button" class="kc-ringbtn kf-press" ${act('kcopen', { id: c.id })}><span class="kc-ring kf-tint--${a[1]}" aria-hidden="true">${i3d(a[0], 34)}</span><span>${esc(c.name)}</span></button>`; }).join('')}</div></section>`;
 }
 
 // ---------------- the club page (spec 29) ----------------
@@ -134,7 +136,8 @@ REG.views.kclub = t => {
   if (!c || !visible(c)) return page('Community', empty('users', 'This community isn’t available', t.fail ? 'Check your connection and try again.' : 'It may have closed, or be hidden because you blocked the owner.', `<div class="k4-stack">${ghost('Back', 'back')}</div>`));
   const s = stateOf(c), k = K.kindOf(c.kind), own = s === 'owner', isIn = inside(c), det = ks.det[c.id], now = Date.now(), up = KC.upcoming(c, now);
   const role = CO.roleOf(c), mod = KC.isMod(role), tag = own ? 'Yours' : isIn ? KC.roleLabel(role) || 'Member' : '';
-  const hero = `<div class="k-block ${kindBlock(c)} k5-hero"><span class="k5-herotop"><span class="k5-kind k5-kind--big" aria-hidden="true">${icon(k[2], 30)}</span>${tag ? `<span class="k-tag k5-herotag">${esc(tag)}</span>` : ''}</span><h2 class="k5-title">${esc(c.name)}</h2><span>${esc(k[1])} · ${esc(areaOf(c))} · ${c.n} ${c.n === 1 ? 'member' : 'members'}</span></div>`;
+  // v5.0 Monochrome (Figma 7.1 / 7.2): a full-width picture band, a big title, then kind · area · members.
+  const hero = `<div class="kf-chero" aria-hidden="true">${icon(k[2], 56)}</div><div class="kf-chead"><h2 class="kf-ctitle">${esc(c.name)}</h2><p class="kf-csub">${esc(k[1])} · ${esc(areaOf(c))} · ${c.n.toLocaleString('en-IN')} ${c.n === 1 ? 'member' : 'members'}${tag && !isIn ? ' · ' + esc(tag) : ''}</p></div>`;
   const about = c.about ? `<p class="kc-about">${esc(c.about)}</p>` : '';
   const modeLine = { open: 'Anyone can join', ask: 'The owner approves each person', invite: 'Invite only' }[c.mode];
   const facts = `<div class="k-list">
@@ -151,8 +154,9 @@ REG.views.kclub = t => {
   const safe = !isIn ? `<button type="button" class="k-row is-link k5-safe" ${act('clsafe', { id: '' })}>${icon('shield', 22)}<span class="k-row-main">Meet in public places, tell a friend<small>Read the safety tips before you go</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>` : '';
   const rules = CO.rulesHTML(c), head = { right: ibtn('more', 'More options', 'kcmore', { id: c.id }), cls: 'k5-page' };
   if (isIn) { // v4.6.0: a community you are in opens on its feed
-    const tab = t.tab || 'feed', seg = `<div class="k-seg" role="tablist" aria-label="Community">${[['feed', 'Feed'], ['events', 'Events'], ['about', 'About']].map(x => `<button type="button" role="tab" aria-selected="${tab === x[0]}" ${act('kctab', { v: x[0] })}>${x[1]}</button>`).join('')}</div>`;
-    const quick = `<div class="k4-actions kc-quick">${btn('Chat', 'kcchat', { icon: 'chat', d: { id: c.id }, cls: 'k-btn--primary k-btn--small', auto: true })}${small('Members', 'kcmembers', { icon: 'users', d: { id: c.id } })}${own ? small('Settings', 'kcset', { icon: 'settings', d: { id: c.id } }) : ''}${mod && !own ? small('New event', 'kcevent', { icon: 'plus', d: { id: c.id }, dis: !online() }) : ''}</div>`;
+    const tab = t.tab || 'feed', seg = `<div class="k-seg" role="tablist" aria-label="Community">${[['feed', 'Feed'], ['events', up.length ? 'Events · ' + up.length : 'Events'], ['about', 'About']].map(x => `<button type="button" role="tab" aria-selected="${tab === x[0]}" ${act('kctab', { v: x[0] })}>${x[1]}</button>`).join('')}</div>`;
+    const pill = (ic, l, k, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(k, { id: c.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
+    const quick = `<div class="kf-profact kf-cact">${pill('check', own ? 'Yours' : 'Joined', 'kcmore', 'kf-pill--soft')}${pill('chat', 'Chat', 'kcchat', 'kf-btn-text')}${pill('users', 'Members', 'kcmembers', 'kf-btn-text')}</div><div class="k4-actions kc-quick">${own ? small('Settings', 'kcset', { icon: 'settings', d: { id: c.id } }) : ''}${mod && !own ? small('New event', 'kcevent', { icon: 'plus', d: { id: c.id }, dis: !online() }) : ''}</div>`;
     const body = tab === 'feed' ? CO.feedHTML(c) : tab === 'events' ? evs : `${about}${rules}${spot}${facts}${ownerBar}${inner}`;
     const waiting = own && asks && tab !== 'about' ? banner('', 'users', `<b>${asks} ${asks === 1 ? 'person wants' : 'people want'}</b> to join.`, small('See requests', 'kcreqs', { d: { id: c.id } })) : '';
     return page(c.name, `${hero}${waiting}${quick}${seg}${body}`, head);

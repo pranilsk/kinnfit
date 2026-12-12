@@ -203,14 +203,16 @@ export function homeHTML(){
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
   let body='';
   const seg=F.kinSegHTML(k.seg||'crew');
-  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${seg}${REG.commRow?REG.commRow():''}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
+  // v5.0 Monochrome (Figma 3.2): Discover keeps the stories row above the Crew / Discover switch.
+  const bar=F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n)=>A.av(id,n,58)});
+  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${bar}${seg}${REG.commRow?REG.commRow():''}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
   if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')});
   else if(k.feedErr) body=F.feedErrorHTML();
   else {
     if(k.feedPart) body+=F.feedErrorHTML('Couldn’t load your crew’s posts.');
     if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML();
     else {
-      const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago};
+      const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];}};
       body+=`<div class="k-feed">${shown.slice(0,k.more).map(e=>F.feedCardHTML(vm(e),ctx)).join('')}</div>`;
       body+=shown.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
     }
@@ -221,7 +223,7 @@ export function homeHTML(){
   const off=!online()?A.offlineBanner()+F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
   // v4.2 (owner): no greeting or title on Kin; just the bell and your profile, top right.
   return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off}
-    ${F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n,big)=>A.av(id,n,big?58:58)})}
+    ${bar}
     ${seg}${recap}${body}${A.extraBanners()}</div>`;
 }
 export const closeRow=()=>F.closeRowHTML();
@@ -289,7 +291,7 @@ function detailHTML(s,sheetOnly){
   if(!ev||s.gone||(ev.hide===true&&s.uid!==U().uid)) return F.postGoneHTML(); // v4.5.0: hidden after reports
   const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
   const mine=s.uid===U().uid;
-  return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,44),when:ago,owner:mine,
+  return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];},owner:mine,
     cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft});
 }
 export async function postComment(form){
@@ -442,18 +444,22 @@ export function winEvent(w,o){
 // v4.2 (owner): something shared from the story camera is a 24-hour story; anything else is a post that stays.
 export const asStory=(ev,story)=>story?Object.assign({},ev,{kind:'story'}):ev;
 // Profile: your posts (never stories), newest first, minus ones already in the Achievements grid. Tap opens the post.
-export function myPostsHTML(evs,skipIds,me){
+// priv: wins you saved without posting ({val,sub,label}); they sit at the end of the grid with a lock and open nothing.
+export function myPostsHTML(evs,skipIds,me,priv){
   const skip=new Set(skipIds||[]);
   const list=(evs||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak'&&!skip.has(e.id)).sort((a,b)=>(b.at||0)-(a.at||0));
-  if(!list.length) return '';
-
-  return `<h2 class="sechead k-ptitle">Posts</h2>${postGridHTML(list,me,'your post')}`;
+  const pv=priv||[], n=list.length+pv.length;
+  if(!n) return '';
+  const pt=pv.map(w=>`<div class="k-ptile is-stat is-private" role="img" aria-label="${esc('Private win, only you see it: '+w.label)}"><span class="k-ptile-lock" aria-hidden="true">${icon('lock',14)}</span><span class="k-ptile-stat" aria-hidden="true">${icon('trophy',18)}<b>${esc(w.val)}</b><small>${esc(w.sub)}</small></span></div>`).join('');
+  return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>${postGridHTML(list,me,'your post',pt)}`;
 }
 // A 3-column grid of post tiles; each opens the post. who: words for the label ("your post", "Asha's post").
-export function postGridHTML(list,uid,who){
+export function postGridHTML(list,uid,who,tail){
   const tile=e=>{const pic=typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/';
-    return `<button type="button" class="k-ptile${pic?' has-pic':''}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:`<span>${esc(String(e.text||'').slice(0,60))}</span>`}</button>`;};
-  return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}</div>`;
+    const f=pic?null:F.tileFacts(e);
+    const inner=pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:f?`<span class="k-ptile-stat">${icon(f.icon,18)}<b>${esc(f.val)}</b><small>${esc(f.sub)}</small></span>`:`<span class="k-ptile-text">“${esc(String(e.text||'').trim().slice(0,80))}”</span>`;
+    return `<button type="button" class="k-ptile kf-press${pic?' has-pic':f?' is-stat':' is-text'}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${inner}</button>`;};
+  return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}${tail||''}</div>`;
 }
 
 // ---------------- someone else's profile: their posts (v4.2) ----------------
@@ -490,7 +496,8 @@ export function profilePostsHTML(uid,pub,friend){
   if(!c||(c.state==='loading'&&!c.list.length)) return head+`<div class="k-pgrid is-loading" role="status" aria-label="Loading posts">${'<span class="k-ptile k-ptile--skel"></span>'.repeat(3)}</div>`;
   if(c.state==='error'&&!c.list.length) return head+`<p class="k-help" role="status">Couldn’t load ${first}’s posts. Check your connection and open the profile again.</p>`;
   if(!c.list.length) return head+`<p class="k-help k-pempty">${first} hasn’t posted yet.</p>`;
-  return head+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
+  const shown=c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)), n=shown.length;
+  return `<div class="k-ptitle kf-gridhead"><h2>${n} ${n===1?'post':'posts'}</h2><span>Photo or text · newest first</span></div>`+postGridHTML(c.list.filter(e=>e.hide!==true&&!flagged().has(`public/${uid}/events/${e.id}`)),uid,first+'’s post'); // v4.5.0: not posts hidden after reports
 }
 export function photoEvent(note,photo,aud){ return {kind:'win',text:(note||'Shared a moment 📸').slice(0,116),photo,aud:F.AUD[aud]?aud:'crew'}; }
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
@@ -669,7 +676,7 @@ export async function click(name,b,e){
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
     case 'audpick': { if(b.getAttribute('aria-disabled')==='true'){A.toast('Add friends to your Close friends list first.');return;} if(sh&&sh.type==='achieve'){A.readWinForm();sh.aud=d.v;A.renderLayer();return;} if(sh&&sh.type==='k2aud'){sh.aud=d.v;A.renderLayer();} return; }
     case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); if(ev) ev.aud=sh.aud; if(sh.uid===U().uid){ if(sh.aud==='crew'&&ev) await publishDiscover(sh.id,ev); else if(sh.aud!=='crew'){ await unpublishDiscover(sh.id); unpublishCity(sh.id); } } /* v4.5.0: the Discover copy follows the audience */ rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
-    case 'kinseg': k.seg=d.v==='discover'?'discover':'crew'; if(k.seg==='discover') loadCity(false); A.render(); A.announce&&A.announce(k.seg==='discover'?'Discover':'My crew'); return;
+    case 'kinseg': k.seg=d.v==='discover'?'discover':'crew'; if(k.seg==='discover') loadCity(false); A.render(); A.announce&&A.announce(k.seg==='discover'?'Discover':'Crew'); return;
     case 'pubcity': { if(sh&&sh.type==='achieve'){A.readWinForm();sh.pubCity=!sh.pubCity;A.renderLayer();} return; }
     case 'cityretry': loadCity(true); A.render(); return;
     case 'dretry': loadDiscover(true); A.render(); return;
@@ -695,6 +702,7 @@ export async function click(name,b,e){
     case 'nudgesend': nudgeSend(); return;
     // comments
     case 'cmtmore': k.cOpen=k.cOpen===d.cid?null:d.cid; A.renderLayer(); return;
+    case 'cmtreply': { const i=document.getElementById('k2cin'); if(i){ const at=d.name?d.name+' ':''; if(!i.value.startsWith(at)) i.value=at+i.value; i.focus(); i.setSelectionRange(i.value.length,i.value.length);} return; }
     case 'cmtshow': k.cShow.add(d.cid); A.renderLayer(); return;
     case 'cmthide': k.cHide.add(d.cid); k.cShow.delete(d.cid); k.cOpen=null; A.renderLayer(); A.toast('Comment hidden.'); return;
     case 'cmtdel': if(onPost(sh)) deleteComment(sh.uid,sh.id,d.cid); return;
@@ -834,7 +842,10 @@ export { setClose, mute as muteFriend, unmute as unmuteFriend, isMuted };
 // Profile counts (v4.2): posts on the wall (not stories or streak notes) and crew members you haven't blocked.
 export const myPostCount=evs=>(evs||[]).filter(e=>e&&e.id&&!isStory(e)&&e.kind!=='streak').length;
 export const crewCount=(friends,blocked)=>(friends||[]).filter(id=>!(blocked||[]).includes(id)).length;
-export function profileStatsHTML(posts,crew){
+export function profileStatsHTML(posts,crew,streak,level){
   const one=(n,w)=>`<span class="k-pstat"><b class="num">${n}</b> ${w}${n===1?'':'s'}</span>`;
-  return `<div class="k-pstats">${one(posts,'post')}${one(crew,'crew member')}</div>`;
+  if(streak==null) return `<div class="k-pstats">${one(posts,'post')}${one(crew,'crew member')}</div>`;
+  // v5.0 (Figma 10.1): four numbers over small words: posts, crew, day streak, level.
+  const col=(v,w)=>`<span class="kf-pnum"><b class="num">${esc(String(v))}</b><small>${w}</small></span>`;
+  return `<div class="kf-pnums">${col(posts,posts===1?'post':'posts')}${col(crew,'crew')}${col(streak,'day streak')}${col('Lv '+(level||0),'level')}</div>`;
 }

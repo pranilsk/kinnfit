@@ -18,12 +18,13 @@ const fmt12 = t => { const h = +t.slice(0, 2), m = t.slice(3); return ((h + 11) 
 const fmtTime = t => { const [h, m] = t.split(':').map(Number); return ((h + 11) % 12 + 1) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
 const senderName = n => { if (String(n.kind || '').startsWith('report')) return 'KinnFit'; const p = SO().pubs[n.from]; return (p && p.name) || n.fromName || 'Someone'; };
 const kindIcon = n => { const k = String(n.kind || ''); return k.startsWith('club_') || k === 'hudinvite' ? 'map-pin' : k.startsWith('chal_') ? 'trophy' : k.startsWith('partner') ? 'heart' : k.startsWith('report') ? 'shield' : k.startsWith('plan') || k === 'group_invite' ? 'calendar' : ''; };
+export const isToday = ms => { if (!ms) return false; const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') === today(); };
 const when = ms => { if (!ms) return ''; const d = new Date(ms), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return k === today() ? d.toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit'}) : short(k); };
 
 // ---------------- the inbox (F11-01) ----------------
 function needsYou() {
   const so = SO(), items = [], now = Date.now();
-  so.reqIn.forEach(r => items.push(`<div class="k-row k-row--static k6-need">${face(r.from, 40, r.fromName)}<span class="k-row-main">${esc(r.fromName || 'Someone')}<small>Wants to be friends${so.pubs[r.from] && so.pubs[r.from].username ? ' · @' + esc(so.pubs[r.from].username) : ''}</small></span><span class="k6-needbtns"><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="accept" data-uid="${esc(r.from)}">Accept</button><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="decline" data-uid="${esc(r.from)}">Decline</button></span></div>`));
+  so.reqIn.forEach(r => items.push(`<div class="k-row k-row--static k6-need">${face(r.from, 40, r.fromName)}<span class="k-row-main">${esc(r.fromName || 'Someone')}<small>Wants to be friends${so.pubs[r.from] && so.pubs[r.from].username ? ' · @' + esc(so.pubs[r.from].username) : ''}</small></span><span class="kcr-reqbtns"><button type="button" class="kf-btn-text kf-press" data-act="decline" data-uid="${esc(r.from)}" aria-label="Decline ${esc(r.fromName || 'request')}">Decline</button><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="accept" data-uid="${esc(r.from)}" aria-label="Accept ${esc(r.fromName || 'request')}">Accept</button></span></div>`));
   if (so.partnerReq) items.push(`<div class="k-row k-row--static k6-need">${icon('heart', 24)}<span class="k-row-main">${esc(first(A().personName(so.partnerReq.from)))} wants to link as your partner<small>You choose what you share.</small></span><span class="k6-needbtns">${small('Review', 'cpin', {auto: true})}</span></div>`);
   (st.ginv || []).slice(0, 5).forEach(g => items.push(`<div class="k-row k-row--static k6-need">${icon('users', 24)}<span class="k-row-main">${esc(g.byName || 'Someone')} invited you to ${esc(g.gname || 'a group')}<small>Group invite</small></span><span class="k6-needbtns">${small('Review', 'algroups')}</span></div>`));
   CH.invitesFor(ps.inv, me(), now).forEach(c => items.push(`<div class="k-row k-row--static k6-need">${icon('trophy', 24)}<span class="k-row-main">${esc(c.title)}<small>${esc(first(A().personName(c.invby && c.invby[me()] || c.by)))} invited you · ${esc(CH.metricOf(c).label)}, ${c.target} ${esc(CH.metricOf(c).unit)}</small></span><span class="k6-needbtns">${btn('Accept', 'chaccept', {cls: 'k-btn--primary k-btn--small', auto: true, d: {id: c.id}, dis: !online() || ps.busy === 'acc' + c.id})}${small('Decline', 'chdecline', {d: {id: c.id}, dis: !online()})}</span></div>`));
@@ -47,22 +48,31 @@ export function alertsPage() {
   const so = SO(), seen = S().notifSeenAt || 0, list = X.notifs(), sec = AL.sections(list, {seenAt: seen, blocked: S().blocked || []}), needs = needsYou();
   const info = A().pushInfo(), nothing = !needs.length && !sec.forYou.length && !sec.updates.length;
   // v2 reskin (C5, spec 25): Inbox, Large Title with a Mark all read link. Same actions (almarkall, alsettings).
-  const head = `${backBtn()}<header class="kf-tabhead kf-inboxhead" data-page="profile"><div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">Inbox</h1></div><div class="kf-tabhead-act"><button type="button" class="kf-link" ${act('almarkall')}>Mark all read</button>${ibtn('settings', 'Notification settings', 'alsettings')}</div></header>`;
+  // v5.0 Monochrome (Figma 4.3): back, Inbox centred, Mark read; chips All / Requests · N / Mentions; Requests, Today, Earlier.
+  const t = TABS[A().view.alertsFrom] ? A().view.alertsFrom : 'home', fl = ps.alf || 'all';
+  const head = `<header class="kf-tabhead kf-profhead kf-inboxhead" data-page="profile"><button type="button" class="kf-iconbtn kf-press" data-act="tab" data-tab="${t}" aria-label="Back to ${TABS[t]}">${icon('back', 24)}</button><h1 class="kf-profhandle" tabindex="-1">Inbox</h1><button type="button" class="kf-link kf-markread" ${act('almarkall')}>Mark read</button></header>
+    <div class="k-chips kch-chips kf-inboxchips" role="group" aria-label="Show">${[['all', 'All'], ['req', 'Requests' + (needs.length ? ' · ' + needs.length : '')], ['men', 'Mentions']].map(c => `<button type="button" class="k-chip kf-press" ${act('alfilter', { v: c[0] })} aria-pressed="${fl === c[0]}">${esc(c[1])}</button>`).join('')}</div>`;
   let body = offlineNote();
   if (info.state === 'off' && !ls.get('kinn-alpush-dismiss')) body += banner('', 'bell', 'Phone notifications are off. Turn them on to hear about messages and plans.', `<button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="push">Turn on</button>${small('Not now', 'alpushno')}`);
   else if (info.state === 'install' && !ls.get('kinn-alpush-dismiss')) body += banner('', 'bell', 'On iPhone, add KinnFit to your Home Screen to get phone notifications.', `<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="sheet" data-sheet="install">Show me</button>${small('Not now', 'alpushno')}`);
   try { body += A().bdayCard() || ''; } catch (e) { /* optional */ }
   // v2 grouped Inbox (D6, spec 25/25b/44): Requests (pinned, actionable), For you, Updates. Unread rows keep the dot and get a tint.
   const sect = (label, n, inner) => `<h2 class="k-group-title kf-inboxsec">${esc(label)}${n ? ` <span class="kf-inboxsec-n">${n}</span>` : ''}</h2>${inner}`;
-  if (needs.length) body += sect('Requests', needs.length, `<div class="k-list">${needs.join('')}</div>`);
-  if (sec.forYou.length) body += sect('For you', 0, `<div class="k-list k6-allist">${sec.forYou.map(n => row(n, seen)).join('')}</div>`);
-  if (sec.updates.length) body += sect('Updates', 0, `<div class="k-list k6-allist">${sec.updates.map(n => row(n, seen)).join('')}</div>`);
+  if (needs.length && fl !== 'men') body += sect('Requests', 0, `<div class="kcr-list">${needs.join('')}</div>`);
+  if (fl !== 'req') {
+    const all = (fl === 'men' ? sec.forYou : sec.forYou.concat(sec.updates)).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+    const tday = all.filter(n => isToday(n.at)), older = all.filter(n => !isToday(n.at));
+    if (tday.length) body += sect('Today', 0, `<div class="kcr-list k6-allist">${tday.map(n => row(n, seen)).join('')}</div>`);
+    if (older.length) body += sect('Earlier', 0, `<div class="kcr-list k6-allist">${older.map(n => row(n, seen)).join('')}</div>`);
+    if (fl === 'men' && !all.length) body += '<p class="k-help" role="status">No mentions or comments yet.</p>';
+  } else if (!needs.length) body += '<p class="k-help" role="status">No requests waiting.</p>';
   if (!nothing && list.length >= 60) body += `<div class="k4-stack">${ghost('Show older alerts', 'almoreold')}</div>`;
   if (nothing) body += !so.friends.length ? empty('bell', 'Alerts show up here', 'When friends react, comment or invite you, you will see it here.', `<div class="k4-stack">${btn('Find friends', 'alfind', {icon: 'search'})}</div>`)
     : `<div class="kf-empty kf-caughtup" role="status">${K2.kfKinni({ pose: 'curious', size: 120, alt: '' })}<h2 class="t-title2">You’re all caught up</h2><p class="t-callout">No requests or new activity. We’ll let you know when your crew moves.</p><div class="k4-stack">${ghost('Notification settings', 'alsettings')}</div></div>`;
   else if (!sec.unread && !needs.length) body = body.replace('<h2 class="k-group-title kf-inboxsec">', `<p class="k-help k6-caught" role="status">${icon('check', 14)} You’re all caught up.</p><h2 class="k-group-title kf-inboxsec">`);
   return head + `<div class="k4-body">${body}</div>`;
 }
+REG.clicks.alfilter = b => { ps.alf = b.dataset.v; A().render(); };
 REG.clicks.alfind = () => { A().view.tab = 'friends'; A().render(); window.scrollTo(0, 0); };
 REG.clicks.alpushno = () => { ls.set('kinn-alpush-dismiss', '1'); A().render(); };
 REG.clicks.almoreold = () => A().moreNotifs();
