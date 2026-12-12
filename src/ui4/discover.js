@@ -71,8 +71,27 @@ function personCardHTML(uid, name, sub, o) {
 }
 const cardRow = (cls, title, items) => `<section class="kf-psugg ${cls}" aria-label="${title}"><div class="kcr-sechead"><h2>${title}</h2></div><ul class="kf-scards" role="list">${items}</ul></section>`;
 // One row (owner): friends of friends first, then public accounts (o.people). × hides a person for good.
-export function suggestRowHTML(list, o) {
-  const more = (o.people || []).filter(p => !list.some(s => s.uid === p.uid));
+// v5.0.3 (owner): at most 6 people a session, a new mix each time the app opens (o.seed); friends of friends first.
+export const SUGGEST_MAX = 6;
+export function shuffled(list, seed) {
+  const out = [...(list || [])]; let x = (seed >>> 0) || 1; const rnd = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+export function suggestRowHTML(all, o) {
+  const max = o.max || SUGGEST_MAX;
+  let list = shuffled(all, o.seed).slice(0, max);
+  let more = (o.people || []).filter(p => !list.some(s => s.uid === p.uid)).slice(0, Math.max(0, max - list.length));
+  // o.session ({ids: []}) holds who this session has shown. Once 6 were shown, no one new comes in: × does not refill
+  // the row, and when all 6 are gone the row goes away until the app opens again.
+  if (o.session) {
+    const ids = o.session.ids, prev = o.session.prev || [];
+    let cand = shuffled(all, o.seed).map(s => s.uid).concat((o.people || []).map(p => p.uid));
+    // Yesterday's people (session.prev) come last, so each day brings different accounts when there are enough.
+    cand = cand.filter(u => !prev.includes(u)).concat(cand.filter(u => prev.includes(u)));
+    cand.forEach(u => { if (ids.length < max && !ids.includes(u)) ids.push(u); });
+    list = all.filter(s => ids.includes(s.uid)); more = (o.people || []).filter(p => ids.includes(p.uid) && !list.some(s => s.uid === p.uid));
+  }
   if (!list.length && !more.length) return '';
   return cardRow('', 'People you may know', list.map(s => { const p = o.cards[s.uid] || {}; return personCardHTML(s.uid, p.name || 'KinnFit member', mutualText(s.via, o.pubs), o); }).join('')
     + more.map(p => personCardHTML(p.uid, p.name, p.city || 'On KinnFit', o)).join(''));

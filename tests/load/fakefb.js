@@ -49,11 +49,13 @@ function seed() {
       const at = now0 - (e * 3 + (i % 5)) * 3600e3 * 6, rx = {}; for (let r = 0; r < (e % 7) * 4; r++) rx[uid(1 + ((i + r) % N_FRIENDS))] = pick(['🔥', '👏', '💪', '❤️']);
       const ev = {kind: pick(kinds), text: pick(['New 5k PR', 'Leg day done', 'Hit my protein goal', '10,000 steps', 'Morning run by the lake', 'Deadlift 140 kg']) + ' #' + e, aud: 'crew', at, reactions: rx, nc: e % 4};
       if (e % 4 === 0 && PHOTO) ev.photo = PHOTO;
-      if (e === 0 && i % 6 === 0) { ev.kind = 'story'; ev.at = now0 - (i % 20) * 3600e3; }
+      if (e === 0 && (i % 6 === 0 || i === 1)) { ev.kind = 'story'; ev.at = now0 - (i % 20) * 3600e3; }
       put(`public/${f}/events/e${e}`, ev);
       for (let c = 0; c < ev.nc; c++) put(`public/${f}/events/e${e}/comments/c${c}`, {from: friends[(i + c + 1) % friends.length], name: nameOf(i + c + 1), text: 'Nice one! 💪 ' + c, at: at + c * 6e4});
     }
   });
+  // v5.0.3: always seed your own story and one unseen friend story, so the preview shows both story rings (a cropped ring once shipped unseen).
+  put(`public/${ME}/events/mystory`, {kind: 'story', text: 'My story', aud: 'crew', at: now0 - 2 * 3600e3, reactions: {}, nc: 0, ...(PHOTO ? {photo: PHOTO} : {})});
   for (let e = 0; e < 60; e++) put(`public/${ME}/events/m${e}`, {kind: pick(kinds), text: 'My post ' + e, aud: 'crew', at: now0 - e * DAY / 2, reactions: {}, nc: 0, ...(e % 5 === 0 && PHOTO ? {photo: PHOTO} : {})});
   put('public/' + ME, {name: 'Load Tester', code: 'LOADTEST', username: 'loadtester', lastActive: dayKey(now0), streak: 12, weekMin: 240, private: false});
   for (let d = 0; d < 2000; d++) { const a = N_FRIENDS + 1 + Math.floor(rnd() * (N_USERS - N_FRIENDS - 1)); put(`discover/${uid(a)}_d${d}`, {by: uid(a), name: nameOf(a), kind: pick(['win', 'run', 'workout', 'photo']), text: 'Discover post ' + d, at: now0 - d * 6e5, exp: now0 + 20 * DAY, hide: false, ...(d % 3 === 0 && PHOTO ? {photo: PHOTO} : {})}); }

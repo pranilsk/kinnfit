@@ -362,7 +362,7 @@ export function cityCardHTML(p,o){
 }
 export function cityFeedHTML(o){
   if(!o.city) return `<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('map-pin',32)}</span><h2>Pick your area first</h2><p>Discover shows posts people in your city chose to make public. Pick your area to see them.</p><button type="button" class="k-btn k-btn--primary" data-act="sheet" data-sheet="homearea">Pick your area</button></section>`;
-  const head=`<p class="k-help kc-cityhelp">${icon('eye',14)}<span>Posts people in <b>${esc(o.city)}</b> chose to share with the city. Only their first name and words, for 30 days.</span></p>`;
+  const head=''; // v5.0.3 (owner): no explainer line under Near you; the privacy note stays in Settings and the post menu
   if(o.offline&&!o.list.length) return head+`<section class="k-card k-quiet"><h2>Needs internet</h2><p>Connect to see Discover.</p></section>`;
   if(o.loading&&!o.list.length) return head+'<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
   if(o.err&&!o.list.length) return head+`<section class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>Couldn’t load Discover.</b><span>Try again.</span></span><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cityretry">Try again</button></section>`;

@@ -217,7 +217,8 @@ export function homeHTML(){
   const seg=F.kinSegHTML(k.seg||'crew');
   // v5.0 Monochrome (Figma 3.2): Discover keeps the stories row above the Crew / Discover switch.
   const bar=F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n)=>A.av(id,n,58)});
-  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${bar}${seg}${REG.commRow?REG.commRow():''}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
+  // v5.0.3 (owner): Discover is people and public posts only; communities live on Club.
+  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${bar}${seg}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
   if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')})+peopleHTML(8); // v5.0.2: new people see random public profiles to add
   else if(k.feedErr) body=F.feedErrorHTML();
   else {
@@ -623,15 +624,24 @@ export function peopleList(max){
 }
 export const peopleHTML=max=>DS.peopleRowHTML(peopleList(max),{face:(id,n)=>A.av(id,n,40),online:online()});
 // v5.0.1 (Figma 7.2): Add friends also shows People you may know.
-REG.pymk=()=>{ const so=SO(); return DS.suggestRowHTML(suggestions().slice(0,6),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
+// v5.0.3 (owner): at most 6 people a day, everywhere the row shows (Kin, Discover, Club Crew, Add friends). The day's 6 are
+// kept on this phone; × does not bring a new one, and a new 6 (in a new mix) comes the next day.
+const pymkKey=()=>'kinn-pymk-'+U().uid;
+function pymkDay(){ let st=null; try{ st=JSON.parse(A.ls.get(pymkKey())); }catch(e){ st=null; } if(!st||st.day!==today()||!Array.isArray(st.ids)) st={day:today(),ids:[],prev:st&&Array.isArray(st.ids)?st.ids:[]}; return st; }
+const daySeed=()=>{ let h=2166136261; for(const ch of today()+U().uid){ h=Math.imul(h^ch.charCodeAt(0),16777619); } return h>>>0; };
+function pymkRow(list,o){ const st=pymkDay(), n=st.ids.length, h=DS.suggestRowHTML(list,Object.assign({},o,{seed:daySeed(),session:st})); if(st.ids.length!==n) A.ls.set(pymkKey(),JSON.stringify(st)); return h; }
+REG.pymk=()=>{ const so=SO(); return pymkRow(suggestions(),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
 function discoverHTML(){
   loadDiscover(false);
   const me=U().uid, so=SO();
   const fl=flagged(); const list=DS.visible(DST.list.filter(p=>!fl.has('discover/'+p.id)),{me,blocked:S().blocked||[],hidden:discHidden(),denied:DST.denied,now:Date.now()});
   const cards=Object.assign({},DST.cards,so.pubs||{});
-  return DS.discoverHTML({list,suggest:suggestions().slice(0,12),people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
+  const st=pymkDay(), n=st.ids.length;
+  const h=DS.discoverHTML({list,suggest:suggestions(),seed:daySeed(),session:st,people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
     private:S().private!==false,face:(id,n)=>A.av(id,n,40),when:v=>ago(CT_ms(v)),
     isFriend:uid=>(so.friends||[]).includes(uid),pending:uid=>(so.reqOut||[]).some(r=>r.to===uid)});
+  if(st.ids.length!==n) A.ls.set(pymkKey(),JSON.stringify(st));
+  return h;
 }
 // The city section stays under Discover only when you picked an area and it has posts.
 function cityNearHTML(){ const city=CT.cityOf(S().homeArea); if(!city) return ''; loadCity(false); const rows=cityRows(); return rows.length?`<h2 class="k-group-title">Near you</h2>${cityHTML()}`:''; }
