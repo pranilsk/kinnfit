@@ -261,3 +261,12 @@ test('Workout start (5.5): × Workout +, templates with Start, "Or" rows keep ev
   assert.ok(w.includes("right: full ? '' : K.iconBtn('plus', 'New routine', 'w.newtpl')"));
   for (const k of ['w.startempty', 'w.repeat', 'w.warm', 'w.interval', 'w.restset', 'w.past', 'w.history']) assert.ok(w.includes(`'${k}')`), k);
 });
+
+test('Live run (5.3): status line, huge number, round Pause / Resume and hold-to-finish', () => {
+  const r = read('ui4/p3r.js'), css = read('mono.css');
+  assert.ok(r.includes("${paused ? 'Paused' : 'Live'} · <span id=\"k3gpschip\">"));
+  assert.ok(!r.includes('crew can see'), 'never claims the crew can watch the run live');
+  assert.ok(r.includes('class="kf-roundbtn kf-press" ${K.act(\'r.pause\')} aria-label="Pause"') && r.includes("K.act('r.resume2')} aria-label=\"Resume\""));
+  assert.ok(r.includes('id="k3finish" data-act="k3" data-k3="r.finish" aria-describedby="k3finhelp" aria-label="Finish"'));
+  assert.ok(css.includes('@media (prefers-reduced-motion:reduce){.kf-livedot{animation:none}}'));
+});
