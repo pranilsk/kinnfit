@@ -199,6 +199,9 @@ function pickImage(cb,opt){const i=document.createElement('input');i.type='file'
 // step with high-quality smoothing (sharp, no jagged edges), then saved at the best JPEG quality that fits the size limit;
 // only if even 0.6 does not fit does the picture get a little smaller. Profile photos and others keep the simple path.
 const PHOTO_HQ={max:1440,maxBytes:210000};
+// v5.0.1 (owner): a post photo is square and a story fills the phone screen (9:16). The middle of the picture is kept.
+const POST_RATIO=1, STORY_RATIO=9/16;
+function cropBox(w,h,ratio){if(!ratio)return {x:0,y:0,w,h};let cw=w,ch=Math.round(w/ratio);if(ch>h){ch=h;cw=Math.round(h*ratio);}return {x:Math.round((w-cw)/2),y:Math.round((h-ch)/2),w:cw,h:ch};}
 function bestFit(img,w,h,max,maxBytes){
   let sc=Math.min(1,max/Math.max(w,h));
   for(let round=0;round<5;round++){
@@ -215,7 +218,8 @@ function shrinkImage(file,opt){opt=opt||{};if(opt.hq){return new Promise((resolv
     if(!file||!/^image\//.test(file.type)){reject(new Error('Please pick an image.'));return;}
     const img=new Image(),url=URL.createObjectURL(file);
     img.onload=()=>{URL.revokeObjectURL(url);try{const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h){reject(new Error('Couldn’t read that image.'));return;}
-      const d=bestFit(img,w,h,PHOTO_HQ.max,PHOTO_HQ.maxBytes); if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
+      let src=img,sw=w,sh=h; if(opt.ratio){const b=cropBox(w,h,opt.ratio);const c=document.createElement('canvas');c.width=b.w;c.height=b.h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,b.x,b.y,b.w,b.h,0,0,b.w,b.h);src=c;sw=b.w;sh=b.h;}
+      const d=bestFit(src,sw,sh,PHOTO_HQ.max,PHOTO_HQ.maxBytes); if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
     img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Couldn’t read that image.'));};
     img.src=url;});}
   const square=!!opt.square,max=opt.max||256,maxBytes=opt.maxBytes||0;let q=opt.quality||0.72;
@@ -1827,7 +1831,7 @@ function achieveSheet(s){
 // v4.0.0-alpha.3: the camera and photos never open by themselves; the person taps Camera or Gallery.
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
 // v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
-function openStoryCam(){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{hq:true}).then(d=>{view.sheet={type:'achieve',photo:d,story:true};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'))}); }
+function openStoryCam(){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{hq:true,ratio:STORY_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story:true};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'))}); }
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
   ['dist','time','kg','reps','title','note'].forEach(k=>{const v=g('w'+k);if(v!==undefined)s[k]=v;});
@@ -2438,7 +2442,7 @@ async function onActClick(e){
   if(a==='winachon'){readWinForm();view.sheet.showAch=true;if(!view.sheet.wtype)view.sheet.wtype='run';renderLayer();return;}
   if(a==='winachoff'){readWinForm();view.sheet.showAch=false;view.sheet.wtype='';renderLayer();return;}
   if(a==='storyretake'){readWinForm();view.sheet=null;renderLayer();openStoryCam();return;}
-  if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{hq:true}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
+  if(a==='winphoto'||a==='winphotocam'){readWinForm();pickImage(f=>{shrinkImage(f,{hq:true,ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO}).then(d=>{if(view.sheet&&view.sheet.type==='achieve'){view.sheet.photo=d;renderLayer();}}).catch(er=>toast(er.message||'Could not add that photo.'));},{camera:a==='winphotocam'});return;}
   if(a==='winphotodel'){readWinForm();if(view.sheet)view.sheet.photo=null;renderLayer();return;}
   if(a==='winshare'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(w){b.disabled=true;await shareWin(w);b.disabled=false;}return;}
   if(a==='windel'){const w=(S.wins||[]).find(x=>x.id===b.dataset.id);if(!w)return;S.wins=S.wins.filter(x=>x!==w);saveUser({wins:fb.arrDel(w)});

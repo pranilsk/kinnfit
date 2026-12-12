@@ -141,7 +141,7 @@ test('photos: posts and stories use the high-quality path (up to 1440 px, 210 KB
   const app = src('app.js');
   assert.match(app, /const PHOTO_HQ=\{max:1440,maxBytes:210000\};/);
   assert.match(lift(app, 'function bestFit(img,w,h,max,maxBytes){'), /for\(let i=92;i>=60;i-=4\)\{const d=cv\.toDataURL\('image\/jpeg',i\/100\)/);
-  assert.equal((app.match(/shrinkImage\(f,\{hq:true\}\)/g) || []).length, 2);
+  assert.equal((app.match(/shrinkImage\(f,\{hq:true,ratio:/g) || []).length, 2); // v5.0.1: still the HQ path, now cropped (post square, story 9:16)
   assert.match(src('firestore.rules'), /okPhoto\(newData\(\)\.photo, 220000\)/); // the 210 KB photo fits the rules' limit
 });
 

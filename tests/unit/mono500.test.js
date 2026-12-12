@@ -378,3 +378,17 @@ test('v5.0.1: smaller Figma fixes', () => {
   assert.ok(!p8c.includes('👏') && p8c.includes("icon('cheer', 18)"), 'community clap is an icon, not an emoji');
   assert.ok(css.includes('.kf-well{background:var(--kf-surface-3)!important}'));
 });
+
+test('v5.0.1 (owner): post photos are saved and shown square; stories are saved 9:16 and fill the screen', () => {
+  const app = read('app.js'), css = read('mono.css');
+  const m = app.match(/function cropBox\(w,h,ratio\)\{[^\n]*\}/); assert.ok(m, 'cropBox exists');
+  const cropBox = new Function('return ' + m[0])();
+  assert.deepEqual(cropBox(2000, 1000, 1), { x: 500, y: 0, w: 1000, h: 1000 }, 'a wide photo keeps its middle square');
+  assert.deepEqual(cropBox(1000, 2000, 1), { x: 0, y: 500, w: 1000, h: 1000 }, 'a tall photo keeps its middle square');
+  assert.deepEqual(cropBox(2000, 1000, 9 / 16), { x: 719, y: 0, w: 563, h: 1000 }, 'a story is phone-shaped');
+  assert.ok(app.includes('SC.openCam({pick:pickImage,onFile:f=>shrinkImage(f,{hq:true,ratio:STORY_RATIO})'), 'story camera and gallery crop 9:16');
+  assert.ok(app.includes('ratio:view.sheet&&view.sheet.story?STORY_RATIO:POST_RATIO'), 'post photo picker crops square');
+  assert.ok(css.includes('.kf-post .k-postphoto{width:calc(100% + 32px);max-width:none;margin:0 -16px;border-radius:0;aspect-ratio:1/1;'), 'feed shows posts square');
+  assert.ok(!css.includes('aspect-ratio:390/250'), 'no more half-height strip');
+  assert.ok(css.includes('.k-sv-photo{width:100%!important;height:100%!important;object-fit:cover!important}'), 'story fills the viewer');
+});
