@@ -29,7 +29,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.0.0';
+const VERSION = '5.0.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -782,16 +782,16 @@ function todayModel(T,d,mins,needP){
   const wmin=sess.reduce((n,x)=>n+x.sets.length*3,0)+acts.reduce((n,a)=>n+(+a.min||0),0);
   const wname=sess.length?(sess[0].name||'Workout'):acts.length?acts[0].kind:'';
   const goals=[
-    {icon:'dumbbell',label:'Workout',value:wname?wname+' · '+wmin+' min':'Not yet',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
+    {icon:'dumbbell',label:'Workout',value:wname?(wname==='Workout'?'':wname+' · ')+wmin+' min':'Not yet',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
     {icon:'run',label:'Move',value:fmt(mins)+' / 150 min',done:mins>=150,pct:mins/150,act:'data-act="sheet" data-sheet="activity"',addLabel:'Log activity'},
     {icon:'water',label:'Water',value:wat+' / 8',done:wat>=8,pct:wat/8,act:'data-act="k3" data-k3="log" data-q="water"',addLabel:'Log water'},
     {icon:'food',label:'Protein',value:fmt(d.p)+' / '+T.p+' g',done:T.p>0&&d.p>=T.p,pct:T.p?d.p/T.p:0,act:'data-act="k3" data-k3="log" data-q="food"',addLabel:'Log food'}];
   const left=goals.filter(g=>!g.done);
-  const tip=!left.length?'Every goal is done. Rest well.':left.length===1&&left[0].label==='Protein'&&needP>0?`Protein is the last one. ${fmt(needP)} g more closes the day.`:d.kcal===0?'Nothing logged yet today. Start with what you ate last.':left.map(g=>g.label).join(', ')+' still to go.';
+  const tip=!left.length?'Every goal is done. Rest well.':left.length===1&&left[0].label==='Protein'&&needP>0?`Protein is the last one. ${fmt(needP)} g more closes the day.`:d.kcal===0&&left.length===goals.length?'Nothing logged yet today. Start with what you ate last.':left.map(g=>g.label).join(', ')+' still to go.'; // v5.0.1: never "nothing logged" when a goal is already done
   let next=null;
   try{ const now=Date.now(); const ev=(P5.myClubs()||[]).map(h=>({h,t:+new Date(h.when&&h.when.toMillis?h.when.toMillis():h.when)})).filter(x=>x.t>now&&x.h.status!=='cancelled').sort((a,b)=>a.t-b.t)[0];
     if(ev){ const dt=new Date(ev.t), hh=dt.getHours(), mm=dt.getMinutes(); const time=(hh%12||12)+(mm?':'+String(mm).padStart(2,'0'):'')+(hh<12?' am':' pm');
-      next={title:WD[dt.getDay()]+' '+time+' · '+String(ev.h.title||'Event'),sub:[ev.h.place,'you’re going'].filter(Boolean).join(' · '),act:`data-act="k3" data-k3="clopen" data-id="${esc(ev.h.id)}"`}; } }catch(e){ /* clubs not loaded yet */ }
+      next={title:WD[dt.getDay()]+' '+time+' · '+String(ev.h.title||'Event'),sub:[ev.h.place,'you’re going'].filter(Boolean).join(' · '),act:`data-act="kc" data-kc="clopen" data-id="${esc(ev.h.id)}"`}; } }catch(e){ /* clubs not loaded yet */ }
   return {week:TD.weekOf(k,activeOn),goals,tip,next,editAct:'data-act="k4" data-k4="legacy" data-sec="plan"'};
 }
 // ---- Track · Today (v2 reskin) ----
@@ -2376,7 +2376,7 @@ async function onActClick(e){
   const a=b.dataset.act;
   if(a==='k4'){ if(b.tagName==='A'||b.dataset.k4==='legal') e.preventDefault(); return P1.click(b.dataset.k4,b,e); }
   if(a==='k2'){ return P2.click(b.dataset.k2,b,e); }
-  if(a==='kc'){ return P4.click(b.dataset.kc,b,e); } // v4.0.0-alpha.5: Crew and Chats
+  if(a==='kc'){ if(b.closest('.kf-create')&&view.sheet){ view.sheet=null; renderLayer(); } return P4.click(b.dataset.kc,b,e); } // v5.0.1: Event and Community in Create close the sheet first // v4.0.0-alpha.5: Crew and Chats
   if(a==='k3'){ return P3.click(b.dataset.k3,b,e); } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
   if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}

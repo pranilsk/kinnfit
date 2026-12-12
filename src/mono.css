@@ -872,3 +872,16 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 #pform textarea.input{padding:12px 14px!important;min-height:72px}
 #pform .cta{margin-top:20px}
 .setcard:empty{display:none!important}
+
+/* ---------- 53 · Switches (v5.0.1): ON = light track with a dark knob, OFF = dark track with a grey knob (Figma toggle) ---------- */
+.k-switch,.k-switch[aria-checked="true"]{background:transparent!important}
+.k-switch::before{background:var(--kf-line-strong)!important;border-color:transparent!important}
+.k-switch i{background:var(--kf-text-2)!important}
+.k-switch[aria-checked="true"]::before{background:var(--kf-text)!important;border-color:var(--kf-text)!important}
+.k-switch[aria-checked="true"] i{background:var(--kf-ink)!important}
+.switch{background:var(--kf-line-strong)!important}
+.switch span{background:var(--kf-text-2)!important;box-shadow:none!important}
+.switch[aria-checked="true"]{background:var(--kf-text)!important}
+.switch[aria-checked="true"] span{background:var(--kf-ink)!important}
+.kl-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
+.kl-actions .k-btn{white-space:nowrap;padding:0 10px!important;font-size:14px!important;min-width:0}

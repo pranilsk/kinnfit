@@ -223,7 +223,7 @@ REG.clicks.kcmore = b => openSheet({ t: 'kcmore', id: b.dataset.id });
 REG.sheets.kcmore = s => {
   const c = ks.byId[s.id]; if (!c) return ''; const own = c.by === me();
   return sheet(c.name, `<div class="k-list">${own ? navRow('settings', 'Community settings', 'Who can post, photos, house rules', 'kcset', { id: c.id }) + `<button type="button" class="k-row k-row--danger is-link" ${act('kcdelete', { id: c.id })}>${icon('trash', 22)}<span class="k-row-main">Delete community<small>Removes it for every member</small></span></button>`
-    : navRow('flag', 'Report community', '', 'kcreport', { id: c.id }) + `<button type="button" class="k-row k-row--danger is-link" ${act('block', { uid: c.by })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(first(c.byName))}</span></button>`}</div>`);
+    : (inside(c) ? `<button type="button" class="k-row is-link" ${act('kcleave', { id: c.id })}${online() ? '' : ' disabled'}>${icon('logout', 22)}<span class="k-row-main">Leave community</span></button>` : '') + navRow('flag', 'Report community', '', 'kcreport', { id: c.id }) + `<button type="button" class="k-row k-row--danger is-link" ${act('block', { uid: c.by })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(first(c.byName))}</span></button>`}</div>`);
 };
 REG.clicks.kcownercard = b => { const c = ks.byId[b.dataset.id]; if (c) openSheet({ t: 'kcmore', id: c.id }); };
 REG.clicks.kcreport = b => { const c = ks.byId[b.dataset.id]; if (c) { st.sheet = null; openReport({ title: 'Report community', chat: 'kclub', msg: c.id, about: c.by, text: 'Community: ' + c.name + ' (' + areaOf(c) + '). ' + (c.about || '') + ' ' + (c.rules || '') }); } };

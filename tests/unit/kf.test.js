@@ -167,7 +167,7 @@ test('shell: Create sheet (v5.0, Figma 5.1) keeps every v4 log route and adds St
   assert.ok(SH.logSheetHTML({ online: false }).includes('aria-disabled="true"'), 'sharing a win needs internet');
   assert.ok(SH.logSheetHTML({ run: true }).includes('Back to your run'));
   for (const g of ['Track', 'Log', 'Share', 'Together']) assert.ok(s.includes(`class="kf-cgroup">${g}<`), g);
-  for (const a of ['data-k2="storycam"', 'data-k2="compose"', 'data-k3="clhost"', 'data-k3="kcnew"']) assert.ok(s.includes(a), a);
+  for (const a of ['data-k2="storycam"', 'data-k2="compose"', 'data-act="kc" data-kc="clhost"', 'data-act="kc" data-kc="kcnew"']) assert.ok(s.includes(a), a); // v5.0.1: these are Club (kc) actions; as k3 they did nothing
   assert.equal((SH.logSheetHTML({ online: false }).match(/ disabled /g) || []).length, 2, 'Story and Post need internet');
   assert.ok(SH.logSheetHTML({ workout: true }).includes('>Resume<'), 'a running workout shows Resume');
 });

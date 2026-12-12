@@ -75,7 +75,7 @@ export function logSheetHTML(state){
       +tile('trophy','Win',log('win'),{off,sub:off?'Needs internet':'Share a win with your crew'}))}
     ${group('Together',
       tile('calendar','Plan','data-act="tab" data-tab="chats"',{sub:'Pick a chat, then make a plan'})
-      +tile('pin','Event','data-act="k3" data-k3="clhost"')
+      +tile('pin','Event','data-act="kc" data-kc="clhost"')
       +tile('sparkle','Challenge','data-act="openchallenges"')
-      +tile('users','Community','data-act="k3" data-k3="kcnew"'))}</div>`;
+      +tile('users','Community','data-act="kc" data-kc="kcnew"'))}</div>`;
 }

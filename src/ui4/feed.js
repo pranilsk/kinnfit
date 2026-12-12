@@ -86,7 +86,7 @@ export function skeletonHome(){
 export function homeHeaderHTML(o){
   // v4.2 (owner): Kin shows no greeting or title, just the bell and your profile at the top right. The heading stays for screen readers.
   // v5.0 Monochrome (Figma 3.1): your photo, the kinnfit lockup, then search and the bell.
-  if(o.bare) return `<header class="kf-tabhead kf-tabhead--bare" data-page="kin"><h1 class="kf-wordmark kf-greet" tabindex="-1">${kfLockup(22)}<span class="k-sr">KinnFit, Kin</span></h1>${(o.icons||'').replace('<div class="kf-tabhead-act">',`<div class="kf-tabhead-act"><button type="button" class="kf-iconbtn kf-press kf-search-btn" aria-label="Find friends" data-act="tab" data-tab="friends">${icon('search',24)}</button>`)}</header>`;
+  if(o.bare) return `<header class="kf-tabhead kf-tabhead--bare" data-page="kin"><h1 class="kf-wordmark kf-greet" tabindex="-1">${kfLockup(22)}<span class="k-sr">KinnFit, Kin</span></h1>${(o.icons||'').replace('<div class="kf-tabhead-act">',`<div class="kf-tabhead-act"><button type="button" class="kf-iconbtn kf-press kf-search-btn" aria-label="Find friends" data-act="kc" data-kc="add">${icon('search',24)}</button>`)}</header>`;
   // v2 reskin (C1): the Kin tab header, eyebrow date + greeting as the Large Title.
   // v4.2 (owner, Figma 57): with a crew, your avatar sits left, the greeting is the small line and "Your crew is moving" the title.
   if(o.title) return `<header class="kf-tabhead kf-tabhead--kin" data-page="kin"><div class="kf-tabhead-text"><p class="kf-eyebrow">${esc(o.greeting)}</p><h1 class="t-title3 kf-greet" tabindex="-1">${esc(o.title)}</h1></div>${o.icons}</header>`;
@@ -210,7 +210,9 @@ function cheerSummary(ev,o,mine){
   const who=rc.total?(people.length?people.join(', ')+(rest>0?` and ${rest} ${rest===1?'other':'others'}`:''):countLabel(rc.total,'person','people','')):'';
   const parts=[];
   if(rc.total) parts.push(`<button type="button" class="kf-psum-btn" data-act="k2" data-k2="reactors" ${id}>Cheered by ${esc(who)}</button>`);
-  parts.push(`<button type="button" class="k-postcount kf-psum-btn" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id}>${countLabel(nc,'comment','comments','Comment')}</button>`);
+  // v5.0.1 (Figma 4.2): the summary line shows only when there are cheers or comments; the comment button already invites the first one.
+  if(nc) parts.push(`<button type="button" class="k-postcount kf-psum-btn" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id}>${countLabel(nc,'comment','comments','Comment')}</button>`);
+  if(!parts.length) return '';
   return `<p class="kf-psum">${parts.join('<span aria-hidden="true"> · </span>')}</p>`;
 }
 export function feedCardHTML(ev,o){

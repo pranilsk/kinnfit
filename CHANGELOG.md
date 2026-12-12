@@ -2,6 +2,16 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.0.1 - Full app test fixes (12 Dec 2026; branch fix/v5.0.1-audit)
+- Create: the Event and Community tiles work (they did nothing) and close the Create sheet first.
+- Track: the Today next-event card opens the event (it did nothing).
+- Switches: an ON switch shows a dark knob on a light track (it was white on white); older switches are monochrome too.
+- Kin: the search icon opens Add friends (it opened the Club tab).
+- Communities: the Joined menu has Leave community.
+- Track Today: never says "Nothing logged yet" when a goal is done; the Workout goal no longer reads "Workout · Workout".
+- Posts: no bare "Comment" line under posts with no cheers or comments.
+- Club: "Start a community" and "Host an event" fit on one line.
+
 ## 5.0.0 - Monochrome (12 Dec 2026; branch feat/monochrome)
 Rules publish needed: no. Push Worker deploy needed: no.
 

@@ -1,3 +1,9 @@
+UPDATING TO v5.0.1 (12 Dec 2026) - Full app test fixes
+Rules publish: no. Only the site changes.
+What people will notice:
+- Dead buttons fixed (Create > Event and Community, Today next-event card); switches show ON clearly.
+- Kin search opens Add friends; Leave is in the community menu.
+
 UPDATING TO v5.0.0 (12 Dec 2026) - Monochrome
 Rules publish: no. Only the site changes.
 What people will notice:
