@@ -8,6 +8,7 @@ import * as K from './clubs.js';
 import {AREAS, searchAreas, nearestArea} from './areas.js';
 import {REG, st, U, S, online, first, face, ls, act, btn, ghost, small, ibtn, err, banner, empty, page, sheet, push, pop, popWhile, replace, draw, top, openSheet, closeSheet, closeAll, openReport} from './p4x.js';
 import * as X from './p5x.js';
+import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
 import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 
 export function setup() { /* views register below at import time */ }
@@ -75,8 +76,11 @@ REG.views.clh1 = () => {
   const f = cs.hf, e = cs.hshow ? errorsOf(f) : {};
   return frame(1, 'What are you hosting?', `${inp('hf_title', 'Name of your event', f.title, { max: 60, ph: 'Sunday 5k', err: e.title, errs: e, errKey: 'title' })}
     <fieldset class="k3-fs k5-kinds"><legend class="k-label">What will you do?</legend><div class="k5-tiles">${K.KINDS.map(k => `<label class="k5-tile k-block--${k[3]}${f.kind === k[0] ? ' is-on' : ''}"><input type="radio" name="hfk" value="${k[0]}" data-kcin="hf_kind"${f.kind === k[0] ? ' checked' : ''}><span class="k5-tilei" aria-hidden="true">${icon(k[2], 26)}</span><span>${esc(k[1])}</span></label>`).join('')}</div></fieldset>
-    <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips">${K.DURS.map(d => `<label class="k-chip${f.dur === d[0] ? ' is-on' : ''}"><input type="radio" name="hfd" value="${d[0]}" data-kcin="hf_dur" class="k-sr"${f.dur === d[0] ? ' checked' : ''}>${esc(d[1])}</label>`).join('')}</div></fieldset>`, 'Continue', 'clh1go');
+    <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips">${K.DURS.map(d => `<label class="k-chip${f.dur === d[0] ? ' is-on' : ''}"><input type="radio" name="hfd" value="${d[0]}" data-kcin="hf_dur" class="k-sr"${f.dur === d[0] ? ' checked' : ''}>${esc(d[1])}</label>`).join('')}</div></fieldset>
+    ${CV.coverFieldHTML(f.cover, act('clhcover'), act('clhcoverx'))}`, 'Continue', 'clh1go');
 };
+REG.clicks.clhcover = () => { grab(); CV.pickCover(A(), d => { if (cs.hf) { cs.hf.cover = d; draw(); } }); }; // v5.0.2 (owner)
+REG.clicks.clhcoverx = () => { grab(); if (cs.hf) { delete cs.hf.cover; draw(); } };
 REG.clicks.clh1go = () => { grab(); cs.hshow = true; const e = errorsOf(cs.hf); if (e.title || e.kind || e.dur) { draw(); const el = document.getElementById('hf_title'); if (el && e.title) el.focus(); return; } cs.hshow = false; push({ p: 'clh2' }); };
 
 // ---------------- step 2: where and when (F9-09) ----------------

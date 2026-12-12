@@ -14,7 +14,11 @@ All notable changes to KinnFit. Newest first.
 - Activity: choosing Other asks what it was, and saves that name.
 - Create > Food opens the Food day (meals, totals, search) instead of jumping to search.
 - A refused community name says why and suggests names from your area.
-- The kinnfit logo sits in the middle of the Kin header.
+- The kinnfit logo sits in the middle of the Kin header. Kin has no search button.
+- Communities and events can have a cover photo (a wide 2:1 banner) on the page and on their cards; the owner or host can change or remove it.
+- Communities show as wide post-style cards edge to edge: the cover, grey details, and ⋯ for Join and the other options.
+- Search communities by name from the Communities tab (anywhere, not only nearby).
+- Community names are unique: a name already taken (any spacing or capitals) is refused with suggestions. Rules publish: yes.
 - Privacy policy updated (city on public posts, people to add); everyone agrees again on next open.
 - Rules: a Discover copy may carry a city (string, 1-40 characters). Rules publish: yes.
 

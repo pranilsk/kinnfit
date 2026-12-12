@@ -219,7 +219,7 @@ function shrinkImage(file,opt){opt=opt||{};if(opt.hq){return new Promise((resolv
     const img=new Image(),url=URL.createObjectURL(file);
     img.onload=()=>{URL.revokeObjectURL(url);try{const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h){reject(new Error('Couldn’t read that image.'));return;}
       let src=img,sw=w,sh=h; if(opt.ratio){const b=cropBox(w,h,opt.ratio);const c=document.createElement('canvas');c.width=b.w;c.height=b.h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,b.x,b.y,b.w,b.h,0,0,b.w,b.h);src=c;sw=b.w;sh=b.h;}
-      const d=bestFit(src,sw,sh,PHOTO_HQ.max,PHOTO_HQ.maxBytes); if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
+      const d=bestFit(src,sw,sh,opt.max||PHOTO_HQ.max,opt.maxBytes||PHOTO_HQ.maxBytes); /* v5.0.2: covers ask for a smaller size */ if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
     img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Couldn’t read that image.'));};
     img.src=url;});}
   const square=!!opt.square,max=opt.max||256,maxBytes=opt.maxBytes||0;let q=opt.quality||0.72;
@@ -2757,7 +2757,7 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
 P4.init({tabHead,clubHead,fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
   myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),clubLeft:id=>{}});
-P5.init({tabHead,clubHead,fb,view,toast,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
+P5.init({tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
 P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,

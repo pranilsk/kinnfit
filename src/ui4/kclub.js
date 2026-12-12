@@ -11,7 +11,7 @@ export const freeId = (uid, used) => ['1', '2', '3'].map(s => uid + '_' + s).fin
 const BAD_NAME = /(kinnfit|kinn ?team|official|admin|moderator|support)/i;
 // v5.0.2 (owner): a refused name says why and gives examples, using the community's own area when it has one.
 export function nameExamples(areaName) {
-  const a = String(areaName || '').split(',')[0].trim().slice(0, 20) || 'Koramangala';
+  const a = String(areaName || '').split(',')[0].replace(/^near /i, '').trim().slice(0, 20) || 'Koramangala';
   return '“' + a + ' Morning Runners” or “' + a + ' Weekend Cyclists”';
 }
 export function nameHelp(kind, name, areaName) {
@@ -24,6 +24,8 @@ export function nameHelp(kind, name, areaName) {
 export function checkForm(f) {
   const e = {}, name = String(f.name || '').trim(), about = String(f.about || '').trim();
   if (name.length < 3 || name.length > 40) e.name = nameHelp('length', name, f.areaName);
+  else if (/[\/]|^__.*__$|^\.+$/.test(name)) e.name = 'Names can’t use “/”. ' + 'Try ' + nameExamples(f.areaName) + '.';
+  else if (f.nameTaken && nameKey(f.nameTaken) === nameKey(name)) e.name = TAKEN + ' For example ' + nameExamples(f.areaName) + '.';
   else if (BAD_NAME.test(name) || /^ *kinn *$/i.test(name)) e.name = nameHelp('official', name, f.areaName);
   if (!KINDS.some(k => k[0] === f.kind)) e.kind = 'Pick an activity.';
   if (about.length > 200) e.about = 'Keep it to 200 characters.';
@@ -39,7 +41,8 @@ export function build(f, o) {
   return {
     pub: { by: o.me, byName: first(o.name), name: String(f.name).trim().slice(0, 40), kind: f.kind, about: String(f.about || '').trim().slice(0, 200),
       area: String(f.areaName).slice(0, 60), lat, lng, cell: cellOf(lat, lng), mode: f.mode, n: 1, status: 'on',
-      rules: String(f.rules == null ? DEFAULT_RULES : f.rules).trim().slice(0, RULES_MAX), ...NEW_SETTINGS },
+      rules: String(f.rules == null ? DEFAULT_RULES : f.rules).trim().slice(0, RULES_MAX), ...NEW_SETTINGS,
+      ...(typeof f.cover === 'string' && f.cover.slice(0, 11) === 'data:image/' && f.cover.length <= 90000 ? { cover: f.cover } : {}) }, // v5.0.2
     det: { place: String(f.place).trim().slice(0, 80), plat: round5(f.lat), plng: round5(f.lng) },
     mem: { name: first(o.name), role: 'owner' }
   };
@@ -83,7 +86,22 @@ export function dashStats(o) {
 }
 // The writes for each action, as batch operations (f = the fb helpers: now, inc). The rules check these exact shapes.
 const P = cid => 'clubs/' + cid;
-export const createOps = (cid, b, uid, f) => [{ op: 'set', path: P(cid), data: Object.assign({}, b.pub, { at: f.now() }) },
+// v5.0.2 (owner): community names are unique. kcnames/{nameKey} holds a name (firestore.rules kKey does the same sum).
+export const nameKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, '-');
+export const NAMES = 'kcnames';
+// w: the name's words, so search finds “Namma Cyclists” from “cyclists” too (the rules check w is exactly these words).
+export const nameWords = n => String(n || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+export const nameOp = (cid, name, uid) => ({ op: 'set', path: NAMES + '/' + nameKey(name), data: { cid, by: uid, name: String(name).trim().slice(0, 40), w: nameWords(name) } });
+// Search: matches from the name index (start of the name, or a whole word), then nearby ones whose name contains the text.
+export function searchMerge(q, idx, near) {
+  const t = String(q || '').trim().toLowerCase(), seen = new Set(), out = [];
+  if (t.length < 2) return [];
+  for (const r of (idx || [])) if (r && r.cid && !seen.has(r.cid)) { seen.add(r.cid); out.push(r.cid); }
+  for (const c of (near || [])) if (c && !seen.has(c.id) && String(c.name || '').toLowerCase().includes(t)) { seen.add(c.id); out.push(c.id); }
+  return out.slice(0, 20);
+}
+export const TAKEN = 'Another community already has this name. Add your area or what you do to make it yours.';
+export const createOps = (cid, b, uid, f) => [nameOp(cid, b.pub.name, uid), { op: 'set', path: P(cid), data: Object.assign({}, b.pub, { at: f.now() }) },
   { op: 'set', path: P(cid) + '/private/detail', data: b.det }, { op: 'set', path: P(cid) + '/members/' + uid, data: Object.assign({}, b.mem, { at: f.now(), kg: f.now() }) }];
 // kg is the club generation (the club's "at", as read): a member document left from an older club in the same slot does not count.
 // An approved request or an invite is cleared in the same write.

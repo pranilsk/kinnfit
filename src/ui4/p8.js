@@ -15,7 +15,8 @@ import {REG, st, U, S, online, first, face, blocked, lsJson, act, btn, ghost, sm
 import * as X from './p5x.js';
 import {cs, A, me, toast} from './p5x.js';
 import * as H from './p5h.js';
-import * as CO from './p8c.js'; // v4.6.0: the community feed, settings and Discover row
+import * as CO from './p8c.js';
+import * as CV from './cover.js'; // v5.0.2 (owner): cover photos // v4.6.0: the community feed, settings and Discover row
 
 const fb = () => A().fb;
 const P = id => 'clubs/' + id;
@@ -89,12 +90,42 @@ export function clubRowHTML(c) {
   const tag = s === 'owner' ? ['Yours', 'mint'] : s === 'member' ? ['Member', 'mint'] : s === 'asked' ? ['Requested', 'butter'] : s === 'approved' ? ['Approved', 'sky']
     : nx ? [K.shortWhen(nx.t), art[1]] : c.mode === 'ask' ? ['Approval', 'lavender'] : c.mode === 'invite' ? ['Invite only', 'lavender'] : null;
   const meta = [k[1], c.km != null ? K.kmAbout(c.km) : areaOf(c), c.n + ' ' + (c.n === 1 ? 'member' : 'members')].filter(Boolean).join(' · ');
-  return `<button type="button" class="kl-row kf-press" ${act('kcopen', { id: c.id })}><span class="kl-tile kf-tint--${art[1]}" aria-hidden="true">${i3d(art[0], 32)}</span>
-    <span class="kl-main"><b>${esc(c.name)}</b><small>${esc(meta)}</small></span>${tag ? `<span class="kl-tag kf-tint--${tag[1]}">${esc(tag[0])}</span>` : ''}</button>`;
+  // v5.0.2 (owner): a community is a post-like card: its cover (or the kind's picture) as a wide wallpaper, the details in grey
+  // below, and ⋯ for Join and the other options.
+  const pic = CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-cpost-pic') : `<span class="kf-cpost-pic kf-tint--${art[1]}" aria-hidden="true">${i3d(art[0], 64)}</span>`;
+  return `<article class="kf-cpost"><button type="button" class="kf-cpost-open kf-press" ${act('kcopen', { id: c.id })}>${pic}
+    <span class="kf-cpost-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${tag ? `<span class="kl-tag kf-tint--${tag[1]}">${esc(tag[0])}</span>` : ''}</span></button>
+    <button type="button" class="kf-cpost-more kf-press" ${act('kcmore', { id: c.id })} aria-label="More options for ${esc(c.name)}">${icon('more', 22)}</button></article>`;
 }
 export const nearClubs = () => ks.near.filter(visible).sort((a, b) => a.km - b.km);
 export const nearLoading = () => ks.loading && !ks.near.length;
+// v5.0.2 (owner): search communities by name, anywhere (the name index), plus the ones nearby.
+ks.q = ks.q || ''; ks.qres = ks.qres || [];
+async function runSearch() {
+  const q = ks.q.trim().toLowerCase(), key = KC.nameKey(q), w = KC.nameWords(q).pop() || '';
+  if (q.length < 2) { ks.qres = []; ks.qbusy = false; draw(); return; }
+  ks.qbusy = true; draw();
+  const [a, b] = await Promise.all([fb().list(KC.NAMES, { idFrom: key, idTo: key + '\uf8ff', limit: 20 }).catch(() => []),
+    w.length >= 2 ? fb().list(KC.NAMES, { where: [['w', 'array-contains', w]], limit: 20 }).catch(() => []) : []]);
+  if (ks.q.trim().toLowerCase() !== q) return; // the person kept typing
+  const ids = KC.searchMerge(q, a.concat(b), nearClubs());
+  await Promise.all(ids.filter(id => ks.byId[id] === undefined).map(id => fb().get(P(id)).then(c => keep(id, c), () => null)));
+  ks.qres = ids.filter(id => visible(ks.byId[id])); ks.qbusy = false; draw();
+}
+REG.inputs.kcq = v => { ks.q = v; clearTimeout(ks.qt); ks.qt = setTimeout(runSearch, 300); const el = document.getElementById('kcq'); draw(); const n = document.getElementById('kcq'); if (n && el !== n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
+REG.clicks.kcqx = () => { ks.q = ''; ks.qres = []; draw(); };
+function searchHTML() {
+  const box = `<div class="kf-csearch" role="search">${icon('search', 18)}<label class="k-sr" for="kcq">Search communities</label><input class="k-input" id="kcq" type="search" data-kcin="kcq" value="${esc(ks.q)}" placeholder="Search communities" autocomplete="off" enterkeyhint="search" maxlength="40">${ks.q ? `<button type="button" class="kf-csearch-x" ${act('kcqx')} aria-label="Clear search">${icon('close', 18)}</button>` : ''}</div>`;
+  if (ks.q.trim().length < 2) return { box, body: '' };
+  const l = ks.qres.map(id => ks.byId[id]).filter(visible);
+  const body = `<section class="kl-sec" aria-labelledby="kcqh" aria-live="polite"><div class="kl-head"><h2 id="kcqh">Communities</h2><span>${l.length}</span></div>${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : ks.qbusy ? '<div class="k-skel k-skel--block"></div>' : `<p class="k-help">No community called “${esc(ks.q.trim())}” yet. Start one with that name.</p>`}</section>`;
+  return { box, body };
+}
 export function discoverHTML() {
+  const sr = searchHTML(); if (sr.body) return sr.box + sr.body;
+  return sr.box + discoverListHTML();
+}
+function discoverListHTML() {
   const near = nearClubs(); if (!near.length) return nearLoading() ? '<div class="k-skel k-skel--block"></div>' : '';
   const ce = cs.center || X.defaultCenter(), ar = nearestArea(ce.lat, ce.lng), kinds = KC.kindsIn(near);
   const pill = (label, k, on, v) => `<button type="button" class="k-chip" ${act(k, { v })} aria-pressed="${on}">${esc(label)}</button>`;
@@ -129,7 +160,7 @@ export async function openKClub(id) {
   } catch (e) { t.fail = true; }
   t.load = false; if (top() === t) draw();
 }
-REG.clicks.kcopen = b => openKClub(b.dataset.id);
+REG.clicks.kcopen = b => { if (st.sheet) st.sheet = null; openKClub(b.dataset.id); }; // v5.0.2: also from the card's ⋯ sheet
 REG.views.kclub = t => {
   const c = ks.byId[t.id];
   if (t.load && !c) return page('Community', '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>');
@@ -137,7 +168,7 @@ REG.views.kclub = t => {
   const s = stateOf(c), k = K.kindOf(c.kind), own = s === 'owner', isIn = inside(c), det = ks.det[c.id], now = Date.now(), up = KC.upcoming(c, now);
   const role = CO.roleOf(c), mod = KC.isMod(role), tag = own ? 'Yours' : isIn ? KC.roleLabel(role) || 'Member' : '';
   // v5.0 Monochrome (Figma 7.1 / 7.2): a full-width picture band, a big title, then kind · area · members.
-  const hero = `<div class="kf-chero" aria-hidden="true">${icon(k[2], 56)}</div><div class="kf-chead"><h2 class="kf-ctitle">${esc(c.name)}</h2><p class="kf-csub">${esc(k[1])} · ${esc(areaOf(c))} · ${c.n.toLocaleString('en-IN')} ${c.n === 1 ? 'member' : 'members'}${tag && !isIn ? ' · ' + esc(tag) : ''}</p></div>`;
+  const hero = `${CV.heroHTML(c.cover, k[2], own && online() ? act('kccoveredit', { id: c.id }) : '', 'Cover photo of ' + c.name, act('kccoverdel', { id: c.id }))}<div class="kf-chead"><h2 class="kf-ctitle">${esc(c.name)}</h2><p class="kf-csub">${esc(k[1])} · ${esc(areaOf(c))} · ${c.n.toLocaleString('en-IN')} ${c.n === 1 ? 'member' : 'members'}${tag && !isIn ? ' · ' + esc(tag) : ''}</p></div>`;
   const about = c.about ? `<p class="kc-about">${esc(c.about)}</p>` : '';
   const modeLine = { open: 'Anyone can join', ask: 'The owner approves each person', invite: 'Invite only' }[c.mode];
   const facts = `<div class="k-list">
@@ -222,7 +253,10 @@ async function deleteMyStuff(id) {
 REG.clicks.kcmore = b => openSheet({ t: 'kcmore', id: b.dataset.id });
 REG.sheets.kcmore = s => {
   const c = ks.byId[s.id]; if (!c) return ''; const own = c.by === me();
-  return sheet(c.name, `<div class="k-list">${own ? navRow('settings', 'Community settings', 'Who can post, photos, house rules', 'kcset', { id: c.id }) + `<button type="button" class="k-row k-row--danger is-link" ${act('kcdelete', { id: c.id })}>${icon('trash', 22)}<span class="k-row-main">Delete community<small>Removes it for every member</small></span></button>`
+  // v5.0.2 (owner): from the card's ⋯, someone outside can join (or ask) straight away, or open the page.
+  const s0 = myState(c), joinRow = !own && !inside(c) && c.mode !== 'invite' && !['asked', 'approved'].includes(s0) ? `<button type="button" class="k-row is-link" ${act('kcjoin', { id: c.id })}${online() ? '' : ' disabled'}>${icon('plus', 22)}<span class="k-row-main">${c.mode === 'ask' ? 'Ask to join' : 'Join community'}<small>${c.n} ${c.n === 1 ? 'member' : 'members'} · always free</small></span></button>` : '';
+  const openRow = top() && top().p === 'kclub' && top().id === c.id ? '' : navRow('users', 'Open community', '', 'kcopen', { id: c.id });
+  return sheet(c.name, `<div class="k-list">${joinRow}${openRow}${own ? navRow('settings', 'Community settings', 'Who can post, photos, house rules', 'kcset', { id: c.id }) + `<button type="button" class="k-row k-row--danger is-link" ${act('kcdelete', { id: c.id })}>${icon('trash', 22)}<span class="k-row-main">Delete community<small>Removes it for every member</small></span></button>`
     : (inside(c) ? `<button type="button" class="k-row is-link" ${act('kcleave', { id: c.id })}${online() ? '' : ' disabled'}>${icon('logout', 22)}<span class="k-row-main">Leave community</span></button>` : '') + navRow('flag', 'Report community', '', 'kcreport', { id: c.id }) + `<button type="button" class="k-row k-row--danger is-link" ${act('block', { uid: c.by })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(first(c.byName))}</span></button>`}</div>`);
 };
 REG.clicks.kcownercard = b => { const c = ks.byId[b.dataset.id]; if (c) openSheet({ t: 'kcmore', id: c.id }); };
@@ -236,7 +270,7 @@ REG.clicks.kcdelete = async b => {
   if (await deleteClub(c.id)) { toast('Community deleted.'); pop(); redraw(); } else toast('Couldn’t delete the community. Try again.');
 };
 // Everything under the club goes first, page by page; the club itself only when all of that worked, so a retry can finish the job.
-async function deleteClub(id) {
+async function deleteClub(id) { const c = ks.byId[id];
   try {
     for (const sub of KC.SUBS) {
       for (let round = 0; round < 200; round++) {
@@ -246,6 +280,7 @@ async function deleteClub(id) {
       }
     }
     await fb().del(`${P(id)}/private/detail`); await fb().del(P(id)); await fb().del(`${P(id)}/members/${me()}`).catch(() => {});
+    if (c && c.name) await fb().del(KC.NAMES + '/' + KC.nameKey(c.name)).catch(() => {}); // v5.0.2: the name is free again
   } catch (e) { console.warn('kclub delete', e); return false; }
   listDel('kclubs', id); ks.byId[id] = null; ks.near = ks.near.filter(x => x.id !== id); return true;
 }
@@ -300,7 +335,8 @@ REG.views.kcnew = () => {
   let body = '';
   if (n === 1) body = `${inp('name', 'Community name', { max: 40, ph: 'Cubbon Park Runners', e })}
     <fieldset class="k3-fs k5-kinds"><legend class="k-label">What is it about?</legend><div class="k5-tiles">${K.KINDS.map(k => `<label class="k5-tile k-block--${k[3]}${f.kind === k[0] ? ' is-on' : ''}"><input type="radio" name="kfk" value="${k[0]}" data-kcin="kf_kind"${f.kind === k[0] ? ' checked' : ''}><span class="k5-tilei" aria-hidden="true">${icon(k[2], 26)}</span><span>${esc(k[1])}</span></label>`).join('')}</div>${fe(e, 'kind')}</fieldset>
-    ${inp('about', 'About (optional)', { max: 200, area: true, ph: 'Easy 5k every Sunday, all paces welcome.', e })}`;
+    ${inp('about', 'About (optional)', { max: 200, area: true, ph: 'Easy 5k every Sunday, all paces welcome.', e })}
+    ${CV.coverFieldHTML(f.cover, act('kccoverpick'), act('kccoverx'))}`;
   if (n === 2) body = `<div class="k-banner" role="note">${icon('info', 20)}<span class="k-banner-main"><span>Pick a public place like a park gate, gym or cafe. Never a home.</span></span></div>
     <div class="k4-actions">${small('Pick an area', 'kcarea', { icon: 'search' })}${small(ks.locating ? 'Finding you…' : 'Use my location', 'kcloc', { icon: 'map-pin', dis: ks.locating })}</div>
     <p class="k5-chip" role="status">${icon('eye', 16)} ${esc(f.areaName ? 'Others see: ' + f.areaName : 'Pick an area')}</p>${fe(e, 'area')}
@@ -316,6 +352,12 @@ const grab = () => ['name', 'about', 'place', 'rules'].forEach(k => { const el =
 REG.clicks.kcnext = () => { grab(); const e = errs(), bad1 = STEP_KEYS[ks.f.step].filter(k => e[k]); if (bad1.length) { ks.fshow = true; draw(); const el = document.getElementById('kf_' + bad1[0]); if (el) el.focus(); return; } ks.fshow = false; ks.f.step++; draw(); };
 REG.clicks.kcprev = () => { grab(); if (ks.f.step === 1) { REG.clicks.kcclose(); return; } ks.f.step--; ks.fshow = false; draw(); };
 REG.clicks.kcclose = async () => { grab(); const f = ks.f; if (f && (f.name || f.about || f.place) && !(await confirmDialog({ title: 'Discard this community?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; ks.f = null; ks.ferr = ''; pop(); };
+REG.clicks.kccoverpick = () => { grab(); CV.pickCover(A(), d => { if (ks.f) { ks.f.cover = d; draw(); } }); };
+REG.clicks.kccoverx = () => { grab(); if (ks.f) { delete ks.f.cover; draw(); } };
+// The owner adds, changes or removes the cover from the community page.
+const saveCover = async (id, v) => { const c = ks.byId[id]; if (!c) return; try { await fb().update(P(id), { cover: v === null ? fb().delField() : v }); if (v === null) delete c.cover; else c.cover = v; draw(); toast(v === null ? 'Cover removed.' : 'Cover updated.'); } catch (e) { toast('Couldn’t save the cover. Try again.'); } };
+REG.clicks.kccoveredit = b => { const id = b.dataset.id; CV.pickCover(A(), d => saveCover(id, d)); };
+REG.clicks.kccoverdel = async b => { const id = b.dataset.id; if (await confirmDialog({ title: 'Remove the cover photo?', body: 'The community shows its icon again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true })) saveCover(id, null); };
 REG.clicks.kcarea = () => { grab(); cs.areaQ = ''; openSheet({ t: 'kcarea' }); };
 REG.sheets.kcarea = () => {
   const list = searchAreas(cs.areaQ);
@@ -339,6 +381,10 @@ REG.clicks.kcpublish = async () => {
   try {
     const id = await freeClubId(); if (!id) { ks.ferr = 'You already own 3 communities. Delete one to start another.'; ks.fbusy = false; draw(); return; }
     await fb().del(`${P(id)}/members/${me()}`).catch(() => {}); // a leftover from an earlier club in this slot
+    // v5.0.2 (owner): names are unique. Check first so the person gets a clear message (the rules refuse it anyway).
+    const held = await fb().get(KC.NAMES + '/' + KC.nameKey(ks.f.name)).catch(() => undefined);
+    if (held && held.cid !== id) { ks.f.nameTaken = ks.f.name; ks.fshow = true; ks.fbusy = false; ks.f.step = 1; draw(); const el = document.getElementById('kf_name'); if (el) el.focus(); return; }
+    if (held && held.cid === id) await fb().del(KC.NAMES + '/' + KC.nameKey(ks.f.name)).catch(() => {}); // left by an earlier club in this slot
     await fb().batch(KC.createOps(id, KC.build(ks.f, { me: me(), name: A().myName() }), me(), fb()));
     listAdd('kclubs', id); ks.f = null; ks.fbusy = false; pop(); ks.nearAt = 0; loadNear(true);
     toast('Your community is live. People nearby can find it now.'); A().announce('Your community is live.'); openKClub(id);

@@ -272,9 +272,9 @@ test('Live run (5.3): status line, huge number, round Pause / Resume and hold-to
 });
 
 test('Community (7.1) and event (7.3): icon band, title block, Joined / Chat / Members and I’m in / Chat / Calendar', () => {
-  const c = read('ui4/p8.js'), e = read('ui4/p5.js'), css = read('mono.css');
-  assert.ok(c.includes('kf-chero') && c.includes('kf-cact'));
-  assert.ok(e.includes('kf-chero') && e.includes('clchat') && e.includes('clcal'));
+  const c = read('ui4/p8.js'), e = read('ui4/p5.js'), css = read('mono.css'), cv = read('ui4/cover.js'); // v5.0.2: the band is in cover.js (cover photo or icon)
+  assert.ok(cv.includes('kf-chero') && c.includes('CV.heroHTML(c.cover') && c.includes('kf-cact'));
+  assert.ok(e.includes('CV.heroHTML(h.cover') && e.includes('clchat') && e.includes('clcal'));
   assert.ok(css.includes('.kf-chero'));
 });
 
@@ -332,7 +332,7 @@ test('v5.0.1: fixes from the full app test', () => {
   assert.ok(app.includes("(wname==='Workout'?'':wname+' · ')+wmin+' min'"), 'no "Workout · Workout"');
   assert.ok(app.includes("if(b.closest('.kf-create')&&view.sheet){ view.sheet=null; renderLayer(); }"), 'Create closes before opening a Club page');
   assert.ok(p8.slice(p8.indexOf('REG.sheets.kcmore'), p8.indexOf('REG.clicks.kcownercard')).includes("act('kcleave'"), 'Joined menu can leave');
-  assert.ok(feed.includes('aria-label="Find friends" data-act="kc" data-kc="add"'), 'Kin search opens Add friends');
+  assert.ok(!feed.includes('kf-search-btn'), 'v5.0.2 (owner): Kin has no search button');
   assert.ok(feed.includes("if(!parts.length) return '';"), 'no bare "Comment" line under posts');
 });
 

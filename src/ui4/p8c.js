@@ -8,6 +8,7 @@ import {confirmDialog} from './core/dialog.js';
 import * as K from './clubs.js';
 import * as KC from './kclub.js';
 import {i3d} from './art.js';
+import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
 import {REG, X as PX, S, act, btn, ghost, small, ibtn, banner, navRow, page, sheet, swRow, chip, push, pop, draw, top, openSheet, closeSheet, openReport,
   face, first, blocked, online, lsJson} from './p4x.js';
 import {cs, A, me, toast} from './p5x.js';
@@ -166,5 +167,5 @@ REG.commRow = () => {
   if (!l.length && known && online() && (ks.loading || !ks.nearAt)) return `<section class="k-sugg kf-csugg" aria-label="Communities near you" aria-busy="true"><div class="kcr-sechead"><h2>Communities near you</h2></div><ul class="k-sugg-row" role="list">${[0, 1, 2].map(() => `<li class="kf-ccard kf-ccard--skel" aria-hidden="true"><span class="k-skel kf-ccard-skelpic"></span><span class="k-skel kf-ccard-skelline"></span></li>`).join('')}</ul><span class="k-sr">Loading communities</span></section>`;
   if (!l.length) return `<section class="k-sugg kf-csugg" aria-label="Communities"><div class="kcr-sechead"><h2>Communities near you</h2></div><p class="k-help">Run clubs, gym groups and walks in your area. No phone numbers needed.</p>${go}</section>`;
   // v5.0 Monochrome (Figma 3.2): "Communities near you · See all", then wide cards with a picture area, the name and members.
-  return `<section class="k-sugg kf-csugg" aria-label="Communities near you"><div class="kcr-sechead"><h2>Communities near you</h2>${go}</div><ul class="k-sugg-row" role="list">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<li class="kf-ccard"><button type="button" class="kf-ccard-btn kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}"><span class="kf-ccard-art" aria-hidden="true">${i3d(a[0], 44)}</span><span class="kf-ccard-txt"><b>${esc(c.name)}</b><small>${c.n} ${c.n === 1 ? 'member' : 'members'} · ${esc(K.kmAbout(c.km))}</small></span></button></li>`; }).join('')}</ul></section>`;
+  return `<section class="k-sugg kf-csugg" aria-label="Communities near you"><div class="kcr-sechead"><h2>Communities near you</h2>${go}</div><ul class="k-sugg-row" role="list">${l.map(c => { const a = K.kindArt(K.kindOf(c.kind)[0]); return `<li class="kf-ccard"><button type="button" class="kf-ccard-btn kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}">${CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-ccard-art has-cover') : `<span class="kf-ccard-art" aria-hidden="true">${i3d(a[0], 44)}</span>`}<span class="kf-ccard-txt"><b>${esc(c.name)}</b><small>${c.n} ${c.n === 1 ? 'member' : 'members'} · ${esc(K.kmAbout(c.km))}</small></span></button></li>`; }).join('')}</ul></section>`;
 };

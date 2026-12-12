@@ -971,4 +971,43 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba
 /* ===== 60. v5.0.2 (owner): the kinnfit lockup sits in the middle of the Kin header; photo left, search and bell right ===== */
 .kf-tabhead--bare{position:relative}
 .kf-tabhead--bare .kf-wordmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);flex:none;width:auto;margin:0;pointer-events:none}
-.kf-tabhead--bare .kf-search-btn{margin-left:auto}
+.kf-tabhead--bare .kf-tabhead-act{margin-left:auto}
+
+/* ===== 61. v5.0.2 (owner): cover photos on communities and events ===== */
+.kf-chero{position:relative;overflow:hidden}
+.kf-chero.has-cover{aspect-ratio:2/1;height:auto;padding:0;background:#111}
+.kf-cheroimg{display:block;width:100%;height:100%;object-fit:cover}
+.kf-coverbtns{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
+.kf-coveredit{display:inline-flex;align-items:center;gap:6px;min-height:36px;min-width:36px;justify-content:center;padding:0 12px;border:0;border-radius:999px;color:#fff;font:600 13px/1 var(--font,inherit);background:rgba(20,20,22,.5);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.kf-coverfield .kf-coveradd{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;aspect-ratio:2/1;border:0;border-radius:18px;background:rgba(255,255,255,.06);color:inherit;font:600 15px/1.2 var(--font,inherit);text-align:center;padding:12px}
+.kf-coverfield .kf-coveradd small{font-weight:400;opacity:.7;max-width:26ch}
+.kf-coverprev{display:block;width:100%;aspect-ratio:2/1;object-fit:cover;border-radius:18px;margin-bottom:8px}
+.k5-card.has-cover{flex-wrap:wrap}
+.kf-cardcover{display:block;flex:0 0 100%;width:100%;aspect-ratio:2/1;border-radius:14px;overflow:hidden;margin-bottom:10px}
+.kf-cardcover img,.kf-ccard-art.has-cover img{display:block;width:100%;height:100%;object-fit:cover}
+.kf-ccard-art.has-cover{overflow:hidden;padding:0}
+
+/* ===== 62. v5.0.2 (owner): communities as post-like cards (wallpaper, grey details, ⋯) ===== */
+.kl-list:has(.kf-cpost){display:flex;flex-direction:column;gap:16px}
+.kf-cpost{position:relative;border-radius:20px;overflow:hidden;background:var(--kf-surface-1,#141416)}
+.kf-cpost-open{display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit}
+.kf-cpost-pic{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:2/1;overflow:hidden}
+.kf-cpost-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.kf-cpost-txt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:12px 56px 14px 14px}
+.kf-cpost-txt b{flex:0 0 100%;font-size:17px;font-weight:700}
+.kf-cpost-txt small{color:var(--kf-text-2,#9a9aa0);font-size:13px}
+.kf-cpost-more{position:absolute;right:6px;bottom:8px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;border-radius:999px;background:none;color:var(--kf-text-2,#9a9aa0)}
+
+/* ===== 63. v5.0.2 (owner): search communities ===== */
+.kf-csearch{position:relative;display:flex;align-items:center;margin:4px 0 14px}
+.kf-csearch>svg{position:absolute;left:14px;opacity:.6;pointer-events:none}
+.kf-csearch .k-input{width:100%;padding-left:42px;padding-right:44px;border:0!important;border-radius:999px;background:rgba(255,255,255,.07)}
+.kf-csearch-x{position:absolute;right:2px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;background:none;color:inherit}
+/* v5.0.2 (owner): community cards run to both screen edges, with no rounded corners or lines between them */
+@media (max-width:500px){.kl-list .kf-cpost{width:100vw;margin-left:calc(50% - 50vw);margin-right:0;border-radius:0}}
+.kl-list .kf-cpost{border:0!important;box-shadow:none!important;background:none}
+.kl-list:has(.kf-cpost)>*{border:0!important}
+.kl-list:has(.kf-cpost)>*::before,.kl-list:has(.kf-cpost)>*::after{display:none}
+.kf-cpost-pic{border-radius:0}
+.kf-cpost .kf-cpost-open{padding:0!important;margin:0!important;width:100%!important}.kf-cpost .kf-cpost-pic{width:100%!important;margin:0!important;max-width:none!important}
+.kl-list .kf-cpost{padding:0!important}

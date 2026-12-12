@@ -13,6 +13,7 @@ import * as X from './p5x.js';
 import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 import * as H from './p5h.js';
 import * as P8 from './p8.js'; // v2 E5: persistent clubs
+import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
 import {i3d, kinni} from './art.js';
 
 export function init(api) { X.X5.A = api; H.setup(); }
@@ -52,7 +53,7 @@ function cardHTML(h) {
   else if (s === 'cancelled') tags.push('<span class="k-tag k-tag--peach">Cancelled</span>'); else if (s === 'ended') tags.push('<span class="k-tag">Ended</span>');
   else if (s === 'full') tags.push('<span class="k-tag">Full</span>'); else if (s === 'started') tags.push('<span class="k-tag">Happening now</span>');
   const km = h.km != null ? ' · ' + K.kmAbout(h.km) : '';
-  return `<button type="button" class="k5-card" ${act('clopen', { id: h.id })}>
+  return `<button type="button" class="k5-card${CV.isCover(h.cover) ? ' has-cover' : ''}" ${act('clopen', { id: h.id })}>${CV.cardCoverHTML(h.cover)}
     <span class="k5-kind ${kindBlock(h)}" aria-hidden="true">${icon(k[2], 26)}</span>
     <span class="k5-main"><b>${esc(h.title)}</b>
       <span class="k5-line">${esc(A().planTime(h.when))} · ${esc(String(h.dur || 60))} min</span>
@@ -83,6 +84,10 @@ function filterSummary(f) {
   return ['Within ' + f.maxKm + ' km', (K.WHENS.find(w => w[0] === f.when) || [])[1], f.kinds.length ? f.kinds.map(x => K.kindOf(x)[1]).join(', ') : 'All kinds'].filter(Boolean).join(' · ');
 }
 REG.clicks.clfilters = () => openSheet({ t: 'clfilters' });
+// v5.0.2 (owner): the host adds, changes or removes the event's cover photo from the event page.
+const saveEvCover = async (id, v) => { const h = (cs.byId || {})[id]; try { await A().fb.update('huddles/' + id, { cover: v === null ? A().fb.delField() : v }); if (h) { if (v === null) delete h.cover; else h.cover = v; } redraw(); toast(v === null ? 'Cover removed.' : 'Cover updated.'); } catch (e) { toast('Couldn’t save the cover. Try again.'); } };
+REG.clicks.clcoveredit = b => { const id = b.dataset.id; CV.pickCover(A(), d => saveEvCover(id, d)); };
+REG.clicks.clcoverdel = async b => { const id = b.dataset.id; if (await confirmDialog({ title: 'Remove the cover photo?', body: 'The event shows its icon again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true })) saveEvCover(id, null); };
 REG.sheets.clfilters = () => {
   const f = cs.f;
   // v5.0 Monochrome (Figma 6.5): Show on top; Area row, distance, Activity, When, then Reset.
@@ -257,7 +262,7 @@ REG.views.club = t => {
   // v5.0 Monochrome (Figma 7.3): picture band, big title, when · length · kind, then I'm in / Chat / Calendar for members.
   const pill = (ic, l, key, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(key, { id: h.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
   const mact = member && h.status !== 'off' && s !== 'ended' ? `<div class="kf-profact kf-cact">${pill('check', host ? 'Hosting' : 'I’m in', 'clmore', 'kf-pill--soft')}${pill('chat', 'Chat', 'clchat', 'kf-btn-text')}${pill('calendar', 'Calendar', 'clcal', 'kf-btn-text')}</div>` : '';
-  const hero = `<div class="kf-chero" aria-hidden="true">${icon(k[2], 56)}</div><div class="kf-chead"><h2 class="kf-ctitle">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><p class="kf-csub">${esc(A().planTime(h.when))} · ${h.dur} min · ${esc(k[1])}${tag && (!member || s === 'cancelled' || s === 'ended') ? ' · ' + esc(tag) : ''}</p></div>${mact}`;
+  const hero = `${CV.heroHTML(h.cover, k[2], h.by === me() && h.status === 'on' && online() ? act('clcoveredit', { id: h.id }) : '', 'Cover photo of ' + h.title, act('clcoverdel', { id: h.id }))}<div class="kf-chead"><h2 class="kf-ctitle">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><p class="kf-csub">${esc(A().planTime(h.when))} · ${h.dur} min · ${esc(k[1])}${tag && (!member || s === 'cancelled' || s === 'ended') ? ' · ' + esc(tag) : ''}</p></div>${mact}`;
   let notes = '';
   if (h.status === 'off') notes += banner('warn', 'alert', `<b>Cancelled by host.</b>${h.cx ? ' ' + esc(K.causeLabel(h.cx)) + '.' : ''}${h.cxm ? ' “' + esc(h.cxm) + '”' : ''}`);
   else if (s === 'ended') notes += banner('', 'check', 'This event has ended.');

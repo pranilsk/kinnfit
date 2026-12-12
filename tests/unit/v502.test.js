@@ -133,3 +133,24 @@ test('a refused community name says why and gives examples from its area (owner)
 test('the kinnfit lockup is centred in the Kin header (owner)', () => {
   assert.ok(read('mono.css').includes('.kf-tabhead--bare .kf-wordmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);'));
 });
+
+test('communities: unique name key, search merge, post-like cards with ⋯, covers (owner)', async () => {
+  const KC = await import('../../src/ui4/kclub.js');
+  assert.equal(KC.nameKey('  Sunrise   SWIMMERS '), 'sunrise-swimmers');
+  assert.deepEqual(KC.nameWords('Namma  Cyclists'), ['namma', 'cyclists']);
+  assert.deepEqual(KC.searchMerge('cy', [{ cid: 'a_1' }, { cid: 'a_1' }], [{ id: 'b_1', name: 'Namma Cyclists' }, { id: 'c_1', name: 'Runners' }]), ['a_1', 'b_1']);
+  assert.deepEqual(KC.searchMerge('c', [{ cid: 'a_1' }], []), [], 'two letters at least');
+  assert.match(KC.checkForm({ name: 'Run/Club', areaName: 'Near HSR Layout, Bengaluru' }).name, /can’t use “\/”[\s\S]*“HSR Layout Morning Runners”/);
+  assert.match(KC.checkForm({ name: 'Sunrise Swimmers', nameTaken: 'sunrise swimmers' }).name, /^Another community already has this name\./);
+  const p8 = read('ui4/p8.js');
+  assert.ok(p8.includes('<article class="kf-cpost">') && p8.includes("act('kcmore', { id: c.id })} aria-label=\"More options for"), 'card with ⋯');
+  assert.ok(p8.includes("${c.mode === 'ask' ? 'Ask to join' : 'Join community'}"), '⋯ offers Join');
+  assert.ok(p8.includes('placeholder="Search communities"'));
+  assert.ok(p8.includes("if (held && held.cid !== id) { ks.f.nameTaken = ks.f.name;"), 'taken names are refused before writing');
+  const CV = await import('../../src/ui4/cover.js');
+  assert.ok(CV.isCover('data:image/jpeg;base64,AAAA')); assert.ok(!CV.isCover('https://x/y.jpg')); assert.ok(!CV.isCover('data:image/jpeg;base64,' + 'A'.repeat(90000)));
+  assert.equal(CV.COVER_RATIO, 2);
+  assert.ok(read('ui4/p5h.js').includes("CV.coverFieldHTML(f.cover, act('clhcover'), act('clhcoverx'))"), 'events get a cover too');
+  assert.ok(read('ui4/clubs.js').includes('{ cover: f.cover }') && read('ui4/kclub.js').includes('{ cover: f.cover }'));
+  assert.ok(read('mono.css').includes('.kl-list .kf-cpost{width:100vw;margin-left:calc(50% - 50vw)'), 'cards to the screen edges');
+});
