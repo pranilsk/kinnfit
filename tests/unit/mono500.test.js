@@ -10,7 +10,7 @@ const read = f => readFileSync(new URL(f, SRC), 'utf8').replace(/\r\n/g, '\n');
 test('tokens: mono.css carries the Figma Ink palette and beats every earlier theme block', () => {
   const css = read('mono.css');
   assert.match(css, /html:root:root\{/);
-  for (const [k, v] of [['--kf-bg', '#08080A'], ['--kf-surface-1', '#111214'], ['--kf-surface-2', '#18191C'], ['--kf-surface-3', '#1F2024'], ['--kf-line', '#27292D'], ['--kf-text', '#EDEEEF'], ['--kf-text-2', '#8E9198'], ['--kf-text-3', '#6B6E75'], ['--kf-icon', '#B4B7BC'], ['--kf-story-unseen', '#4C9EFF'], ['--kf-danger-mono', '#FF6B6B']]) assert.ok(css.includes(`${k}:${v};`), k);
+  for (const [k, v] of [['--kf-bg', '#08080A'], ['--kf-surface-1', '#111214'], ['--kf-surface-2', '#18191C'], ['--kf-surface-3', '#1F2024'], ['--kf-line', '#27292D'], ['--kf-text', '#EDEEEF'], ['--kf-text-2', '#8E9198'], ['--kf-text-3', '#85888F'], ['--kf-icon', '#B4B7BC'], ['--kf-story-unseen', '#4C9EFF'], ['--kf-danger-mono', '#FF6B6B']]) assert.ok(css.includes(`${k}:${v};`), k);
   const idx = read('index.html');
   assert.ok(idx.indexOf('href="mono.css?v=') > idx.indexOf('href="style.css?v='), 'mono.css loads after style.css');
 });
