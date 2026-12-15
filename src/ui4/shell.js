@@ -26,20 +26,23 @@ export function tabBarHTML(view,badges){
   return kfTabBar(activeTabId(view),{badges:{club:b.club|0,chats:b.chats|0},act:id=>`data-act="tab" data-tab="${TAB_ROUTE[id]}"`,
     plusAct:'data-act="quick" aria-haspopup="dialog"'}).replace(/^<nav[^>]*>/,'').replace(/<\/nav>$/,'');
 }
-// Header actions on every tab root: bell (Inbox, with badge) and your avatar (Profile).
+// Header actions on every tab root: your photo (Profile) and the bell (Inbox, with badge).
+// v6 nav: photo first (it sits left, 44 px), the bell last (right, 44 px), on Kin, Club, Track and Chats alike (spec navigation).
 // me = {uid, name, photo}.
 export function headerIconsHTML(view,alertN,me){
   const m=me||{}, n=alertN|0;
-  return `<div class="kf-tabhead-act">${kfIconBtn({icon:'bell',label:n?`Inbox, ${cnt(n)} new`:'Inbox',act:`data-act="tab" data-tab="alerts"${view.tab==='alerts'?' aria-current="page"':''}`,badge:n})}<button type="button" class="kf-tabhead-me kf-press" data-act="tab" data-tab="me" aria-label="Profile"${view.tab==='me'?' aria-current="page"':''}>${kfAvatar({name:m.name,uid:m.uid,photo:m.photo,size:'s',decorative:true})}</button></div>`;
+  return `<div class="kf-tabhead-act"><button type="button" class="kf-tabhead-me kf-press" data-act="tab" data-tab="me" aria-label="Profile"${view.tab==='me'?' aria-current="page"':''}>${kfAvatar({name:m.name,uid:m.uid,photo:m.photo,size:'s',decorative:true})}</button>${kfIconBtn({icon:'bell',label:n?`Inbox, ${cnt(n)} new`:'Inbox',act:`data-act="tab" data-tab="alerts"${view.tab==='alerts'?' aria-current="page"':''}`,badge:n,className:'kf-tabhead-bell'})}</div>`;
 }
 // Tab root header. page: kin | club | track | chats | profile. eyebrow: date or area. actionsHTML replaces the bell + avatar.
 export function tabHeadHTML(o){
   const page=['kin','club','track','chats','profile'].includes(o.page)?o.page:'kin';
   return `<header class="kf-tabhead" data-page="${page}"><div class="kf-tabhead-text">${o.eyebrow?`<p class="kf-eyebrow">${esc(o.eyebrow)}</p>`:''}<h1 class="t-large" tabindex="-1">${esc(o.title)}</h1></div>${o.actionsHTML||''}</header>`;
 }
-// Club tab: Crew | Clubs. Routes through the existing friends / clubs tab aliases (normTab sets view.clubSeg).
-export function clubSegHTML(current){
-  return kfSeg({options:[['clubs','Communities'],['crew','Crew']],selected:current,label:'Club',act:v=>`data-act="tab" data-tab="${v==='crew'?'friends':'clubs'}"`});
+// Club tab: Communities | Crew, and Communities | Pods | Crew when Pods is on (v6 nav, CORE-02).
+// Routes through the existing friends / clubs tab aliases (normTab sets view.clubSeg); pods → view.clubSeg 'pods'.
+export function clubSegHTML(current,pods){
+  const opts=[['clubs','Communities']].concat(pods?[['pods','Pods']]:[],[['crew','Crew']]);
+  return kfSeg({options:opts,selected:current==='pods'&&!pods?'clubs':current,label:'Club',act:v=>`data-act="tab" data-tab="${v==='crew'?'friends':v==='pods'?'pods':'clubs'}"`});
 }
 // Offline banner (spec 46). pending = writes Firestore has queued on this phone.
 export function offlineBannerHTML(pending){
@@ -50,32 +53,33 @@ export function offlineBannerHTML(pending){
 export function trackSegHTML(current){
   return kfSeg({options:[['today','Today'],['progress','Progress']],selected:current==='progress'?'progress':'today',label:'Track',act:v=>`data-act="youseg" data-seg="${v}"`});
 }
-// The Create sheet (v5.0 Monochrome, Figma 5.1): the only place to start anything. Four groups of tiles:
-// TRACK (Run/walk, Workout, Activity, Timer), LOG (Food, Water, Sleep, Weight), SHARE (Story, Post),
-// TOGETHER (Plan, Event, Challenge, Community). Logging tiles route to the P3 screens (data-act="k3" data-k3="log").
+// The Create sheet (v6 nav, CORE-03, spec LOG-00 merged in): one sheet of 44 px circles in three groups.
+// SHARE (Post, Story), LOG (Water, Food, Workout, Run, Sleep, Activity, Weight, Timer), TOGETHER (Plan, Event, Challenge,
+// Community, then any tiles the Bengaluru features add: createTiles() is empty while their switches are off).
+// Logging circles route to the P3 loggers (data-act="k3" data-k3="log"). + never navigates: closing returns where you were.
 // state = {workout, run, online}: a workout or run in progress shows a Resume line at the top; sharing needs internet.
-export function logSheetHTML(state){
+export function logSheetHTML(state,extra){
   const st=state||{}, off=st.online===false;
-  const tile=(ic,label,act,o)=>`<button type="button" class="kf-ctile kf-press"${o&&o.off?' aria-disabled="true"':''}${o&&o.dis?' disabled':''} ${act}>${icon(ic,24)}<span>${esc(label)}</span>${o&&o.sub?`<span class="sr">, ${esc(o.sub)}</span>`:''}</button>`;
+  const circ=(ic,label,act,o)=>`<button type="button" class="kf-ccirc kf-press"${o&&o.dis?' disabled':''} ${act}><span class="kf-ccirc-i" aria-hidden="true">${icon(ic,22)}</span><span class="kf-ccirc-l">${esc(label)}</span>${o&&o.sub?`<span class="sr">, ${esc(o.sub)}</span>`:''}</button>`;
   const log=q=>`data-act="k3" data-k3="log" data-q="${q}"`;
-  const group=(name,tiles)=>`<h3 class="kf-cgroup">${name}</h3><div class="kf-cgrid">${tiles}</div>`;
+  const group=(id,name,circles)=>`<h3 class="kf-cgroup" id="kfcg-${id}">${name}</h3><div class="kf-cgrid kf-cgrid--circ" role="group" aria-labelledby="kfcg-${id}">${circles}</div>`;
   const live=st.workout?['Workout running','gym','Back to your workout']:st.run?['Run running','run','Back to your run']:null;
-  return `<div class="kf-create"><div class="kf-create-head"><h2 id="logtitle" class="t-title2" tabindex="-1">Create</h2><button type="button" class="kf-iconbtn kf-press kf-create-x" data-act="closesheet" aria-label="Close">${icon('close',22)}</button></div>
+  const more=(Array.isArray(extra)?extra:[]).filter(t=>t&&t.label&&t.act).map(t=>circ(t.icon||'plus',t.label,t.act)).join('');
+  return `<div class="kf-create kf-create--v6"><div class="kf-create-head"><h2 id="logtitle" class="t-title2" tabindex="-1">Create</h2><button type="button" class="kf-iconbtn kf-press kf-create-x" data-act="closesheet" aria-label="Close">${icon('close',22)}</button></div>
     ${live?`<button type="button" class="kf-create-live kf-press" ${log(live[1])} aria-label="${esc(live[2])}"><i aria-hidden="true"></i><span>${esc(live[0])}</span><b>Resume</b></button>`:''}
-    ${group('Track',
-      tile('run','Run / walk',log('run'),{sub:st.run?'Back to your run':'GPS route, pace and distance'})
-      +tile('dumbbell','Workout',log('gym'),{sub:st.workout?'Back to your workout':'Sets and reps'})
-      +tile('flame','Activity',log('activity'),{sub:'A walk, class or sport you already did'})
-      +tile('timer','Timer','data-act="opentimer"'))}
-    ${group('Log',
-      tile('food','Food',log('food'))+tile('water','Water',log('water'))+tile('moon','Sleep',log('sleep'))+tile('weight','Weight',log('weight')))}
-    ${group('Share',
-      tile('camera','Story','data-act="k2" data-k2="storycam"',{dis:off,sub:off?'Needs internet':''})
-      +tile('edit','Post','data-act="k2" data-k2="compose"',{dis:off,sub:off?'Needs internet':''})
-      +tile('trophy','Win',log('win'),{off,sub:off?'Needs internet':'Share a win with your crew'}))}
-    ${group('Together',
-      tile('calendar','Plan','data-act="tab" data-tab="chats"',{sub:'Pick a chat, then make a plan'})
-      +tile('pin','Event','data-act="kc" data-kc="clhost"')
-      +tile('sparkle','Challenge','data-act="openchallenges"')
-      +tile('users','Community','data-act="kc" data-kc="kcnew"'))}</div>`;
+    ${group('share','Share',
+      circ('camera','Post','data-act="k2" data-k2="compose"',{dis:off,sub:off?'Needs internet':''})
+      +circ('fire','Story','data-act="k2" data-k2="storycam"',{dis:off,sub:off?'Needs internet':''}))}
+    ${off?'<p class="kf-create-off">Sharing needs internet. Logs save on this phone.</p>':''}
+    ${group('log','Log',
+      circ('water','Water',log('water'))+circ('food','Food',log('food'))
+      +circ('dumbbell','Workout',log('gym'),{sub:st.workout?'Back to your workout':''})
+      +circ('run','Run',log('run'),{sub:st.run?'Back to your run':''})
+      +circ('moon','Sleep',log('sleep'))+circ('pulse','Activity',log('activity'))
+      +circ('weight','Weight',log('weight'))+circ('timer','Timer','data-act="opentimer"'))}
+    ${group('together','Together',
+      circ('calendar','Plan','data-act="tab" data-tab="chats"',{sub:'Pick a chat, then make a plan'})
+      +circ('pin','Event','data-act="kc" data-kc="clhost"')
+      +circ('trophy','Challenge','data-act="openchallenges"')
+      +circ('users','Community','data-act="kc" data-kc="kcnew"')+more)}</div>`;
 }

@@ -7,6 +7,7 @@ import {confirmDialog} from './core/dialog.js';
 import * as C from './crew.js';
 import {qrSvg} from './qr.js';
 import * as P2 from './p2.js';
+import * as NAV from '../ui6/nav.js'; // v6 nav: Crew page pieces (CREW-01 search, rows, add more) and Scan a code (CREW-03)
 import {X, st, REG, U, S, SO, online, nm, first, face, blocked, isFriend, ls, lsJson, act, btn, ghost, small, ibtn, chip, err, banner, empty, field, sw, swRow, navRow, check, page, sheet, offlineNote,
   top, draw, push, replace, pop, closeAll, openSheet, closeSheet, isOpen, sentLog, noteSent, copyText, download, openReport} from './p4x.js';
 import * as M from './p4m.js';
@@ -55,7 +56,7 @@ export function crewPage(force, club) {
   const n = { requests: pendingReq(), chats: M.unreadCount(), groups: groupInviteCount() };
   const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="${onChats ? 'Chats' : 'Crew'}">${segs.map(s => `<button type="button" role="tab" aria-selected="${st.seg === s[0]}" ${act('seg', { v: s[0] })}>${s[1]}${n[s[0]] ? ` <span class="k-badge" aria-label="${n[s[0]]} new">${n[s[0]] > 9 ? '9+' : n[s[0]]}</span>` : ''}</button>`).join('')}</div>`;
   // v4.2 (owner, Figma 58): on Club · Crew there is no Friends | Requests switch; requests sit inline, "See all" opens the full list.
-  if (club) return A().clubHead(`<button type="button" class="kf-iconbtn kf-press" aria-label="Add friends" ${act('add')}>${icon('user-plus', 24)}</button>`) + `<div class="k4-body kcr-crew">${offlineNote()}${st.seg === 'requests' ? `<button type="button" class="kcr-backlink" ${act('seg', { v: 'friends' })}>${icon('back', 18)}<span>Crew</span></button>` + requestsBody() : crewBody()}</div>`;
+  if (club) return A().clubHead(`<button type="button" class="kf-iconbtn kf-press" aria-label="My code" ${act('mycode')}>${icon('qr', 24)}</button>`) /* v6 nav: CREW-01 My code circle → CREW-03 */ + `<div class="k4-body kcr-crew">${offlineNote()}${st.seg === 'requests' ? `<button type="button" class="kcr-backlink" ${act('seg', { v: 'friends' })}>${icon('back', 18)}<span>Crew</span></button>` + requestsBody() : crewBody()}</div>`;
   // v5.0 Monochrome (Figma 9.1): Chats has no Chats | Groups switch; Groups is a filter chip and the pencil starts a new message.
   if (onChats) { if (st.seg === 'groups') { st.seg = 'chats'; st.cf = 'groups'; } return A().tabHead('Chats', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="New message" ${act('newmsg')}>${icon('edit', 24)}</button>`) + `<div class="k4-body kch-list">${offlineNote()}${M.chatsBody()}</div>`; }
   const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
@@ -102,24 +103,23 @@ function reqRowMono(r) {
     <span class="kcr-reqbtns"><button type="button" class="kf-btn-text kf-press" ${act('decline', { uid: r.from })}${online() ? '' : ' disabled'} aria-label="Decline ${esc(r.fromName || 'request')}">Decline</button><button type="button" class="kf-pill kf-btn--primary kf-press" ${act('accept', { uid: r.from })}${online() ? '' : ' disabled'} aria-label="Accept ${esc(r.fromName || 'request')}">Accept</button></span></div>`;
 }
 function crewBody() {
+  // v6 nav (CREW-01): search first, requests, what your crew did today, your crew with Chat / Nudge in each row, add more,
+  // then people you may know. The "haven't moved this week" card is gone: Nudge sits in each quiet friend's row.
   const all = A().friendRows(), cv = C.crewView(all, p => A().statusOf(p).on, today());
   const now = Date.now(), inn = SO().reqIn.filter(r => C.reqInVisible(r, now));
   const reqs = inn.length ? `<section class="kcr-sec" aria-label="Friend requests">${secHead('Requests · ' + inn.length, `<button type="button" class="kcr-seeall" ${act('seg', { v: 'requests' })}>See all</button>`)}<div class="kcr-list">${inn.slice(0, 3).map(reqRowMono).join('')}</div></section>` : '';
-  if (!all.length) return reqs + empty('users', 'Your crew starts here', 'No crew yet. Add friends by @username or invite link.', `<div class="k4-stack">${btn('Add friends', 'add', { icon: 'user-plus' })}${ghost('Share my @username', 'shareuser', { icon: 'share' })}${ghost('Create invite link', 'invites', { icon: 'link' })}</div>`);
-  const qw = cv.quietWeek || [];
-  const qt = qw.length === 1 ? first(qw[0].name) + ' hasn’t moved this week' : qw.length + ' haven’t moved this week';
-  const quiet = qw.length ? `<div class="kcr-nudge"><span class="kcr-stack" aria-hidden="true">${qw.slice(0, 2).map(x => face(x.id, 28, x.name)).join('')}</span><span class="kcr-pt"><b>${esc(qt)}</b><small>A nudge is a friendly ping</small></span><button type="button" class="kf-pill kf-press kcr-nudgebtn" data-act="k2" data-k2="nudgeopen" data-uid="${esc(qw[0].id)}" aria-label="Nudge ${esc(first(qw[0].name))}">${icon('nudge', 18)}<span>Nudge</span></button></div>` : '';
-  const prow = (x, chev, act_) => { const s_ = A().statusOf(x.p), line = act_ ? lastToday(x.id) : ''; return `<button type="button" class="kcr-row kf-press" ${act('friend', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="kcr-pt"><b>${esc(x.p.name)}</b><small>${esc(line || s_.text)}</small></span>${chev ? `<span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span>` : ''}</button>`; };
-  const active = cv.active.length && !st.all ? `<section class="kcr-sec" aria-label="Active today">${secHead('Active today')}<div class="kcr-list">${cv.active.slice(0, 5).map(x => prow(x, false, true)).join('')}</div></section>` : '';
-  const qs = st.q.trim().toLowerCase();
-  const rest = st.all ? all : all.filter(x => !cv.active.includes(x));
-  const pool = st.all ? (qs ? all.filter(x => String((x.p && x.p.name) || '').toLowerCase().includes(qs) || String((x.p && x.p.username) || '').toLowerCase().includes(qs)) : all) : rest.slice(0, 5);
-  const more = st.all ? `<button type="button" class="kcr-seeall" ${act('crewall', { v: '0' })}>Done</button>` : `<button type="button" class="kcr-seeall" ${act('crewall', { v: '1' })}>Search</button>`;
-  const search = st.all ? `<div class="kf-searchfield">${icon('search', 18)}<label class="k-sr" for="kcsearch">Search your crew</label><input class="k-input" id="kcsearch" type="search" data-kcin="q" value="${esc(st.q)}" placeholder="Search your crew" autocomplete="off" autocapitalize="off"></div>` : '';
-  const list = `<section class="kcr-sec" aria-label="Your crew">${secHead('Your crew · ' + all.length, more)}${search}${pool.length ? `<div class="kcr-list">${pool.map(x => prow(x, true)).join('')}</div>` : `<p class="k-help" role="status">${qs ? `No one in your crew matches “${esc(st.q.trim())}”.` : 'Everyone moved today.'}</p>`}${!st.all && rest.length > pool.length ? `<button type="button" class="kcr-morelink" ${act('crewall', { v: '1' })}>See all ${all.length}</button>` : ''}</section>`;
+  const search = NAV.crewSearchHTML(st.q), pymk = REG.pymk ? REG.pymk() : '';
+  if (!all.length) return search + reqs + empty('users', 'Your crew starts here', 'Add friends by @username, your code or an invite link.', NAV.addMoreHTML()) + pymk;
+  const qs = st.q.trim().toLowerCase().replace(/^@/, '');
+  const moved = new Set(cv.active.map(x => x.id));
+  const row = (x, today_) => NAV.crewRowHTML(x, { moved: moved.has(x.id), canNudge: !x.p.noNudge && x.p.away !== true, first: first(x.p.name), name: x.p.name, face: face(x.id, 40, x.p.name), line: (today_ && lastToday(x.id)) || A().statusOf(x.p).text });
+  if (qs) { const hits = all.filter(x => String((x.p && x.p.name) || '').toLowerCase().includes(qs) || String((x.p && x.p.username) || '').toLowerCase().startsWith(qs)); return search + `<section class="kcr-sec" aria-label="Results">${secHead('In your crew · ' + hits.length)}${hits.length ? `<div class="kcr-list">${hits.map(x => row(x, true)).join('')}</div>` : `<p class="k-help" role="status">No one in your crew matches “${esc(st.q.trim())}”.</p>`}</section>`; }
+  const active = cv.active.length ? `<section class="kcr-sec" aria-label="Today">${secHead('Today')}<div class="kcr-list">${cv.active.slice(0, 5).map(x => row(x, true)).join('')}</div></section>` : '';
+  const rest = st.all ? all : all.filter(x => !moved.has(x.id)), pool = st.all ? rest : rest.slice(0, 8);
+  const list = `<section class="kcr-sec" aria-label="Your crew">${secHead('Your crew · ' + all.length, st.all ? `<button type="button" class="kcr-seeall" ${act('crewall', { v: '0' })}>Done</button>` : '')}${pool.length ? `<div class="kcr-list">${pool.map(x => row(x, false)).join('')}</div>` : '<p class="k-help" role="status">Everyone moved today.</p>'}${!st.all && rest.length > pool.length ? `<button type="button" class="kcr-morelink" ${act('crewall', { v: '1' })}>See all ${all.length}</button>` : ''}</section>`;
   const bd = C.birthdaysSoon(all.map(x => x.id), SO().pubs, today(), 14);
   const extra = bd.length ? `<div class="kcr-list kcr-more">${navRow('calendar', bd[0].days === 0 ? 'Birthday today: ' + first(nm(bd[0].id)) : 'Birthdays coming up', bd.length + ' in the next 14 days', 'bdays')}</div>` : '';
-  return reqs + quiet + active + list + extra;
+  return search + reqs + active + list + `<section class="kcr-sec" aria-label="Add more">${secHead('Add more')}${NAV.addMoreHTML()}</section>` + pymk + extra;
 }
 // Crew ⋯ menu: the links that used to sit under the list (owner: keep the page clean).
 REG.clicks.crewmore = () => openSheet({ t: 'crewmore' });
@@ -392,7 +392,7 @@ REG.views.mycode = () => {
   const code = SO().myCode, un = S().username;
   return page('My code', `<section class="k-card k4-person"><h2>${un ? '@' + esc(un) : 'Your code'}</h2>${code ? `<div class="k4-qr">${qrSvg(myLink(), 'QR code to add you as a friend')}</div><p class="k-help">Friend code <b>${esc(code)}</b></p>` : '<p class="k-help">Your code is getting ready.</p>'}
     <p class="k-help">Scanning opens your profile preview and sends a request. Nothing is added until you accept.</p>
-    <div class="k4-stack">${btn('Share my link', 'sharecode', { icon: 'share', dis: !code })}${ghost('Copy link', 'copycode', { icon: 'copy', dis: !code })}</div></section>`);
+    <div class="k4-stack">${btn('Share my link', 'sharecode', { icon: 'share', dis: !code })}${ghost('Copy link', 'copycode', { icon: 'copy', dis: !code })}${NAV.scanButtonHTML() /* v6 nav: CREW-03 Scan a code */}</div></section>`);
 };
 REG.clicks.copycode = async () => toast((await copyText(myLink())) ? 'Link copied.' : 'Your code is ' + SO().myCode);
 REG.clicks.sharecode = async () => { try { if (navigator.share) await navigator.share({ title: 'KinnFit', text: 'Add me on KinnFit.', url: myLink() }); else toast((await copyText(myLink())) ? 'Link copied.' : 'Your code is ' + SO().myCode); } catch (e) { /* cancelled */ } };

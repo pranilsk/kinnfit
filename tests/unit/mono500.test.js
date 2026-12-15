@@ -10,7 +10,7 @@ const read = f => readFileSync(new URL(f, SRC), 'utf8').replace(/\r\n/g, '\n');
 test('tokens: mono.css carries the Figma Ink palette and beats every earlier theme block', () => {
   const css = read('mono.css');
   assert.match(css, /html:root:root\{/);
-  for (const [k, v] of [['--kf-bg', '#08080A'], ['--kf-surface-1', '#111214'], ['--kf-surface-2', '#18191C'], ['--kf-surface-3', '#1F2024'], ['--kf-line', '#27292D'], ['--kf-text', '#EDEEEF'], ['--kf-text-2', '#8E9198'], ['--kf-text-3', '#6B6E75'], ['--kf-icon', '#B4B7BC'], ['--kf-story-unseen', '#4C9EFF'], ['--kf-danger-mono', '#FF6B6B']]) assert.ok(css.includes(`${k}:${v};`), k);
+  for (const [k, v] of [['--kf-bg', '#08080A'], ['--kf-surface-1', '#111214'], ['--kf-surface-2', '#18191C'], ['--kf-surface-3', '#1F2024'], ['--kf-line', '#27292D'], ['--kf-text', '#EDEEEF'], ['--kf-text-2', '#8E9198'], ['--kf-text-3', '#85888F'], ['--kf-icon', '#B4B7BC'], ['--kf-story-unseen', '#4C9EFF'], ['--kf-danger-mono', '#FF6B6B']]) assert.ok(css.includes(`${k}:${v};`), k);
   const idx = read('index.html');
   assert.ok(idx.indexOf('href="mono.css?v=') > idx.indexOf('href="style.css?v='), 'mono.css loads after style.css');
 });
@@ -121,9 +121,10 @@ test('Club · Crew (Figma 6.1): requests with Decline and Accept, the weekly nud
   assert.deepEqual(v.quietWeek.map(x => x.id), ['d', 'b'], 'quiet 7 to 30 days, longest first; 2 days quiet is not counted');
   assert.equal(v.quiet.id, 'd', 'the single quietest friend is unchanged');
   const src = read('ui4/p4.js');
-  assert.ok(src.includes("haven’t moved this week") && src.includes('A nudge is a friendly ping'));
-  assert.ok(src.includes(">Decline</button><button") && src.includes("aria-label=\"Add friends\""));
-  assert.ok(!src.includes('Add by @username'), 'the add row moved to the top bar icon');
+  // v6 nav (CREW-01): the weekly nudge card left; Nudge sits in each quiet friend's row; the top bar circle is My code.
+  assert.ok(!src.includes('A nudge is a friendly ping') && src.includes('NAV.crewRowHTML(x,'));
+  assert.ok(src.includes(">Decline</button><button") && src.includes("aria-label=\"My code\" ${act('mycode')}"));
+  assert.ok(!src.includes('Add by @username'), 'the add pills live in ui6/nav.js');
   assert.ok(src.includes("page('Add friends'") && src.includes('placeholder="@username"') && src.includes('Friends scan to add you'));
 });
 
@@ -222,9 +223,9 @@ test('Friend profile (4.4) follows Figma and keeps Cheer in the menu', () => {
   assert.ok(p2.includes('<h2 class="k-sr">${n} ${n===1?\'post\':\'posts\'}</h2>')) // v5.0.2 (owner): the count is for screen readers only;
 });
 
-test('Kin Discover (3.2): stories on top, flat suggestion rows, community cards with See all', async () => {
+test('Kin Communities (v6 KIN-02, was Discover): stories on top, flat suggestion rows, community cards with See all', async () => {
   const p2 = read('ui4/p2.js'), c = read('ui4/p8c.js'), D = await import('../../src/ui4/discover.js');
-  assert.ok(p2.includes("if(k.seg==='discover') return `<div class=\"k-home\">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${bar}${seg}"));
+  assert.ok(p2.includes("if(k.seg==='communities') return `<div class=\"k-home\">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off0}${bar}${seg}${cards}${A.nav.communitiesFeedHTML()}") && !p2.includes("k.seg==='discover'"));
   const h = D.suggestRowHTML([{ uid: 'b', via: ['a'] }], { cards: { b: { name: 'Meera Iyer' } }, pubs: { a: { name: 'Asha K' } }, face: () => '<i></i>', online: true });
   assert.ok(h.includes('<h2>People you may know</h2>') && h.includes('class="kf-pill kf-pill--soft kf-press"') && h.includes('<small>Friends with Asha</small>'));
   assert.ok(h.includes('data-k2="suggx"'), 'hiding a suggestion still works');

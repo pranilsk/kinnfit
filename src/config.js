@@ -21,5 +21,7 @@ window.KINN_CONFIG = {
   // Login emails that can open the owner dashboard (must match the email in firestore.rules).
   admins: ["khandelwalpranil86@gmail.com"],
   city: "Bengaluru, Karnataka, India",
+  // v6 start: "Anywhere" communities shown first in sign-up (Join a community). Paste community ids (clubs/{id}), best first.
+  anywhereClubs: [],
   legalUpdated: "12 December 2026 (your city on public posts, people to add)"
 };

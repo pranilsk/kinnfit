@@ -19,6 +19,10 @@ import * as TD from './ui4/trackday.js';
 import * as P6 from './ui4/p6.js';
 import * as P7 from './ui4/p7.js';
 import * as SF from './ui4/safety.js';
+import * as V6 from './ui6/core.js'; // v6: shared api + click router for ui6 modules
+import {initPreview as v6Preview} from './ui6/flags.js';
+import * as BLR from './ui6/blr.js'; // v6 nav: Bengaluru hooks (Kin cards, Club › Pods, Create tiles); empty while their switches are off
+import * as NAV from './ui6/nav.js'; // v6 nav: Kin Crew | Communities, solo Kin, Crew page extras, scan a code
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
@@ -393,7 +397,7 @@ async function loadAll(){
     // Gates (LC-10, Take a break): updated terms first, then the "End your break?" prompt, then first-time setup.
     view.reconsent=P1.needsReconsent(u); let asked=false; try{asked=sessionStorage.getItem('kinn-break-asked')==='1';}catch(e){}
     view.breakPrompt=!!S.profile&&S.away===true&&!view.reconsent&&!asked&&!view.breakAsked;
-    view.setup=null; if(!S.profile) P1.startSetup();
+    view.setup=null; if(!S.profile||P1.setupPending()) P1.startSetup(); // v6 start: also resume Join a community / Find your crew
     applyTheme(); render(); renderLayer();
     schedulePublish();
     loadOlderDays();
@@ -766,7 +770,7 @@ function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t
 function tabHead(title,eyebrow,extra){return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title,actionsHTML:headIcons().replace('<div class="kf-tabhead-act">','<div class="kf-tabhead-act">'+(extra||''))});}
 // Club eyebrow: your own area (only you see it), else today's date.
 function clubEyebrow(){if(S.homeArea)return S.homeArea;const d=new Date();return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()];}
-function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='crew'?'crew':'clubs');}
+function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='crew'?'crew':view.clubSeg==='pods'?'pods':'clubs',BLR.hasPodsTab());} // v6 nav: Communities | Pods | Crew (Pods only when on)
 // Phase D (spec 46): offline banner under the tab header, butter tint, with the number of logs Firestore still holds.
 function offlineBanner(){return online?'':K.offlineBannerHTML(pendingWrites);}
 function header(title, sub, eyebrow){
@@ -988,7 +992,7 @@ function sheetHTML(){
   } else if(s.type==='achieve'){
     inner=achieveSheet(s);
   } else if(s.type==='quick'){
-    inner=K.logSheetHTML(P3.logState());
+    inner=K.logSheetHTML(P3.logState(),BLR.createTiles()); // v6 nav: + Create circles; Together appends the Bengaluru tiles
   } else if(s.type==='timer'){
     inner=timerSheet();
   } else if(s.type==='challenges'){
@@ -1629,6 +1633,7 @@ function vClub(){
   if(!hud.center) hud.center=hudDefaultCenter();
   const seg=view.clubSeg==='crew'?'crew':'clubs';
   if(seg==='crew') return P4.crewPage('',true); // v4.0.0-alpha.5: Crew lives in ui4/p4.js
+  if(view.clubSeg==='pods'&&BLR.hasPodsTab()) return clubHead('')+`<div class="k4-body" role="tabpanel">${offlineBanner()}${BLR.podsTabHTML({uid:U&&U.uid,online})}</div>`; // v6 nav: Club › Pods
   return P5.clubsPage(); // v4.0.0-alpha.6: the Clubs tab lives in ui4/p5.js (area-only discovery, My Clubs, hosting)
 }
 // Real MapLibre map on the Club → Clubs tab (reuses the Huddle map helpers). The map node is kept
@@ -2133,7 +2138,9 @@ function normTab(){
   if(t==='today'||t==='progress'){view.trackSeg=t;view.tab='track';}
   else if(t==='friends'){view.tab='people';view.clubSeg='crew';}
   else if(t==='clubs'){view.tab='people';view.clubSeg='clubs';}
+  else if(t==='pods'){view.tab='people';view.clubSeg=BLR.hasPodsTab()?'pods':'clubs';} // v6 nav
   else if(t==='kin'){view.tab=view.kinSeg==='chats'?'chats':view.kinSeg==='feed'?'home':'friends';normTab();}
+  NAV.rememberClubSeg(view,ls); // v6 nav: Club opens on the last segment you used
 }
 // Speed 5.1: entering a tab uses the loaders' own short caches (30 s); a forced reload is kept for your own post or
 // delete, a notification you open, and pull-to-refresh.
@@ -2320,12 +2327,12 @@ function renderNow(){
     try{P5.onRender();}catch(e){console.warn('p5',e);}
   } else {
     tabs.parentElement.hidden=true;
-    setHTML(app,view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():!ls.get('kinn-welcomed')?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome());
+    setHTML(app,view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():P1.wantWelcome()?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome()); // v6 start: START-01 also shows after Back and for invite links (P1.wantWelcome)
   }
   if(view.screen!=='loading') hideSplash();
   restoreInputs(app,snap);
   P1.afterRender();
-  try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':'clubs')):view.tab):'';}catch(e){}
+  try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':view.clubSeg==='pods'?'pods':'clubs')):view.tab):'';}catch(e){}
   settleHTML(app); settleHTML(tabs);
   if(view.screen==='app') setTimeout(watchSeen,60);
   if(view.screen==='app'&&!afterT) afterT=setTimeout(afterDraw,0);
@@ -2416,6 +2423,7 @@ async function onActClick(e){
   if(a==='k4'){ if(b.tagName==='A'||b.dataset.k4==='legal') e.preventDefault(); return P1.click(b.dataset.k4,b,e); }
   if(a==='k2'){ return P2.click(b.dataset.k2,b,e); }
   if(a==='kc'){ if(b.closest('.kf-create')&&view.sheet){ view.sheet=null; renderLayer(); } return P4.click(b.dataset.kc,b,e); } // v5.0.1: Event and Community in Create close the sheet first // v4.0.0-alpha.5: Crew and Chats
+  if(a==='v6'){ return V6.dispatch(b,e); } // v6: ui6 modules
   if(a==='k3'){ return P3.click(b.dataset.k3,b,e); } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
   if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
@@ -2426,7 +2434,7 @@ async function onActClick(e){
   if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){if(liveFlow()){toast('Finish your run, workout or message first, then reload.');return;}location.reload();return;}
-  if(a==='tab'){if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
+  if(a==='tab'){const v6from=K.activeTabId(view); if(NAV.tabTap(b,view,v6from,pageOpen())) return; /* v6 nav: the active tab scrolls to top */ if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();NAV.restoreScroll(v6from,K.activeTabId(view)); /* v6 nav: each tab keeps its scroll (was scrollTo 0,0) */announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}
@@ -2717,7 +2725,7 @@ else{
   fb.onPending(onSaving);
   fb.onUser(u=>{
     if(!u){try{P3.reset();}catch(e){} try{P4.reset();}catch(e){} try{P5.reset();}catch(e){} try{P6.reset();}catch(e){}if(ls.get('kinn-was-in')){view.loggedOut=true;wipeLocal();ls.set('kinn-wipe-pending','1');} /* signed out in another tab or by the server: wipe here too */stopVerifyWatch();try{P7.reset();}catch(e){} view.suspended=false;view.suspendedIn=false;view.suspDel=false;U=null;S=emptyState();Object.keys(pubAt).forEach(k=>delete pubAt[k]);social={friends:[],pubs:{},pubsAt:0,reqIn:[],reqOut:[],chats:[],msgs:[],myCode:''};lastPub='';view.screen='auth';view.tab='home';render();return;}
-    U=u; view.suspended=false;
+    U=u; view.suspended=false; try{v6Preview(location.search,isAdminUser());}catch(e){} // v6: owner-only feature preview
     if(!u.emailVerified){view.screen='verify';view.authMsg='';render();startVerifyWatch();return;}
     loadAll();
   });
@@ -2752,7 +2760,7 @@ P2.init({downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toas
   openReport:(kind,uid,id,text)=>{P7.openReport({title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))});},
   openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;P7.openReport({title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')});},
   openBlock:uid=>{P4.click('block',{dataset:{uid}});},
-  headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners()});
+  headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners(),nav:NAV,blr:BLR /* v6 nav */});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
 P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
@@ -2772,6 +2780,7 @@ P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>onl
 // ---- P7 (v4.0.0-alpha.8): safety centre, report status, privacy checkup, owner queue and suspension live in ui4/p7*.js and ui4/safety.js. ----
 P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,VERSION,pushOn,setPrivate,setBirthday,setNudge,clearArea,suspendedNow,
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
+V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,friendRows,timeLabel,hasBadWords,maskBad,badName,BAD_MSG,sendNotif,saveUser,dayWrite,rid,planTime,ensurePubs,pickImage,shrinkImage,bumpC,openDM,openHudById,isAdminUser,makeMap,toastActionHTML}); // v6
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});

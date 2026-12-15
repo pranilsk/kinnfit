@@ -160,13 +160,15 @@ test('shell: tabs map to the existing routes and the right tab is active', () =>
   assert.ok(/kf-tab--track"? aria-current="page"|kf-tab--track kf-press" aria-current="page"/.test(bar), 'Track is current');
   assert.ok(bar.includes('9+') && bar.includes('Chats, more than 9 new'), 'badge caps at 9+');
 });
-test('shell: Create sheet (v5.0, Figma 5.1) keeps every v4 log route and adds Story, Post, Event and Community', () => {
+// v6 nav (CORE-03): one sheet of 44 px circles in Share · Log · Together (was four groups of tiles incl. Track and Win).
+test('shell: Create sheet (v6 CORE-03) keeps every log route, in Share · Log · Together circles', () => {
   const s = SH.logSheetHTML({ online: true });
-  for (const q of ['food', 'gym', 'weight', 'water', 'sleep', 'run', 'activity', 'win']) assert.ok(s.includes(`data-q="${q}"`), q);
+  for (const q of ['food', 'gym', 'weight', 'water', 'sleep', 'run', 'activity']) assert.ok(s.includes(`data-q="${q}"`), q);
   assert.ok(s.includes('data-act="opentimer"') && s.includes('data-act="openchallenges"'));
-  assert.ok(SH.logSheetHTML({ online: false }).includes('aria-disabled="true"'), 'sharing a win needs internet');
+  assert.ok(SH.logSheetHTML({ online: false }).includes('Sharing needs internet'), 'sharing needs internet');
   assert.ok(SH.logSheetHTML({ run: true }).includes('Back to your run'));
-  for (const g of ['Track', 'Log', 'Share', 'Together']) assert.ok(s.includes(`class="kf-cgroup">${g}<`), g);
+  for (const g of ['Log', 'Share', 'Together']) assert.ok(new RegExp(`class="kf-cgroup" id="kfcg-[a-z]+">${g}<`).test(s), g);
+  assert.ok(!s.includes('kf-ctile') && !s.includes('>Track<') && (s.match(/class="kf-ccirc /g) || []).length === 14, '14 circles, no tiles');
   for (const a of ['data-k2="storycam"', 'data-k2="compose"', 'data-act="kc" data-kc="clhost"', 'data-act="kc" data-kc="kcnew"']) assert.ok(s.includes(a), a); // v5.0.1: these are Club (kc) actions; as k3 they did nothing
   assert.equal((SH.logSheetHTML({ online: false }).match(/ disabled /g) || []).length, 2, 'Story and Post need internet');
   assert.ok(SH.logSheetHTML({ workout: true }).includes('>Resume<'), 'a running workout shows Resume');
