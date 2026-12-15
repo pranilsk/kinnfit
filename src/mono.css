@@ -13,13 +13,14 @@
 html:root:root{
   /* new role names, exactly as in Figma */
   --kf-ink:#08080A; --kf-surface-1:#111214; --kf-surface-3:#1F2024; --kf-line:#27292D; --kf-line-strong:#34363B;
-  --kf-text:#EDEEEF; --kf-text-2:#8E9198; --kf-text-3:#6B6E75; --kf-icon:#B4B7BC;
+  --kf-text:#EDEEEF; --kf-text-2:#8E9198; --kf-text-3:#85888F; --kf-icon:#B4B7BC;
   --kf-accent-soft:rgba(255,255,255,.12); --kf-overlay:rgba(0,0,0,.6); --kf-story-unseen:#4C9EFF; --kf-danger-mono:#FF6B6B;
+  --kf-status-safe:#7BD88F; --kf-status-warn:#F2B66D; --kf-status-danger:#FF6B6B; /* v6: status only, never decoration */
   --kf-skeleton:#1C1D21; --kf-skeleton-shine:rgba(255,255,255,.05); --kf-glass-tint:rgba(20,22,26,.32);
   /* older names, pointed at the new palette */
   --kf-bg:#08080A; --kf-surface:#111214; --kf-surface-2:#18191C; --kf-elevated:#18191C;
   --kf-fill-3:#1F2024; --kf-fill-4:#18191C; --kf-bar:rgba(17,18,20,.72); --kf-scrim:rgba(0,0,0,.6);
-  --kf-label:#EDEEEF; --kf-label-2:#8E9198; --kf-label-3:#6B6E75; --kf-on-accent:#08080A; --kf-separator:#27292D;
+  --kf-label:#EDEEEF; --kf-label-2:#8E9198; --kf-label-3:#85888F; --kf-on-accent:#08080A; --kf-separator:#27292D;
   --kf-accent:#EDEEEF; --kf-accent-pressed:#D6D8DB; --kf-accent-tint:rgba(255,255,255,.12); --kf-accent-text:#EDEEEF;
   --kf-page-kin:#EDEEEF; --kf-page-club:#EDEEEF; --kf-page-track:#EDEEEF; --kf-page-chats:#EDEEEF; --kf-page-profile:#EDEEEF;
   --kf-success:#EDEEEF; --kf-warning:#EDEEEF; --kf-danger:#FF6B6B;
