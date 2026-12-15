@@ -395,7 +395,7 @@ async function loadAll(){
     // Gates (LC-10, Take a break): updated terms first, then the "End your break?" prompt, then first-time setup.
     view.reconsent=P1.needsReconsent(u); let asked=false; try{asked=sessionStorage.getItem('kinn-break-asked')==='1';}catch(e){}
     view.breakPrompt=!!S.profile&&S.away===true&&!view.reconsent&&!asked&&!view.breakAsked;
-    view.setup=null; if(!S.profile) P1.startSetup();
+    view.setup=null; if(!S.profile||P1.setupPending()) P1.startSetup(); // v6 start: also resume Join a community / Find your crew
     applyTheme(); render(); renderLayer();
     schedulePublish();
     loadOlderDays();
@@ -2322,7 +2322,7 @@ function renderNow(){
     try{P5.onRender();}catch(e){console.warn('p5',e);}
   } else {
     tabs.parentElement.hidden=true;
-    setHTML(app,view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():!ls.get('kinn-welcomed')?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome());
+    setHTML(app,view.screen==='auth'?(view.suspended||view.finishDelete?P1.authHTML():view.loggedOut?ST.loggedOut():view.tooMany?ST.tooManyAttempts():P1.wantWelcome()?P1.welcomeHTML():P1.authHTML()):view.screen==='verify'?vVerify():view.screen==='offline'?ST.offlineFirstOpen():view.screen==='setup'?vSetup():view.screen==='error'?ST.errorScreen(view.errCode):skelHome()); // v6 start: START-01 also shows after Back and for invite links (P1.wantWelcome)
   }
   if(view.screen!=='loading') hideSplash();
   restoreInputs(app,snap);
