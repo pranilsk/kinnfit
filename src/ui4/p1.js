@@ -10,10 +10,11 @@ import {loadLegal} from './legal.js';
 import {updatePasswordREST} from './identity.js';
 import {confirmDialog} from './core/dialog.js';
 import {esc,validDay,ageOn,today,num} from './core/format.js';
+import * as START from '../ui6/start.js'; // v6 start: one-screen sign-up and the new onboarding (START-01…05)
 
 let A=null;               // api from app.js
 let tick=null;            // 1 s ticker for resend countdowns
-export function init(api){ A=api; }
+export function init(api){ A=api; START.init(api); } // v6 start: hand the same api to ui6/start.js
 const view=()=>A.view;
 const online=()=>A.online();
 const SU=()=>{ const v=view(); if(!v.su) v.su=newSu(); return v.su; };
@@ -35,11 +36,13 @@ export function authHTML(){
   if(v.finishDelete) return AUTH.unavailableHTML({deleting:true,err:v.fd&&v.fd.err,busy:v.fd&&v.fd.busy});
   const m=v.authMode;
   if(m==='u18'||(m==='signup'&&AUTH.underageLocked(A.ls))) return AUTH.notEligibleHTML();
-  if(m==='signup') return AUTH.signupHTML(SU(),!online());
+  if(m==='signup') return START.signup(); // v6 start: START-02 Create account on one screen
   if(m==='forgot') return AUTH.resetHTML(v.rs||(v.rs={email:'',cool:0}),!online());
   return AUTH.loginHTML(v.lg||(v.lg={email:A.ls.get('kinn-prefill-email')||'',pw:'',fails:0}),!online());
 }
-export const welcomeHTML=()=>AUTH.welcomeHTML(view().welcome||0);
+export const welcomeHTML=()=>START.welcome(); // v6 start: START-01 (invite banner, offline state)
+export const wantWelcome=()=>START.wantWelcome(); // v6 start
+export const setupPending=()=>{const U=A&&A.getU();return !!U&&START.pendingFor(U.uid);}; // v6 start: resume Join a community / Find your crew
 export function verifyHTML(){
   const v=view(), U=A.getU();
   return AUTH.verifyHTML(U.email,{msg:v.authMsg,ok:v.authOk,cool:coolLeft(v.resendUntil)});
@@ -47,6 +50,7 @@ export function verifyHTML(){
 export function reconsentHTML(){ const rc=view().rc||{}; return AUTH.reconsentHTML({off:!online(),ok:rc.ok,busy:rc.busy,msg:rc.msg}); }
 export const breakPromptHTML=()=>AUTH.breakEndHTML();
 export function setupHTML(){
+  if(START.isStep(view().setup.step)) return START.setupHTML(); // v6 start: START-03…05
   const s=view().setup, steps=SETUP.stepsFor(A.isStandalone());
   let T=null,capped=false; if(s.step==='targets'){try{T=A.targets();}catch(e){}}
   const code=A.getSocial().myCode, link=code?location.origin+'/?add='+code:'';
@@ -290,7 +294,7 @@ export function startSetup(){
   s.err={}; s.state=''; s.busy=false;
   if(!s.uname){ const first=SETUP.slug(String(A.myName()).split(' ')[0]); s.uname=first.length>=3?first:''; }
   v.setup=s;
-  if(s.uname&&s.step==='crew') checkNameSoon('set');
+  START.prepSetup(s); // v6 start: About you → Join a community → Find your crew; claims the @username picked at sign-up
 }
 function persistSetup(){
   const s=view().setup; if(!s||['notif','starter','install'].includes(s.step)) return;
