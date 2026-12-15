@@ -214,12 +214,14 @@ export function homeHTML(){
   const hasCrew=so.friends.length>0, mineOnly=feed.every(e=>e.uid===u.uid);
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
   let body='';
-  const seg=F.kinSegHTML(k.seg||'crew');
+  if(!k.seg) k.seg=A.nav.savedKinSeg(A.ls,u.uid); // v6 nav: Kin remembers Crew | Communities
+  const seg=A.nav.kinSegHTML(k.seg), cards=A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:k.seg}); // v6 nav: Bengaluru cards (empty while off)
   // v5.0 Monochrome (Figma 3.2): Discover keeps the stories row above the Crew / Discover switch.
   const bar=F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n)=>A.av(id,n,58)});
-  // v5.0.3 (owner): Discover is people and public posts only; communities live on Club.
-  if(k.seg==='discover') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${bar}${seg}${discoverHTML()}${cityNearHTML()}${A.extraBanners()}</div>`;
-  if(!hasCrew) body=F.firstRunHTML({friend:false,logged,win:(s.wins||[]).length>0||feed.some(e=>e.uid===u.uid&&e.kind==='win')})+peopleHTML(8); // v5.0.2: new people see random public profiles to add
+  // v6 nav (KIN-02): Discover left Kin; Communities is the feed of your communities (never empty: ones to join when you have none).
+  const off0=!online()?A.offlineBanner():'';
+  if(k.seg==='communities') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off0}${bar}${seg}${cards}${A.nav.communitiesFeedHTML()}${A.extraBanners()}</div>`;
+  if(!hasCrew) body=A.nav.soloKinHTML({day:dayModel(),people:REG.pymk?REG.pymk():''}); // v6 nav (KIN-03): your day, fill your crew, people you may know, community posts
   else if(k.feedErr) body=F.feedErrorHTML();
   else {
     if(k.feedPart) body+=F.feedErrorHTML('Couldn’t load your crew’s posts.');
@@ -237,7 +239,13 @@ export function homeHTML(){
   // v4.2 (owner): no greeting or title on Kin; just the bell and your profile, top right.
   return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off}
     ${bar}
-    ${seg}${recap}${body}${A.extraBanners()}</div>`;
+    ${seg}${cards}${recap}${body}${A.extraBanners()}</div>`;
+}
+// v6 nav (KIN-03): today's four goals as on Track (Workout, Move, Water, Protein) and the quick-log circles.
+function dayModel(){
+  const s=S(), k=today(), T=A.targets(), d=A.dayTotals(k), wat=(s.water||{})[k]||0;
+  const work=(s.sessions||[]).some(x=>x.date===k&&x.sets&&x.sets.length)||(s.acts||[]).some(a=>a.date===k), prot=T.p>0&&d.p>=T.p, move=A.weekMinutes()>=150;
+  return {done:[work,move,wat>=8,prot].filter(Boolean).length,total:4,items:[{q:'water',label:'Water',icon:'water',done:wat>=8},{q:'food',label:'Food',icon:'food',done:prot},{q:'gym',label:'Workout',icon:'dumbbell',done:work},{q:'run',label:'Run',icon:'run',done:false}]};
 }
 export const closeRow=()=>F.closeRowHTML();
 export function afterRender(){ /* seen-by watcher is started by app.js after every render */ }
@@ -747,7 +755,7 @@ export async function click(name,b,e){
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
     case 'audpick': { if(b.getAttribute('aria-disabled')==='true'){A.toast('Add friends to your Close friends list first.');return;} if(sh&&sh.type==='achieve'){A.readWinForm();sh.aud=d.v;A.renderLayer();return;} if(sh&&sh.type==='k2aud'){sh.aud=d.v;A.renderLayer();} return; }
     case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); if(ev) ev.aud=sh.aud; if(sh.uid===U().uid){ if(sh.aud==='crew'&&ev) await publishDiscover(sh.id,ev); else if(sh.aud!=='crew'){ await unpublishDiscover(sh.id); unpublishCity(sh.id); } } /* v4.5.0: the Discover copy follows the audience */ rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
-    case 'kinseg': k.seg=d.v==='discover'?'discover':'crew'; if(k.seg==='discover') loadCity(false); A.render(); A.announce&&A.announce(k.seg==='discover'?'Discover':'Crew'); return;
+    case 'kinseg': k.seg=A.nav.kinSegOf(d.v); A.nav.saveKinSeg(A.ls,U().uid,k.seg); A.render(); try{window.scrollTo(0,0);}catch(e){} A.announce&&A.announce(k.seg==='communities'?'Communities':'Crew'); return; // v6 nav: Crew | Communities, remembered
     case 'cityretry': loadCity(true); A.render(); return;
     case 'dretry': loadDiscover(true); A.render(); return;
     case 'dmenu': view().sheet={type:'k2disc',id:d.id}; A.renderLayer(); return;

@@ -21,6 +21,8 @@ import * as P7 from './ui4/p7.js';
 import * as SF from './ui4/safety.js';
 import * as V6 from './ui6/core.js'; // v6: shared api + click router for ui6 modules
 import {initPreview as v6Preview} from './ui6/flags.js';
+import * as BLR from './ui6/blr.js'; // v6 nav: Bengaluru hooks (Kin cards, Club › Pods, Create tiles); empty while their switches are off
+import * as NAV from './ui6/nav.js'; // v6 nav: Kin Crew | Communities, solo Kin, Crew page extras, scan a code
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
@@ -768,7 +770,7 @@ function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t
 function tabHead(title,eyebrow,extra){return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title,actionsHTML:headIcons().replace('<div class="kf-tabhead-act">','<div class="kf-tabhead-act">'+(extra||''))});}
 // Club eyebrow: your own area (only you see it), else today's date.
 function clubEyebrow(){if(S.homeArea)return S.homeArea;const d=new Date();return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()];}
-function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='crew'?'crew':'clubs');}
+function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='crew'?'crew':view.clubSeg==='pods'?'pods':'clubs',BLR.hasPodsTab());} // v6 nav: Communities | Pods | Crew (Pods only when on)
 // Phase D (spec 46): offline banner under the tab header, butter tint, with the number of logs Firestore still holds.
 function offlineBanner(){return online?'':K.offlineBannerHTML(pendingWrites);}
 function header(title, sub, eyebrow){
@@ -990,7 +992,7 @@ function sheetHTML(){
   } else if(s.type==='achieve'){
     inner=achieveSheet(s);
   } else if(s.type==='quick'){
-    inner=K.logSheetHTML(P3.logState());
+    inner=K.logSheetHTML(P3.logState(),BLR.createTiles()); // v6 nav: + Create circles; Together appends the Bengaluru tiles
   } else if(s.type==='timer'){
     inner=timerSheet();
   } else if(s.type==='challenges'){
@@ -1631,6 +1633,7 @@ function vClub(){
   if(!hud.center) hud.center=hudDefaultCenter();
   const seg=view.clubSeg==='crew'?'crew':'clubs';
   if(seg==='crew') return P4.crewPage('',true); // v4.0.0-alpha.5: Crew lives in ui4/p4.js
+  if(view.clubSeg==='pods'&&BLR.hasPodsTab()) return clubHead('')+`<div class="k4-body" role="tabpanel">${offlineBanner()}${BLR.podsTabHTML({uid:U&&U.uid,online})}</div>`; // v6 nav: Club › Pods
   return P5.clubsPage(); // v4.0.0-alpha.6: the Clubs tab lives in ui4/p5.js (area-only discovery, My Clubs, hosting)
 }
 // Real MapLibre map on the Club → Clubs tab (reuses the Huddle map helpers). The map node is kept
@@ -2135,7 +2138,9 @@ function normTab(){
   if(t==='today'||t==='progress'){view.trackSeg=t;view.tab='track';}
   else if(t==='friends'){view.tab='people';view.clubSeg='crew';}
   else if(t==='clubs'){view.tab='people';view.clubSeg='clubs';}
+  else if(t==='pods'){view.tab='people';view.clubSeg=BLR.hasPodsTab()?'pods':'clubs';} // v6 nav
   else if(t==='kin'){view.tab=view.kinSeg==='chats'?'chats':view.kinSeg==='feed'?'home':'friends';normTab();}
+  NAV.rememberClubSeg(view,ls); // v6 nav: Club opens on the last segment you used
 }
 // Speed 5.1: entering a tab uses the loaders' own short caches (30 s); a forced reload is kept for your own post or
 // delete, a notification you open, and pull-to-refresh.
@@ -2327,7 +2332,7 @@ function renderNow(){
   if(view.screen!=='loading') hideSplash();
   restoreInputs(app,snap);
   P1.afterRender();
-  try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':'clubs')):view.tab):'';}catch(e){}
+  try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':view.clubSeg==='pods'?'pods':'clubs')):view.tab):'';}catch(e){}
   settleHTML(app); settleHTML(tabs);
   if(view.screen==='app') setTimeout(watchSeen,60);
   if(view.screen==='app'&&!afterT) afterT=setTimeout(afterDraw,0);
@@ -2429,7 +2434,7 @@ async function onActClick(e){
   if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){if(liveFlow()){toast('Finish your run, workout or message first, then reload.');return;}location.reload();return;}
-  if(a==='tab'){if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();window.scrollTo(0,0);announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
+  if(a==='tab'){const v6from=K.activeTabId(view); if(NAV.tabTap(b,view,v6from,pageOpen())) return; /* v6 nav: the active tab scrolls to top */ if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();NAV.restoreScroll(v6from,K.activeTabId(view)); /* v6 nav: each tab keeps its scroll (was scrollTo 0,0) */announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}
@@ -2755,7 +2760,7 @@ P2.init({downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toas
   openReport:(kind,uid,id,text)=>{P7.openReport({title:'Report post',chat:'post',msg:`public/${uid}/events/${id}`,about:uid,text:(personName(uid)+': '+String(text||'(photo or activity)').slice(0,200))});},
   openCommentReport:(uid,id,cid)=>{const c=(cmtCache[uid+'/'+id]||[]).find(x=>x.id===cid);if(!c)return;P7.openReport({title:'Report comment',chat:'comment',msg:`public/${uid}/events/${id}/comments/${c.id}`,about:c.from,text:String(c.text||'')});},
   openBlock:uid=>{P4.click('block',{dataset:{uid}});},
-  headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners()});
+  headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners(),nav:NAV,blr:BLR /* v6 nav */});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
 P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
