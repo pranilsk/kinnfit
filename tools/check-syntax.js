@@ -17,6 +17,12 @@ const files = ['src/app.js', 'src/sw.js', 'src/fb.js'];
     else if (e.name.endsWith('.js')) files.push(rel);
   }
 })('src/ui4');
+(function walk2(dir) {
+  for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const rel = dir + '/' + e.name;
+    if (e.isDirectory()) walk2(rel); else if (e.name.endsWith('.js')) files.push(rel);
+  }
+})('src/ui6');
 
 let failed = 0;
 for (const f of files) {
