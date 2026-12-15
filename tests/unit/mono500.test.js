@@ -121,9 +121,10 @@ test('Club · Crew (Figma 6.1): requests with Decline and Accept, the weekly nud
   assert.deepEqual(v.quietWeek.map(x => x.id), ['d', 'b'], 'quiet 7 to 30 days, longest first; 2 days quiet is not counted');
   assert.equal(v.quiet.id, 'd', 'the single quietest friend is unchanged');
   const src = read('ui4/p4.js');
-  assert.ok(src.includes("haven’t moved this week") && src.includes('A nudge is a friendly ping'));
-  assert.ok(src.includes(">Decline</button><button") && src.includes("aria-label=\"Add friends\""));
-  assert.ok(!src.includes('Add by @username'), 'the add row moved to the top bar icon');
+  // v6 nav (CREW-01): the weekly nudge card left; Nudge sits in each quiet friend's row; the top bar circle is My code.
+  assert.ok(!src.includes('A nudge is a friendly ping') && src.includes('NAV.crewRowHTML(x,'));
+  assert.ok(src.includes(">Decline</button><button") && src.includes("aria-label=\"My code\" ${act('mycode')}"));
+  assert.ok(!src.includes('Add by @username'), 'the add pills live in ui6/nav.js');
   assert.ok(src.includes("page('Add friends'") && src.includes('placeholder="@username"') && src.includes('Friends scan to add you'));
 });
 
@@ -222,9 +223,9 @@ test('Friend profile (4.4) follows Figma and keeps Cheer in the menu', () => {
   assert.ok(p2.includes('<h2 class="k-sr">${n} ${n===1?\'post\':\'posts\'}</h2>')) // v5.0.2 (owner): the count is for screen readers only;
 });
 
-test('Kin Discover (3.2): stories on top, flat suggestion rows, community cards with See all', async () => {
+test('Kin Communities (v6 KIN-02, was Discover): stories on top, flat suggestion rows, community cards with See all', async () => {
   const p2 = read('ui4/p2.js'), c = read('ui4/p8c.js'), D = await import('../../src/ui4/discover.js');
-  assert.ok(p2.includes("if(k.seg==='discover') return `<div class=\"k-home\">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${bar}${seg}"));
+  assert.ok(p2.includes("if(k.seg==='communities') return `<div class=\"k-home\">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off0}${bar}${seg}${cards}${A.nav.communitiesFeedHTML()}") && !p2.includes("k.seg==='discover'"));
   const h = D.suggestRowHTML([{ uid: 'b', via: ['a'] }], { cards: { b: { name: 'Meera Iyer' } }, pubs: { a: { name: 'Asha K' } }, face: () => '<i></i>', online: true });
   assert.ok(h.includes('<h2>People you may know</h2>') && h.includes('class="kf-pill kf-pill--soft kf-press"') && h.includes('<small>Friends with Asha</small>'));
   assert.ok(h.includes('data-k2="suggx"'), 'hiding a suggestion still works');

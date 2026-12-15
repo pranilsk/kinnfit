@@ -1142,3 +1142,86 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba
 .k-home>.kf-csugg,.k-home>.kf-psugg,.k-home>.k-dtitle,.k-home>.k-group-title{margin-top:0!important}
 .k-home>.k-dtitle{margin-bottom:-6px!important}
 .k-home>.kc-kinseg{margin-bottom:0!important}
+
+/* ===== v6 · nav ===== */
+/* Header on every tab root (Kin, Club, Track, Chats): your photo left, the bell right, both 44 px, same place everywhere */
+.kf-tabhead:is([data-page="kin"],[data-page="club"],[data-page="track"],[data-page="chats"]){min-height:56px!important;padding:6px 0!important;gap:8px!important;align-items:center!important}
+.kf-tabhead:is([data-page="kin"],[data-page="club"],[data-page="track"],[data-page="chats"]) .kf-tabhead-me{display:inline-flex!important;order:-1;flex:none;width:44px!important;height:44px!important;min-width:44px!important;border-radius:50%}
+.kf-tabhead:is([data-page="kin"],[data-page="club"],[data-page="track"],[data-page="chats"]) .kf-tabhead-me .kf-av{width:36px!important;height:36px!important;--av:36px}
+.kf-tabhead:is([data-page="kin"],[data-page="club"],[data-page="track"],[data-page="chats"]) [data-tab="alerts"]{display:inline-flex!important;order:2}
+.kf-tabhead:is([data-page="kin"],[data-page="club"],[data-page="track"],[data-page="chats"]) .kf-iconbtn{width:44px!important;height:44px!important;min-width:44px!important;border-radius:50%;background:var(--kf-surface-2,rgba(255,255,255,.06))}
+.kf-tabhead:is([data-page="club"],[data-page="track"],[data-page="chats"]) h1{font-size:24px!important;line-height:32px!important;margin:0!important}
+.kf-tabhead:is([data-page="club"],[data-page="track"],[data-page="chats"]) .kf-tabhead-text{padding-left:4px!important}
+.kf-tabhead[data-page="club"] + .kf-seg{margin:2px 0 10px!important}
+.kf-tabhead--bare + .k-stories{padding-top:4px!important;margin-top:-4px!important}
+
+/* + Create (CORE-03): one sheet of 44 px circles, five to a row, label under each */
+.kf-create--v6 .kf-cgroup{margin:12px 0 8px}
+.kf-cgrid--circ{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 4px}
+.kf-ccirc{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:68px;padding:0;border:0;background:none;color:var(--kf-text);font:500 12px/15px var(--kf-font-body);text-align:center}
+.kf-ccirc-i{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:var(--kf-surface-3,rgba(255,255,255,.1));color:var(--kf-text)}
+.kf-ccirc-l{color:var(--kf-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.kf-ccirc:active .kf-ccirc-i{transform:scale(.94)}
+.kf-ccirc:disabled{opacity:.4}
+.kf-ccirc.is-done .kf-ccirc-i{background:var(--kf-text);color:var(--kf-ink)}
+.kf-create-off{margin:6px 0 0;font-size:12px;color:var(--kf-text-2)}
+
+/* Kin · Communities (KIN-02) and the solo Kin (KIN-03) */
+.v6-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.v6-pills .kf-pill{display:inline-flex;align-items:center;gap:6px;min-height:34px!important;height:34px;padding:0 14px!important;font-size:13px}
+.v6-evlist{display:flex;flex-direction:column;gap:8px}
+.v6-evcard{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;background:var(--kf-surface-1)}
+.v6-evcard-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:0;border:0;background:none;color:var(--kf-text);text-align:left;font:inherit}
+.v6-evdate{display:flex;flex-direction:column;align-items:center;justify-content:center;width:48px;height:52px;border-radius:12px;background:var(--kf-surface-3,rgba(255,255,255,.1));flex:none}
+.v6-evdate small{font:600 10px/12px var(--kf-font-body);letter-spacing:.06em;color:var(--kf-text-2)}
+.v6-evdate b{font:700 20px/24px var(--kf-font-body)}
+.v6-evtxt{display:flex;flex-direction:column;min-width:0}
+.v6-evtxt b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v6-evtxt small{color:var(--kf-text-2);font-size:13px}
+.v6-evgo{flex:none;min-height:28px!important;height:28px;padding:0 12px!important;font-size:13px}
+.v6-kpost{display:flex;flex-direction:column}
+.v6-kpost-from{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:32px;margin:0 0 -4px 16px;padding:0;border:0;background:none;color:var(--kf-text-2);font:600 12px/16px var(--kf-font-body)}
+.v6-jlist{display:flex;flex-direction:column}
+.v6-jcard{display:flex;align-items:center;gap:10px;min-height:64px;border-bottom:1px solid var(--kf-line)}
+.v6-jopen{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:8px 0;border:0;background:none;color:var(--kf-text);text-align:left;font:inherit}
+.v6-jpic{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;flex:none;overflow:hidden;object-fit:cover}
+.v6-jtxt{display:flex;flex-direction:column;min-width:0}
+.v6-jtxt b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v6-jtxt small{color:var(--kf-text-2);font-size:13px}
+.v6-jgo{flex:none;min-height:28px!important;height:28px;padding:0 14px!important;font-size:13px}
+.v6-findmore{display:block;margin:4px auto 0}
+.v6-fromc{margin:6px 0 -4px!important}
+.v6-day{padding:14px 16px!important}
+.v6-dayhead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.v6-dayring{color:var(--kf-text);flex:none}
+.v6-daytxt{flex:1;min-width:0}
+.v6-daytxt h2{margin:0;font-size:17px}
+.v6-daytxt small{color:var(--kf-text-2);font-size:13px}
+.v6-dayq{grid-template-columns:repeat(4,minmax(0,1fr))}
+.v6-fill{display:flex;flex-direction:column;align-items:flex-start;padding:16px!important}
+.v6-fill h2{margin:8px 0 2px;font-size:17px}
+.v6-fill p{margin:0;color:var(--kf-text-2);font-size:14px}
+
+/* Crew (CREW-01): search first; rows 56 with a ring when they moved today and one 44 px Chat / Nudge circle */
+.v6-crewsearch{margin:4px 0 8px!important}
+.v6-crewsearch .k-input{min-height:44px;height:44px}
+.v6-crow{padding:0 8px 0 16px!important;min-height:56px!important;gap:8px}
+.v6-crow-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:56px;padding:0;border:0;background:none;color:var(--kf-text);text-align:left;font:inherit}
+.v6-crow-main .kcr-pt{min-width:0}
+.v6-crow-main .kcr-pt b,.v6-crow-main .kcr-pt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v6-ring{display:inline-flex;border-radius:50%;padding:2px;box-shadow:inset 0 0 0 2px transparent;flex:none}
+.v6-ring.is-moved{box-shadow:inset 0 0 0 2px var(--kf-text)}
+.v6-rowbtn{flex:none;width:44px;height:44px;border-radius:50%;background:var(--kf-surface-2,rgba(255,255,255,.06))!important}
+.v6-findall{border-bottom:0!important}
+.v6-addmore{margin:0 16px 4px}
+
+/* Scan a code (CREW-03) */
+.v6-scan{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff}
+.v6-scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.v6-scan-frame{position:relative;width:220px;height:220px;border:2px solid #fff;border-radius:24px}
+.v6-scan p{position:relative;margin:0;font-weight:600}
+.v6-scan-x{position:absolute!important;top:calc(12px + env(safe-area-inset-top,0px));right:12px;width:44px;height:44px;background:rgba(0,0,0,.5)!important;color:#fff}
+.v6-fill .k-empty-ic{width:44px!important;height:44px!important;min-height:0!important;margin:0!important}
+.v6-fill .k-empty-ic svg{width:22px;height:22px}
+.sheet:has(.kf-create--v6){padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))!important}
+.k-empty .v6-pills{justify-content:center}
