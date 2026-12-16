@@ -15,6 +15,9 @@ Found by using the app as four people against the real security rules.
 - Close friends: Back returns to Settings or to the post you were writing.
 - Create > Plan closes the Create sheet; the Club map no longer says "No communities" when some are nearby; a group of one says "1 member".
 - The v6 files (src/ui6) are saved for offline use and carry the version, like every other module; without this a new install opened blank offline. The lint check and tests now cover them.
+- People you may know: most people saw no suggestions, because accounts start private and only public accounts were suggested. The row now also has people from your communities and group chats ("In Jayanagar Joggers"), shows however many friends you have (it stopped at 5), and is on Kin again after the second post. Private accounts are suggested only to people who already share a community or group with them. Privacy policy updated; people are not asked to agree again.
+- A brand-new account no longer saves "NaN-NaN-NaN" as its join date.
+- The test gate now runs every unit test file; storycam.test.js, v505.test.js, v6-nav.test.js, v6-start.test.js were missing from its list.
 - Tests: tests/load/emu.mjs runs the real app on the local Firestore emulator with the real rules; new rules tests send times the way the app does.
 - Rules publish: yes (joining a community; the author may update the words of their own Discover copy).
 

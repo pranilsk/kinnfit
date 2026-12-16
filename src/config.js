@@ -23,5 +23,5 @@ window.KINN_CONFIG = {
   city: "Bengaluru, Karnataka, India",
   // v6 start: "Anywhere" communities shown first in sign-up (Join a community). Paste community ids (clubs/{id}), best first.
   anywhereClubs: [],
-  legalUpdated: "12 December 2026 (your city on public posts, people to add)"
+  legalUpdated: "16 December 2026 (friend suggestions from your communities and groups)"
 };

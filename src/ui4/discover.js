@@ -94,7 +94,7 @@ export function suggestRowHTML(all, o) {
   }
   if (!list.length && !more.length) return '';
   return cardRow('', 'People you may know', list.map(s => { const p = o.cards[s.uid] || {}; return personCardHTML(s.uid, p.name || 'KinnFit member', mutualText(s.via, o.pubs), o); }).join('')
-    + more.map(p => personCardHTML(p.uid, p.name, p.city || 'On KinnFit', o)).join(''));
+    + more.map(p => personCardHTML(p.uid, p.name, p.sub || p.city || 'On KinnFit', o)).join(''));
 }
 // v5.0.2 (owner): new people see random profiles to add. Only public accounts that posted to Discover (they chose to be
 // seen), never a private account. Not you, friends, people you asked or who asked you, blocked or dismissed. A new order
@@ -106,6 +106,16 @@ export function randomPeople(list, o = {}) {
   const out = [...seen.values()];
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return out.slice(0, o.max || 8);
+}
+// v5.0.5 (owner): most accounts are private, so friends of friends and public posters alone left this row empty. People who share
+// a community or a group chat with you come next: both of you already see each other's name there. Most places shared first.
+// clubs: [{name, members: [{id, name}]}], groups: [{name, members: [uid], names: {uid: name}}].
+export function sharedPeople(clubs, groups, o = {}) {
+  const skip = new Set([o.me].concat(o.friends || [], o.pending || [], o.blocked || [], o.dismissed || [])), got = new Map();
+  const add = (uid, name, place) => { if (typeof uid !== 'string' || !uid || !name || skip.has(uid)) return; const p = got.get(uid); if (p) p.n++; else got.set(uid, {uid, name: String(name), sub: place ? 'In ' + place : 'In your group', n: 1}); };
+  (clubs || []).forEach(c => (c.members || []).forEach(m => add(m.id, m.name, c.name)));
+  (groups || []).forEach(g => (g.members || []).forEach(u => add(u, (g.names || {})[u], g.name)));
+  return [...got.values()].sort((a, b) => b.n - a.n).slice(0, o.max || MAX_SUGGEST);
 }
 export function peopleRowHTML(list, o) {
   if (!list.length) return '';

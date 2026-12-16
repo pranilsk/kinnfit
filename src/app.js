@@ -381,7 +381,7 @@ async function loadAll(){
     // A delete that didn't finish: offer to finish it (F1-10).
     if(u.deleting===true){view.finishDelete=true;view.screen='auth';render();return;}
     S.pendingDob=u.dob||null;
-    S.stats=st||{joined:u.createdAt?dayKey(u.createdAt):today()};
+    S.stats=st||{joined:+u.createdAt>0?dayKey(+u.createdAt):today()}; // v5.0.5: createdAt is not a number yet when the record was made just above
     rows.forEach(addDayRow);
     S.sessions.sort((a,b)=>a.date<b.date?-1:1);
     // v4.0.0-alpha.8 (US-073): the owner marked this account suspended. Show the suspended screen (export and delete still work); nothing social starts.

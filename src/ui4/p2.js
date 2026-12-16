@@ -227,10 +227,11 @@ export function homeHTML(){
   else if(k.feedErr) body=F.feedErrorHTML();
   else {
     if(k.feedPart) body+=F.feedErrorHTML('Couldn’t load your crew’s posts.');
-    if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML();
+    if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML()+(REG.pymk?REG.pymk():'');
     else {
       const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];}};
-      body+=`<div class="k-feed">${shown.slice(0,k.more).map(e=>F.feedCardHTML(vm(e),ctx)).join('')}</div>`;
+      const cardsH=shown.slice(0,k.more).map(e=>F.feedCardHTML(vm(e),ctx)), sug=REG.pymk?REG.pymk():''; // v5.0.5: People you may know after the 2nd post
+      body+=`<div class="k-feed">${cardsH.slice(0,2).join('')}</div>${sug}${cardsH.length>2?`<div class="k-feed">${cardsH.slice(2).join('')}</div>`:''}`;
       body+=shown.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
     }
   }
@@ -647,11 +648,29 @@ function suggestions(){
 }
 // v5.0.2 (owner): random public profiles for people with few friends. A new order each time the app opens.
 const PEOPLE_SEED=(Date.now()%1e9)|0;
+// v5.0.5 (owner): people from my communities and group chats first, then public accounts, however many friends I have.
+// Members of 3 communities, 30 each, at most once an hour. A card is read before someone shows: not if they are away or blocked me.
+const SHARED={key:'',at:0,clubs:[]};
+function loadShared(){
+  const ids=(S().kclubs||[]).slice(-3), key=U().uid+':'+ids.join(); if(!online()||(SHARED.key===key&&Date.now()-SHARED.at<3600e3)) return;
+  if(SHARED.key!==key) SHARED.clubs=[]; SHARED.key=key; SHARED.at=Date.now(); if(!ids.length) return;
+  Promise.all(ids.map(async id=>{ try{ const [c,members]=await Promise.all([A.fb.get('clubs/'+id),A.fb.list('clubs/'+id+'/members',{limit:30})]); return c?{name:c.name,members}:null; }catch(e){ return null; } }))
+    .then(l=>{ if(SHARED.key!==key) return; SHARED.clubs=l.filter(Boolean); (A.renderSoon||A.render)(); });
+}
+function sharedList(o){
+  loadShared(); const so=SO(), card=u=>(so.pubs||{})[u]||DST.cards[u];
+  const list=DS.sharedPeople(SHARED.key.startsWith(U().uid+':')?SHARED.clubs:[],(so.chats||[]).filter(c=>c.type==='group'),o);
+  const need=list.filter(p=>!card(p.uid)&&!(DST.cardAt[p.uid]>Date.now()-3600e3));
+  if(need.length&&online()){ need.forEach(p=>{DST.cardAt[p.uid]=Date.now();}); Promise.all(need.map(p=>A.fb.get('public/'+p.uid).then(c=>{if(c)DST.cards[p.uid]=c;}).catch(()=>{}))).then(()=>(A.renderSoon||A.render)()); }
+  return list.filter(p=>card(p.uid)&&card(p.uid).away!==true);
+}
 export function peopleList(max){
-  const so=SO(); if((so.friends||[]).length>=5) return [];
+  const so=SO();
   loadDiscover(false);
   const shown=new Set(suggestions().map(s=>s.uid));
-  return DS.randomPeople(DST.list,{me:U().uid,friends:so.friends||[],pending:(so.reqOut||[]).map(r=>r.to).concat((so.reqIn||[]).map(r=>r.from)),blocked:S().blocked||[],dismissed:dismissed().concat([...shown]),seed:PEOPLE_SEED,max:max||8});
+  const o={me:U().uid,friends:so.friends||[],pending:(so.reqOut||[]).map(r=>r.to).concat((so.reqIn||[]).map(r=>r.from)),blocked:S().blocked||[],dismissed:dismissed().concat([...shown],[...DST.denied])};
+  const shared=sharedList(o), ids=new Set(shared.map(p=>p.uid));
+  return shared.concat(DS.randomPeople(DST.list,Object.assign(o,{seed:PEOPLE_SEED,max:max||8})).filter(p=>!ids.has(p.uid)));
 }
 export const peopleHTML=max=>DS.peopleRowHTML(peopleList(max),{face:(id,n)=>A.av(id,n,40),online:online()});
 // v5.0.1 (Figma 7.2): Add friends also shows People you may know.

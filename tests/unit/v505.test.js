@@ -73,3 +73,29 @@ test('my challenge score is saved before the leaderboard opens, and a group of o
   assert.ok(read('ui4/p6.js').includes('if (!id) return; X.loadScores(id, true);'));
   assert.ok(read('ui4/p4m.js').includes("(c.members.length === 1 ? ' member' : ' members')"));
 });
+
+test('the join date in my stats is never "NaN-NaN-NaN" when the account record was made a moment ago', () => {
+  assert.ok(read('app.js').includes('joined:+u.createdAt>0?dayKey(+u.createdAt):today()'), 'a server time that is not known yet counts as today');
+});
+
+test('People you may know also has people from my communities and groups, private accounts included, never someone I know or hid', async () => {
+  const { sharedPeople, suggestRowHTML } = await import('../../src/ui4/discover.js');
+  const clubs = [{ name: 'Joggers', members: [{ id: 'me', name: 'Me' }, { id: 'a', name: 'Asha' }, { id: 'b', name: 'Bilal' }, { id: 'f', name: 'Friend' }, { id: 'x', name: 'Hidden' }] }];
+  const groups = [{ name: 'Run squad', members: ['me', 'b', 'c', 'p', 'noname'], names: { b: 'Bilal', c: 'Chen', p: 'Pending' } }];
+  const l = sharedPeople(clubs, groups, { me: 'me', friends: ['f'], pending: ['p'], dismissed: ['x'] });
+  assert.deepEqual(l.map(p => p.uid), ['b', 'a', 'c'], 'two shared places come first');
+  const h = suggestRowHTML([], { people: l, cards: {}, pubs: {}, face: () => '', online: true });
+  assert.match(h, /People you may know/); assert.match(h, /In Joggers/); assert.match(h, /In Run squad/);
+});
+test('suggestions show on Kin when I have friends, with no limit on how many friends, and read the card first', () => {
+  const p2 = read('ui4/p2.js');
+  assert.ok(!p2.includes("(so.friends||[]).length>=5"), 'people with 5 friends or more get suggestions too');
+  assert.match(p2, /cardsH\.slice\(0,2\)\.join\(''\)\}<\/div>\$\{sug\}/);
+  assert.ok(p2.includes('card(p.uid).away!==true'), 'away or blocked-me people are left out');
+});
+
+test('the test gate runs every unit test file', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('./', import.meta.url), pkg = readFileSync(new URL('../../package.json', import.meta.url), 'utf8');
+  assert.deepEqual(readdirSync(dir).filter(f => f.endsWith('.test.js') && !pkg.includes('tests/unit/' + f)), []);
+});
