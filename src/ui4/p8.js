@@ -17,6 +17,7 @@ import {cs, A, me, toast} from './p5x.js';
 import * as H from './p5h.js';
 import * as CO from './p8c.js';
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos // v4.6.0: the community feed, settings and Discover row
+import * as BLR from '../ui6/blr.js'; // v6 nav: community card badges
 
 const fb = () => A().fb;
 const P = id => 'clubs/' + id;
@@ -94,7 +95,7 @@ export function clubRowHTML(c) {
   // below, and ⋯ for Join and the other options.
   const pic = CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-cpost-pic') : `<span class="kf-cpost-pic kf-tint--${art[1]}" aria-hidden="true">${i3d(art[0], 64)}</span>`;
   return `<article class="kf-cpost"><button type="button" class="kf-cpost-open kf-press" ${act('kcopen', { id: c.id })}>${pic}
-    <span class="kf-cpost-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${tag ? `<span class="kl-tag kf-tint--${tag[1]}">${esc(tag[0])}</span>` : ''}</span></button>
+    <span class="kf-cpost-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${tag ? `<span class="kl-tag kf-tint--${tag[1]}">${esc(tag[0])}</span>` : ''}${BLR.clubBadgesHTML(c) /* v6 nav: CORE-02 badges (empty while off) */}</span></button>
     <button type="button" class="kf-cpost-more kf-press" ${act('kcmore', { id: c.id })} aria-label="More options for ${esc(c.name)}">${icon('more', 22)}</button></article>`;
 }
 // v5.0.2 (owner): the card under the map when a community's pin is tapped: cover, details, about, Open and Join.

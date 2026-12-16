@@ -17,7 +17,7 @@ function walk(dir, out = []) {
   }
   return out;
 }
-const MODULES = ['fb.js', ...walk('ui4/')];
+const MODULES = ['fb.js', ...walk('ui4/'), ...walk('ui6/')];
 
 function importMap() {
   const m = /<script type="importmap">([\s\S]*?)<\/script>/.exec(read('index.html'));
@@ -25,7 +25,7 @@ function importMap() {
   return JSON.parse(m[1]).imports;
 }
 
-test('MV1: the import map gives every module (fb.js and all of ui4) the current version', () => {
+test('MV1: the import map gives every module (fb.js and all of ui4 and ui6) the current version', () => {
   const map = importMap();
   for (const f of MODULES) assert.equal(map['./' + f], './' + f + '?v=' + VERSION, f);
   assert.equal(Object.keys(map).length, MODULES.length, 'no entries for files that do not exist');
@@ -73,7 +73,7 @@ function swInstall() {
 test('MV4: the service worker saves the versioned module addresses, fetched past every cache', async () => {
   const added = await swInstall();
   const urls = added.map((r) => r.url);
-  const mods = urls.filter((u) => u.startsWith('ui4/') || u.startsWith('fb.js')).sort();
+  const mods = urls.filter((u) => u.startsWith('ui4/') || u.startsWith('ui6/') || u.startsWith('fb.js')).sort();
   assert.deepEqual(mods, MODULES.map((f) => f + '?v=' + VERSION).sort(), 'exactly the real modules: a missing file would make every later install fail');
   assert.ok(!urls.includes('fb.js') && !urls.includes('ui4/p4x.js'), 'no unversioned module copies');
   assert.ok(added.every((r) => r.cache === 'reload'), 'install never takes a copy from the browser cache');

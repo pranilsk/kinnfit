@@ -111,7 +111,7 @@ export function notEligibleHTML(){
 // ---- F1-07 Verify your email ----
 export function verifyHTML(email,o){
   o=o||{}; const cool=o.cool>0;
-  return shell(`${stepHeader(4,4,'Sign up progress',null)}
+  return shell(`${stepHeader(1,3,'Sign up progress',null)}
     <section class="k-empty" aria-labelledby="kst" style="padding-top:var(--k-sp-5)"><span class="k-empty-ic" aria-hidden="true">${icon('mail',32)}</span>
     <h1 id="kst">Check your inbox</h1>
     <p>Tap the link we sent to <b>${esc(email)}</b>. Look in Spam or Promotions too.</p>

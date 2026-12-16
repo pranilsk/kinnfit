@@ -84,7 +84,7 @@ test('new people see random public profiles: not friends, not asked, not blocked
   assert.match(html, /Say hi to people on KinnFit/); assert.match(html, /data-kc="sendreq"/);
   const p2 = read('ui4/p2.js');
   assert.ok(p2.includes("if((so.friends||[]).length>=5) return [];"), 'only for people with few friends');
-  assert.ok(p2.includes('+peopleHTML(8); // v5.0.2: new people see random public profiles to add'));
+  assert.ok(p2.includes('if(!hasCrew) body=A.nav.soloKinHTML({day:dayModel(),people:REG.pymk?REG.pymk():\'\'});'), 'v6 KIN-03: the solo Kin shows People you may know (with random public profiles)');
 });
 
 test('People you may know and Say hi are small cards you swipe left and right', async () => {
@@ -103,7 +103,7 @@ test('People you may know and Say hi are small cards you swipe left and right', 
 });
 
 test('Club shows Communities first, then Crew; every popup is liquid glass (owner)', () => {
-  assert.ok(read('ui4/shell.js').includes("options:[['clubs','Communities'],['crew','Crew']]"));
+  assert.ok(read('ui4/shell.js').includes("const opts=[['clubs','Communities']].concat(pods?[['pods','Pods']]:[],[['crew','Crew']]);"), 'v6 CORE-02: Communities | (Pods) | Crew');
   const css = read('mono.css');
   assert.ok(css.includes('.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.sheet:has(.kf-nphead),.k-dialog,.kf-menu,.k-menu{background:var(--kf-pop-glass)!important;-webkit-backdrop-filter:blur(36px) saturate(1.7);backdrop-filter:blur(36px) saturate(1.7);'));
   assert.ok(css.lastIndexOf('--kf-pop-glass') > css.lastIndexOf('.kf-sheet,.k-sheet,.sheet{background:var(--kf-surface-1)!important'), 'the glass comes after the old solid sheet rule');
@@ -175,11 +175,11 @@ test('Club top is small: Club title, slim switch, one bar with search and icons,
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), css = read('mono.css'), app = read('app.js');
   assert.ok(p5.includes('${P8.searchOpen() ? P8.searchBoxHTML() : area}') && p5.includes('aria-label="Search communities"'), 'one search: the header icon opens it in the bar');
   assert.ok(p8.includes('REG.clicks.kcsearch = () =>') && p8.includes('ks.sopen = true; X.redraw();'), 'the Club tab itself redraws');
-  assert.ok(css.includes('.kf-tabhead:not([data-page="kin"]) [data-tab="alerts"]{display:none!important}'), 'the bell only on Kin');
+  assert.ok(css.slice(css.indexOf('/* ===== v6 · nav ===== */')).includes('[data-tab="alerts"]{display:inline-flex!important;order:2}'), 'v6: the bell on every tab root');
   assert.ok(app.includes("function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML("), 'Club stays the title; the switch is the row below');
   assert.ok(!p8.includes('</span></div>${chips}${l.length ?'), 'no chip row above the communities');
   assert.ok(p8.includes('fk.includes(c.kind)') && p8.includes('c.km <= fkm'), 'Filters narrow communities too');
-  assert.ok(css.includes('.kf-tabhead:not([data-page="kin"]) .kf-tabhead-me{display:none!important}'));
+  assert.ok(css.slice(css.indexOf('/* ===== v6 · nav ===== */')).includes('.kf-tabhead-me{display:inline-flex!important;order:-1;'), 'v6: your photo on every tab root');
   assert.ok(p5.includes('function drawClubPins()') && p5.includes("el.className = 'k5-kpin'") && p8.includes('export function mapCardHTML(c)'), 'community pins with photos and a card');
 });
 
@@ -215,9 +215,11 @@ test('v5.0.3: Discover has one even gap between blocks and no explainer under Ne
   assert.ok(!read('ui4/feed.js').includes('chose to share with the city. Only their first name'));
 });
 
-test('v5.0.3: Discover shows people and public posts only, no communities (owner)', () => {
-  const p2 = read('ui4/p2.js'), line = p2.split('\n').find(l => l.includes("if(k.seg==='discover') return"));
-  assert.ok(line && line.includes('${seg}${discoverHTML()}') && !line.includes('commRow'), 'communities stay on Club');
+// v6 nav (KIN-02): Discover left Kin (spec decision "Community-first"); the Kin switch is Crew | Communities.
+test('v6: Kin has no Discover; Communities is the feed of your communities', () => {
+  const p2 = read('ui4/p2.js'), line = p2.split('\n').find(l => l.includes("if(k.seg==='communities') return"));
+  assert.ok(line && line.includes('${A.nav.communitiesFeedHTML()}') && !line.includes('discoverHTML()'), 'no Discover posts on Kin');
+  assert.ok(!p2.includes("if(k.seg==='discover') return"));
 });
 
 test('v5.0.3: People you may know shows at most 6 a session, in a new mix each session (owner)', async () => {
