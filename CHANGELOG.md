@@ -2,6 +2,21 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.0.5 - Things that were not working (16 Dec 2026; branch fix/v5.0.5-button-check)
+Found by using the app as four people against the real security rules.
+- Communities: joining works. Every join (open, approved or invited) was refused with "You can't join this community", because the app sends the community's start time in milliseconds and the rules compared it with a timestamp.
+- Communities: the event list follows when the host renames, moves or cancels an event.
+- Download my data: events you host or go to are in the file, with what you wrote in their chats. That read asked for more than the rules allow, so events were always missing.
+- Editing a caption also updates the public Discover copy, and the profile shows the new words at once.
+- Deleting a post that was never on Discover no longer says "Couldn't take it off Discover".
+- Inbox: group invites and plans say what happened ("invited you to join Run squad", "made a plan: Morning run").
+- Discover posts: commenting again within 30 seconds says to wait; deleting your comment lowers the count.
+- Challenges: your own score shows as soon as you start one.
+- Close friends: Back returns to Settings or to the post you were writing.
+- Create > Plan closes the Create sheet; the Club map no longer says "No communities" when some are nearby; a group of one says "1 member".
+- Tests: tests/load/emu.mjs runs the real app on the local Firestore emulator with the real rules; new rules tests send times the way the app does.
+- Rules publish: yes (joining a community; the author may update the words of their own Discover copy).
+
 ## 5.0.4 - Cheer and comment on Discover (12 Dec 2026; branch feature/v5.0.4-discover-cheers)
 - Discover posts have the cheer bar and comments. They live on the author's real post, so the author sees every cheer and comment in one place and gets a notification.
 - Who: any verified member, on a public account's crew posts, unless either has blocked the other. Someone who is not a friend waits 30 seconds between comments on one post. The author can delete any comment; anyone can report one.

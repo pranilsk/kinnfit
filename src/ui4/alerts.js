@@ -86,6 +86,7 @@ export function collapse(list) {
   return out;
 }
 const isWin = n => !!(n.ref && String(n.ref).startsWith('win-'));
+const PLAN_VERB = { plan_new: 'made a plan', plan_change: 'changed a plan', plan_cancel: 'cancelled a plan' };
 // The words after the sender's name. Club notices (club_*) and anything unknown already carry a phrase in n.text.
 export function phrase(n) {
   const k = n.kind;
@@ -100,7 +101,9 @@ export function phrase(n) {
   if (k === 'partner_end') return 'ended partner sharing';
   if (k === 'hudinvite') return 'invited you to an event';
   if (k === 'kcinvite') return `invited you to join ${String(n.text || 'a club').slice(0, 80)}`;
-  if (k === 'group_invite') return n.text || 'invited you to a group';
+  // v5.0.5: these carry only a name in n.text, so the row needs the verb (it read "Alice Run squad").
+  if (k === 'group_invite') return n.text ? `invited you to join ${String(n.text).slice(0, 80)}` : 'invited you to a group';
+  if (PLAN_VERB[k]) return PLAN_VERB[k] + (n.text ? `: ${String(n.text).slice(0, 80)}` : '');
   if (k === 'report' || k === 'report_update') return n.text || 'There is an update on your report';
   return n.text || '';
 }

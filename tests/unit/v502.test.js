@@ -264,3 +264,13 @@ test('v5.0.4: Discover posts carry a cheer bar and comments that live on the rea
   assert.ok(p2.includes('path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}'), 'someone who is not a friend stamps clast with the comment');
   assert.ok(read('privacy.html').includes('Since version 5.0.4 any signed-in member can also cheer and comment on those posts'));
 });
+
+test('v5.0.5: Plan in the Create sheet closes the sheet before it opens Chats (button check)', () => {
+  const app = read('app.js');
+  assert.ok(app.includes("if(a==='tab'){if(b.closest('.kf-create')){view.sheet=null;renderLayer();}"), 'a tab tile inside Create closes the sheet');
+});
+
+test('v5.0.5: the Club map does not say "No communities" when communities are nearby (button check)', () => {
+  const p5 = read('ui4/p5.js');
+  assert.ok(p5.includes("body = mapBody(list) + (list.length ? '' : clubs.length ? P8.discoverHTML() : emptyNear(f.maxKm));"), 'communities under the map, the empty state only when there are none');
+});

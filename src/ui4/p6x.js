@@ -153,7 +153,7 @@ export async function createChallenge() {
     const id = newId(), doc = Object.assign(CH.buildChallenge(f, today()), {by: me(), byName: A().myName().slice(0, 40), members: [me()], invited: [], invby: {}, at: fb().now()});
     await fb().batch([{op: 'set', path: 'chalslots/' + me(), data: {[key]: id}, merge: true}, {op: 'set', path: 'challenges/' + id, data: doc}]);
     ps.chals = ps.chals.concat([Object.assign({id}, doc, {at: Date.now()})]); ps.chalAt = Date.now(); ps.busy = ''; ps.form = {title: '', metric: 'workouts', target: '', days: 7}; ps.formErr = {};
-    syncScores().catch(() => {}); return id;
+    await syncScores().catch(() => {}); return id; // v5.0.5: my score is saved before the leaderboard loads
   } catch (e) { console.warn(e); ps.formMsg = 'Couldn’t create it. Check your connection and try again.'; ps.busy = ''; redraw(); return null; }
 }
 export async function inviteTo(ch, uid) {

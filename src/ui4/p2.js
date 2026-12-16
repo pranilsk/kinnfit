@@ -24,6 +24,8 @@ const utcDay=()=>{const d=new Date();return d.getUTCFullYear()+'-'+(d.getUTCMont
 const reduceMotion=()=>{try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){return false;}};
 const isMuted=uid=>(S().muted||[]).includes(uid);
 const findEv=(uid,id)=>(SO().feed||[]).find(e=>e.uid===uid&&e.id===id)||(DST.orig[uid+'/'+id]||null)||((profPosts[uid]&&profPosts[uid].list)||[]).find(e=>e.id===id)||(uid===U().uid?(SO().myEv||{})[id]&&Object.assign({uid},(SO().myEv||{})[id]):null);
+// v5.0.5: the same post can sit in the feed, the profile grid and Discover; a change goes to every copy, not only the first one found.
+const patchEv=(uid,id,patch)=>[(SO().feed||[]).find(e=>e.uid===uid&&e.id===id),DST.orig[uid+'/'+id],((profPosts[uid]&&profPosts[uid].list)||[]).find(e=>e.id===id),uid===U().uid?(SO().myEv||{})[id]:null].forEach(e=>{ if(e) Object.assign(e,patch); });
 const evKey=(uid,id)=>uid+'/'+id;
 const ago=ms=>A.timeLabel(ms);
 
@@ -316,14 +318,14 @@ export async function postComment(form){
   if(Date.now()-(k.lastC||0)<2000){k.err='You’re commenting fast. Wait a moment.';A.renderLayer();focusComposer();return;}
   const bk='cm'+uid+id; if(!A.busyStart(bk)){k.err='Your last comment is still sending. Send this one in a moment.';A.renderLayer();focusComposer();return;}
   const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), path=`public/${uid}/events/${id}/comments/${cid}`;
+  const stranger=uid!==u.uid&&!(SO().friends||[]).includes(uid); // v5.0.4: a public account's post, from Discover
   // v4.2.5: the comment shows at once ("Sending…") and the box clears; the server write used to take 2 to 4 seconds first.
   const key=uid+'/'+id, mineC={id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true};
   {const c0=A.cmtCache(); if(!Array.isArray(c0[key])) c0[key]=[]; c0[key].push(mineC);} /* comments still loading: show it on its own */ k.draft=''; k.err=''; A.renderLayer(); scrollCommentsEnd();
   try{
-    const stranger=uid!==u.uid&&!(SO().friends||[]).includes(uid); // v5.0.4: a public account's post, from Discover
     await A.fb.batch([{op:'set',path,data:{from:u.uid,name:first(A.myName()),text,at:A.fb.now()}},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]
       .concat(stranger?[{op:'set',path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}}]:[]));
-    k.lastC=Date.now(); mineC.pending=false;
+    k.lastC=Date.now(); mineC.pending=false; if(stranger) strangerAt[key]=Date.now();
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
     const list=A.cmtCache()[key]; if(list&&!list.some(c=>c.id===cid)) list.push(mineC); // the list may have reloaded meanwhile
     const s=S(); s.myCmts=(s.myCmts||[]).concat([path]).slice(-300); A.saveUser({myCmts:A.fb.arrAdd(path)});
@@ -334,16 +336,19 @@ export async function postComment(form){
       if(others.length) A.pushSend({t:'cmt',owner:uid,ev:id,c:cid,to:others});
     }
     A.render(); A.renderLayer(); focusComposer();
-  }catch(e){ const l=A.cmtCache()[key]; if(l){const i=l.indexOf(mineC); if(i>=0) l.splice(i,1);} if(!k.draft) k.draft=text; k.err='Couldn’t post your comment. Your text is kept. Try again.'; A.renderLayer(); focusComposer(); }
+  }catch(e){ const l=A.cmtCache()[key]; if(l){const i=l.indexOf(mineC); if(i>=0) l.splice(i,1);} if(!k.draft) k.draft=text; k.err=stranger&&Date.now()-(strangerAt[key]||0)<35000?'You can comment here again in about 30 seconds. Your text is kept.':'Couldn’t post your comment. Your text is kept. Try again.'; A.renderLayer(); focusComposer(); }
   A.busyEnd(bk);
 }
+const strangerAt={}; // v5.0.5: my last comment on a post by someone I'm not friends with (the rules ask for 30 seconds between them)
 function scrollCommentsEnd(){ requestAnimationFrame(()=>{const sc=document.querySelector('#layer .k-cmtscroll');if(sc){sc.scrollTop=sc.scrollHeight;return;}const l=document.querySelector('#layer .k-cmtlist');if(l&&l.lastElementChild){try{l.lastElementChild.scrollIntoView({block:'nearest'});}catch(e){}}}); }
 function focusComposer(){ setTimeout(()=>{const i=document.getElementById('k2cin');if(i){try{i.focus();}catch(e){}}},30); }
 function deleteComment(uid,id,cid){
   const k=K(), key='gone:'+cid;
+  // v5.0.5: the app lowers the count on crew posts; a post opened from Discover is a separate copy, so lower it here too.
+  const go=async()=>{ const ev=findEv(uid,id), n=ev&&ev.nc; await A.deleteComment(uid,id,cid,true); if(ev&&n&&ev.nc===n){ ev.nc=n-1; A.render(); A.renderLayer(); } };
   k.cHide.add(key); A.renderLayer();
-  const t=setTimeout(async()=>{ delete k.pending[key]; try{ await A.deleteComment(uid,id,cid,true); }catch(e){ k.cHide.delete(key); A.renderLayer(); A.toast('Couldn’t delete the comment. Try again.'); } },8000);
-  k.pending[key]={t,commit:()=>A.deleteComment(uid,id,cid,true)};
+  const t=setTimeout(async()=>{ delete k.pending[key]; try{ await go(); }catch(e){ k.cHide.delete(key); A.renderLayer(); A.toast('Couldn’t delete the comment. Try again.'); } },8000);
+  k.pending[key]={t,commit:go};
   A.toastAction('Comment deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];k.cHide.delete(key);A.renderLayer();},8000);
 }
 
@@ -582,7 +587,14 @@ export async function publishDiscover(id,evd,city){
   const p='discover/'+DS.discoverId(U().uid,id);
   try{ await A.fb.del(p).catch(()=>{}); await A.fb.set(p,d); DST.at=0; }catch(e){ /* the post is with the crew; Discover is a bonus */ }
 }
-export async function unpublishDiscover(id){ try{ await A.fb.del('discover/'+DS.discoverId(U().uid,id)); }catch(e){ A.toast('Couldn’t take it off Discover. Try again, or it leaves in 30 days.'); } DST.list=DST.list.filter(p=>p.id!==DS.discoverId(U().uid,id)); }
+export async function unpublishDiscover(id){ try{ await A.fb.del('discover/'+DS.discoverId(U().uid,id)); }catch(e){ if(!isDenied(e)) /* v5.0.5: refused = there was no copy */ A.toast('Couldn’t take it off Discover. Try again, or it leaves in 30 days.'); } DST.list=DST.list.filter(p=>p.id!==DS.discoverId(U().uid,id)); }
+const isDenied=e=>!!e&&(e.code==='permission-denied'||e.code==='not-found'||/permission/i.test(String(e.message)));
+// v5.0.5: a new caption reaches the Discover copy too (the rules let the author set its words only to the post's own words).
+export async function syncDiscoverText(id,text){
+  if(S().private!==false) return true; const pid=DS.discoverId(U().uid,id);
+  try{ await A.fb.update('discover/'+pid,{text}); const p=DST.list.find(x=>x.id===pid); if(p) p.text=text; }catch(e){ if(!isDenied(e)) return false; /* refused = this post has no copy */ }
+  return true;
+}
 // Going private (or deleting the account): every Discover copy of mine goes. Returns true when none are left. Until it
 // succeeds a note stays on the phone (kinn-disc-unpub-<uid>) and the next start tries again.
 export async function unpublishAllDiscover(uid){
@@ -746,7 +758,7 @@ export async function click(name,b,e){
     case 'editcap': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2cap',uid:d.uid,id:d.id,text:String(ev.text||'').slice(0,120),err:''}; A.renderLayer(); return; }
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
     case 'audpick': { if(b.getAttribute('aria-disabled')==='true'){A.toast('Add friends to your Close friends list first.');return;} if(sh&&sh.type==='achieve'){A.readWinForm();sh.aud=d.v;A.renderLayer();return;} if(sh&&sh.type==='k2aud'){sh.aud=d.v;A.renderLayer();} return; }
-    case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); if(ev) ev.aud=sh.aud; if(sh.uid===U().uid){ if(sh.aud==='crew'&&ev) await publishDiscover(sh.id,ev); else if(sh.aud!=='crew'){ await unpublishDiscover(sh.id); unpublishCity(sh.id); } } /* v4.5.0: the Discover copy follows the audience */ rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
+    case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); patchEv(sh.uid,sh.id,{aud:sh.aud}); if(sh.uid===U().uid){ if(sh.aud==='crew'&&ev) await publishDiscover(sh.id,ev); else if(sh.aud!=='crew'){ await unpublishDiscover(sh.id); unpublishCity(sh.id); } } /* v4.5.0: the Discover copy follows the audience */ rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
     case 'kinseg': k.seg=d.v==='discover'?'discover':'crew'; if(k.seg==='discover') loadCity(false); A.render(); A.announce&&A.announce(k.seg==='discover'?'Discover':'Crew'); return;
     case 'cityretry': loadCity(true); A.render(); return;
     case 'dretry': loadDiscover(true); A.render(); return;
@@ -784,7 +796,9 @@ export async function click(name,b,e){
     case 'cmtblock': A.openBlock(d.uid); return;
     case 'cmtretry': if(onPost(sh)){delete A.cmtCache()[sh.uid+'/'+sh.id];A.renderLayer();A.loadComments(sh.uid,sh.id);} return;
     // Close friends
-    case 'closeopen': view().sheet={type:'k2close'}; A.renderLayer(); return;
+    // v5.0.5: Back returns to where it was opened from (Settings, the post being written, the audience sheet), not to the page behind.
+    case 'closeopen': { if(sh&&sh.type==='achieve') A.readWinForm(); view().sheet={type:'k2close',from:sh&&['settings4','achieve','k2aud'].includes(sh.type)?sh:null}; A.renderLayer(); return; }
+    case 'closeback': view().sheet=(sh&&sh.from)||null; A.renderLayer(); return;
     case 'closetoggle': setClose(d.uid,!(S().closeFriends||[]).includes(d.uid)); return;
     case 'unmute': unmute(d.uid); return;
     // stories
@@ -812,7 +826,7 @@ async function saveCaption(form){
   if(!text){sh.err='Write something, or keep the old caption.';A.renderLayer();return;}
   if(A.hasBadWords(text)){sh.err=A.BAD_MSG;A.renderLayer();return;}
   if(!online()){sh.err='Needs internet to save.';A.renderLayer();return;}
-  try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{text}); const ev=findEv(sh.uid,sh.id); if(ev) ev.text=text; view().sheet=null; A.renderLayer(); A.render(); A.toast('Caption saved.'); }
+  try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{text}); patchEv(sh.uid,sh.id,{text}); const both=sh.uid!==U().uid||await syncDiscoverText(sh.id,text); view().sheet=null; A.renderLayer(); A.render(); A.toast(both?'Caption saved.':'Caption saved for your crew, but Discover still shows the old one. Save it again to retry.'); }
   catch(er){ sh.err='Couldn’t save. Your text is kept. Try again.'; A.renderLayer(); }
 }
 

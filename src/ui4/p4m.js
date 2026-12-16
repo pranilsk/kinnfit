@@ -171,7 +171,7 @@ function dmBanner(c) {
 }
 REG.views.chat = t => {
   const c = chatDoc(t.id); if (!c) return page('Chat', '<p class="k-help">This chat isn’t available.</p>');
-  t.name = titleOf(c); const grp = c.type === 'group', o = otherOf(c), on = !grp && A().statusOf(SO().pubs[o]).on, sub = grp ? c.members.length + ' members' + ((c.invited || []).length && C.isAdmin(c, U().uid) ? ' · ' + c.invited.length + ' invited' : '') : A().statusOf(SO().pubs[o]).text;
+  t.name = titleOf(c); const grp = c.type === 'group', o = otherOf(c), on = !grp && A().statusOf(SO().pubs[o]).on, sub = grp ? c.members.length + (c.members.length === 1 ? ' member' : ' members') + ((c.invited || []).length && C.isAdmin(c, U().uid) ? ' · ' + c.invited.length + ' invited' : '') : A().statusOf(SO().pubs[o]).text;
   const lead = grp ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t.name[0] || 'G').toUpperCase())}</span>` : face(o, 38, t.name);
   const ban = !grp ? dmBanner(c) : '', ro = !!ban, ch = st.ch || {};
   const reply = ch.reply ? `<div class="k4-replybar"><span>${icon('chat', 16)} Replying to <b>${esc(first(ch.reply.name))}</b>: ${esc(C.clip(ch.reply.text, 50))}</span>${ibtn('close', 'Cancel reply', 'cancelreply')}</div>` : '';
