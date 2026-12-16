@@ -242,7 +242,7 @@ REG.inputs.chtitle = v => { ps.form.title = v; }; REG.inputs.chtarget = v => { p
 REG.clicks.chmetric = b => { const f = ps.form; f.metric = b.dataset.v; const m = CH.METRICS[f.metric]; if (f.target === '' || f.target == null) f.target = ''; ps.formErr = {}; draw(); const el = document.getElementById('chtarget'); if (el && m) el.placeholder = String(m.sample); };
 REG.clicks.chdays = b => { ps.form.days = +b.dataset.v; draw(); };
 REG.submits.chnew = async () => {
-  const id = await X.createChallenge(); if (!id) return;
+  const id = await X.createChallenge(); if (!id) return; X.loadScores(id, true); // v5.0.5: the leaderboard opened with 0 until a refresh
   await X.loadChals(true); replace({p: 'chdet', id}); A().announce('Challenge started'); setTimeout(() => REG.clicks.chinvite && REG.clicks.chinvite({dataset: {id}}), 150);
 };
 

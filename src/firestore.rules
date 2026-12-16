@@ -1,5 +1,7 @@
 rules_version = '2';
 // KinnFit security rules (v4.6.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v5.0.5: joining a community works again (kg may be the club's start time in milliseconds, which is what the app sends); the
+// author may update the words of their own Discover copy to match the post.
 // v5.0.4: anyone verified may cheer and comment on a public account's crew posts (Discover); non-friends wait 30 s between
 // comments on one post (events/{eid}/clast/{uid}) and may notify the author only of their own cheer or comment.
 // v4.6.0: Communities (docs/adr/0007-communities.md): a club gains house rules, who can post and chat, photos, links, slow mode, a pinned
@@ -972,7 +974,9 @@ service cloud.firestore {
     function kOf(cid) { return get(kPath(cid)).data; }
     function kAfter(cid) { return getAfter(kPath(cid)).data; }
     // kg: the club generation (its "at"). A member document from an older club in the same slot no longer counts.
-    function kCur(cid, uid) { return exists(kMem(cid, uid)) && get(kMem(cid, uid)).data.get('kg', null) == kOf(cid).at; }
+    // v5.0.5: the app reads times as milliseconds (fb.js), so a member who joined carries kg as a number; the owner's is a timestamp. Both count.
+    function kGen(kg, cid) { return kg == kOf(cid).at || (kOf(cid).at is timestamp && kg == kOf(cid).at.toMillis()); }
+    function kCur(cid, uid) { return exists(kMem(cid, uid)) && kGen(get(kMem(cid, uid)).data.get('kg', null), cid); }
     function kMember(cid) { return exists(kPath(cid)) && kCur(cid, me()); }
     function kOwner(cid) { return exists(kPath(cid)) && kOf(cid).by == me(); }
     function kSeeInside(cid) { return kMember(cid) || kOwner(cid); }
@@ -1070,7 +1074,7 @@ service cloud.firestore {
         allow create: if verified() && notSusp() && uid == me()
           && newData().keys().hasOnly(['name', 'role', 'at', 'kg']) && str(newData().name, 20) && okName(newData().name) && newData().at == request.time
           && ((newData().role == 'owner' && !exists(kPath(cid)) && kAfter(cid).by == me() && newData().kg == request.time)
-            || (newData().role == 'member' && exists(kPath(cid)) && kOf(cid).by != me() && newData().kg == kOf(cid).at
+            || (newData().role == 'member' && exists(kPath(cid)) && kOf(cid).by != me() && kGen(newData().kg, cid)
               && kAfter(cid).n == kOf(cid).n + 1
               && !exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(me())) && !blockedEither(kOf(cid).by)
               && (kOf(cid).mode == 'open'
@@ -1082,7 +1086,7 @@ service cloud.firestore {
         // Anyone clears their own document left over from a deleted club (no count change).
         allow delete: if (verified() && uid == me() && resource.data.role != 'owner' && kCur(cid, me()) && kAfter(cid).n == kOf(cid).n - 1)
           || (verified() && kOwner(cid)) || isAdmin()
-          || (verified() && uid == me() && (!exists(kPath(cid)) || resource.data.get('kg', null) != kOf(cid).at));
+          || (verified() && uid == me() && (!exists(kPath(cid)) || !kGen(resource.data.get('kg', null), cid)));
       }
       // Join requests (ask clubs): you ask; the owner marks it ok; then you join yourself.
       match /asks/{uid} {
@@ -1195,6 +1199,10 @@ service cloud.firestore {
         && flagStep(/databases/$(database)/documents/discover/$(pid)/flags/$(me()))
         && ((newData().nf >= 3 && newData().get('hide', false) == true && !('photo' in newData()) && newData().text == '')
           || (newData().nf < 3 && changed().hasOnly(['nf'])));
+      // v5.0.5: the author's new caption: only the words, only the same words as the post itself, never on a hidden copy.
+      allow update: if verified() && notSusp() && resource.data.by == me() && changed().hasOnly(['text']) && resource.data.get('hide', false) != true
+        && str(newData().text, 120) && newData().text.size() > 0
+        && newData().text == get(/databases/$(database)/documents/public/$(me())/events/$(pid.replace('^' + me() + '_', ''))).data.text;
       allow update: if isAdmin() && changed().hasOnly(['nf', 'hide', 'ok', 'photo', 'text']) && str(newData().text, 120);
       allow delete: if (verified() && resource.data.by == me()) || isAdmin();
       match /flags/{fid} {

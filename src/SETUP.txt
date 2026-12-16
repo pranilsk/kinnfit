@@ -1,3 +1,9 @@
+UPDATING TO v5.0.5 (16 Dec 2026) - Things that were not working
+Rules publish: yes. The deploy workflow publishes the rules first, then the site. Joining a community stays broken until the rules are published.
+- Joining communities works; community event lists follow edits and cancellations; Download my data includes events.
+- People you may know also suggests people from your communities and groups, and shows on Kin.
+- New captions reach Discover; clearer Inbox wording; small fixes to comments, challenges, Close friends, Create > Plan and the Club map.
+
 UPDATING TO v5.0.4 (12 Dec 2026) - Cheer and comment on Discover
 Rules publish: yes. The deploy workflow publishes the rules first, then the site.
 - Anyone verified can cheer and comment on public accounts' crew posts (30 seconds between comments for non-friends).

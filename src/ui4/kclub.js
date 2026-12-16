@@ -74,6 +74,13 @@ export function addEvent(evs, ev, now) {
   const all = (evs || []).filter(e => e.id !== ev.id).concat([ev]), up = upcoming({ evs: all }, now).slice(0, MAX_EVS);
   return up.concat(pastEvs({ evs: all }, now).slice(0, MAX_EVS - up.length)).sort((a, b) => ms(a.when) - ms(b.when));
 }
+// v5.0.5: an event on the list was edited (ev) or cancelled (ev null). Returns the new list, or null when there is nothing to change.
+export function changeEvent(evs, id, ev) {
+  const old = (evs || []).find(e => e.id === String(id)); if (!old) return null;
+  if (!ev) return evs.filter(e => e.id !== old.id);
+  const next = evOf(Object.assign({}, ev, { id: old.id })); if (next.title === old.title && ms(next.when) === ms(old.when)) return null;
+  return evs.map(e => e.id === old.id ? next : e).sort((a, b) => ms(a.when) - ms(b.when));
+}
 // Owner dashboard (spec 37). members: [{at}], past: [{going, checked}] for the club's past events the owner hosted.
 export function dashStats(o) {
   const week = o.now - 7 * 864e5, used = o.past.filter(p => (p.checked || []).length);

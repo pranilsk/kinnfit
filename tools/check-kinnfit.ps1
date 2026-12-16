@@ -41,15 +41,16 @@ foreach ($m in ([regex]"'([^']+)'").Matches($shell)) {
 }
 if ($missing.Count) { Fail ("sw.js SHELL lists missing files: " + ($missing -join ', ')) } else { Pass 'Every sw.js SHELL file exists' }
 
-# 2b. Every module under src/ui4 is pre-cached, so the app still opens offline.
-$ui4 = Join-Path $dir 'ui4'
-if (Test-Path $ui4) {
+# 2b. Every module under src/ui4 and src/ui6 is pre-cached, so the app still opens offline.
+foreach ($mod in 'ui4', 'ui6') {
+    $ui4 = Join-Path $dir $mod
+    if (-not (Test-Path $ui4)) { continue }
     $unc = @()
     foreach ($f in (Get-ChildItem $ui4 -Recurse -Filter *.js)) {
         $rel = $f.FullName.Substring($dir.Length + 1).Replace('\', '/')
         if ($sw -notmatch [regex]::Escape("'$rel'")) { $unc += $rel }
     }
-    if ($unc.Count) { Fail ("sw.js SHELL is missing ui4 files: " + ($unc -join ', ')) } else { Pass 'Every src/ui4 module is in sw.js SHELL' }
+    if ($unc.Count) { Fail ("sw.js SHELL is missing $mod files: " + ($unc -join ', ')) } else { Pass "Every src/$mod module is in sw.js SHELL" }
 }
 # 3. Admin email in firestore.rules matches config.js admins.
 $ruleAdmin = ([regex]"isAdmin\(\)[^}]*email == '([^']+)'").Match($rules).Groups[1].Value

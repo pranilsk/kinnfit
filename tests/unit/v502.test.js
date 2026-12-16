@@ -83,7 +83,7 @@ test('new people see random public profiles: not friends, not asked, not blocked
   const html = peopleRowHTML(a.slice(0, 2), { face: () => '', online: true });
   assert.match(html, /Say hi to people on KinnFit/); assert.match(html, /data-kc="sendreq"/);
   const p2 = read('ui4/p2.js');
-  assert.ok(p2.includes("if((so.friends||[]).length>=5) return [];"), 'only for people with few friends');
+  assert.ok(!p2.includes("if((so.friends||[]).length>=5) return [];"), 'v5.0.5 (owner: users cannot see suggestions): for everyone, the old under-5-friends limit is gone');
   assert.ok(p2.includes('if(!hasCrew) body=A.nav.soloKinHTML({day:dayModel(),people:REG.pymk?REG.pymk():\'\'});'), 'v6 KIN-03: the solo Kin shows People you may know (with random public profiles)');
 });
 
@@ -265,4 +265,14 @@ test('v5.0.4: Discover posts carry a cheer bar and comments that live on the rea
   assert.ok(p2.includes("(DST.orig[uid+'/'+id]||null)"), 'cheer and comment find the real post');
   assert.ok(p2.includes('path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}'), 'someone who is not a friend stamps clast with the comment');
   assert.ok(read('privacy.html').includes('Since version 5.0.4 any signed-in member can also cheer and comment on those posts'));
+});
+
+test('v5.0.5: Plan in the Create sheet closes the sheet before it opens Chats (button check)', () => {
+  const app = read('app.js');
+  assert.ok(app.includes("if(a==='tab'){if(b.closest('.kf-create')){view.sheet=null;renderLayer();}"), 'a tab tile inside Create closes the sheet');
+});
+
+test('v5.0.5: the Club map does not say "No communities" when communities are nearby (button check)', () => {
+  const p5 = read('ui4/p5.js');
+  assert.ok(p5.includes("body = mapBody(list) + (list.length ? '' : clubs.length ? P8.discoverHTML() : emptyNear(f.maxKm));"), 'communities under the map, the empty state only when there are none');
 });

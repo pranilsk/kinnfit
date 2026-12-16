@@ -23,6 +23,7 @@ export function start() { try { X.bootLists(); X.loadMine(true); } catch (e) { /
 export function reset() { Object.assign(cs, { rows: [], byId: {}, det: {}, askDoc: {}, asks: {}, slots: undefined, mineAt: 0, answered: {}, loadedAt: 0, cellsKey: '', hf: null, sel: '' }); destroyMap(); P8.reset(); }
 export const myClubs = X.myClubsForChats;
 export const clubsForBlock = X.clubsForBlock;
+export const exportEvents = X.exportEvents;
 export const removeBlocked = X.removeBlocked;
 export const leaveSilently = h => X.leaveClub(h, true);
 export const purgeMine = X.purgeMine;
@@ -128,7 +129,7 @@ function discoverBody() {
   if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for communities and events. Yours are still saved.');
   else if (cs.loading && !cs.rows.length) body = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
   else if (cs.err && !cs.rows.length && !clubs.length) body = empty('alert', 'Couldn’t load communities', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
-  else if (cs.mode === 'map') body = mapBody(list) + (list.length ? '' : emptyNear(f.maxKm)); // v4.2.2 (B4): the area map shows even with no events
+  else if (cs.mode === 'map') body = mapBody(list) + (list.length ? '' : clubs.length ? P8.discoverHTML() : emptyNear(f.maxKm)); // v4.2.2 (B4): the area map shows even with no events; v5.0.5: communities show under it, not 'No communities'
   else if (!list.length && !clubs.length && !P8.nearLoading()) body = emptyNear(f.maxKm);
   else {
     const rest = list.slice(1);

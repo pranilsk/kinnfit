@@ -238,6 +238,7 @@ export async function saveEdit(h, det, f) {
   ops.push({ op: 'update', path: 'huddles/' + h.id, data: pub });
   try { await fb().batch(ops); } catch (e) { console.warn(e); return { error: denied(e) ? 'That couldn’t be saved. Check the details and try again.' : 'Couldn’t save. Check your connection and try again.' }; }
   await getClub(h.id).catch(() => {}); await getDet(h.id);
+  if (REG.syncKClubEvent && (pub.title || pub.when)) await REG.syncKClubEvent(h.id, Object.assign({}, h, cs.byId[h.id])).catch(() => {});
   if (plan.timeChanged) await notifyAll(plan.notify, 'club_time', cs.byId[h.id] || h, K.NOTE.time(h, f.when));
   return { ok: true, told: plan.timeChanged ? plan.count : 0 };
 }
@@ -247,6 +248,7 @@ export async function cancelClub(h, cause, msg) {
   const data = { status: 'off', cx: cause, cxat: fb().now() }; if (msg) data.cxm = msg.slice(0, 140);
   try { await fb().update('huddles/' + h.id, data); } catch (e) { console.warn(e); return { error: 'Couldn’t cancel. Check your connection and try again.' }; }
   const who = [...new Set([...(det.going || []), ...(det.waitlist || []), ...asksN.map(a => a.id)])].filter(u => u !== me());
+  if (REG.syncKClubEvent) await REG.syncKClubEvent(h.id, null).catch(() => {});
   await getClub(h.id).catch(() => {}); await notifyAll(who, 'club_cancel', h, K.NOTE.cancel(h, cause, msg));
   return { ok: true, told: who.length };
 }
@@ -315,6 +317,16 @@ export async function sendAfter(h, how, host, rep) {
 export const afterList = () => Object.values(cs.byId).filter(h => h && (stateOf(h) === 'ended') && (S().hMine || []).includes(h.id) && K.afterDue(h, Date.now(), cs.answered[h.id] === true || !!ls.get('kinn-hafter-' + me() + '-' + h.id))).sort((a, b) => b.when - a.when);
 
 // ---------------- leaving Clubs because of a block, and account deletion ----------------
+// v5.0.5: data download: the events I host or go to, and what I wrote in their chats.
+export async function exportEvents() {
+  await loadMine(true); const out = [];
+  for (const h of clubsMine()) {
+    const det = K.shape(h) === 2 ? await getDet(h.id).catch(() => null) : null;
+    const msgs = await fb().list(`huddles/${h.id}/messages`, { where: [['from', '==', me()]], limit: 200 }).catch(() => []);
+    out.push({ title: h.title, role: h.by === me() ? 'host' : 'joined', when: h.when, place: (det && det.place) || h.place || K.areaOf(h), status: h.status, msgs: msgs.map(m => ({ text: m.text, at: m.at })) });
+  }
+  return out;
+}
 export async function clubsForBlock() {
   await loadMine(true); const out = [];
   for (const h of clubsMine()) { const det = K.shape(h) === 2 ? await getDet(h.id) : null; out.push({ h, going: det ? det.going || [] : h.going || [], wait: det ? det.waitlist || [] : [] }); }

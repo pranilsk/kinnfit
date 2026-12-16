@@ -419,6 +419,16 @@ export async function linkEvent(cid, ev) {
 }
 
 REG.linkKClubEvent = linkEvent;
+// v5.0.5: after the host edits or cancels an event, the communities that list it follow (they kept the old name and time).
+REG.syncKClubEvent = async (id, ev) => {
+  for (const cid of (S().kclubs || [])) {
+    const c = await getK(cid).catch(() => null); if (!c) continue;
+    const evs = KC.changeEvent(c.evs, id, ev); if (!evs) continue;
+    if (c.by !== me() && !ks.my[cid]) await loadMy(cid);
+    if (!KC.isMod(CO.roleOf(c))) continue;
+    try { await fb().update(P(cid), { evs }); c.evs = evs; } catch (e) { console.warn('kclub event', e); }
+  }
+};
 
 // ---------------- requests (spec 40), members, invites ----------------
 REG.clicks.kcreqs = async b => { const c = ks.byId[b.dataset.id]; if (!c) return; push({ p: 'kcreqs', id: c.id, load: true }); ks.asks[c.id] = await fb().list(`${P(c.id)}/asks`, { limit: 100 }).catch(() => ks.asks[c.id] || []); const t = top(); if (t && t.p === 'kcreqs') { t.load = false; draw(); } };

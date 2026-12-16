@@ -2007,6 +2007,37 @@ test('E7: a join may clear its own request or invite in the same write; a member
   b2.set(doc(d2, KMEM('alice_2', 'dave')), { name: 'Dave', role: 'member', at: serverTimestamp(), kg: 7 }); b2.update(doc(d2, 'clubs/alice_2'), { n: 2 }); // wrong generation
   await assertFails(b2.commit());
 });
+// v5.0.5: the real app reads every time as milliseconds (src/fb.js), so kg arrives as a number while the club's "at" is a timestamp.
+// Every join was refused in the live app; the older tests missed it because they seed "at" as a number.
+const joinMs = async (uid, cid, n, kg) => { const ms = kg || (await kgOf(cid)).toMillis(), db = verified(uid), b = writeBatch(db); b.set(doc(db, KMEM(cid, uid)), { name: 'Me', role: 'member', at: serverTimestamp(), kg: ms }); b.update(doc(db, 'clubs/' + cid), { n }); return b.commit(); };
+test('v5.0.5: joining works with the start time the app sends (milliseconds), and the member then sees and leaves the community', async () => {
+  await assertSucceeds(createK('alice', 'alice_1'));
+  await assertFails(joinMs('bob', 'alice_1', 2, 1234567890123)); // another generation
+  await assertFails(getDoc(doc(verified('bob'), KDET('alice_1'))));
+  await assertSucceeds(joinMs('bob', 'alice_1', 2));
+  await assertSucceeds(getDoc(doc(verified('bob'), KDET('alice_1'))));
+  await assertSucceeds(getDocs(query(collection(verified('bob'), 'clubs/alice_1/members'), limit(200))));
+  await assertFails(deleteDoc(doc(verified('bob'), KMEM('alice_1', 'bob')))); // leaving must lower the count too
+  await assertSucceeds(leaveK('bob', 'alice_1', 1));
+  // a member document from an older community in the same slot still does not count, and can be cleared
+  await seed(KMEM('alice_1', 'carol'), { name: 'Carol', role: 'member', at: 1, kg: 1234567890123 });
+  await assertFails(getDoc(doc(verified('carol'), KDET('alice_1'))));
+  await assertSucceeds(deleteDoc(doc(verified('carol'), KMEM('alice_1', 'carol'))));
+});
+test('v5.0.5: an author can bring their Discover copy to the post\'s new caption, and change nothing else', async () => {
+  await seed('public/alice', card('Alice'));
+  await seed('public/alice/events/e1', { kind: 'win', text: 'New words', aud: 'crew' });
+  await seed('discover/alice_e1', dpost('alice', { text: 'Old words', at: Timestamp.now() }));
+  const mine = doc(verified('alice'), 'discover/alice_e1');
+  await assertFails(updateDoc(mine, { text: 'Words that are not on the post' }));
+  await assertFails(updateDoc(mine, { text: 'New words', nf: 0 }));
+  await assertFails(updateDoc(mine, { text: 'New words', exp: inDays(60) }));
+  await assertFails(updateDoc(doc(verified('bob'), 'discover/alice_e1'), { text: 'New words' }));
+  await assertSucceeds(updateDoc(mine, { text: 'New words' }));
+  await seed('public/alice/events/e2', { kind: 'win', text: 'New words', aud: 'crew' });
+  await seed('discover/alice_e2', dpost('alice', { text: '', at: Timestamp.now(), hide: true, nf: 3 }));
+  await assertFails(updateDoc(doc(verified('alice'), 'discover/alice_e2'), { text: 'New words' })); // hidden after reports stays empty
+});
 test('E7: a club event list holds only id, title and time', async () => {
   await seedK('alice_1');
   const adb = verified('alice'), when = new Date(Date.now() + 864e5);

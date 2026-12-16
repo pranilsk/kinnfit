@@ -33,7 +33,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.0.4';
+const VERSION = '5.0.5';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -381,7 +381,7 @@ async function loadAll(){
     // A delete that didn't finish: offer to finish it (F1-10).
     if(u.deleting===true){view.finishDelete=true;view.screen='auth';render();return;}
     S.pendingDob=u.dob||null;
-    S.stats=st||{joined:u.createdAt?dayKey(u.createdAt):today()};
+    S.stats=st||{joined:+u.createdAt>0?dayKey(+u.createdAt):today()}; // v5.0.5: createdAt is not a number yet when the record was made just above
     rows.forEach(addDayRow);
     S.sessions.sort((a,b)=>a.date<b.date?-1:1);
     // v4.0.0-alpha.8 (US-073): the owner marked this account suspended. Show the suspended screen (export and delete still work); nothing social starts.
@@ -1228,7 +1228,7 @@ async function deleteAccount(pw,onStep){
     try{await P5.purgeKClubs();}catch(e){}
     try{await P2.cleanCity(true);}catch(e){} // v2 E6: my Discover copies // v2 E5: delete clubs I own, leave the ones I joined, withdraw requests
     try{await P6.purgeMine();}catch(e){} // v4.0.0-alpha.7: leave or end challenges, remove my scores and slots
-    try{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:100});
+    try{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:50}); // v5.0.5: the rules allow 50
       for(const h of hs){
         // Club chat: the host clears the whole chat; others delete their own messages (PR-02).
         try{const ms=await fb.list(`huddles/${h.id}/messages`,h.by===uid?{}:{where:[['from','==',uid]]});for(const m of ms)await fb.del(`huddles/${h.id}/messages/${m.id}`).catch(()=>{});}catch(e){}
@@ -1283,7 +1283,7 @@ async function exportData(){
     try{const ms=await fb.list(`chats/${c.id}/messages`,{where:[['from','==',U.uid]]});ms.forEach(m=>myMsgs.push({chat:chatTitle(c),text:m.text,at:m.at}));}catch(e){}
     try{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',U.uid]]});ps.forEach(p=>myPlans.push({chat:chatTitle(c),title:p.title,when:p.when}));}catch(e){}
   }
-  let myHuddles=[];try{myHuddles=(await fb.list('huddles',{where:[['going','array-contains',U.uid]],limit:100})).map(h=>({title:h.title,role:h.by===U.uid?'host':'joined',when:h.when,place:h.place||h.area,status:h.status}));}catch(e){}
+  let myHuddles=[];try{myHuddles=await P5.exportEvents();}catch(e){} // v5.0.5: the old read was always refused, so events were missing
   let myRoutes=[];try{myRoutes=await fb.list(`users/${U.uid}/routes`,{});}catch(e){}
   const myComments=[];for(const cp of (S.myCmts||[]).slice(-300)){try{const c=await fb.get(cp);if(c)myComments.push({text:c.text,at:c.at});}catch(e){}}
   // v4.0.0 (pre-release review): the 4.0 data, read fresh so the file matches what is stored.
@@ -1334,7 +1334,7 @@ async function exportData(){
   try{const kl=await P5.exportKClubs(); if(kl.length){H('Clubs');kl.forEach(x=>L.push(x));}}catch(e){} // v2 E5
   try{const cl=await P2.exportCity(); if(cl.length){H('Posts public in your city (Discover)');cl.forEach(x=>L.push(x));}}catch(e){} // v2 E6
   if(S.xp&&S.xp.best){H('Level');L.push('XP: '+S.xp.best);} // v2 E4
-  if(myHuddles.length){ H('Events ('+myHuddles.length+')'); myHuddles.forEach(h=>L.push('• '+h.title+'  ['+h.role+']  '+dt(h.when)+(h.place?'  @ '+h.place:''))); }
+  if(myHuddles.length){ H('Events ('+myHuddles.length+')'); myHuddles.forEach(h=>{L.push('• '+h.title+'  ['+h.role+(h.status==='off'?', cancelled':'')+']  '+dt(h.when)+(h.place?'  @ '+h.place:''));(h.msgs||[]).forEach(m=>L.push('    You wrote: '+m.text+'   ('+dt(m.at)+')'));}); }
 
   if((S.wins||[]).length){ H('Achievements'); (S.wins||[]).forEach(w=>{try{const s=winSummary(w); L.push('• '+s.title+(s.stat?'  '+s.stat:''));}catch(e){L.push('• '+(w.title||w.type||'achievement'));}}); }
 
@@ -2434,7 +2434,7 @@ async function onActClick(e){
   if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){if(liveFlow()){toast('Finish your run, workout or message first, then reload.');return;}location.reload();return;}
-  if(a==='tab'){const v6from=K.activeTabId(view); if(NAV.tabTap(b,view,v6from,pageOpen())) return; /* v6 nav: the active tab scrolls to top */ if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();NAV.restoreScroll(v6from,K.activeTabId(view)); /* v6 nav: each tab keeps its scroll (was scrollTo 0,0) */announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
+  if(a==='tab'){if(b.closest('.kf-create')){view.sheet=null;renderLayer();}const v6from=K.activeTabId(view); if(NAV.tabTap(b,view,v6from,pageOpen())) return; /* v6 nav: the active tab scrolls to top */ if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();NAV.restoreScroll(v6from,K.activeTabId(view)); /* v6 nav: each tab keeps its scroll (was scrollTo 0,0) */announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}
