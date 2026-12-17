@@ -88,8 +88,12 @@ function seed() {
     for (let m = 0; m < 40; m++) put('clubs/' + id + '/members/' + uid(m + 1), {name: nameOf(m + 1).split(' ')[0], role: m === 0 ? 'admin' : m === 1 ? 'mentor' : 'member', at: at + m, kg: at});
     for (let p = 0; p < 45; p++) put('clubs/' + id + '/posts/p' + p, {from: uid(p % 40 + 1), name: nameOf(p % 40 + 1).split(' ')[0], role: p % 40 === 0 ? 'admin' : p % 40 === 1 ? 'mentor' : 'member', kind: p === 0 ? 'news' : ['post', 'win', 'plan'][p % 3], text: p === 0 ? 'Sunday run starts 6 am at the west gate.' : 'Community post ' + p, at: now0 - p * 36e5, up: p % 4 ? [uid(5), uid(6)] : [], ...(p % 7 === 3 && PHOTO ? {photo: PHOTO} : {})});
     for (let m = 0; m < 80; m++) put('clubs/' + id + '/messages/m' + String(m).padStart(3, '0'), {from: uid(m % 6 + 1), name: nameOf(m % 6 + 1).split(' ')[0], role: m % 6 === 0 ? 'admin' : 'member', text: 'Chat message ' + m, at: now0 - (80 - m) * 6e4});
+    // v5.1.0: a live challenge in a community I joined (k 1); none yet in the one I own (k 0).
+    if (k === 1) { const ym = new Date(now0).toISOString().slice(0, 7), cp = 'clubs/' + id + '/chal/' + ym; put(cp, {title: '50 km this month', metric: 'distance', target: 50, by, at: now0 - DAY});
+      for (let m = 0; m < 12; m++) put(cp + '/scores/' + uid(m + 1), {name: nameOf(m + 1).split(' ')[0], total: 61000 - m * 4700, at: now0}); }
     if (k < 3) { const u = read('users/' + ME); u.kclubs = (u.kclubs || []).concat([id]); }
   }
+  for (let i = 0; i < 4; i++) put('newcomers/' + uid(N_FRIENDS + 200 + i), {name: nameOf(N_FRIENDS + 200 + i).split(' ')[0], at: now0 - i * DAY - 36e5}); // v5.1.0
   let n = 0; colls.forEach(m => { n += m.size; }); K.docs = n; K.seedMs = Math.round(performance.now() - t0);
   console.info('[load] seeded', n, 'documents in', K.seedMs, 'ms');
 }

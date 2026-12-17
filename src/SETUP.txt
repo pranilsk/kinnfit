@@ -1,3 +1,8 @@
+UPDATING TO v5.1.0 (17 Dec 2026) - Share card, community challenges, notifications
+Rules publish: YES (community challenges, new people). Push Worker deploy: YES. No new indexes.
+1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes the rules, then the site.
+2. Deploy the push Worker: in worker/kinnfit-push run "npx wrangler deploy". Without it the new phone notifications stay quiet; everything else works.
+
 UPDATING TO v5.0.5 (16 Dec 2026) - Things that were not working
 Rules publish: yes. The deploy workflow publishes the rules first, then the site. Joining a community stays broken until the rules are published.
 - Joining communities works; community event lists follow edits and cancellations; Download my data includes events.

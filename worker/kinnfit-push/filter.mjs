@@ -1,7 +1,7 @@
 // Pure alert-preference logic for the kinnfit-push Worker (no Cloudflare APIs, no imports), so node can test it offline.
 // Mirrors src/ui4/alerts.js (groupOf, inQuietMin, shouldPush); filter.test.mjs checks the two agree.
 
-export const GROUP_IDS = ['crew', 'chats', 'plans', 'partner', 'chal', 'rem', 'safety'];
+export const GROUP_IDS = ['crew', 'people', 'chats', 'plans', 'partner', 'chal', 'rem', 'safety'];
 export const MAX_ALERTS_BYTES = 8192;   // the app sends well under 3 KB (50 mutes at most)
 export const MAX_MUTES = 150;   // v4.2.10: was 50; the app now also sends everyone you blocked (src/ui4/alerts.js MAX_PUSH_MUTES)
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -10,6 +10,7 @@ const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 // Push kinds the Worker sends (msg, cmt, req, acc, hud, hjoin, hok, hask, hmsg, rem) and the notice kinds the app writes
 // to the inbox (reaction, club_*, chal_* ...) all map to the group that is one switch in Settings.
 const GROUP_OF = {
+  joined: 'people', kcinvite: 'plans',
   msg: 'chats', group_invite: 'chats', hmsg: 'plans',
   cmt: 'crew', req: 'crew', acc: 'crew', reaction: 'crew', comment: 'crew', shoutout: 'crew', nudge: 'crew', accepted: 'crew',
   hud: 'plans', hjoin: 'plans', hok: 'plans', hask: 'plans', plan: 'plans', plan_new: 'plans', plan_change: 'plans', plan_cancel: 'plans', hudinvite: 'plans',

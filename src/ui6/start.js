@@ -7,6 +7,7 @@
 // verified email, consent record (termsVersion + consent map), 18+ on the full birth date, username 3–20 [a-z0-9_] unique
 // via usernames/{name}, own first name only. Joining uses the same writes as the community page (kclub.js joinOps).
 import {register} from './core.js';
+import {announce as tellJoined} from './newp.js'; // v5.1.0
 import {esc, today, num, ageOn, fmt} from '../ui4/core/format.js';
 import {ls} from '../ui4/core/dom.js';
 import {icon} from '../ui4/icons.js';
@@ -199,6 +200,7 @@ export function aboutHTML(s, T){
     <h2 class="st-h2">Body</h2>${body}<p class="st-lock">${icon('lock', 14)}<span>Only you see these. Used to work out your plan.</span></p>
     <h2 class="st-h2">How active are you?</h2>${acts}
     ${planCardHTML(T, bodyReady(s))}
+    <label class="st-consent"><input type="checkbox" class="st-tick" id="st-tell" data-stin="tell"${s.tell === false ? '' : ' checked'}><span class="st-tick-ui" aria-hidden="true">${icon('check', 20)}</span><span class="st-consent-t">Tell people on KinnFit I joined, so they can add me. They see your first name and photo.</span></label>
     ${err.length ? `<div class="st-errs" role="alert">${err.map(m => `<span class="k-error">${icon('alert', 16)}<span>${esc(m)}</span></span>`).join('')}</div>` : ''}
     <div class="st-foot">${kfBtn({label: s.busy ? 'Saving…' : 'Looks good', style: 'inverse', act: act('save'), state: s.busy ? 'loading' : bodyReady(s) ? '' : 'disabled'})}</div></div>`;
 }
@@ -380,8 +382,8 @@ function claimSoon(s){
 }
 function persist(){
   const s = view().setup; if (!s) return;
-  const {goal, sex, h, w, act: a, uname, step} = s;
-  A.ls.set(SAVE(), JSON.stringify({goal, sex, h, w, act: a, uname, step: step === 'uname' ? (s.back || 'about') : step}));
+  const {goal, sex, h, w, act: a, uname, step, tell} = s;
+  A.ls.set(SAVE(), JSON.stringify({goal, sex, h, w, act: a, uname, tell, step: step === 'uname' ? (s.back || 'about') : step}));
 }
 function setStep(step){
   const s = view().setup; s.step = step; s.err = {}; persist(); view().focusH1 = true; A.render(); window.scrollTo(0, 0);
@@ -434,7 +436,7 @@ async function saveAbout(){
   // Same writes as the old setup: the profile, the starter challenge off until chosen, today's weight, then the public card.
   S.profile = p; S.challenge = {v: 2, hidden: true};
   A.saveUser({profile: p, challenge: S.challenge}); S.weights[today()] = p.weight; A.dayWrite(today(), {weight: p.weight}); A.ls.del('kinn-dob');
-  A.forcePublish(); s.busy = false; setStep('join');
+  A.forcePublish(); if (s.tell !== false) tellJoined(p.name); s.busy = false; setStep('join');
 }
 async function saveUname(){
   const s = view().setup; if (s.busy) return;
@@ -590,6 +592,7 @@ function onInput(e){
     return;
   }
   const s = v.setup; if (!s) return;
+  if (k === 'tell') { s.tell = val; persist(); return; }
   if (k === 'suname') { const n = slug(val); s.uname = n; if (t.value !== n) t.value = n; if (e.type === 'input') checkUname('set'); return; }
   if (k === 'sex' || k === 'h' || k === 'w') { s[k] = val; const tl = t.closest('.st-tile'); if (tl) tl.classList.toggle('is-set', !!val); const tv = document.getElementById(t.id + '-v'); if (tv) tv.textContent = tileText(k, val) || 'Choose'; if (s.err) { delete s.err[k]; delete s.err.goal; } persist(); paintPlan(); return; }
   if (k === 'q' && s.c && e.type === 'input') { s.c.q = val; searchSoon(); }

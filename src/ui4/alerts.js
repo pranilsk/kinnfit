@@ -3,15 +3,16 @@
 
 // A group is one switch in Settings. `legacy` maps it to the push kinds the Worker already knows (pushOff), so a group switch works on today's Worker.
 export const GROUPS = [
-  {id: 'crew', label: 'Crew', help: 'Reactions, comments, shout-outs, friend requests', legacy: ['cmt', 'req']},
+  {id: 'crew', label: 'Crew', help: 'Cheers, comments, nudges, shout-outs, friend requests', legacy: ['cmt', 'req']},
+  {id: 'people', label: 'New people', help: 'Someone new joins KinnFit. Once a day at most', legacy: []},
   {id: 'chats', label: 'Chats', help: 'Messages and groups', legacy: ['msg']},
   {id: 'plans', label: 'Plans and events', help: 'Plan changes, event invites and changes', legacy: ['hud']},
   {id: 'partner', label: 'Partner', help: 'Link requests and changes', legacy: []},
-  {id: 'chal', label: 'Challenges', help: 'Invites, joins and results', legacy: []},
+  {id: 'chal', label: 'Challenges', help: 'Invites, results and new community challenges', legacy: []},
   {id: 'rem', label: 'Reminders', help: 'Gentle nudges to log food or move', legacy: ['rem']},
   {id: 'safety', label: 'Safety updates', help: 'Updates on reports you sent', legacy: []}
 ];
-const GROUP_OF = {hmsg: 'plans', reaction: 'crew', comment: 'crew', shoutout: 'crew', nudge: 'crew', accepted: 'crew', msg: 'chats', group_invite: 'chats', plan: 'plans', plan_new: 'plans', plan_change: 'plans', plan_cancel: 'plans',
+const GROUP_OF = {joined: 'people', hmsg: 'plans', reaction: 'crew', comment: 'crew', shoutout: 'crew', nudge: 'crew', accepted: 'crew', msg: 'chats', group_invite: 'chats', plan: 'plans', plan_new: 'plans', plan_change: 'plans', plan_cancel: 'plans',
   hudinvite: 'plans', kcinvite: 'plans', partner: 'partner', partnered: 'partner', partner_end: 'partner', report: 'safety', report_update: 'safety', rem: 'rem'};
 export function groupOf(kind) {
   const k = String(kind || ''); if (GROUP_OF[k]) return GROUP_OF[k];

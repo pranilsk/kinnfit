@@ -2,11 +2,11 @@
 // GPS-lost banner, finish confirm (short runs: Save anyway / timed activity / discard), summary with splits and a map,
 // route privacy (TS-14), run card share, history and detail, manual activity log, saved moment.
 // TS-14: the raw route is saved to users/{uid}/routes/{id} (owner only). The shareable copy is trimmed BEFORE it is saved, and every
-// shared picture is drawn from the trimmed copy only. Nothing is posted unless the person taps "Post to crew".
+// shared picture is drawn from the trimmed copy only. Nothing is posted unless the person taps Post on the share card.
 import * as K from './kit.js';
 import * as PG from './core/pages.js';
 import * as L from './log.js';
-import * as P2 from './p2.js';
+import * as SH from '../ui6/share.js'; // v5.1.0: the share card
 import {icon} from './icons.js';
 import {esc, today, addDays, fmt, r1, num, MON} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
@@ -334,7 +334,7 @@ function summaryPage() {
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>
     <section class="k-block k-block--hero k3-saved"><span class="k3-check" aria-hidden="true">${icon('check', 36)}</span><h2 class="k3-sumname">${esc(kindName(raw.kind))} saved</h2><div class="k3-stats">${statCells(raw)}</div></section>
     ${gps ? mapHTML(s.pts, s.spts, s.view, s.m) : ''}${gps ? splitsHTML(raw, s.sp) : ''}
-    <div class="k-stack">${gps ? K.btn('Share run card', 'r.share', { cls: 'k-btn--primary', icon: 'share' }) : ''}${K.btn('Done', 'r.done', { cls: gps ? 'k-btn--ghost' : 'k-btn--primary' })}
+    <div class="k-stack">${K.btn('Share', 'r.share', { cls: 'k-btn--primary', icon: 'share' })}${K.btn('Done', 'r.done', { cls: 'k-btn--ghost' })}
       ${K.btn('Delete this activity', 'r.del', { cls: 'k-btn--ghost k3-danger', d: { id: raw.id } })}</div>`;
   return K.page('Summary', body, { back: 'close', backLabel: 'Close summary' });
 }
@@ -351,7 +351,7 @@ function sheetHTML(s) {
       return K.sheet('That was a short one', `<div class="k-stack"><p>${gps ? `You covered ${esc(L.kmStr(run.dist))}.` : `Only ${Math.round(elapsedS())} seconds.`} Nothing is dropped without asking.</p>
         ${K.btn('Save anyway', 'r.saveanyway')}${gps ? K.btn('Save as timed activity', 'r.savetimed', { cls: 'k-btn--ghost' }) : ''}${K.btn('Keep going', 'sheetclose', { cls: 'k-btn--ghost' })}${K.btn('Discard', 'r.discard', { cls: 'k-btn--ghost k3-danger' })}</div>`);
     }
-    case 'share': return shareSheet(s);
+    case 'share': return SH.sheetHTML();
     case 'sync': return K.sheet('Sync', `<div class="k-stack"><p>${esc(syncChip().replace(/<[^>]+>/g, ''))}</p>${K.btn('Close', 'sheetclose', { cls: 'k-btn--ghost' })}</div>`);
   }
   return '';
@@ -396,7 +396,7 @@ function detailPage() {
   const map = !gps ? '' : d.loading ? '<div class="k-card"><span class="k-skel k-skel--block"></span></div>' : d.fail || !d.pts ? `<section class="k-card"><p class="k-help" role="status">${online() ? 'The route could not be loaded.' : 'Route unavailable offline.'} The stats are below.</p></section>` : mapHTML(d.pts, d.spts, d.view, a.rp != null ? a.rp : priv());
   const body = `<section class="k-block k-block--hero k3-saved"><h2 class="k3-sumname">${esc(actTitle(a))}</h2><span class="k-help k3-ondark">${esc(dayShort(a.date))}${a.start ? ', ' + esc(time12(a.start)) : ''}</span><div class="k3-stats">${statCells(a)}</div></section>
     ${map}${gps ? splitsHTML(a, null) : ''}
-    <div class="k-stack">${gps && d.pts ? K.btn('Share run card', 'r.sharedet', { cls: 'k-btn--primary', icon: 'share' }) : ''}${gps ? K.btn('Route privacy', 'r.privacy', { cls: 'k-btn--ghost' }) : ''}${K.btn('Delete this activity', 'r.del', { cls: 'k-btn--ghost k3-danger', d: { id: a.id } })}</div>`;
+    <div class="k-stack">${!gps || !d.loading ? K.btn('Share', 'r.sharedet', { cls: 'k-btn--primary', icon: 'share' }) : ''}${gps ? K.btn('Route privacy', 'r.privacy', { cls: 'k-btn--ghost' }) : ''}${K.btn('Delete this activity', 'r.del', { cls: 'k-btn--ghost k3-danger', d: { id: a.id } })}</div>`;
   return K.page('Details', body, { back: 'back' });
 }
 function deleteAct(id) {
@@ -409,50 +409,13 @@ function deleteAct(id) {
 }
 try { window.addEventListener('pagehide', () => Object.keys(pendingDel).forEach(k => { try { pendingDel[k].commit(); } catch (e) { /* closing */ } })); } catch (e) { /* no window */ }
 
-// ---------------- share (F5-09) ----------------
-function cardSVG(a, spts) {
-  const d = L.routePath(spts, 520, 300, 24), gps = a.dist > 0;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><rect width="600" height="600" fill="#101014"/><text x="40" y="70" fill="#C8F53C" font-family="'Bricolage Grotesque',Arial,sans-serif" font-size="30" font-weight="800">kinnfit</text>
-    <text x="560" y="70" fill="#F5F3EF" font-family="Figtree,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="end">${esc(kindName(String(a.kind).toLowerCase()))}</text>
-    ${d ? `<g transform="translate(40,100)"><polyline points="${d}" fill="none" stroke="#C8F53C" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>` : `<text x="300" y="260" fill="#9494A0" font-family="Figtree,Arial,sans-serif" font-size="22" text-anchor="middle">Route hidden</text>`}
-    <text x="40" y="470" fill="#F5F3EF" font-family="'Bricolage Grotesque',Arial,sans-serif" font-size="84" font-weight="800">${esc(gps ? L.kmStr(a.dist) : L.mmss(a.dur || a.min * 60))}</text>
-    <text x="40" y="540" fill="#B6B6C2" font-family="Figtree,Arial,sans-serif" font-size="30" font-weight="600">${esc(gps ? L.mmss(a.dur) + '  ·  ' + L.paceStr(a.dur, a.dist) + ' /km' : (a.kcal != null ? a.kcal + ' kcal' : ''))}</text></svg>`;
-}
-function shareSheet(s) {
-  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(cardSVG(s.a, s.spts));
-  const empty = !s.spts || s.spts.length < 2;
-  return K.sheet('Share run card', `<div class="k-stack"><img class="k3-card" src="${url}" alt="Run card: ${esc(actTitle(s.a))}. ${empty ? 'The map is hidden.' : 'The map hides the first and last ' + (s.a.rp != null ? s.a.rp : priv()) + ' metres.'}" width="300" height="300">
-    <p class="k-help">${empty ? 'This run was too short to hide the ends, so the card has no map.' : 'The map on this card is the shared copy. The first and last ' + (s.a.rp != null ? s.a.rp : priv()) + ' m are hidden.'}</p>
-    ${K.btn('Share picture', 'r.cardshare', { icon: 'share' })}
-    <div class="k-stack"><p class="k-help">Visible to: ${esc(P2.audLabel(P2.defaultAud()))}</p>${K.btn(s.posted ? 'Posted' : 'Post to crew', 'r.cardpost', { cls: 'k-btn--ghost', dis: !online() || !!s.posted })}${!online() ? '<p class="k-help">Needs internet to post.</p>' : ''}</div>${s.err ? K.err(s.err) : ''}</div>`);
-}
-async function cardImage(a, spts) {
-  const svg = cardSVG(a, spts), url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  const img = new Image(); img.decoding = 'async';
-  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-  const cv = document.createElement('canvas'); cv.width = 600; cv.height = 600; cv.getContext('2d').drawImage(img, 0, 0);
-  let q = 0.85, data = cv.toDataURL('image/jpeg', q); while (data.length > 150000 && q > 0.4) { q -= 0.15; data = cv.toDataURL('image/jpeg', q); }
-  return data;
-}
-async function openShare(a, spts) { r.sheet = { type: 'share', a, spts: spts || [] }; draw(); }
-async function cardShare() {
-  const s = r.sheet; if (!s) return;
-  try {
-    const data = await cardImage(s.a, s.spts), blob = await (await fetch(data)).blob(), file = new File([blob], 'kinnfit-run.jpg', { type: 'image/jpeg' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: 'My run on KinnFit' });
-    else { const a = document.createElement('a'); a.href = data; a.download = 'kinnfit-run.jpg'; document.body.appendChild(a); a.click(); a.remove(); A().toast('Picture saved to your downloads.'); }
-  } catch (e) { if (e && e.name !== 'AbortError') A().toast('Couldn’t make the picture. Try again.'); }
-}
-async function cardPost() {
-  const s = r.sheet; if (!s || s.posted) return;
-  if (!online()) { s.err = 'Needs internet to post.'; draw(); return; }
-  try {
-    const data = await cardImage(s.a, s.spts), aud = P2.defaultAud(), id = 'run-' + s.a.id;
-    const res = await P2.publishEvent(id, P2.photoEvent('Shared a ' + kindName(String(s.a.kind).toLowerCase()).toLowerCase() + ' 🏃', data, aud));
-    if (!r) return;
-    if (!res.ok) { s.err = res.msg; draw(); return; }
-    s.posted = true; s.err = ''; draw(); P2.afterPost(id, aud, false);
-  } catch (e) { if (r && r.sheet) { r.sheet.err = 'Couldn’t make the picture. Try again.'; draw(); } }
+// ---------------- share (F5-09; v5.1.0: the share card in ui6/share.js) ----------------
+// Only the shared copy of the route is handed over, never the full one (TS-14).
+function openShare(a, spts) {
+  const hid = a.rp != null ? a.rp : priv(), gps = a.dist > 0, none = !spts || spts.length < 2;
+  SH.open(() => SH.activityModel(a, spts, kindName(String(a.kind).toLowerCase())), () => { if (r) draw(); }, { at: a.at || a.start,
+    note: !gps ? '' : none ? 'There is no map on this card, because the run was too short to hide the ends or its route isn’t on this phone.' : hid ? `The first and last ${hid} m of your route are hidden.` : 'Your whole route is on this card, because hiding the ends is off for this run.' });
+  r.sheet = { type: 'share' }; draw();
 }
 
 // ---------------- manual activity (F5-01) and saved moment ----------------
@@ -492,7 +455,7 @@ function addManual(form) {
 function savedPage() {
   const s = r.savedAct, a = s.raw;
   const body = `<div class="k-empty k3-empty"><span class="k-empty-ic k3-okic" aria-hidden="true">${icon('check', 36)}</span><h2>Saved</h2><p>${esc(a.kind)}, ${a.min} minutes on ${esc(dayLbl(s.day).toLowerCase())}. About ${a.kcal} kcal.${online() ? '' : ' It is saved on this phone and will sync later.'}</p>
-    ${K.btn('Undo', 'r.undoman', { cls: 'k-btn--ghost' })}${K.btn('Add another', 'r.manual', { cls: 'k-btn--ghost' })}${K.btn('Done', 'close')}</div>`;
+    ${K.btn('Share', 'r.shareman', { icon: 'share' })}${K.btn('Undo', 'r.undoman', { cls: 'k-btn--ghost' })}${K.btn('Add another', 'r.manual', { cls: 'k-btn--ghost' })}${K.btn('Done', 'close', { cls: 'k-btn--ghost' })}</div>`;
   return K.page('Activity added', body, { back: 'close' });
 }
 function undoManual() {
@@ -531,8 +494,7 @@ export function click(name, b) {
     case 'r.mapview': if (r.sum && r.page === 'summary') { r.sum.view = d.v; draw(); } else if (r.det) { r.det.view = d.v; draw(); } return;
     case 'r.share': openShare(r.sum.raw, r.sum.spts); return;
     case 'r.sharedet': openShare(r.det.raw, r.det.spts); return;
-    case 'r.cardshare': cardShare(); return;
-    case 'r.cardpost': cardPost(); return;
+    case 'r.shareman': openShare(r.savedAct.raw, []); return;
     case 'r.done': close(); return;
     case 'r.del': deleteAct(d.id); return;
     case 'r.history': r.page = 'history'; r.sheet = null; draw(); return;

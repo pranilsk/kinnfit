@@ -18,6 +18,7 @@ import * as H from './p5h.js';
 import * as CO from './p8c.js';
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos // v4.6.0: the community feed, settings and Discover row
 import * as BLR from '../ui6/blr.js'; // v6 nav: community card badges
+import * as CH6 from '../ui6/chal.js'; // v5.1.0: monthly community challenges
 
 const fb = () => A().fb;
 const P = id => 'clubs/' + id;
@@ -206,7 +207,7 @@ REG.views.kclub = t => {
     const tab = t.tab || 'feed', seg = `<div class="k-seg" role="tablist" aria-label="Community">${[['feed', 'Feed'], ['events', up.length ? 'Events · ' + up.length : 'Events'], ['about', 'About']].map(x => `<button type="button" role="tab" aria-selected="${tab === x[0]}" ${act('kctab', { v: x[0] })}>${x[1]}</button>`).join('')}</div>`;
     const pill = (ic, l, k, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(k, { id: c.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
     const quick = `<div class="kf-profact kf-cact">${pill('check', own ? 'Yours' : 'Joined', 'kcmore', 'kf-pill--soft')}${pill('chat', 'Chat', 'kcchat', 'kf-btn-text')}${pill('users', 'Members', 'kcmembers', 'kf-btn-text')}</div><div class="k4-actions kc-quick">${mod && !own ? small('New event', 'kcevent', { icon: 'plus', d: { id: c.id }, dis: !online() }) : ''}</div>`;
-    const body = tab === 'feed' ? CO.feedHTML(c) : tab === 'events' ? evs : `${about}${rules}${spot}${facts}${ownerBar}${inner}`;
+    const body = tab === 'feed' ? CH6.clubHTML(c, mod) + CO.feedHTML(c) : tab === 'events' ? evs : `${about}${rules}${spot}${facts}${ownerBar}${inner}`;
     const waiting = own && asks && tab !== 'about' ? banner('', 'users', `<b>${asks} ${asks === 1 ? 'person wants' : 'people want'}</b> to join.`, small('See requests', 'kcreqs', { d: { id: c.id } })) : '';
     return page(c.name, `${hero}${waiting}${quick}${seg}${body}`, head);
   }
@@ -253,6 +254,7 @@ REG.clicks.kcleave = async b => {
   if (!(await confirmDialog({ title: 'Leave ' + c.name + '?', body: c.mode === 'open' ? 'You can join again later.' : 'To come back you’ll need to ask or be invited again.', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true }))) { draw(); return; }
   const wipe = await confirmDialog({ title: 'Delete what you wrote too?', body: 'Your posts and chat messages can stay or go. Deleting them can’t be undone.', confirmLabel: 'Delete them', cancelLabel: 'Keep them' });
   if (wipe) await deleteMyStuff(c.id); // before leaving: only members can read what they wrote
+  await CH6.dropScores(c.id, me()); // v5.1.0: my challenge totals go too, before leaving (only members can find them)
   try { await fb().batch(KC.leaveOps(c.id, me(), fb())); } catch (e) { toast('Couldn’t leave. Try again.'); return; }
   await fb().del(`${P(c.id)}/last/${me()}`).catch(() => {});
   listDel('kclubs', c.id); delete ks.det[c.id]; delete ks.mems[c.id]; await getK(c.id).catch(() => {}); await loadMy(c.id); toast('You left ' + c.name + '.'); draw();
@@ -263,6 +265,7 @@ async function deleteMyStuff(id) {
     let ok = 0; for (const d of l) await fn(`${P(id)}/${sub}/${d.id}`).then(() => { ok++; }, () => {});
     if (l.length < 30 || !ok) break;
   } };
+  await CH6.dropScores(id, me());
   await all('messages', ['from', '==', me()], p => fb().del(p)); await all('posts', ['from', '==', me()], p => fb().del(p));
   await all('posts', ['up', 'array-contains', me()], p => fb().update(p, { up: fb().arrDel(me()) })); // my claps
 }
@@ -290,6 +293,7 @@ REG.clicks.kcdelete = async b => {
 // Everything under the club goes first, page by page; the club itself only when all of that worked, so a retry can finish the job.
 async function deleteClub(id) { const c = ks.byId[id];
   try {
+    await CH6.wipe(id); // v5.1.0: challenges and their leaderboards
     for (const sub of KC.SUBS) {
       for (let round = 0; round < 200; round++) {
         const l = (await fb().list(`${P(id)}/${sub}`, { limit: sub === 'posts' ? 30 : 200 })).filter(d => !(sub === 'members' && d.id === me()));
@@ -328,7 +332,8 @@ export async function exportLines() {
     const m = await fb().get(`${P(id)}/members/${me()}`).catch(() => null), a = m ? null : await fb().get(`${P(id)}/asks/${me()}`).catch(() => null);
     L.push('• ' + c.name + '  [' + (c.by === me() ? 'owner' : m ? 'member' : a ? 'requested' : 'not a member') + ']' + (m && m.at ? '  joined ' + d(m.at) : ''));
     if (m || c.by === me()) { const ms = await fb().list(`${P(id)}/messages`, { where: [['from', '==', me()]], limit: 500 }).catch(() => []); ms.forEach(x => L.push('    ' + d(x.at) + ': ' + x.text));
-      const ps = await fb().list(`${P(id)}/posts`, { where: [['from', '==', me()]], limit: 30 }).catch(() => []); ps.forEach(x => L.push('    Post ' + d(x.at) + ': ' + x.text + (x.photo ? ' [photo]' : ''))); }
+      const ps = await fb().list(`${P(id)}/posts`, { where: [['from', '==', me()]], limit: 30 }).catch(() => []); ps.forEach(x => L.push('    Post ' + d(x.at) + ': ' + x.text + (x.photo ? ' [photo]' : '')));
+      (await CH6.exportLines(id)).forEach(x => L.push(x)); }
   }
   return L;
 }
@@ -462,7 +467,7 @@ REG.clicks.kcrole = async b => {
 REG.clicks.kcremove = async b => {
   const c = ks.byId[b.dataset.id], u = b.dataset.uid; if (!c) return; const n = nameOf(c, u); st.sheet = null; draw();
   if (!(await confirmDialog({ title: 'Remove ' + n + '?', body: 'They lose access to the meeting point and chat, and can’t join again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true }))) return;
-  try { await fb().batch(KC.removeOps(c.id, u, fb())); ks.mems[c.id] = (ks.mems[c.id] || []).filter(m => m.id !== u); c.n = Math.max(1, c.n - 1); toast(n + ' was removed.'); } catch (e) { toast('Couldn’t remove. Try again.'); }
+  try { await CH6.dropScores(c.id, u); await fb().batch(KC.removeOps(c.id, u, fb())); ks.mems[c.id] = (ks.mems[c.id] || []).filter(m => m.id !== u); c.n = Math.max(1, c.n - 1); toast(n + ' was removed.'); } catch (e) { toast('Couldn’t remove. Try again.'); }
   draw();
 };
 REG.clicks.kcinvite = async b => { const c = ks.byId[b.dataset.id]; if (!c) return; openSheet({ t: 'kcinvite', id: c.id, sent: [] }); if (!ks.mems[c.id]) { await loadMems(c); draw(); } };
@@ -576,4 +581,4 @@ REG.clicks.kcmsgcopy = async b => { const t = top(), m = t && msgOf(t, b.dataset
 REG.clicks.kcmsgreport = b => { const t = top(), m = t && msgOf(t, b.dataset.id); if (!m) return; st.sheet = null; const c = ks.byId[t.id]; openReport({ title: 'Report message', chat: 'kpost', msg: `${P(t.id)}/messages/${m.id}`, about: m.from, text: CO.reportText(c, m.name || nameOf(c, m.from), m) }); };
 REG.clicks.kcmsgdel = async b => { const t = top(), m = t && msgOf(t, b.dataset.id); if (!m) return; closeSheet(); try { await fb().del(`${P(t.id)}/messages/${m.id}`); toast('Message removed.'); } catch (e) { toast('Couldn’t remove the message.'); } };
 
-export const PAGES = ['kclub', 'kcnew', 'kcreqs', 'kcmembers', 'kcdash', 'kcchat', 'kcpost', 'kcset'];
+export const PAGES = ['kclub', 'kcnew', 'kcreqs', 'kcmembers', 'kcdash', 'kcchat', 'kcpost', 'kcset'].concat(CH6.PAGES);
