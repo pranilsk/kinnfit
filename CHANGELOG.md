@@ -2,6 +2,14 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.1.0 - Share card, community challenges and notifications (17 Dec 2026; branch feature/v5.1.0-fast-share)
+- Share card: after a run, a workout or an activity, one picture with up to three numbers. Add a photo, post it to your crew and communities, or share the picture anywhere. You see it first; nothing is posted until you tap Post. Routes keep their ends hidden; weight lifted is off until you switch it on.
+- Community challenges: the owner or an admin starts one goal a month (distance, workouts, active minutes or logging days). Members choose to join; only they are on the leaderboard.
+- New on KinnFit: the Inbox shows who joined in the last 14 days, with Add. New members can untick this during setup.
+- Phone notifications for: new people (once a day at most), cheers, nudges and shout-outs, invites, and a new community challenge. New people has its own switch. Each one opens the right screen.
+- Pace no longer reads "5:60".
+Rules publish: yes. Push Worker deploy: yes.
+
 ## 5.0.5 - Things that were not working (16 Dec 2026; branch fix/v5.0.5-button-check)
 Found by using the app as four people against the real security rules.
 - Communities: joining works. Every join (open, approved or invited) was refused with "You can't join this community", because the app sends the community's start time in milliseconds and the rules compared it with a timestamp.

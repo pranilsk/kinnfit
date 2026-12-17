@@ -13,6 +13,7 @@ import {REG, st} from '../ui4/p4x.js';
 import {ks, loadMine, loadNear, nearClubs} from '../ui4/p8.js';
 import {loadPosts, postHTML, flagged} from '../ui4/p8c.js';
 import {hasPodsTab, clubBadgesHTML} from './blr.js';
+import * as CH6 from './chal.js'; // v5.1.0: monthly community challenges
 
 const A = () => X.A;
 const S = () => A().getS(), U = () => A().getU(), online = () => !!(A() && A().online());
@@ -144,7 +145,7 @@ export function communitiesFeedHTML(o) {
   else if (!online()) body = `<p class="k-help">Needs internet to load your communities’ posts.</p>`;
   else body = `<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('users', 32)}</span><h2>Quiet in your communities</h2><p>Be the first to share a run, a plan or a photo.</p><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="kc" data-kc="kcopen" data-id="${esc(clubs[0].id)}">Open ${esc(clubs[0].name)}</button></section>`;
   const more = o.compact ? '' : `<button type="button" class="kl-seeall v6-findmore" data-act="tab" data-tab="clubs">Find more communities</button>`;
-  return ev + (o.compact ? `<h2 class="k-group-title v6-fromc">From your communities</h2>` : '') + body + more;
+  return (o.compact ? '' : CH6.kinHTML(clubs)) + ev + (o.compact ? `<h2 class="k-group-title v6-fromc">From your communities</h2>` : '') + body + more;
 }
 
 // ---------------- KIN-03: Kin for someone with no friends yet ----------------

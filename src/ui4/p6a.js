@@ -10,6 +10,7 @@ import {cs} from './p5x.js';
 import {REG, st, U, S, SO, online, ls, push, pop, draw, closeAll, act, btn, ghost, small, ibtn, chip, banner, empty, swRow, page, sheet, offlineNote, face, openReport} from './p4x.js';
 import * as X from './p6x.js';
 import {A, ps, me, toast, redraw} from './p6x.js';
+import * as NP from '../ui6/newp.js'; // v5.1.0: new people on KinnFit
 
 export function startAlerts() { window.addEventListener('pagehide', X.flushDeletes); }
 export function stopAlerts() { window.removeEventListener('pagehide', X.flushDeletes); }
@@ -45,8 +46,8 @@ function row(n, seen) {
 const TABS = { home: 'Kin', people: 'Club', track: 'Track', chats: 'Chats', me: 'Profile' };
 function backBtn() { const t = TABS[A().view.alertsFrom] ? A().view.alertsFrom : 'home'; return `<button type="button" class="kcr-backlink kf-inboxback" data-act="tab" data-tab="${t}" aria-label="Back to ${TABS[t]}">${icon('back', 18)}<span>${TABS[t]}</span></button>`; }
 export function alertsPage() {
-  const so = SO(), seen = S().notifSeenAt || 0, list = X.notifs(), sec = AL.sections(list, {seenAt: seen, blocked: S().blocked || []}), needs = needsYou();
-  const info = A().pushInfo(), nothing = !needs.length && !sec.forYou.length && !sec.updates.length;
+  const so = SO(), seen = S().notifSeenAt || 0, list = X.notifs(), sec = AL.sections(list, {seenAt: seen, blocked: S().blocked || []}), needs = needsYou(), newp = NP.inboxHTML();
+  const info = A().pushInfo(), nothing = !newp && !needs.length && !sec.forYou.length && !sec.updates.length;
   // v2 reskin (C5, spec 25): Inbox, Large Title with a Mark all read link. Same actions (almarkall, alsettings).
   // v5.0 Monochrome (Figma 4.3): back, Inbox centred, Mark read; chips All / Requests · N / Mentions; Requests, Today, Earlier.
   const t = TABS[A().view.alertsFrom] ? A().view.alertsFrom : 'home', fl = ps.alf || 'all';
@@ -59,6 +60,7 @@ export function alertsPage() {
   // v2 grouped Inbox (D6, spec 25/25b/44): Requests (pinned, actionable), For you, Updates. Unread rows keep the dot and get a tint.
   const sect = (label, n, inner) => `<h2 class="k-group-title kf-inboxsec">${esc(label)}${n ? ` <span class="kf-inboxsec-n">${n}</span>` : ''}</h2>${inner}`;
   if (needs.length && fl !== 'men') body += sect('Requests', 0, `<div class="kcr-list">${needs.join('')}</div>`);
+  if (fl === 'all') body += newp;
   if (fl !== 'req') {
     const all = (fl === 'men' ? sec.forYou : sec.forYou.concat(sec.updates)).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
     const tday = all.filter(n => isToday(n.at)), older = all.filter(n => !isToday(n.at));

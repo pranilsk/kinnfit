@@ -18,12 +18,13 @@ const ORIGINS = ['https://kinnfit.com', 'https://www.kinnfit.com', 'https://kinn
 const CONTACT = 'mailto:pranilkhandelwal@gmail.com';
 const FRESH_MS = 3 * 60 * 1000;   // the item must have been saved in the last 3 minutes
 const MAX_DEVICES = 5;
+const MAX_PHONES = 40;            // v5.1.0: outgoing pushes in one run
 const MAX_BODY = 16384;           // v4: no request body over 16 KB (a subscription, a status or an alerts record is far smaller)
 const STALE_ROW_MS = 30 * 86400e3; // v4: reminder rows of people who have not opened the app for 30 days are removed (reminders look back 22 days)
 const KINDS = ['msg', 'cmt', 'req', 'hud', 'rem'];   // what a person can switch off
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(runReminders(env, Date.now())); },
+  async scheduled(event, env, ctx) { ctx.waitUntil((async () => { try { await runReminders(env, Date.now()); } finally { await runNewPeople(env, Date.now()); } })()); },
   async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     const okOrigin = ORIGINS.includes(origin) || (env.DEV_ORIGIN && origin === env.DEV_ORIGIN);
@@ -120,6 +121,8 @@ async function unsubscribe(env, token, uid, b) {
   // {all:true}, or the last phone going: the whole entry goes, alert settings included, and the reminder row with it.
   if (rec.subs.length) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
   else { await env.SUBS.delete('u:' + uid); if (env.DB) { await ensureDb(env); await env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(uid).run(); } }
+  // v5.1.0: {all:true} is sent when an account is deleted: they are no longer announced as new.
+  if (b && b.all && env.DB) { await ensureDb(env); await env.DB.prepare('DELETE FROM newp WHERE uid = ?').bind(uid).run(); }
   return { ok: true, devices: rec.subs.length };
 }
 async function getRec(env, uid) {
@@ -152,8 +155,8 @@ async function send(env, token, me, b) {
   // Save database reads: if we already know who it's for and none of them has notifications on, stop here.
   const known = t === 'msg' && typeof b.chat === 'string' && b.chat.split('_').length === 2 && b.chat.split('_').includes(me) ? [b.chat.split('_').find((u) => u !== me)]
     : t === 'cmt' && b.owner !== me ? [b.owner] : t === 'cmt' ? (Array.isArray(b.to) ? b.to : [])
-    : ['req', 'acc', 'hok'].includes(t) ? [b.to] : null;
-  const kindOf = { msg: 'msg', cmt: 'cmt', req: 'req', acc: 'req', hok: 'hud' }[t];
+    : ['req', 'acc', 'hok', 'nudge', 'shout', 'inv'].includes(t) ? [b.to] : t === 'rx' ? [b.owner] : null;
+  const kindOf = { msg: 'msg', cmt: 'cmt', req: 'req', acc: 'req', hok: 'hud', rx: 'reaction', nudge: 'nudge', shout: 'shoutout', inv: { hud: 'hudinvite', club: 'kcinvite', chal: 'chal_invite' }[b && b.k] }[t];
   if (known) {
     const live = await Promise.all(known.filter((u) => typeof u === 'string' && ID.test(u) && u !== me).slice(0, 10).map(async (u) => { const r = await getRec(env, u); return r.subs.length && mayPush(r, kindOf, me, Date.now()); }));
     if (!live.some(Boolean)) return { ok: true, people: 0, sent: 0, skipped: true };
@@ -245,17 +248,60 @@ async function send(env, token, me, b) {
       key = 'hj/' + b.h + '/' + me;
     }
     kind = 'hud';
+  } else if (t === 'join') {
+    // v5.1.0: someone new. Kept for the once-a-day "new people" notification (runNewPeople); nothing is sent now.
+    const n = await fsGet(token, 'newcomers/' + me);
+    if (!fresh(n.at)) throw httpErr(403, 'too old');
+    if (env.DB) { await ensureDb(env); await env.DB.prepare('INSERT OR IGNORE INTO newp (uid, name, at) VALUES (?, ?, ?)').bind(me, first(n.name), Date.now()).run(); }
+    return { ok: true, people: 0, sent: 0 };
+  } else if (t === 'rx') {
+    need(b.owner, b.ev);
+    const ev = await fsGet(token, `public/${b.owner}/events/${b.ev}`);
+    if (!(ev.reactions || {})[me]) throw httpErr(403, 'no cheer');
+    to = [b.owner];
+    note = { title: first(await nameOf(token, me)) + ' cheered your post', body: cut(ev.text || 'Tap to see it', 100), tag: 'rx-' + b.ev, url: `/?go=post:${b.owner}:${b.ev}` };
+    kind = 'reaction'; key = 'rx/' + b.ev + '/' + me;
+  } else if (t === 'nudge' || t === 'shout') {
+    need(b.to); await friendsOnly(token, me, b.to);
+    const who = first(await nameOf(token, me)), nudge = t === 'nudge';
+    if (nudge && (await fsGet(token, 'public/' + b.to)).noNudge === true) throw httpErr(403, 'no nudges');
+    to = [b.to];
+    note = nudge ? { title: who + ' nudged you', body: 'Time to move? Log something and nudge back.', tag: 'nudge-' + me, url: '/?go=inbox' }
+      : { title: who + ' gave you a shout-out', body: 'Tap to read it.', tag: 'shout-' + me, url: '/?go=inbox' };
+    kind = nudge ? 'nudge' : 'shoutout'; key = t + '/' + me;   // at most one an hour from the same person
+  } else if (t === 'inv') {
+    need(b.to, b.id); await friendsOnly(token, me, b.to);
+    let what, url;
+    if (b.k === 'hud') { const h = await fsGet(token, 'huddles/' + b.id); if (h.status !== 'on' || !(h.when > Date.now())) throw httpErr(403, 'huddle closed'); what = h.title; url = 'hud:' + b.id; kind = 'hudinvite'; }
+    else if (b.k === 'club') { const c = await fsGet(token, 'clubs/' + b.id); if (c.by !== me || c.status !== 'on') throw httpErr(403, 'not yours'); what = c.name; url = 'club:' + b.id; kind = 'kcinvite'; }
+    else if (b.k === 'chal') { const c = await fsGet(token, 'challenges/' + b.id); if (!(c.invited || []).includes(b.to) || (c.invby || {})[b.to] !== me) throw httpErr(403, 'not invited'); what = c.title; url = 'inbox'; kind = 'chal_invite'; }
+    else throw httpErr(400, 'unknown invite');
+    to = [b.to];
+    note = { title: first(await nameOf(token, me)) + ' invited you', body: (b.k === 'hud' ? 'Event: ' : b.k === 'club' ? 'Community: ' : 'Challenge: ') + cut(what, 80), tag: 'inv-' + b.id, url: '/?go=' + url };
+    key = 'inv/' + b.id + '/' + me;
+  } else if (t === 'cchal') {
+    need(b.c);
+    if (typeof b.ym !== 'string' || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(b.ym)) throw httpErr(400, 'bad month');
+    const c = await fsGet(token, `clubs/${b.c}/chal/${b.ym}`);
+    if (c.by !== me || !fresh(c.at)) throw httpErr(403, 'not yours or too old');
+    const club = await fsGet(token, 'clubs/' + b.c);
+    to = await fsIds(token, `clubs/${b.c}/members`, 200);
+    note = { title: 'New challenge in ' + cut(club.name, 40), body: cut(c.title, 60) + '. Tap to join.', tag: 'cchal-' + b.c, url: '/?go=club:' + b.c };
+    kind = 'chal_new'; key = 'cc/' + b.c + '/' + b.ym;
   } else throw httpErr(400, 'unknown type');
 
   to = [...new Set(to)].filter((u) => u && u !== me && ID.test(u));
-  let sent = 0, gone = 0;
+  let sent = 0, gone = 0, phones = 0;
   await Promise.all(to.map(async (u) => {
-    if (await seen(key + '>' + u)) return;
+    if (t !== 'cchal' && await seen(key + '>' + u)) return;
     const rec = await getRec(env, u);
     if (!rec.subs.length) return;
     // v4: legacy pushOff list, then the alerts record (paused, group switched off, sender muted, recipient's quiet hours). The notice is
     // still in their inbox; only the phone ping is skipped. The reply to the app is the same either way, so a sender cannot tell if they are muted.
     if (!mayPush(rec, kind, me, Date.now())) return;
+    // v5.1.0: the free plan allows 50 outgoing calls a request, so a big community's news reaches 40 phones; the rest see it in the app.
+    if (t === 'cchal' && (phones += rec.subs.length) > MAX_PHONES) return;
+    if (t === 'cchal' && await seen(key + '>' + u)) return;
     const dead = [];
     await Promise.all(rec.subs.map(async (s) => {
       const st = await pushTo(env, s, note, kind === 'msg' ? 'high' : 'normal');
@@ -265,6 +311,42 @@ async function send(env, token, me, b) {
   }));
   console.log('send', JSON.stringify({ t, people: to.length, sent, gone }));
   return { ok: true, people: to.length, sent, gone };
+}
+
+const nameOf = async (token, u) => (await fsGet(token, 'public/' + u).catch(() => ({}))).name;
+async function friendsOnly(token, me, to) {
+  const f = await fsGet(token, 'friends/' + (me < to ? me + '_' + to : to + '_' + me));
+  if (!(f.members || []).includes(me) || !(f.members || []).includes(to)) throw httpErr(403, 'not friends');
+}
+
+// ---------- new people (v5.1.0) ----------
+// Once a day, between 5 and 6 pm the person's own time: who joined since the last time, in one notification.
+export function newPeopleNote(names) {
+  const n = names.length; if (!n) return null;
+  return { title: n === 1 ? names[0] + ' joined KinnFit' : n === 2 ? `${names[0]} and ${names[1]} joined KinnFit` : `${names[0]} and ${n - 1} others joined KinnFit`, body: n === 1 ? 'Say hi and add them as a friend.' : 'Say hi and add them as friends.', tag: 'newp', url: '/?go=inbox' };
+}
+export const newPeopleDue = (r, now) => { const m = localOf(now, tzOf(r)).min; return m >= 17 * 60 && m < 18 * 60 && now - Number(r.np || 0) > 20 * 3600e3; };
+export async function runNewPeople(env, now) {
+  if (!env.DB || !env.SUBS || !env.VAPID_JWK) return { sent: 0 };
+  await ensureDb(env);
+  await env.DB.prepare('DELETE FROM newp WHERE at < ?').bind(now - 30 * DAY).run();
+  const joined = ((await env.DB.prepare('SELECT * FROM newp WHERE at > ? ORDER BY at DESC LIMIT 50').bind(now - 3 * DAY).all()).results || []);
+  if (!joined.length) return { sent: 0 };
+  const rows = ((await env.DB.prepare('SELECT * FROM rem WHERE opened > ? ORDER BY np').bind(now - 22 * DAY).all()).results || []).filter((r) => newPeopleDue(r, now));
+  let sent = 0, phones = 0;
+  for (const r of rows) {
+    if (phones >= MAX_PHONES - MAX_DEVICES) break; // the next run, 15 minutes later, takes the rest
+    try {
+      const rec = await getRec(env, r.uid), mute = (rec.alerts && rec.alerts.mute) || {};
+      const names = joined.filter((j) => j.uid !== r.uid && j.at > Number(r.np || 0) && !(mute[j.uid] === 0 || mute[j.uid] > now)).map((j) => first(j.name));
+      const note = newPeopleNote(names); if (!note || !rec.subs.length) continue;
+      if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'joined', from: '', nowMs: now, tzMin: tzOf(r) }).push) continue;
+      await env.DB.prepare('UPDATE rem SET np = ? WHERE uid = ?').bind(now, r.uid).run(); // marked first, so a cut-short run never sends twice
+      phones += rec.subs.length;
+      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'low'); if (st >= 200 && st < 300) sent++; }
+    } catch (e) { console.warn('new people', e && e.message); }
+  }
+  return { sent };
 }
 
 // One notification per thing per person, even if the app asks twice.
@@ -320,6 +402,8 @@ async function ensureDb(env) {
   if (dbReady) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS rem (uid TEXT PRIMARY KEY, name TEXT, tz INTEGER, lim INTEGER, day TEXT, meals TEXT, water INTEGER, moved INTEGER, streak INTEGER, prot INTEGER, opened INTEGER, sday TEXT, sent TEXT, last INTEGER, cb INTEGER, cbn INTEGER)').run();
   try { await env.DB.prepare('ALTER TABLE rem ADD COLUMN lastwo INTEGER DEFAULT 0').run(); } catch (e) {} // v3.7: track last workout for the 3-day comeback nudge
+  try { await env.DB.prepare('ALTER TABLE rem ADD COLUMN np INTEGER DEFAULT 0').run(); } catch (e) {} // v5.1.0: when they last heard about new people
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS newp (uid TEXT PRIMARY KEY, name TEXT, at INTEGER)').run();
   dbReady = true;
 }
 const MEALS = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
@@ -488,6 +572,11 @@ async function fsList(token, path, n) {
   const r = await fetch(FS + path + '?pageSize=' + n, { headers: { Authorization: 'Bearer ' + token } });
   if (!r.ok) throw httpErr(403, 'database said no');
   return ((await r.json()).documents || []).map((d) => fields(d.fields || {}));
+}
+async function fsIds(token, path, n) {
+  const r = await fetch(FS + path + '?pageSize=' + n + '&mask.fieldPaths=role', { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) throw httpErr(403, 'database said no');
+  return ((await r.json()).documents || []).map((d) => String(d.name || '').split('/').pop());
 }
 function val(v) {
   if ('stringValue' in v) return v.stringValue;

@@ -226,7 +226,7 @@ export function splits(pts) {
   if (rest >= 100) out.push({ km: out.length + 1, sec: Math.round((pts[pts.length - 1].t - tKm) / 1000), m: Math.round(rest), partial: true });
   return out;
 }
-export const paceStr = (sec, m) => { if (!m || !sec) return '--'; const s = sec / (m / 1000); return Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0'); };
+export const paceStr = (sec, m) => { if (!m || !sec) return '--'; const s = Math.round(sec / (m / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 export const kmStr = m => { m = m || 0; return m < 950 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km'; };
 // Path -> SVG polyline points string for a viewBox of w x h. Used for the shared map copy and as the offline map.
 export function routePath(pts, w, h, pad) {

@@ -354,3 +354,49 @@ test('v4.4.0 review: a body is cut off past the limit even when sent in chunks w
   assert.equal(await readCapped(chunked(['{"a":', '"é"}']), 100), '{"a":"é"}');
   assert.equal(await readCapped(chunked(['é'.repeat(8)]), 10), null);   // 16 bytes, 8 characters
 });
+
+// ---------- v5.1.0 ----------
+const put = (path, data, readers) => docs.set(path, { data, canRead: (u) => !readers || readers.includes(u) });
+test('v5.1.0 a cheer, a nudge and an invite ping a friend; made-up ones are refused', async () => {
+  reset(); await call('/sub', { sub: await phone('bobN'), off: [], alerts: { off: [], mute: {}, quiet: null, pause: 0 } }, 'bob'); pushes.length = 0;
+  put('public/al', { name: 'Al Khan' }); put('public/bob', { name: 'Bob' });
+  put('public/bob/events/n1', { text: 'Ran 5 km', reactions: { al: '🔥' } }); put('public/bob/events/n2', { text: 'x', reactions: {} });
+  const say = async (b, u = 'al') => (await call('/send', b, u)).status;
+  assert.equal(await say({ t: 'rx', owner: 'bob', ev: 'n1' }), 200); assert.equal(pushes.length, 1);
+  assert.equal(await say({ t: 'rx', owner: 'bob', ev: 'n1' }), 200); assert.equal(pushes.length, 1, 'the same cheer pings once');
+  assert.equal(await say({ t: 'rx', owner: 'bob', ev: 'n2' }), 403);
+  assert.equal(await say({ t: 'nudge', to: 'bob' }), 404, 'not friends');
+  put('friends/al_bob', { members: ['al', 'bob'] }, ['al', 'bob']);
+  assert.equal(await say({ t: 'nudge', to: 'bob' }), 200); assert.equal(pushes.length, 2);
+  put('clubs/al_1', { by: 'al', status: 'on', name: 'Joggers' }); put('clubs/zed_1', { by: 'zed', status: 'on', name: 'Z' });
+  assert.equal(await say({ t: 'inv', to: 'bob', k: 'club', id: 'al_1' }), 200); assert.equal(pushes.length, 3);
+  assert.equal(await say({ t: 'inv', to: 'bob', k: 'club', id: 'zed_1' }), 403);
+  put('public/bob', { name: 'Bob', noNudge: true });
+  put('public/cy', { name: 'Cy' }); put('friends/bob_cy', { members: ['bob', 'cy'] }, ['bob', 'cy']);
+  assert.equal(await say({ t: 'nudge', to: 'bob' }, 'cy'), 403, 'nudges switched off');
+});
+test('v5.1.0 the daily new-people notification: wording, time of day, once a day, switch, mute', async () => {
+  const { newPeopleNote, newPeopleDue, runNewPeople } = await import('./worker.js');
+  assert.equal(newPeopleNote([]), null); assert.equal(newPeopleNote(['Asha']).title, 'Asha joined KinnFit');
+  assert.equal(newPeopleNote(['Asha', 'Ben', 'Cy']).title, 'Asha and 2 others joined KinnFit');
+  const at = Date.UTC(2026, 11, 17, 11, 45); // 5:15 pm in India
+  assert.ok(newPeopleDue({ tz: 330, np: 0 }, at)); assert.ok(!newPeopleDue({ tz: 0, np: 0 }, at)); assert.ok(!newPeopleDue({ tz: 330, np: at - 3600e3 }, at));
+  reset(); const marked = [];
+  const db = { prepare: (q) => ({ run: async () => ({}), bind: (...a) => ({ run: async () => { if (q.startsWith('UPDATE rem SET np')) marked.push(a[1]); return {}; },
+    all: async () => ({ results: q.includes('FROM newp') ? [{ uid: 'new1', name: 'Asha', at: at - 1000 }] : ['bob', 'off', 'mute', 'new1'].map((uid) => ({ uid, tz: 330, np: 0, opened: at })) }) }) }) };
+  const al = (o) => ({ off: [], mute: {}, quiet: null, pause: 0, ...o });
+  for (const [u, a] of [['bob', al()], ['off', al({ off: ['people'] })], ['mute', al({ mute: { new1: 0 } })], ['new1', al()]]) kvMap.set('u:' + u, JSON.stringify({ subs: [await phone('np-' + u)], off: [], alerts: a }));
+  pushes.length = 0; await runNewPeople({ ...env, DB: db }, at);
+  assert.deepEqual(pushes.map((p) => p.endpoint.split('/').pop()), ['np-bob']); assert.deepEqual(marked, ['bob']);
+});
+test('v5.1.0 a new community challenge reaches the members, only from the person who started it', async () => {
+  reset(); const ym = '2026-12', old = globalThis.fetch;
+  for (const u of ['m1', 'm2']) kvMap.set('u:' + u, JSON.stringify({ subs: [await phone('cc-' + u)], off: [], alerts: null }));
+  put(`clubs/al_1/chal/${ym}`, { title: '50 km', by: 'al', at: new Date() }); put('clubs/al_1', { name: 'Joggers', by: 'al' });
+  globalThis.fetch = async (url, init) => String(url).includes('/members?') ? Response.json({ documents: ['al', 'm1', 'm2'].map((u) => ({ name: 'x/clubs/al_1/members/' + u, fields: {} })) }) : old(url, init);
+  try {
+    assert.equal((await call('/send', { t: 'cchal', c: 'al_1', ym }, 'm1')).status, 403);
+    assert.equal((await call('/send', { t: 'cchal', c: 'al_1', ym }, 'al')).status, 200);
+    assert.deepEqual(pushes.map((p) => p.endpoint.split('/').pop()).sort(), ['cc-m1', 'cc-m2']);
+  } finally { globalThis.fetch = old; }
+});

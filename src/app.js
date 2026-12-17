@@ -23,6 +23,8 @@ import * as V6 from './ui6/core.js'; // v6: shared api + click router for ui6 mo
 import {initPreview as v6Preview} from './ui6/flags.js';
 import * as BLR from './ui6/blr.js'; // v6 nav: Bengaluru hooks (Kin cards, Club › Pods, Create tiles); empty while their switches are off
 import * as NAV from './ui6/nav.js'; // v6 nav: Kin Crew | Communities, solo Kin, Crew page extras, scan a code
+import * as CH6 from './ui6/chal.js'; // v5.1.0: monthly community challenges
+import * as NP from './ui6/newp.js'; // v5.1.0: new people, and which notices ring the phone
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
@@ -33,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.0.5';
+const VERSION = '5.1.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -319,7 +321,7 @@ let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(
 function dayWrite(k, data){
   if(!U||deleting) return Promise.resolve();
   const p=fb.set(`users/${U.uid}/days/${k}`, data, true).catch(e=>{if(U&&!deleting)toast('Couldn’t save. '+authError(e));});
-  p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); try{P6.onLog();}catch(e){} return p;
+  p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); try{P6.onLog();CH6.onLog();}catch(e){} return p;
 }
 const actRaw = a=>a._raw||(a.id?{id:a.id,kind:a.kind,min:a.min}:{kind:a.kind,min:a.min});
 function addFoodEntry(k,e){S.food[k]=(S.food[k]||[]).concat([e]);return dayWrite(k,{food:fb.arrAdd(e)});}
@@ -1190,6 +1192,7 @@ async function deleteAccount(pw,onStep){
   try{
     const uid=U.uid; stopListeners();
     await disablePush(true,true);
+    await fb.del('newcomers/'+uid).catch(()=>{}); // v5.1.0: the "joined" notice
     await clearShare(uid);
     await P2.unpublishAllDiscover(uid); // v4.5.0: Discover copies go with the account
     const days=await fb.list(`users/${uid}/days`,{});
@@ -2174,10 +2177,10 @@ function sendNotifStrict(to,id,data){return sendNotif(to,id,data,true);}
 function sendNotif(to,id,data,strict){
   if(!U||deleting||!to||to===U.uid) return strict?Promise.reject(new Error('blocked')):Promise.resolve();
   const path=`notifs/${to}/items/${id}`; if(!(S.sentN||[]).includes(path)){S.sentN=(S.sentN||[]).concat([path]); if(S.sentN.length>400){S.sentN=S.sentN.slice(-300);saveUser({sentN:S.sentN});} else saveUser({sentN:fb.arrAdd(path)});}
-  const w=fb.set(path,Object.assign({from:U.uid,fromName:myName(),at:fb.now()},data));
+  const w=fb.set(path,Object.assign({from:U.uid,fromName:myName(),at:fb.now()},data)), pn=NP.pushFor(to,data); if(pn) w.then(()=>pushSend(pn)).catch(()=>{}); // v5.1.0
   return strict?w:w.catch(()=>{});
 }
-function unreadNotifs(){return P6.alertCount()+social.reqIn.length+bdayUnread();} // v4.0.0-alpha.7: per-alert read state, mutes and challenge invites (ui4/alerts.js)
+function unreadNotifs(){return P6.alertCount()+social.reqIn.length+bdayUnread()+NP.unseen();} // v4.0.0-alpha.7: per-alert read state, mutes and challenge invites (ui4/alerts.js)
 // v4.0.0-alpha.7: the Alerts inbox moved to ui4/p6a.js (P6.alertsPage).
 
 // ---------------- favourite friends ----------------
@@ -2682,6 +2685,8 @@ function handleGo(g){
     let n=0; const go=()=>{ if(social.chats.find(c=>c.id===p[1])||++n>20) openChat(p[1]); else setTimeout(go,200); }; go(); }
   else if(k==='post'&&ok(p[1])&&ok(p[2])){ view.tab='home';normTab();render();view.sheet={type:'k2post',uid:p[1],id:p[2]};renderLayer();loadComments(p[1],p[2]); }
   else if(k==='today'){ view.tab='today';normTab();render();window.scrollTo(0,0); }
+  else if(k==='inbox'){ view.tab='alerts';normTab();render();window.scrollTo(0,0); } // v5.1.0
+  else if(k==='club'&&ok(p[1])){ P5.openKClub(p[1]); }
   else if(k==='people'){ view.tab='friends';normTab();render();window.scrollTo(0,0); }
   else if(k==='hud'&&ok(p[1])){ openHudById(p[1]); }
 }
@@ -2780,7 +2785,7 @@ P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>onl
 // ---- P7 (v4.0.0-alpha.8): safety centre, report status, privacy checkup, owner queue and suspension live in ui4/p7*.js and ui4/safety.js. ----
 P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,VERSION,pushOn,setPrivate,setBirthday,setNudge,clearArea,suspendedNow,
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
-V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,friendRows,timeLabel,hasBadWords,maskBad,badName,BAD_MSG,sendNotif,saveUser,dayWrite,rid,planTime,ensurePubs,pickImage,shrinkImage,bumpC,openDM,openHudById,isAdminUser,makeMap,toastActionHTML}); // v6
+V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,friendRows,timeLabel,hasBadWords,maskBad,badName,BAD_MSG,sendNotif,pushSend,saveUser,dayWrite,rid,planTime,ensurePubs,pickImage,shrinkImage,bumpC,openDM,openHudById,isAdminUser,makeMap,toastActionHTML}); // v6
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});

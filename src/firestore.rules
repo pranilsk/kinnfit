@@ -298,6 +298,16 @@ service cloud.firestore {
         && (resource.data.kind != 'nudge' || request.time > resource.data.at + duration.value(2, 'd'));
     }
 
+    // v5.1.0: who joined lately ("New on KinnFit" in the Inbox). Written once by the person, only if they left the switch on; a first name only.
+    // After 14 days anyone's app may clear it.
+    match /newcomers/{uid} {
+      allow get: if verified() && me() == uid;
+      allow list: if verified() && request.query.limit <= 12;
+      allow create: if verified() && notSusp() && me() == uid && newData().keys().hasOnly(['name', 'at'])
+        && str(newData().name, 20) && okName(newData().name) && newData().at == request.time;
+      allow delete: if (signedIn() && me() == uid) || isAdmin() || (verified() && resource.data.at < request.time - duration.value(14, 'd'));
+    }
+
     // Public activity card. Fetched one at a time by id (no listing).
     // v4.2.10: people you blocked cannot read your card (it carries your name, photo, streak and last active day). You can still read the cards
     // of the people you blocked (your Blocked list shows their names), and the owner can read any card to review reports. Each card read also
@@ -1157,6 +1167,31 @@ service cloud.firestore {
           allow create: if verified() && notSusp() && me() == fid && newData().keys().hasOnly(['at']) && newData().at == request.time
             && getAfter(/databases/$(database)/documents/clubs/$(cid)/posts/$(pid)).data.get('nf', 0) == get(/databases/$(database)/documents/clubs/$(cid)/posts/$(pid)).data.get('nf', 0) + 1;
           allow delete: if isAdmin();
+        }
+      }
+      // v5.1.0: one challenge per community per month (chal/{YYYY-MM}). The owner or an admin starts it; nobody edits it afterwards.
+      // scores/{uid}: one total per member who chose to join, under the name on their member document.
+      function chalFrom(ym) { return timestamp.date(int(ym.split('-')[0]), int(ym.split('-')[1]), 1); }
+      match /chal/{ym} {
+        function exChal() { return get(/databases/$(database)/documents/clubs/$(cid)/chal/$(ym)).data; }
+        allow get: if (verified() && kSeeInside(cid)) || isAdmin();
+        allow list: if verified() && kSeeInside(cid) && request.query.limit <= 36;
+        // From 45 days before the month starts until it is over (33 days after the 1st leaves room for time zones).
+        allow create: if verified() && notSusp() && kMod(cid) && ym.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$')
+          && request.time > chalFrom(ym) - duration.value(45, 'd') && request.time < chalFrom(ym) + duration.value(33, 'd')
+          && newData().keys().hasOnly(['title', 'metric', 'target', 'by', 'at']) && newData().by == me() && newData().at == request.time
+          && str(newData().title, 40) && newData().title.size() > 0 && newData().metric in ['workouts', 'minutes', 'distance', 'days']
+          && newData().target is int && newData().target >= 1 && newData().target <= 20000;
+        allow delete: if (verified() && kMod(cid)) || isAdmin();
+        match /scores/{uid} {
+          allow get: if (verified() && kSeeInside(cid)) || isAdmin();
+          allow list: if verified() && kSeeInside(cid) && request.query.limit <= 50;
+          allow create, update: if verified() && notSusp() && uid == me() && kMember(cid)
+            && newData().keys().hasOnly(['name', 'total', 'at']) && newData().at == request.time
+            && newData().name == get(kMem(cid, me())).data.name
+            && newData().total is int && newData().total >= 0 && newData().total <= chalDay(exChal().metric) * 31
+            && request.time > chalFrom(ym) - duration.value(1, 'd') && request.time < chalFrom(ym) + duration.value(33, 'd');
+          allow delete: if signedIn() && (uid == me() || kMod(cid) || isAdmin());
         }
       }
       // When I last posted (p) and last wrote in the chat (m), for the speed limits: 30 seconds apart.

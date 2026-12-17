@@ -1,12 +1,12 @@
 // KinnFit 4.0 P3: Gym workouts (F4). Hub with routines and quick tools, template preview, live workout, rest timer, add/custom exercise,
-// exercise detail, warm-up, interval timer, finish check, summary with a share switch that is OFF by default, routine builder,
+// exercise detail, warm-up, interval timer, finish check, summary with a share card (ui6/share.js), routine builder,
 // resume after the app closes, history and past-workout edit.
-// Nothing here posts on its own (LC-07): a post only happens when the person turns Share on in the summary and taps Share.
+// Nothing here posts on its own (LC-07): a post only happens when the person opens the share card and taps Post.
 // The active workout is saved to localStorage after every change, so closing the app or the day changing loses nothing.
 import * as K from './kit.js';
 import * as PG from './core/pages.js';
 import * as L from './log.js';
-import * as P2 from './p2.js';
+import * as SH from '../ui6/share.js'; // v5.1.0: the share card
 import {icon} from './icons.js';
 import {esc, today, addDays, fmt, r1, num, short} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
@@ -244,7 +244,7 @@ async function finish() {
   const meta = { id: w.id, name: w.name.slice(0, 30), s: w.startedAt, e: w.endedAt, n: sets.length, v: sum.volume }; if (w.tplId) meta.t = w.tplId;
   const day = w.day; S().wmeta = S().wmeta || {}; S().wmeta[day] = (S().wmeta[day] || []).concat([meta]);
   A().dayWrite(day, { wk: A().fb.arrAdd(meta) });
-  g = { page: 'summary', sheet: null, sum, w: Object.assign({}, w), meta, share: false, nums: false, posted: false };
+  g = { page: 'summary', sheet: null, sum, w: Object.assign({}, w), meta };
   clearActive(); draw();
 }
 async function discard() {
@@ -257,28 +257,20 @@ async function discard() {
 
 // ---------------- summary (F4-06) ----------------
 function summaryPage() {
-  const s = g.sum, wk = g.w, dur = L.elapsedSec(wk, wk.endedAt), canShare = online() && !wk.past, tpl = tplList().some(t => t.name.toLowerCase() === wk.name.toLowerCase());
+  const s = g.sum, wk = g.w, dur = L.elapsedSec(wk, wk.endedAt), tpl = tplList().some(t => t.name.toLowerCase() === wk.name.toLowerCase());
   const stat = (n, l) => `<div class="k3-stat"><b class="num">${n}</b><small>${l}</small></div>`;
   const prs = s.prs.length ? `<section class="k-card" aria-label="New bests"><h2 class="k-h2">${icon('trophy', 20)} New bests</h2>${s.prs.map(p => `<p><b>${esc(p.name)}</b>: ${p.best} (was ${p.prev})</p>`).join('')}<p class="k-help">Estimated one-rep max. Bodyweight moves count reps.</p></section>` : '';
-  const share = wk.past ? '' : `<section class="k-card k3-share" aria-label="Share"><div class="k-row k-row--static k3-norow"><span class="k-row-main">Share with my crew<small>${g.share ? 'Your crew will see a post. You can undo it for 5 seconds.' : 'Off. Nothing is posted unless you turn this on.'}</small></span>${K.sw(g.share, 'w.shareon', 'Share with my crew')}</div>
-      ${g.share ? `<div class="k-row k-row--static k3-norow"><span class="k-row-main">Include numbers<small>${g.nums ? 'Sets and volume are shown.' : 'Off. Only the workout name is shown.'}</small></span>${K.sw(g.nums, 'w.sharenums', 'Include numbers')}</div>
-      <p class="k-help">Visible to: ${esc(P2.audLabel(P2.defaultAud()))}</p>${g.err ? K.err(g.err) : ''}${K.btn(g.posted ? 'Shared' : (g.err ? 'Try again' : 'Share workout'), 'w.sharego', { dis: !canShare || g.posted, cls: 'k-btn--primary' })}` : ''}
-      ${!online() ? '<p class="k-help">Needs internet to share. Your workout is already saved.</p>' : ''}</section>`;
+  const share = wk.past ? '' : K.btn('Share', 'w.share', { icon: 'share' }); // v5.1.0: opens the share card; nothing is posted until Post is tapped
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div><section class="k-block k-block--hero k3-sumhero"><span class="k-help k3-ondark">${wk.past ? 'Logged for ' + esc(dayShort(wk.day)) : 'Workout saved'}</span><h2 class="k3-sumname">${esc(wk.name)}</h2>
     <div class="k3-stats">${stat(wk.past ? '--' : L.mmss(dur), 'Time')}${stat(s.exercises, 'Exercises')}${stat(s.sets, 'Sets')}${stat(fmt(s.volume), 'Volume (kg)')}</div></section>
-    ${prs}${share}
-    <div class="k-stack">${tpl ? '' : K.btn('Save as routine', 'w.savetpl', { cls: 'k-btn--ghost', icon: 'plus' })}${K.btn('Done', 'w.done')}</div>`;
+    ${prs}
+    <div class="k-stack">${share}${tpl ? '' : K.btn('Save as routine', 'w.savetpl', { cls: 'k-btn--ghost', icon: 'plus' })}${K.btn('Done', 'w.done', { cls: share ? 'k-btn--ghost' : 'k-btn--primary' })}</div>`;
   return K.page('Workout summary', body, { back: 'close', backLabel: 'Close summary' });
 }
-async function shareGo() {
-  if (!g || g.page !== 'summary' || g.posted) return;
-  if (!online()) { g.err = 'Needs internet to share.'; draw(); return; }
-  const s = g.sum, wk = g.w, id = 'gym-' + wk.id;
-  const text = (g.nums ? `finished ${wk.name} · ${s.sets} sets · ${fmt(s.volume)} kg` : `finished ${wk.name}`).slice(0, 110) + ' 💪';
-  const aud = P2.defaultAud(), r = await P2.publishEvent(id, { kind: 'gym', text, aud });
-  if (!g) return;
-  if (!r.ok) { g.err = 'Couldn’t share. Your workout is saved. Try again.'; draw(); return; }
-  g.posted = true; g.err = ''; draw(); P2.afterPost(id, aud, false);
+function openShare() {
+  const s = g.sum, wk = g.w, sec = L.elapsedSec(wk, wk.endedAt);
+  SH.open(weight => SH.workoutModel(wk, s, sec, weight), () => { if (g) draw(); }, { weight: s.volume > 0, at: wk.endedAt });
+  g.sheet = { type: 'share' }; draw();
 }
 function saveAsRoutine() {
   const wk = g.w, ids = [...new Set(wk.rows.map(r => r.ex))];
@@ -290,6 +282,7 @@ function saveAsRoutine() {
 // ---------------- sheets ----------------
 function sheetHTML(s) {
   switch (s.type) {
+    case 'share': return SH.sheetHTML();
     case 'preview': return previewSheet(s);
     case 'addex': return addExSheet(s);
     case 'newex': return newExSheet(s);
@@ -524,9 +517,7 @@ export function click(name, b) {
     case 'w.restskip': if (w) { w.restEnd = 0; w.restDone = 0; save(); } g.sheet = null; draw(); return;
     case 'w.finish': finish(); return;
     case 'w.discard': discard(); return;
-    case 'w.shareon': g.share = !g.share; g.err = ''; draw(); return;
-    case 'w.sharenums': g.nums = !g.nums; draw(); return;
-    case 'w.sharego': shareGo(); return;
+    case 'w.share': openShare(); return;
     case 'w.savetpl': saveAsRoutine(); return;
     case 'w.done': g = null; PG.close(); return;
   }

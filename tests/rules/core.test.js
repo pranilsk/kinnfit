@@ -2344,3 +2344,55 @@ test('v5.0.4: someone who is not a friend notifies the author only of their own 
   await assertFails(setDoc(doc(zed, 'notifs/alice/items/nudge_x_zed'), { from: 'zed', fromName: 'Zed', kind: 'nudge', at })); // other kinds stay friends-only
   await assertFails(setDoc(doc(zed, 'notifs/pat/items/rx_d3_zed'), { from: 'zed', fromName: 'Zed', kind: 'reaction', emoji: '🔥', ref: 'd3', at })); // private account
 });
+
+// ---------- v5.1.0 ----------
+const ymNow = () => new Date().toISOString().slice(0, 7);
+const goalK = (o = {}) => ({ title: '50 km', metric: 'distance', target: 50, by: 'alice', at: serverTimestamp(), ...o });
+test('v5.1.0: only the owner or an admin starts a community challenge, one per month, and nobody edits it', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob', 'mod']); await seed(KMEM('alice_1', 'mod'), { name: 'mod', role: 'admin', at: 1, kg: 1 });
+  const p = 'clubs/alice_1/chal/' + ymNow(), al = verified('alice'), bob = verified('bob');
+  await assertFails(setDoc(doc(bob, p), goalK({ by: 'bob' })));
+  await assertFails(setDoc(doc(al, p), goalK({ by: 'bob' })));
+  await assertFails(setDoc(doc(al, p), goalK({ target: 0 })));
+  await assertFails(setDoc(doc(al, p), goalK({ metric: 'weight' })));
+  await assertFails(setDoc(doc(al, p), goalK({ prize: 'cash' })));
+  await assertFails(setDoc(doc(al, 'clubs/alice_1/chal/2020-01'), goalK()));
+  await assertFails(setDoc(doc(al, 'clubs/alice_1/chal/nonsense'), goalK()));
+  await assertSucceeds(setDoc(doc(al, p), goalK()));
+  await assertFails(updateDoc(doc(al, p), { target: 5 }));
+  await assertFails(deleteDoc(doc(bob, p)));
+  await assertSucceeds(getDoc(doc(bob, p))); await assertFails(getDoc(doc(verified('zed'), p)));
+  await assertSucceeds(deleteDoc(doc(verified('mod'), p)));
+  await assertSucceeds(setDoc(doc(verified('mod'), p), goalK({ by: 'mod' })));
+});
+test('v5.1.0: a member writes only their own total, under their own name, within limits; outsiders see nothing', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob']); const p = 'clubs/alice_1/chal/' + ymNow();
+  await seed(p, { title: '50 km', metric: 'distance', target: 50, by: 'alice', at: 1 });
+  const bob = verified('bob'), zed = verified('zed'), row = (o = {}) => ({ name: 'bob', total: 4200, at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(bob, p + '/scores/bob'), row()));
+  await assertSucceeds(setDoc(doc(bob, p + '/scores/bob'), row({ total: 5200 })));
+  await assertFails(setDoc(doc(bob, p + '/scores/alice'), row()));
+  await assertFails(setDoc(doc(bob, p + '/scores/bob'), row({ name: 'Alice' })));
+  await assertFails(setDoc(doc(bob, p + '/scores/bob'), row({ total: -1 })));
+  await assertFails(setDoc(doc(bob, p + '/scores/bob'), row({ total: 200000 * 31 + 1 })));
+  await assertFails(setDoc(doc(zed, p + '/scores/zed'), row({ name: 'zed' })));
+  await assertFails(setDoc(doc(bob, 'clubs/alice_1/chal/2020-01/scores/bob'), row()));
+  const q = db => getDocs(query(collection(db, p + '/scores'), orderBy('total', 'desc'), limit(50)));
+  await assertSucceeds(q(bob)); await assertFails(q(zed)); await assertFails(getDocs(collection(bob, p + '/scores')));
+  await assertFails(deleteDoc(doc(zed, p + '/scores/bob')));
+  await assertSucceeds(deleteDoc(doc(bob, p + '/scores/bob')));
+});
+test('v5.1.0: newcomers: only I announce myself, once, first name only; lists are short; old ones can be cleared', async () => {
+  const al = verified('alice'), bob = verified('bob'), n = (o = {}) => ({ name: 'Alice', at: serverTimestamp(), ...o });
+  await assertFails(setDoc(doc(bob, 'newcomers/alice'), n()));
+  await assertFails(setDoc(doc(al, 'newcomers/alice'), n({ phone: '1' })));
+  await assertFails(setDoc(doc(al, 'newcomers/alice'), n({ name: 'KinnFit Official' })));
+  await assertSucceeds(setDoc(doc(al, 'newcomers/alice'), n()));
+  await assertFails(updateDoc(doc(al, 'newcomers/alice'), { at: serverTimestamp() })); // cannot push oneself back to the top
+  await assertSucceeds(getDocs(query(collection(bob, 'newcomers'), orderBy('at', 'desc'), limit(12))));
+  await assertFails(getDocs(collection(bob, 'newcomers')));
+  await assertFails(deleteDoc(doc(bob, 'newcomers/alice')));
+  await seed('newcomers/old', { name: 'Old', at: Timestamp.fromMillis(Date.now() - 15 * 864e5) });
+  await assertSucceeds(deleteDoc(doc(bob, 'newcomers/old')));
+  await assertSucceeds(deleteDoc(doc(al, 'newcomers/alice')));
+});
