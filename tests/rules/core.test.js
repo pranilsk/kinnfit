@@ -2382,6 +2382,22 @@ test('v5.1.0: a member writes only their own total, under their own name, within
   await assertFails(deleteDoc(doc(zed, p + '/scores/bob')));
   await assertSucceeds(deleteDoc(doc(bob, p + '/scores/bob')));
 });
+test('v5.2.0: findme: only I add myself, first name and a mix number only; lists are capped; only I or the owner remove it', async () => {
+  const al = verified('alice'), bob = verified('bob'), n = (o = {}) => ({ name: 'Alice', at: serverTimestamp(), r: 0.42, ...o });
+  await assertFails(setDoc(doc(bob, 'findme/alice'), n()));
+  await assertFails(setDoc(doc(al, 'findme/alice'), n({ city: 'Bengaluru' })));
+  await assertFails(setDoc(doc(al, 'findme/alice'), n({ name: 'KinnFit Official' })));
+  await assertFails(setDoc(doc(al, 'findme/alice'), n({ r: 1 })));
+  await assertFails(setDoc(doc(al, 'findme/alice'), n({ r: 'x' })));
+  await assertFails(setDoc(doc(al, 'findme/alice'), n({ at: Timestamp.fromMillis(Date.now() - 864e5) })));
+  await assertSucceeds(setDoc(doc(al, 'findme/alice'), n()));
+  await assertSucceeds(getDocs(query(collection(bob, 'findme'), where('r', '>=', 0.3), orderBy('r', 'asc'), limit(30))));
+  await assertFails(getDocs(query(collection(bob, 'findme'), limit(31))));
+  await assertFails(getDocs(collection(bob, 'findme')));
+  await assertFails(getDoc(doc(bob, 'findme/alice')));
+  await assertFails(deleteDoc(doc(bob, 'findme/alice')));
+  await assertSucceeds(deleteDoc(doc(al, 'findme/alice')));
+});
 test('v5.1.0: newcomers: only I announce myself, once, first name only; lists are short; old ones can be cleared', async () => {
   const al = verified('alice'), bob = verified('bob'), n = (o = {}) => ({ name: 'Alice', at: serverTimestamp(), ...o });
   await assertFails(setDoc(doc(bob, 'newcomers/alice'), n()));

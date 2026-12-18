@@ -308,6 +308,17 @@ service cloud.firestore {
       allow delete: if (signedIn() && me() == uid) || isAdmin() || (verified() && resource.data.at < request.time - duration.value(14, 'd'));
     }
 
+    // v5.2.0: people who said yes to "Suggest me to people on KinnFit" (People you may know). Written only by the person,
+    // first name only, with a random number r so each phone reads a different 30. Saying no or deleting the account removes it.
+    match /findme/{uid} {
+      allow get: if verified() && me() == uid;
+      allow list: if verified() && request.query.limit <= 30;
+      allow create, update: if verified() && notSusp() && me() == uid && newData().keys().hasOnly(['name', 'at', 'r'])
+        && str(newData().name, 20) && okName(newData().name) && newData().at == request.time
+        && newData().r is number && newData().r >= 0 && newData().r < 1;
+      allow delete: if (signedIn() && me() == uid) || isAdmin();
+    }
+
     // Public activity card. Fetched one at a time by id (no listing).
     // v4.2.10: people you blocked cannot read your card (it carries your name, photo, streak and last active day). You can still read the cards
     // of the people you blocked (your Blocked list shows their names), and the owner can read any card to review reports. Each card read also

@@ -1,3 +1,7 @@
+UPDATING TO v5.2.0 (18 Dec 2026) - Friend suggestions for everyone who says yes
+Rules publish: YES (findme). Push Worker deploy: NO. No new indexes.
+1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes the rules, then the site.
+
 UPDATING TO v5.1.0 (17 Dec 2026) - Share card, community challenges, notifications
 Rules publish: YES (community challenges, new people). Push Worker deploy: YES. No new indexes.
 1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes the rules, then the site.

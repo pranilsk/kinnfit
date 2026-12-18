@@ -6,6 +6,7 @@ import * as SV from './story.js';
 import * as CT from './city.js'; // v2 E6: Discover city feed
 import {REG} from './p4x.js'; // v4.6.0: the Communities row (p8c.js registers it)
 import * as DS from './discover.js'; // v4.5.0: Discover posts from public accounts and people you may know
+import {findPeople,askHTML as findAskHTML} from '../ui6/newp.js'; // v5.2.0: people who said yes to being suggested
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
@@ -670,7 +671,9 @@ export function peopleList(max){
   const shown=new Set(suggestions().map(s=>s.uid));
   const o={me:U().uid,friends:so.friends||[],pending:(so.reqOut||[]).map(r=>r.to).concat((so.reqIn||[]).map(r=>r.from)),blocked:S().blocked||[],dismissed:dismissed().concat([...shown],[...DST.denied])};
   const shared=sharedList(o), ids=new Set(shared.map(p=>p.uid));
-  return shared.concat(DS.randomPeople(DST.list,Object.assign(o,{seed:PEOPLE_SEED,max:max||8})).filter(p=>!ids.has(p.uid)));
+  // v5.2.0: then people who chose to be suggested (most accounts are private, so the rows above are often empty).
+  const find=findPeople(o).filter(p=>!ids.has(p.uid)&&ids.add(p.uid));
+  return shared.concat(find,DS.randomPeople(DST.list,Object.assign(o,{seed:PEOPLE_SEED,max:max||8})).filter(p=>!ids.has(p.uid)));
 }
 export const peopleHTML=max=>DS.peopleRowHTML(peopleList(max),{face:(id,n)=>A.av(id,n,40),online:online()});
 // v5.0.1 (Figma 7.2): Add friends also shows People you may know.
@@ -680,7 +683,7 @@ const pymkKey=()=>'kinn-pymk-'+U().uid;
 function pymkDay(){ let st=null; try{ st=JSON.parse(A.ls.get(pymkKey())); }catch(e){ st=null; } if(!st||st.day!==today()||!Array.isArray(st.ids)) st={day:today(),ids:[],prev:st&&Array.isArray(st.ids)?st.ids:[]}; return st; }
 const daySeed=()=>{ let h=2166136261; for(const ch of today()+U().uid){ h=Math.imul(h^ch.charCodeAt(0),16777619); } return h>>>0; };
 function pymkRow(list,o){ const st=pymkDay(), n=st.ids.length, h=DS.suggestRowHTML(list,Object.assign({},o,{seed:daySeed(),session:st})); if(st.ids.length!==n) A.ls.set(pymkKey(),JSON.stringify(st)); return h; }
-REG.pymk=()=>{ const so=SO(); return pymkRow(suggestions(),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
+REG.pymk=()=>{ const so=SO(); return findAskHTML()+pymkRow(suggestions(),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
 function discoverHTML(){
   loadDiscover(false);
   const me=U().uid, so=SO();
