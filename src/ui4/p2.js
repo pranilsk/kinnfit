@@ -6,7 +6,7 @@ import * as SV from './story.js';
 import * as CT from './city.js'; // v2 E6: Discover city feed
 import {REG} from './p4x.js'; // v4.6.0: the Communities row (p8c.js registers it)
 import * as DS from './discover.js'; // v4.5.0: Discover posts from public accounts and people you may know
-import {findPeople,askHTML as findAskHTML} from '../ui6/newp.js'; // v5.2.0: people who said yes to being suggested
+import {findPeople} from '../ui6/newp.js'; // v5.2.0: people on the find-me list (v5.2.1: everyone, unless switched off)
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
@@ -682,19 +682,21 @@ export const peopleHTML=max=>DS.peopleRowHTML(peopleList(max),{face:(id,n)=>A.av
 const pymkKey=()=>'kinn-pymk-'+U().uid;
 function pymkDay(){ let st=null; try{ st=JSON.parse(A.ls.get(pymkKey())); }catch(e){ st=null; } if(!st||st.day!==today()||!Array.isArray(st.ids)) st={day:today(),ids:[],prev:st&&Array.isArray(st.ids)?st.ids:[]}; return st; }
 const daySeed=()=>{ let h=2166136261; for(const ch of today()+U().uid){ h=Math.imul(h^ch.charCodeAt(0),16777619); } return h>>>0; };
-function pymkRow(list,o){ const st=pymkDay(), n=st.ids.length, h=DS.suggestRowHTML(list,Object.assign({},o,{seed:daySeed(),session:st})); if(st.ids.length!==n) A.ls.set(pymkKey(),JSON.stringify(st)); return h; }
-REG.pymk=()=>{ const so=SO(); return findAskHTML()+pymkRow(suggestions(),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
+// v5.2.1: o.gone = people who left the row for a reason (added, asked, hid, blocked): they still count towards the day's 6.
+const pymkGone=()=>{ const so=SO(); return new Set([].concat(so.friends||[],(so.reqOut||[]).map(r=>r.to),(so.reqIn||[]).map(r=>r.from),S().blocked||[],dismissed())); };
+function pymkRow(list,o){ const st=pymkDay(), was=JSON.stringify(st.ids), h=DS.suggestRowHTML(list,Object.assign({},o,{seed:daySeed(),session:st,gone:pymkGone()})); if(JSON.stringify(st.ids)!==was) A.ls.set(pymkKey(),JSON.stringify(st)); return h; }
+REG.pymk=()=>{ const so=SO(); return pymkRow(suggestions(),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
 function discoverHTML(){
   loadDiscover(false);
   const me=U().uid, so=SO();
   const fl=flagged(); const list=DS.visible(DST.list.filter(p=>!fl.has('discover/'+p.id)),{me,blocked:S().blocked||[],hidden:discHidden(),denied:DST.denied,now:Date.now()});
   const cards=Object.assign({},DST.cards,so.pubs||{});
-  const st=pymkDay(), n=st.ids.length; loadOrig(list);
+  const st=pymkDay(), n=JSON.stringify(st.ids); loadOrig(list);
   const cheer=p=>{ if(p.hide===true) return ''; const ev=DST.orig[p.by+'/'+evIdOf(p)]||(p.by===me?findEv(me,evIdOf(p)):null); return ev?F.cheerBarHTML(ev,{myUid:me,online:online()}):''; };
-  const h=DS.discoverHTML({cheer,list,suggest:suggestions(),seed:daySeed(),session:st,people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
+  const h=DS.discoverHTML({cheer,list,suggest:suggestions(),seed:daySeed(),session:st,gone:pymkGone(),people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
     private:S().private!==false,face:(id,n)=>A.av(id,n,40),when:v=>ago(CT_ms(v)),
     isFriend:uid=>(so.friends||[]).includes(uid),pending:uid=>(so.reqOut||[]).some(r=>r.to===uid)});
-  if(st.ids.length!==n) A.ls.set(pymkKey(),JSON.stringify(st));
+  if(JSON.stringify(st.ids)!==n) A.ls.set(pymkKey(),JSON.stringify(st));
   return h;
 }
 // The city section stays under Discover only when you picked an area and it has posts.

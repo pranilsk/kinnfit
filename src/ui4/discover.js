@@ -85,8 +85,12 @@ export function suggestRowHTML(all, o) {
   // o.session ({ids: []}) holds who this session has shown. Once 6 were shown, no one new comes in: × does not refill
   // the row, and when all 6 are gone the row goes away until the app opens again.
   if (o.session) {
-    const ids = o.session.ids, prev = o.session.prev || [];
     let cand = shuffled(all, o.seed).map(s => s.uid).concat((o.people || []).map(p => p.uid));
+    // v5.2.1: someone saved earlier today who is not in this session's list (the list is mixed anew each time the app
+    // opens) is swapped for someone who is, instead of leaving the row empty all day. People you added, asked or hid with
+    // × (o.gone) still count towards the day's 6, so × does not bring someone new.
+    if (o.gone) { const have = new Set(cand); o.session.ids = o.session.ids.filter(u => have.has(u) || o.gone.has(u)); }
+    const ids = o.session.ids, prev = o.session.prev || [];
     // Yesterday's people (session.prev) come last, so each day brings different accounts when there are enough.
     cand = cand.filter(u => !prev.includes(u)).concat(cand.filter(u => prev.includes(u)));
     cand.forEach(u => { if (ids.length < max && !ids.includes(u)) ids.push(u); });

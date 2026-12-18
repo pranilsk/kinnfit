@@ -77,7 +77,7 @@ function privacy(c){
     <div class="k-list">${kcRow('lock','Privacy checkup',c.checkAt?'Last done '+fmtDate(c.checkAt):'Five quick questions about who sees what','chk')}${kcRow('shield','Safety centre','Helplines, how reporting works, who to contact','safety')}${kcRow('flag','My reports','See what happened to your reports','myreps')}</div>
     <div class="k-list">${switchRow('swprivate','Private account',c.private,'On: only your crew sees your posts and achievements. Off: anyone on KinnFit can, on Discover, with your city. Food, weight and daily logs are always private.')}
     ${c.private?'':switchRow('swcity','Show my city on posts',c.showCity,'Your public posts show your city, like Bengaluru. Never your area or exact place. You can also hide it on one post.')}
-    ${switchRow('swfind','Suggest me to people on KinnFit',c.findMe,'Your first name and photo can show in People you may know, so people can send you a friend request. You choose who to accept. Works for private accounts too: your posts stay private.')}
+    ${switchRow('swfind','Suggest me to people on KinnFit',c.findMe,'On for everyone. Your first name and photo show in People you may know, so people can send you a friend request. You choose who to accept. Your posts stay private if your account is private.')}
     ${switchRow('swbday','Show my birthday',c.shareBday,'Day and month only, never the year.')}</div>
     <h2 class="k-group-title">How it works today</h2>
     <div class="k-list">
@@ -85,7 +85,7 @@ function privacy(c){
       <div class="k-row k-row--static"><span class="k-row-main">Who can add me to groups<small>Only your own friends can add you to a group chat.</small></span></div>
       <div class="k-row k-row--static"><span class="k-row-main">Active status<small>Your crew sees whether you moved today. Hiding this isn’t available yet.</small></span></div>
       <div class="k-row k-row--static"><span class="k-row-main">Routes<small>Only you can see your run routes. They are never sent to friends or partners.</small></span></div>
-      <div class="k-row k-row--static"><span class="k-row-main">Profile photo<small>Your crew sees your photo. Others see your emoji or initial on private accounts.</small></span></div>
+      <div class="k-row k-row--static"><span class="k-row-main">Profile photo<small>Your crew sees your photo. Other members see your first name and photo in People you may know, unless you switch that off above.</small></span></div>
     </div>
     <div class="k-list">${navRow('legacy','ban','Blocked people',c.blocked?String(c.blocked):'None',' data-sheet="blocked"')}${navRow('legacy','share','Sharing and nudges','',' data-sec="sharing"')}</div>
     <p class="k-help">Need help or want to report something? Open the Safety centre or Help and feedback.</p>`,'back');

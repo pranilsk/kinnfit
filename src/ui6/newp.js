@@ -2,7 +2,7 @@
 // newcomers/{uid} = {name, at}, written once by the person's own app when they finish their profile with "Tell people I joined" on.
 // It holds a first name only. Everyone can be listed, private accounts too: adding them still needs their yes.
 // Shown in the Inbox; the push Worker sends one phone notification a day at most.
-import {X, register} from './core.js';
+import {X} from './core.js';
 import {esc} from '../ui4/core/format.js';
 
 const A = () => X.A, S = () => A().getS(), U = () => A().getU(), SO = () => A().getSocial();
@@ -38,7 +38,7 @@ function list() {
   return pick(st.rows, { me: U().uid, now: Date.now(), cards: st.cards, friends: so.friends, blocked: S().blocked, dismissed, pending: (so.reqOut || []).map(r => r.to).concat((so.reqIn || []).map(r => r.from)) });
 }
 // The bell counts new people as one item, however many joined.
-export function unseen() { if (!U()) return 0; load(); const seen = +(A().ls.get(seenKey()) || 0); return list().some(p => p.at > seen) ? 1 : 0; }
+export function unseen() { if (!U()) return 0; load(); ensureMine(); const seen = +(A().ls.get(seenKey()) || 0); return list().some(p => p.at > seen) ? 1 : 0; }
 export function inboxHTML() {
   load(); const l = list(); if (!l.length) return ''; const on = A().online();
   const top = l[0].at; if (!(+(A().ls.get(seenKey()) || 0) >= top)) setTimeout(() => { try { A().ls.set(seenKey(), String(top)); } catch (e) { /* storage full */ } }, 1500);
@@ -71,6 +71,8 @@ export function pushFor(to, d) {
 export const FIND_READ = 30, FIND_MAX = 15, FIND_TTL = 3600e3;
 // The person's answer, kept in their own settings (flags.findMe): 'y', 'n', or '' when not asked yet.
 export const findAnswer = s => { const v = s && s.flags && s.flags.findMe; return v === 'y' || v === 'n' ? v : ''; };
+// v5.2.1 (owner, 18 Dec 2026: "dont ask for permission, just suggest directly"): on for everyone unless they switched it off.
+export const findOn = s => findAnswer(s) !== 'n';
 export const firstName = n => String(n || '').trim().split(/\s+/)[0].slice(0, 20);
 // Pure (tested): who to suggest. cards[uid] null = can't be read (they blocked me, or the account is gone).
 export function pickFind(rows, o) {
@@ -97,7 +99,14 @@ function loadFind() {
   })();
 }
 // o: {me, friends, pending, blocked, dismissed, max}
-export function findPeople(o) { if (!U()) return []; loadFind(); return pickFind(fs.rows, Object.assign({}, o, { cards: fs.cards })); }
+// v5.2.1: each member's own app adds them to the list (once a day, refreshing the name), unless they switched it off.
+function ensureMine() {
+  const u = U(), s = S(); if (!u || !s || !s.profile || !findOn(s) || !A().online()) return;
+  const k = 'kinn-findme-' + u.uid, day = new Date().toISOString().slice(0, 10); if (A().ls.get(k) === day) return; A().ls.set(k, day);
+  const n = firstName(A().myName()); if (!n) return;
+  A().fb.set('findme/' + u.uid, { name: n, at: A().fb.now(), r: 0.000001 + Math.random() * 0.999998 }).catch(e => { A().ls.del(k); console.warn('findme', e); });
+}
+export function findPeople(o) { if (!U()) return []; ensureMine(); loadFind(); return pickFind(fs.rows, Object.assign({}, o, { cards: fs.cards })); }
 export async function setFindMe(on, name) {
   const u = U(), s = S(); if (!u || !s) return false;
   s.flags = s.flags || {}; s.flags.findMe = on ? 'y' : 'n'; A().saveUser({ flags: { findMe: s.flags.findMe } });
@@ -107,15 +116,3 @@ export async function setFindMe(on, name) {
     return true;
   } catch (e) { console.warn('findme', e); return false; }
 }
-// Asked once, wherever People you may know shows, to people who set up their profile before v5.2.0.
-export function askHTML() {
-  const s = S(); if (!U() || !s || !s.profile || findAnswer(s)) return '';
-  return `<section class="k-card v6-findask" aria-labelledby="v6fa-h"><h2 id="v6fa-h">Let people on KinnFit find you?</h2>
-    <p>Show your first name and photo in People you may know, so people can send you a friend request. You still choose who to accept. You can change this in Settings, Privacy and safety.</p>
-    <div class="v6-findask-b"><button type="button" class="kf-pill kf-press v6-findask-yes" data-act="v6" data-v6="find:yes">Yes, show me</button><button type="button" class="kf-pill kf-pill--soft kf-press" data-act="v6" data-v6="find:no">Not now</button></div></section>`;
-}
-register('find', async (a) => {
-  const yes = a === 'yes', ok = await setFindMe(yes);
-  A().toast(yes ? (ok ? 'Done. People on KinnFit can now find you.' : 'Couldn’t save. Try again in Settings, Privacy and safety.') : 'Okay. You can turn it on in Settings, Privacy and safety.');
-  A().render();
-});

@@ -74,12 +74,14 @@ export function checkSignup(su, badName, ref){
   if (!su.ok) e.ok = 'Tick this to create your account.';
   return {err: e, dob: b.ok ? b.dob : ''};
 }
-// The sign-up document: the same consent record as before (termsVersion + consent map), private by default, no optional
-// sharing switched on. wantUsername keeps the chosen name until the email is verified (usernames/ is verified-only).
+// The sign-up document: the same consent record as before (termsVersion + consent map).
+// v5.2.1 (owner, 18 Dec 2026: "by default all permissions should be on for every profile, it should only get off once a user
+// decides to"): public profile and birthday on; each can be switched off in Settings, Privacy and safety. Marketing email
+// stays off: it needs a clear yes. wantUsername keeps the chosen name until the email is verified (usernames/ is verified-only).
 export function signupDoc(f, termsVersion, dob, uname, invite){
   const doc = {termsVersion, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now(),
-    consent: {terms: true, version: termsVersion, at: f.now(), adult: true, showBirthday: false, publicProfile: false, productEmail: false},
-    shareBday: false, private: true, marketing: false};
+    consent: {terms: true, version: termsVersion, at: f.now(), adult: true, showBirthday: true, publicProfile: true, productEmail: false},
+    shareBday: true, private: false, marketing: false};
   if (uname) doc.wantUsername = uname;
   if (invite) doc.inviteCode = String(invite).slice(0, 12);
   return doc;
@@ -200,7 +202,7 @@ export function aboutHTML(s, T){
     <h2 class="st-h2">Body</h2>${body}<p class="st-lock">${icon('lock', 14)}<span>Only you see these. Used to work out your plan.</span></p>
     <h2 class="st-h2">How active are you?</h2>${acts}
     ${planCardHTML(T, bodyReady(s))}
-    <label class="st-consent"><input type="checkbox" class="st-tick" id="st-tell" data-stin="tell"${s.tell === false ? '' : ' checked'}><span class="st-tick-ui" aria-hidden="true">${icon('check', 20)}</span><span class="st-consent-t">Tell people on KinnFit I joined and suggest me to them, so they can add me. They see your first name and photo.</span></label>
+    <p class="st-lock">${icon('eye', 14)}<span>Your profile starts public: people on KinnFit can find you, see your posts and send you a request. Change it any time in Settings, Privacy and safety.</span></p>
     ${err.length ? `<div class="st-errs" role="alert">${err.map(m => `<span class="k-error">${icon('alert', 16)}<span>${esc(m)}</span></span>`).join('')}</div>` : ''}
     <div class="st-foot">${kfBtn({label: s.busy ? 'Saving…' : 'Looks good', style: 'inverse', act: act('save'), state: s.busy ? 'loading' : bodyReady(s) ? '' : 'disabled'})}</div></div>`;
 }
@@ -436,7 +438,7 @@ async function saveAbout(){
   // Same writes as the old setup: the profile, the starter challenge off until chosen, today's weight, then the public card.
   S.profile = p; S.challenge = {v: 2, hidden: true};
   A.saveUser({profile: p, challenge: S.challenge}); S.weights[today()] = p.weight; A.dayWrite(today(), {weight: p.weight}); A.ls.del('kinn-dob');
-  A.forcePublish(); if (s.tell !== false) tellJoined(p.name); setFindMe(s.tell !== false, p.name); s.busy = false; // v5.2.0: the same tick covers People you may know setStep('join');
+  A.forcePublish(); tellJoined(p.name); setFindMe(true, p.name); s.busy = false; setStep('join'); // v5.2.1 (owner): no tick; everyone is announced and suggested (off in Settings)
 }
 async function saveUname(){
   const s = view().setup; if (s.busy) return;

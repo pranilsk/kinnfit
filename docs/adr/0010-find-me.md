@@ -17,7 +17,12 @@ saw no suggestions at all.
 - Order in the row: friends of friends, people from your communities and groups, people who said yes, then Discover posters.
   The 6-a-day limit stays.
 
-## Not chosen
+## Changed in v5.2.1 (owner, 18 Dec 2026: "dont ask for permission to show if ppl can add you, just suggest directly")
+The question and the sign-up tick are gone. Every member is on by default (`flags.findMe` unset or 'y'); their own app writes
+`findme/{uid}` once a day. Only 'n' (Settings switch off) keeps someone out. New members are also announced in New on KinnFit.
+Claude flagged that this shows private accounts' first name and photo to all members without asking; the owner chose it.
+
+## Not chosen at first
 Suggesting every member without asking: it would show private accounts to strangers without consent.
 
 Rules publish needed: yes. No Worker change. No new index (single-field order on `r`).
