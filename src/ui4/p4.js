@@ -190,7 +190,7 @@ REG.views.add = () => {
       ${msg ? ((lk.fm || []).length ? `<p class="k-help" role="status">${esc(msg)}</p>` : err(msg)) : ''}${lk.state === 'searching' ? '<p class="k-help" role="status">Searching…</p>' : ''}<button type="submit" class="k-sr">Find</button></form>
     ${lk.state === 'found' ? personCard(lk.uid, lk.pub) : ''}
     ${(lk.fm || []).length ? `<section class="kcr-sec" aria-label="In your crew"><div class="kcr-sechead"><h2>In your crew</h2></div><div class="kcr-list">${lk.fm.map(u => { const p = (SO().pubs || {})[u] || {}, n = p.name || 'Friend'; return `<button type="button" class="kcr-row kf-press" data-act="friend" data-uid="${esc(u)}">${face(u, 40, n)}<span class="kcr-pt"><b>${esc(n)}</b><small>${p.username ? '@' + esc(p.username) + ' · ' : ''}Friends</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>`; }).join('')}</div></section>` : ''}
-    <div class="kcr-list">${un ? row('share', 'Share my @' + esc(un), '', 'shareuser') : ''}${row('qr', 'My code', 'Friends scan to add you', 'mycode')}${row('send', 'Invite link', 'You approve every request', 'invites')}</div>${REG.pymk ? REG.pymk() : ''}`);
+    <div class="kcr-list">${un ? row('share', 'Share my @' + esc(un), '', 'shareuser') : ''}${row('qr', 'My code', 'Friends scan to add you', 'mycode')}${row('send', 'Invite link', 'You approve every request', 'invites')}</div>${REG.pymk ? REG.pymk() : ''}`, { right: lk.state === 'found' ? strangerMenu(lk.uid) : '' });
 };
 REG.views.add.after = () => { if (!st.f.uname && !st.sheet) { const i = document.getElementById('kcun'); if (i && document.activeElement === document.body) i.focus(); } };
 REG.submits.lookup = async () => {
@@ -224,7 +224,7 @@ function personCard(uid, pub, o) {
   return `<section class="k-card k4-person" aria-label="${esc(name)}">${face(uid, 72, name)}<h2>${esc(name)}</h2>${pub && pub.username ? `<span class="k-help">@${esc(pub.username)}</span>` : ''}${pub && !lim ? bioLinkHTML(pub.bio, pub.link) : ''}
     ${o.invitedBy ? `<p class="k4-invby">${esc(first(name))} invited you.</p>` : ''}
     ${lim ? `<p class="k-help">${esc(first(name))}’s account is private. You’ll see ${esc(first(name))}’s posts once you’re friends.</p>` : ''}
-    ${o.stats && !lim ? '' : ''}${actions}</section>`; // v5.3.0 (audit F11): Report and Block moved to the ⋯ menu in the header
+    ${actions}</section>`; // v5.3.0 (audit F11): Report and Block moved to the ⋯ menu in the header
 }
 REG.clicks.sendreq = async b => {
   const d = b.dataset; b.disabled = true;
@@ -240,9 +240,11 @@ REG.clicks.person = async b => {
   if (isFriend(uid)) { openFriend(uid); return; }
   push({ p: 'person', uid });
 };
-REG.views.person = t => { const r = SO().reqIn.find(x => x.from === t.uid) || SO().reqOut.find(x => x.to === t.uid) || {}; const pub = SO().pubs[t.uid]; return page('Profile', personCard(t.uid, pub, { name: r.fromName || r.toName }) + (t.uid !== U().uid ? P2.profilePostsHTML(t.uid, pub, isFriend(t.uid)) : ''), { right: t.uid !== U().uid && !isFriend(t.uid) ? ibtn('more', 'Options', 'personmore', { uid: t.uid }) : '' }); };
+REG.views.person = t => { const r = SO().reqIn.find(x => x.from === t.uid) || SO().reqOut.find(x => x.to === t.uid) || {}; const pub = SO().pubs[t.uid]; return page('Profile', personCard(t.uid, pub, { name: r.fromName || r.toName }) + (t.uid !== U().uid ? P2.profilePostsHTML(t.uid, pub, isFriend(t.uid)) : ''), { right: strangerMenu(t.uid) }); };
+// code review: every screen that shows a stranger's card (profile, Add friends result, invite) keeps Report and Block in this menu
+function strangerMenu(uid) { return uid && uid !== U().uid && !isFriend(uid) ? ibtn('more', 'Options', 'personmore', { uid }) : ''; }
 REG.clicks.personmore = b => openSheet({ t: 'personmore', uid: b.dataset.uid });
-REG.sheets.personmore = s => { const n = (SO().pubs[s.uid] || {}).name || 'this person'; return sheet(n, `<div class="k-list">${navRow('flag', 'Report ' + esc(first(n)), '', 'reportperson', { uid: s.uid })}<button type="button" class="k-row k-row--danger is-link" ${act('block', { uid: s.uid })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(first(n))}</span></button></div>`); };
+REG.sheets.personmore = s => { const n = (SO().pubs[s.uid] || {}).name || 'this person'; return sheet(n, `<div class="k-list">${navRow('flag', 'Report ' + first(n), '', 'reportperson', { uid: s.uid })}<button type="button" class="k-row k-row--danger is-link" ${act('block', { uid: s.uid })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(first(n))}</span></button></div>`); };
 // v4.2: load the posts a visitor may see, then redraw once they arrive.
 const loadPosts = t => { if (t.uid === U().uid) return; const pub = SO().pubs[t.uid]; P2.loadProfilePosts(t.uid, pub, isFriend(t.uid)).then(ch => { if (ch && top() && top().uid === t.uid) draw(); }); };
 REG.views.person.after = loadPosts;
@@ -476,7 +478,7 @@ REG.views.landing = () => {
     own: empty('link', 'This is your own link', 'Share it with a friend. They send a request and you accept.'),
     unavailable: empty('link', 'This invite isn’t available', 'It may have expired, been turned off or used up. Ask your friend for a new one.')
   }[L.state];
-  return page('Invite', body || `${personCard(L.uid, L.pub, { invitedBy: !!L.tok, tok: L.tok })}${L.done === 'ok' ? banner('ok', 'check', 'Request sent. You’ll be friends when ' + esc(first(L.pub.name)) + ' accepts.') : ''}${L.code && !L.tok ? '<p class="k-help">Nothing is added until they accept.</p>' : ''}`);
+  return page('Invite', body || `${personCard(L.uid, L.pub, { invitedBy: !!L.tok, tok: L.tok })}${L.done === 'ok' ? banner('ok', 'check', 'Request sent. You’ll be friends when ' + esc(first(L.pub.name)) + ' accepts.') : ''}${L.code && !L.tok ? '<p class="k-help">Nothing is added until they accept.</p>' : ''}`, { right: body ? '' : strangerMenu(L.uid) });
 };
 
 // ---------------- dispatcher ----------------

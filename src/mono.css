@@ -1385,11 +1385,11 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.84);--kf-pop-rim:inset 0 1px 0 rgba
 .kf-seg-btn::after,.k-seg>button::after,.kf-btn-text::after,.k-chip::after{content:'';position:absolute;inset:-6px -2px}
 .k-react{min-height:44px}
 .kcr-reqbtns{gap:12px}
-input[type="checkbox"]:not(.switch input):not([role="switch"]){width:22px;height:22px;accent-color:var(--kf-text)}
+input[type="checkbox"]:not(.switch input):not([role="switch"]):not(.st-tick){width:22px;height:22px;accent-color:var(--kf-text)}
 /* v5.3.0 (audit F18): Send looks off until there is something to send. */
 .k4-composer:has(.k4-ta:placeholder-shown) .k4-send{opacity:.38;pointer-events:none}
 /* v5.3.0 (audit F19): inline links keep their place in the sentence but get a 44 px tall tap area. */
-a.k-link,.k5-tips a,.k-help a,.k-banner a{display:inline-block;padding:12px 0;margin:-12px 0}
+a.k-link,.k5-tips a,.k-help a,.k-banner a{padding:8px 0} /* code review: stays inline so long links wrap; a smaller band so it does not cover the control above */
 /* v5.3.0 (audit F25): landscape phones keep room for the feed: no stories row, and a solid tab bar so its labels read. */
 @media (orientation:landscape) and (max-height:430px){.k-stories{display:none!important}.k-tabbar .kf-tabbar,.kf-tabbar{background:var(--kf-surface,#111214)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 /* v5.3.0 (audit F26): Create tile labels wrap to two lines instead of "Communi…". */

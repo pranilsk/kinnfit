@@ -227,7 +227,8 @@ REG.clicks.chnew = () => {
   ps.formErr = {}; ps.formMsg = ''; push({p: 'chnew'});
 };
 // v5.3.0 (audit F7): Create › Challenge starts a new challenge (was: the Challenges list). Back goes to that list.
-REG.clicks.chcreate = async () => { if (!online()) { toast('Needs internet.'); return; } try { await X.loadChals(true); } catch (e) { /* the form still opens */ } push({p: 'chlist'}); REG.clicks.chnew(); };
+let chBusy = false; // code review: a second tap while loading opened the form twice
+REG.clicks.chcreate = async () => { if (chBusy) return; if (!online()) { toast('Needs internet.'); return; } chBusy = true; try { await X.loadChals(true); } catch (e) { /* the form still opens */ } finally { chBusy = false; } push({p: 'chlist'}); REG.clicks.chnew(); };
 REG.views.chnew = () => {
   const f = ps.form, m = CH.METRICS[f.metric], er = ps.formErr;
   const body = `<form class="k4-body" data-kcform="chnew" novalidate>

@@ -8,21 +8,23 @@ const read = f => readFileSync(new URL(f, SRC), 'utf8').replace(/\r\n/g, '\n');
 
 test('F1: a first open with no profile and no date of birth does not claim a code (the rules refuse it); it waits for setup', () => {
   const a = read('app.js');
-  assert.ok(a.includes("social.myCode=(u.code&&u.codeV===2)?u.code:(u0||u.dob?await claimCode(u.code):'');"), 'no claim without a users doc or a dob');
+  assert.ok(a.includes("social.myCode=(u.code&&u.codeV===2)?u.code:(saved?await claimCode(u.code):'');"), 'no claim unless the account record exists');
+  assert.ok(a.includes("try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}"), 'a failed recovery write does not count as saved (no stray codes)');
   assert.ok(a.includes('fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;laterCode(u);'), 'the code is claimed once the profile exists');
   assert.ok(a.includes('function laterCode(u){if(social.myCode||codeBusy||!u||!u.dob)return;'), 'only with a dob, once at a time');
 });
 
-test('F1: two auth events in a row run one load, not two', async () => {
-  const a = read('app.js'), i = a.indexOf('let loadP=null;'), line = a.slice(i, a.indexOf('\n', a.indexOf('function loadAll(){', i)));
-  let runs = 0, release;
-  const make = new Function('loadAllNow', line + '\nreturn loadAll;');
-  const loadAll = make(() => { runs++; return new Promise(r => { release = r; }); });
+test('F1: two auth events in a row run one load, not two; another account gets its own load', async () => {
+  const a = read('app.js'), i = a.indexOf('let loadP=null'), line = a.slice(i, a.indexOf('\n', a.indexOf('function loadAll(){', i)));
+  let runs = 0, release; const env = { U: { uid: 'a' } };
+  const make = new Function('loadAllNow', 'env', 'setTimeout', 'with (env) {' + line + '\nreturn loadAll; }');
+  const loadAll = make(() => { runs++; return new Promise(r => { release = r; }); }, env, () => 0);
   const p1 = loadAll(), p2 = loadAll();
   assert.equal(runs, 1, 'second call joins the first');
   assert.equal(p1, p2);
-  release(); await p1;
-  loadAll(); assert.equal(runs, 2, 'a later load (Try again) runs again');
+  env.U = { uid: 'b' }; loadAll(); assert.equal(runs, 2, 'a different account never reuses the first load');
+  release(); await new Promise(r => setImmediate(r));
+  loadAll(); assert.equal(runs, 3, 'a later load (Try again) runs again');
   release();
 });
 
@@ -78,7 +80,7 @@ test('F10: requests live in the Inbox; Crew shows one row that opens them', () =
 test('F11: Report and Block on a stranger’s profile are in the ⋯ menu', () => {
   const p4 = read('ui4/p4.js');
   assert.ok(!p4.includes(`<div class="k4-linkrow">\${small('Report', 'reportperson'`));
-  assert.ok(p4.includes("ibtn('more', 'Options', 'personmore', { uid: t.uid })") && p4.includes('REG.sheets.personmore'));
+  assert.ok(p4.includes("ibtn('more', 'Options', 'personmore', { uid })") && p4.includes('{ right: strangerMenu(t.uid) }') && p4.includes('REG.sheets.personmore'));
 });
 
 test('F12: the workout summary celebrates, compares with last time and shows the streak', () => {
@@ -93,7 +95,7 @@ test('F13-F19, F24-F26: tap areas, Send, links, checkboxes, landscape, tile labe
   const css = read('mono.css');
   assert.ok(css.includes(".kf-seg-btn::after,.k-seg>button::after,.kf-btn-text::after,.k-chip::after{content:'';position:absolute;inset:-6px -2px}"));
   assert.ok(css.includes('.k4-composer:has(.k4-ta:placeholder-shown) .k4-send{opacity:.38;pointer-events:none}'));
-  assert.ok(css.includes('a.k-link,.k5-tips a,.k-help a,.k-banner a{display:inline-block;padding:12px 0;margin:-12px 0}'));
+  assert.ok(css.includes('a.k-link,.k5-tips a,.k-help a,.k-banner a{padding:8px 0}'), 'inline links get a taller tap band and still wrap');
   assert.ok(css.includes('@media (orientation:landscape) and (max-height:430px){.k-stories{display:none!important}'));
   assert.ok(css.includes('.kf-ccirc-l{white-space:normal!important'));
 });
@@ -132,5 +134,17 @@ test('F1: About you asks for the birthday when the sign-up record never saved, w
   assert.ok(!ST.aboutHTML({ err: {}, act: '' }, null).includes('id="st-dob"'), 'not asked when it is known');
   assert.ok(st.includes("s.needDob = !(S.pendingDob || A.ls.get('kinn-dob'));"));
   assert.ok(st.includes("if (b.minor || AUTH.underageLocked(A.ls)) {"), 'under 18 (or locked) is refused');
-  assert.ok(st.includes("await f.set('users/' + uid, {termsVersion: A.TERMS_VERSION, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now()}, true);"), 'the account record is written with the birthday before the profile');
+  assert.ok(st.includes("await f.set('users/' + uid, S.hasUserDoc ? {dob, adult: true} : {termsVersion: A.TERMS_VERSION, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now()}, true);"), 'missing record written whole; an existing one keeps its terms acceptance and join date');
+});
+
+test('code review: loads are per account and time-limited; a failed recovery write still gets the record written in setup; every stranger card keeps Report/Block', () => {
+  const a = read('app.js'), st = read('ui6/start.js'), p4 = read('ui4/p4.js');
+  assert.ok(a.includes('if(loadP&&loadUid===id)return loadP;'), 'a load is reused only for the same account');
+  assert.ok(a.includes('new Promise(r=>setTimeout(r,60000))'), 'a stuck load stops blocking new ones after 60 s');
+  assert.ok(a.includes("if(gone())return;\n    S=emptyState();"), 'no state from another account');
+  assert.ok(a.includes("if(gone())return; // code review: never start one account"), 'no listeners for another account');
+  assert.ok(st.includes('if (s.needDob || !S.hasUserDoc) {'), 'setup writes the record when boot could not');
+  assert.ok(p4.includes("{ right: lk.state === 'found' ? strangerMenu(lk.uid) : '' }"), 'Add friends result has the menu');
+  assert.ok(p4.includes("{ right: body ? '' : strangerMenu(L.uid) }"), 'invite page has the menu');
+  assert.ok(p4.includes('{ right: strangerMenu(t.uid) }'), 'profile has the menu');
 });

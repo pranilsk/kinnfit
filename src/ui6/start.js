@@ -436,11 +436,12 @@ async function saveAbout(){
   if (Object.keys(s.err).length) { A.render(); return; }
   if (!online()) { s.err = {net: 'Needs internet to save. Your answers are still here.'}; A.render(); return; }
   s.busy = true; A.render();
-  if (s.needDob) { // the account record the sign-up should have made, now with the birthday (same fields as boot's recovery)
+  if (s.needDob || !S.hasUserDoc) { // the account record the sign-up should have made (or boot's recovery write failed), now with the birthday (same fields as boot's recovery)
     const f = A.fb, uid = A.getU().uid;
-    try { await f.set('users/' + uid, {termsVersion: A.TERMS_VERSION, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now()}, true); }
+    // security review: an existing record keeps its terms acceptance and join date; only a missing one is written whole.
+    try { await f.set('users/' + uid, S.hasUserDoc ? {dob, adult: true} : {termsVersion: A.TERMS_VERSION, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now()}, true); }
     catch (x) { s.busy = false; s.err = {net: 'Couldn’t save. Check your connection and try again.'}; A.render(); return; }
-    S.pendingDob = dob; s.needDob = false; A.ls.set('kinn-dob', dob);
+    S.pendingDob = dob; S.hasUserDoc = true; s.needDob = false; A.ls.set('kinn-dob', dob);
   }
   if (!S.username) {
     const ok = s.uname ? await (claiming || claimSoon(s)) : false;

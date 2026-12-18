@@ -370,9 +370,11 @@ function badName(n){const l=String(n||'').toLowerCase();return /^ *kinn *$/.test
 
 // ---------------- loading ----------------
 // v5.3.0 (audit F1): one load at a time. Two auth events in a row used to run two loads and claim two friend codes at once.
-let loadP=null;
-function loadAll(){if(loadP)return loadP;loadP=loadAllNow().finally(()=>{loadP=null;});return loadP;}
-async function loadAllNow(){
+let loadP=null, loadUid=null;
+// code review: reuse a load only for the same account, and never wait on one for more than 60 s
+function loadAll(){const id=U&&U.uid; if(loadP&&loadUid===id)return loadP; loadUid=id; const p=Promise.race([loadAllNow(id),new Promise(r=>setTimeout(r,60000))]).finally(()=>{if(loadP===p){loadP=null;loadUid=null;}}); loadP=p; return p;}
+async function loadAllNow(forUid){
+  const gone=()=>!U||U.uid!==forUid; // the account changed while this load waited
   stopVerifyWatch(); view.screen='loading'; render();
   try{
     // Load the profile, stats and the last 5 weeks of logs at the same time (faster first screen, fewer database reads).
@@ -380,8 +382,10 @@ async function loadAllNow(){
     const [u0,st,rows,susp]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null)]);
     let u=u0;
     // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
-    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob'); if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);}catch(e){}}}
-    S=emptyState();
+    let saved=!!u0; // v5.3.0 (security review): the account record exists (or was just recreated), so a friend code can be claimed
+    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob'); if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
+    if(gone())return;
+    S=emptyState(); S.hasUserDoc=saved;
     applyUserDoc(u);
     // A delete that didn't finish: offer to finish it (F1-10).
     if(u.deleting===true){view.finishDelete=true;view.screen='auth';render();return;}
@@ -393,9 +397,10 @@ async function loadAllNow(){
     if(susp){view.suspended=true;view.banned=susp.ban===true;view.suspendedIn=true;view.suspDel=false;view.screen='auth';render();return;}
     // v5.3.0 (audit F1): with no saved profile and no date of birth the rules refuse any users write, so claiming a code here
     // dead-ended on "Something went wrong". Setup asks for the date of birth first; the code is claimed once the profile exists.
-    social.myCode=(u.code&&u.codeV===2)?u.code:(u0||u.dob?await claimCode(u.code):'');
+    social.myCode=(u.code&&u.codeV===2)?u.code:(saved?await claimCode(u.code):'');
     if(S.profile){try{await claimUsername();}catch(e){}}
     if(S.profile&&(!S.challenge||(S.challenge.v!==2&&!S.challenge.hidden))){S.challenge={start:today(),v:2};saveUser({challenge:S.challenge});}
+    if(gone())return; // code review: never start one account's listeners on another account's data
     startListeners(); scheduleStats(); setTimeout(()=>P2.retryUnpublish(),4000); // v4.5.0: finish removing Discover copies after going private
     try{const old=JSON.parse(ls.get('kinn-tracker-v1')||'null');importOffer=!!(old&&!old.sample&&(Object.keys(old.food||{}).length||(old.sessions||[]).length||Object.keys(old.weights||{}).length))&&!ls.get('kinn-imported-'+U.uid);}catch(e){importOffer=false;}
     try{ls.del('kinn-workout-'+today());const wk=JSON.parse(ls.get(workoutKey())||'null');if(wk&&wk.ex)view.workout=wk;}catch(e){}
