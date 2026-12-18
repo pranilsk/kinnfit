@@ -465,6 +465,9 @@ REG.sheets.kcperson = s => {
 REG.clicks.kcreportp = b => { const c = ks.byId[b.dataset.id]; if (!c) return; st.sheet = null; openReport({ title: 'Report ' + nameOf(c, b.dataset.uid), chat: 'profile', msg: b.dataset.uid, about: b.dataset.uid, text: 'Member of the community ' + c.name }); };
 REG.clicks.kcrole = async b => {
   const { id, uid, v } = b.dataset, m = (ks.mems[id] || []).find(x => x.id === uid); if (!m) return; closeSheet();
+  // v5.3.0 (audit F2): a role change was one tap from the feed. Ask first.
+  const nm = first(m.name || 'them'), what = v === 'admin' ? { t: 'Make ' + nm + ' an admin?', b: 'Admins can remove posts, pin and add events.', l: 'Make admin' } : v === 'mentor' ? { t: 'Make ' + nm + ' a mentor?', b: 'Mentors can post when you limit who posts.', l: 'Make mentor' } : { t: 'Make ' + nm + ' an ordinary member?', b: 'They lose their admin or mentor tools.', l: 'Make member' };
+  if (!(await confirmDialog({ title: what.t, body: what.b, confirmLabel: what.l, cancelLabel: 'Cancel' }))) return;
   try { await fb().update(`${P(id)}/members/${uid}`, { role: v }); m.role = v; toast(m.name + (v === 'member' ? ' is an ordinary member now.' : ' is ' + (v === 'admin' ? 'an admin' : 'a mentor') + ' now.')); } catch (e) { toast('Couldn’t save. Try again.'); } draw();
 };
 REG.clicks.kcremove = async b => {

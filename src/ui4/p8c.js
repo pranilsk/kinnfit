@@ -47,7 +47,7 @@ export function postHTML(c, p, o = {}) {
     ${p.hide === true ? banner('warn', 'flag', 'Hidden after 3 reports while KinnFit reviews it.' + (mine ? ' Only you and the admins can see it.' : '')) : ''}
     ${p.photo ? `<img class="k-postphoto" src="${pic(p.photo)}" alt="Photo shared by ${esc(p.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">` : ''}
     ${kind}${p.text ? `<p class="k-posttext kc-text">${esc(mine ? p.text : A().maskBad(p.text))}</p>` : ''}
-    <div class="k-postfoot"><button type="button" class="k-react" ${act('kcclap', { id: c.id, pid: p.id })} aria-pressed="${did}" aria-label="${did ? 'Take back your clap' : 'Clap for this'}${up.length ? ', ' + up.length : ''}"${online() && p.hide !== true ? '' : ' disabled'}>${icon('cheer', 18)}${up.length ? `<b>${up.length}</b>` : ''}</button></div></article>`;
+    <div class="k-postfoot"><button type="button" class="k-react" ${act('kcclap', { id: c.id, pid: p.id })} aria-pressed="${did}" aria-label="${did ? 'Take back your cheer' : 'Cheer'}${up.length ? ', ' + up.length : ''}"${online() && p.hide !== true ? '' : ' disabled'}>${icon('cheer', 18)}${up.length ? `<b>${up.length}</b>` : ''}</button></div></article>`;
 }
 export function feedHTML(c) {
   const f = ks.posts[c.id]; if (!f) { loadPosts(c.id); return '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>'; }
@@ -55,7 +55,7 @@ export function feedHTML(c) {
   const o = { me: me(), mod: KC.isMod(role), blocked: blocked(), flagged: flagged(), cid: c.id };
   const list = KC.feedOf(f.list, o), pin = c.pin ? KC.feedOf([f.pin && f.pin.id === c.pin ? f.pin : f.list.find(p => p.id === c.pin)].filter(Boolean), o)[0] : null;
   const comp = can ? `<button type="button" class="kc-composer kf-press" ${act('kcpostnew', { id: c.id })}${online() ? '' : ' disabled'}>${face(me(), 40)}<span class="kc-ctext">Share with the community…</span>${icon('edit', 22)}</button>`
-    : `<p class="k-help">${icon('lock', 14)} ${esc(KC.whoLabel(s.post))} can post here. You can read and clap.</p>`;
+    : `<p class="k-help">${icon('lock', 14)} ${esc(KC.whoLabel(s.post))} can post here. You can read and cheer.</p>`;
   let body;
   if (!f.loaded && !online()) body = '<p class="k-help">Needs internet to load the posts.</p>';
   else if (f.err && !f.list.length) body = banner('error', 'alert', 'Couldn’t load the posts.', small('Try again', 'kcfeedretry', { d: { id: c.id } }));
@@ -86,7 +86,7 @@ REG.clicks.kcpin = async b => {
 };
 REG.clicks.kcpostdel = async b => {
   const { id, pid } = b.dataset, f = ks.posts[id], p = find(id, pid); if (!p) return; closeSheet();
-  if (!(await confirmDialog({ title: p.from === me() ? 'Delete this post?' : 'Remove this post?', body: 'It goes for everyone and can’t be undone.', confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true }))) return;
+  if (!(await confirmDialog({ title: 'Delete this post?', body: p.from === me() ? 'It goes for everyone and can’t be undone.' : 'You’re removing it as an admin. It goes for everyone and can’t be undone.', confirmLabel: 'Delete post', cancelLabel: 'Keep post', danger: true }))) return;
   try { await fb().del(`${P(id)}/posts/${pid}`); f.list = f.list.filter(x => x.id !== pid); if (f.pin && f.pin.id === pid) f.pin = null; toast('Post deleted.'); } catch (e) { toast('Couldn’t delete it. Try again.'); } draw();
 };
 // The report carries the words, so what was said is kept even if the author deletes the post (TS-09).

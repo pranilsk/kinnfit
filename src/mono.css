@@ -243,7 +243,11 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 /* cheer: icon 1 → 1.25 → 1 */
 .k-react[aria-pressed="true"] svg,.kf-cheer[aria-pressed="true"] svg{animation:kf-cheer var(--kf-t-base) var(--kf-ease)}
 @keyframes kf-cheer{50%{transform:scale(1.25)}}
-@media (prefers-reduced-motion:reduce){*{animation-duration:100ms!important;transition-duration:100ms!important;animation-iteration-count:1!important}}
+/* v5.3.0 (audit F4): reduced motion means near-zero motion. 100 ms on every element made margins, padding and heights animate.
+   Only sheets, full pages and toasts keep a short opacity fade so changes still read. */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+.kf-sheet,.k-sheet,.sheet,.k-page,.toast{animation:kf-rm-fade 150ms cubic-bezier(0,0,.2,1) both!important}}
+@keyframes kf-rm-fade{from{opacity:0}to{opacity:1}}
 
 /* ---------- 19 · Former 3D art and mascot: line icons in round wells ---------- */
 .kinni.kf-glyph{border-radius:50%;background:var(--kf-surface-2)!important;color:var(--kf-icon);box-shadow:inset 0 0 0 1px var(--kf-line)}
@@ -962,8 +966,10 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 
 /* ===== 59. v5.0.2 (owner): every popup is liquid glass - sheets, menus and confirm dialogs. See-through dark glass with a
    strong blur, a light rim on top, a lighter scrim so the page shows through. Solid when the browser has no blur. ===== */
-html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07)}
+html:root:root{--kf-pop-glass:rgba(26,27,31,.84);--kf-pop-rim:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07)}
 .kf-sheet,.k-sheet,.sheet:not(.sheet--story),.sheet:has(.kf-nphead),.k-dialog,.kf-menu,.k-menu{background:var(--kf-pop-glass)!important;-webkit-backdrop-filter:blur(36px) saturate(1.7);backdrop-filter:blur(36px) saturate(1.7);box-shadow:var(--kf-pop-rim),0 -8px 32px rgba(0,0,0,.45)!important}
+/* v5.3.0 (audit F3): still glass (owner), but .84 so feed text no longer reads through the buttons; solid when the phone asks for less transparency. */
+@media (prefers-reduced-transparency:reduce){.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.k-dialog,.kf-menu,.k-menu{background:var(--kf-surface,#1a1b1f)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 .k-dialog{border:0!important;border-radius:26px!important}
 .sheet-back:not(.is-story),.k-scrim,.kf-scrim{background:rgba(0,0,0,.38)!important}
 .kf-sheet .k-list,.k-sheet .k-list,.sheet:not(.sheet--story) .k-list,.kf-sheet .k-card,.k-sheet .k-card,.sheet:not(.sheet--story) .k-card,.k-dialog .k-card{background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.08)!important}
@@ -1372,3 +1378,23 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.62);--kf-pop-rim:inset 0 1px 0 rgba
 .v6-newp .kf-pill::after{content:'';position:absolute;inset:-6px 0}
 .v6-share .kf-pill{position:relative}
 .v6-share .kf-pill::after{content:'';position:absolute;inset:-5px 0}
+
+/* ===== v5.3.0 (audit F13-F16, F24): 44 px tap areas without changing the look. Pills already reach 44 px through
+   their ::after; segments, chips, text buttons and reactions get the same invisible ring. ===== */
+.kf-btn-text,.k-chip{position:relative}
+.kf-seg-btn::after,.k-seg>button::after,.kf-btn-text::after,.k-chip::after{content:'';position:absolute;inset:-6px -2px}
+.k-react{min-height:44px}
+.kcr-reqbtns{gap:12px}
+input[type="checkbox"]:not(.switch input):not([role="switch"]){width:22px;height:22px;accent-color:var(--kf-text)}
+/* v5.3.0 (audit F18): Send looks off until there is something to send. */
+.k4-composer:has(.k4-ta:placeholder-shown) .k4-send{opacity:.38;pointer-events:none}
+/* v5.3.0 (audit F19): inline links keep their place in the sentence but get a 44 px tall tap area. */
+a.k-link,.k5-tips a,.k-help a,.k-banner a{display:inline-block;padding:12px 0;margin:-12px 0}
+/* v5.3.0 (audit F25): landscape phones keep room for the feed: no stories row, and a solid tab bar so its labels read. */
+@media (orientation:landscape) and (max-height:430px){.k-stories{display:none!important}.k-tabbar .kf-tabbar,.kf-tabbar{background:var(--kf-surface,#111214)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+/* v5.3.0 (audit F26): Create tile labels wrap to two lines instead of "Communi…". */
+.kf-ccirc-l{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;text-align:center;line-height:16px;overflow-wrap:anywhere;hyphens:auto}
+/* v5.3.0 (audit F10, F14): small buttons keep their 34 px look and get a 44 px tap area. */
+.k-btn--small{position:relative}
+.k-btn--small::after{content:'';position:absolute;inset:-5px -2px}
+.k4-reqbtns{gap:12px}

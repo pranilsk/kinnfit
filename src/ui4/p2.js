@@ -230,7 +230,7 @@ export function homeHTML(){
     if(k.feedPart) body+=F.feedErrorHTML('Couldn’t load your crew’s posts.');
     if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML()+(REG.pymk?REG.pymk():'');
     else {
-      const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];}};
+      const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];}};
       const cardsH=shown.slice(0,k.more).map(e=>F.feedCardHTML(vm(e),ctx)), sug=REG.pymk?REG.pymk():''; // v5.0.5: People you may know after the 2nd post
       body+=`<div class="k-feed">${cardsH.slice(0,2).join('')}</div>${sug}${cardsH.length>2?`<div class="k-feed">${cardsH.slice(2).join('')}</div>`:''}`;
       body+=shown.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
@@ -316,7 +316,7 @@ function detailHTML(s,sheetOnly){
   if(!ev||s.gone||(ev.hide===true&&s.uid!==U().uid)) return F.postGoneHTML(); // v4.5.0: hidden after reports
   const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
   const mine=s.uid===U().uid;
-  return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];},owner:mine,
+  return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];},owner:mine,
     cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft});
 }
 export async function postComment(form){
@@ -668,7 +668,7 @@ export function peopleList(max){
   const find=findPeople(o).filter(p=>!ids.has(p.uid)&&ids.add(p.uid));
   return shared.concat(find,DS.randomPeople(DST.list,Object.assign(o,{seed:PEOPLE_SEED,max:max||8})).filter(p=>!ids.has(p.uid)));
 }
-export const peopleHTML=max=>DS.peopleRowHTML(peopleList(max),{face:(id,n)=>A.av(id,n,40),online:online()});
+export const peopleHTML=max=>DS.peopleRowHTML(peopleList(max),{face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),online:online()});
 // v5.0.1 (Figma 7.2): Add friends also shows People you may know.
 // v5.0.3 (owner): at most 6 people a day, everywhere the row shows (Kin, Discover, Club Crew, Add friends). The day's 6 are
 // kept on this phone; × does not bring a new one, and a new 6 (in a new mix) comes the next day.
@@ -678,7 +678,7 @@ const daySeed=()=>{ let h=2166136261; for(const ch of today()+U().uid){ h=Math.i
 // v5.2.1: o.gone = people who left the row for a reason (added, asked, hid, blocked): they still count towards the day's 6.
 const pymkGone=()=>{ const so=SO(); return new Set([].concat(so.friends||[],(so.reqOut||[]).map(r=>r.to),(so.reqIn||[]).map(r=>r.from),S().blocked||[],dismissed())); };
 function pymkRow(list,o){ const st=pymkDay(), was=JSON.stringify(st.ids), h=DS.suggestRowHTML(list,Object.assign({},o,{seed:daySeed(),session:st,gone:pymkGone()})); if(JSON.stringify(st.ids)!==was) A.ls.set(pymkKey(),JSON.stringify(st)); return h; }
-REG.pymk=()=>{ const so=SO(); return pymkRow(suggestions(),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,n,40),online:online(),people:peopleList(8)}); };
+REG.pymk=()=>{ const so=SO(); return pymkRow(suggestions(),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),online:online(),people:peopleList(8)}); };
 function discoverHTML(){
   loadDiscover(false);
   const me=U().uid, so=SO();
@@ -687,7 +687,7 @@ function discoverHTML(){
   const st=pymkDay(), n=JSON.stringify(st.ids); loadOrig(list);
   const cheer=p=>{ if(p.hide===true) return ''; const ev=DST.orig[p.by+'/'+evIdOf(p)]||(p.by===me?findEv(me,evIdOf(p)):null); return ev?F.cheerBarHTML(ev,{myUid:me,online:online()}):''; };
   const h=DS.discoverHTML({cheer,list,suggest:suggestions(),seed:daySeed(),session:st,gone:pymkGone(),people:peopleList(8),cards,pubs:so.pubs||{},me,online:online(),offline:!online(),loading:DST.loading||!DST.loaded,err:DST.err,
-    private:S().private!==false,face:(id,n)=>A.av(id,n,40),when:v=>ago(CT_ms(v)),
+    private:S().private!==false,face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),when:v=>ago(CT_ms(v)),
     isFriend:uid=>(so.friends||[]).includes(uid),pending:uid=>(so.reqOut||[]).some(r=>r.to===uid)});
   if(JSON.stringify(st.ids)!==n) A.ls.set(pymkKey(),JSON.stringify(st));
   return h;
@@ -720,7 +720,7 @@ const hiddenCity=()=>{ try{ return JSON.parse(A.ls.get('kinn-cityhide-'+U().uid)
 const cityRows=()=>CT.visible(CS.list,{now:Date.now(),blocked:S().blocked||[],away:uid=>{const p=SO().pubs&&SO().pubs[uid];return !!p&&p.away===true;},hidden:hiddenCity()});
 function cityHTML(){
   const city=CT.cityOf(S().homeArea); loadCity(false);
-  return F.cityFeedHTML({city,list:cityRows(),loading:CS.loading||CS.loaded!==city,err:CS.err,offline:!online(),myUid:U().uid,face:(id,n)=>A.av(id,n,40),when:v=>ago(CT_ms(v)),left:p=>CT.daysLeft(p,Date.now())});
+  return F.cityFeedHTML({city,list:cityRows(),loading:CS.loading||CS.loaded!==city,err:CS.err,offline:!online(),myUid:U().uid,face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),when:v=>ago(CT_ms(v)),left:p=>CT.daysLeft(p,Date.now())});
 }
 const CT_ms=v=>v&&typeof v.toMillis==='function'?v.toMillis():+v||Date.now();
 // After a post lands: remember the audience, refresh, and offer Undo for 5 seconds (Undo removes the post, it stays saved privately).

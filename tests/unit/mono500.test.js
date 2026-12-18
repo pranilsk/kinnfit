@@ -79,7 +79,9 @@ test('Create sheet tiles and the + use the press scale; reduced motion keeps eve
   const css = read('mono.css');
   assert.ok(css.includes('.kf-press:active,') && css.includes('{transform:scale(.97)}'));
   assert.ok(css.includes('html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}'));
-  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*\{animation-duration:100ms!important;transition-duration:100ms!important;animation-iteration-count:1!important\}\}/);
+  // v5.3.0 (audit F4): reduced motion is near-zero motion; only sheets, pages and toasts keep a short opacity fade.
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation-duration:\.01ms!important;animation-iteration-count:1!important;transition-duration:\.01ms!important/);
+  assert.ok(css.includes('.kf-sheet,.k-sheet,.sheet,.k-page,.toast{animation:kf-rm-fade 150ms') && css.includes('@keyframes kf-rm-fade{from{opacity:0}to{opacity:1}}'));
 });
 
 test('Welcome (Figma 1.2): one screen with the hero photo, Lap mark, the line and two small buttons', async () => {
@@ -123,7 +125,9 @@ test('Club · Crew (Figma 6.1): requests with Decline and Accept, the weekly nud
   const src = read('ui4/p4.js');
   // v6 nav (CREW-01): the weekly nudge card left; Nudge sits in each quiet friend's row; the top bar circle is My code.
   assert.ok(!src.includes('A nudge is a friendly ping') && src.includes('NAV.crewRowHTML(x,'));
-  assert.ok(src.includes(">Decline</button><button") && src.includes("aria-label=\"My code\" ${act('mycode')}"));
+  // v5.3.0 (audit F10): requests are answered in the Inbox; Crew shows one row that opens them.
+  assert.ok(src.includes("inn.length + ' friend requests'") && src.includes("aria-label=\"My code\" ${act('mycode')}"));
+  assert.ok(read('ui4/p6a.js').includes('>Decline</button><button'), 'Decline and Accept live in the Inbox');
   assert.ok(!src.includes('Add by @username'), 'the add pills live in ui6/nav.js');
   assert.ok(src.includes("page('Add friends'") && src.includes('placeholder="@username"') && src.includes('Friends scan to add you'));
 });

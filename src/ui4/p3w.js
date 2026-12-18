@@ -242,10 +242,13 @@ async function finish() {
   const sets = keep.map(setOf);
   const sum = L.workoutSummary(sets, exOf, id => A().exHistory(id).filter(h => h.date < w.day));
   const meta = { id: w.id, name: w.name.slice(0, 30), s: w.startedAt, e: w.endedAt, n: sets.length, v: sum.volume }; if (w.tplId) meta.t = w.tplId;
+  // v5.3.0 (audit F12): the summary compares with the last time you did this workout.
+  let prev = null; try { const wm = S().wmeta || {}, nmL = w.name.toLowerCase(); Object.keys(wm).filter(d => d < w.day).sort().reverse().some(d => (prev = (wm[d] || []).filter(m => String(m.name || '').toLowerCase() === nmL).pop() || null)); } catch (e) { prev = null; }
   const day = w.day; S().wmeta = S().wmeta || {}; S().wmeta[day] = (S().wmeta[day] || []).concat([meta]);
   A().dayWrite(day, { wk: A().fb.arrAdd(meta) });
-  g = { page: 'summary', sheet: null, sum, w: Object.assign({}, w), meta };
-  clearActive(); draw();
+  g = { page: 'summary', sheet: null, sum, w: Object.assign({}, w), meta, prev };
+  const past = !!w.past; clearActive(); draw(); // clearActive empties w, so read it first
+  if (!past) setTimeout(() => { try { A().confetti && A().confetti(); } catch (e) { /* no confetti */ } }, 80); // a moment to enjoy (opacity-free canvas, skipped under reduced motion)
 }
 async function discard() {
   const n = doneRows().length;
@@ -263,9 +266,19 @@ function summaryPage() {
   const share = wk.past ? '' : K.btn('Share', 'w.share', { icon: 'share' }); // v5.1.0: opens the share card; nothing is posted until Post is tapped
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div><section class="k-block k-block--hero k3-sumhero"><span class="k-help k3-ondark">${wk.past ? 'Logged for ' + esc(dayShort(wk.day)) : 'Workout saved'}</span><h2 class="k3-sumname">${esc(wk.name)}</h2>
     <div class="k3-stats">${stat(wk.past ? '--' : L.mmss(dur), 'Time')}${stat(s.exercises, 'Exercises')}${stat(s.sets, 'Sets')}${stat(fmt(s.volume), 'Volume (kg)')}</div></section>
-    ${prs}
+    ${prs}${moreHTML(s, wk, g.prev)}
     <div class="k-stack">${share}${tpl ? '' : K.btn('Save as routine', 'w.savetpl', { cls: 'k-btn--ghost', icon: 'plus' })}${K.btn('Done', 'w.done', { cls: share ? 'k-btn--ghost' : 'k-btn--primary' })}</div>`;
   return K.page('Workout summary', body, { back: 'close', backLabel: 'Close summary' });
+}
+// v5.3.0 (audit F12): how this compares with last time, and the streak it keeps going.
+function moreHTML(s, wk, prev) {
+  const bits = [];
+  if (prev && +prev.v > 0 && s.volume > 0) { const d = s.volume - +prev.v; bits.push(d > 0 ? `<b>+${fmt(d)} kg</b> more volume than last time` : d < 0 ? `${fmt(-d)} kg less volume than last time` : 'Same volume as last time'); }
+  else if (prev && +prev.n > 0) { const d = s.sets - +prev.n; bits.push(d > 0 ? `<b>${d} more ${d === 1 ? 'set' : 'sets'}</b> than last time` : d < 0 ? `${-d} fewer ${d === -1 ? 'set' : 'sets'} than last time` : 'Same number of sets as last time'); }
+  else if (!wk.past) bits.push('Your first time logging this workout');
+  let streak = 0; try { streak = +(A().activity && A().activity().streak) || 0; } catch (e) { streak = 0; }
+  if (!wk.past && streak > 1) bits.push(`${icon('fire', 16)} <b>${streak}-day streak</b>`);
+  return bits.length ? `<section class="k-card k3-sumvs" aria-label="How it went">${bits.map(b => `<p>${b}</p>`).join('')}</section>` : '';
 }
 function openShare() {
   const s = g.sum, wk = g.w, sec = L.elapsedSec(wk, wk.endedAt);
