@@ -6,6 +6,7 @@ All notable changes to KinnFit. Newest first.
 - Fixed: in 5.2.0, tapping "Looks good" on the About you step of sign-up saved the profile but did not move on to the next step.
 - Owner's call: no question and no sign-up tick. Every member is suggested in People you may know and announced as new, unless they switch off "Suggest me to people on KinnFit" in Settings, Privacy and safety. Each member's own app adds them (once a day).
 - Fixed: People you may know could stay empty for the rest of the day after the first time the app was opened (since 5.0.3). The day's saved people were only shown if they were in that session's freshly mixed list; now anyone who can't be shown is swapped for someone who can.
+- Owner's call: new profiles start with everything on: public profile (posts can show on Discover, with city), birthday shown to your crew, suggested in People you may know, announced as new, and every notification kind. Each can be switched off in Settings. Existing members keep their current settings. Marketing email stays off until someone says yes.
 - Privacy policy updated.
 Rules publish: no. Push Worker deploy: no.
 

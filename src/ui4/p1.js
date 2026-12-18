@@ -22,7 +22,7 @@ const SU=()=>{ const v=view(); if(!v.su) v.su=newSu(); return v.su; };
 
 // ---------------- state factories ----------------
 function newSu(email){
-  return {step:1,name:'',email:email||A.ls.get('kinn-prefill-email')||'',pw:'',d:'',m:'',y:'',cTerms:false,bday:false,pub:false,mail:false,err:{},msg:'',busy:false};
+  return {step:1,name:'',email:email||A.ls.get('kinn-prefill-email')||'',pw:'',d:'',m:'',y:'',cTerms:false,bday:true,pub:true,mail:false,err:{},msg:'',busy:false};
 }
 const withTimeout=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r('timeout'),ms||8000))]);
 function focusSoon(sel){ setTimeout(()=>{const el=document.querySelector(sel);if(el){try{el.focus({preventScroll:false});}catch(e){}}},30); }

@@ -74,12 +74,14 @@ export function checkSignup(su, badName, ref){
   if (!su.ok) e.ok = 'Tick this to create your account.';
   return {err: e, dob: b.ok ? b.dob : ''};
 }
-// The sign-up document: the same consent record as before (termsVersion + consent map), private by default, no optional
-// sharing switched on. wantUsername keeps the chosen name until the email is verified (usernames/ is verified-only).
+// The sign-up document: the same consent record as before (termsVersion + consent map).
+// v5.2.1 (owner, 18 Dec 2026: "by default all permissions should be on for every profile, it should only get off once a user
+// decides to"): public profile and birthday on; each can be switched off in Settings, Privacy and safety. Marketing email
+// stays off: it needs a clear yes. wantUsername keeps the chosen name until the email is verified (usernames/ is verified-only).
 export function signupDoc(f, termsVersion, dob, uname, invite){
   const doc = {termsVersion, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now(),
-    consent: {terms: true, version: termsVersion, at: f.now(), adult: true, showBirthday: false, publicProfile: false, productEmail: false},
-    shareBday: false, private: true, marketing: false};
+    consent: {terms: true, version: termsVersion, at: f.now(), adult: true, showBirthday: true, publicProfile: true, productEmail: false},
+    shareBday: true, private: false, marketing: false};
   if (uname) doc.wantUsername = uname;
   if (invite) doc.inviteCode = String(invite).slice(0, 12);
   return doc;
@@ -200,6 +202,7 @@ export function aboutHTML(s, T){
     <h2 class="st-h2">Body</h2>${body}<p class="st-lock">${icon('lock', 14)}<span>Only you see these. Used to work out your plan.</span></p>
     <h2 class="st-h2">How active are you?</h2>${acts}
     ${planCardHTML(T, bodyReady(s))}
+    <p class="st-lock">${icon('eye', 14)}<span>Your profile starts public: people on KinnFit can find you, see your posts and send you a request. Change it any time in Settings, Privacy and safety.</span></p>
     ${err.length ? `<div class="st-errs" role="alert">${err.map(m => `<span class="k-error">${icon('alert', 16)}<span>${esc(m)}</span></span>`).join('')}</div>` : ''}
     <div class="st-foot">${kfBtn({label: s.busy ? 'Saving…' : 'Looks good', style: 'inverse', act: act('save'), state: s.busy ? 'loading' : bodyReady(s) ? '' : 'disabled'})}</div></div>`;
 }

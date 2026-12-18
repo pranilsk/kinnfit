@@ -72,11 +72,11 @@ test('sign-up checks every field at once; under 18 stops with nothing saved', ()
   assert.equal(ST.checkBirthday('2008-12-16', REF).minor, true);
 });
 
-test('the sign-up document keeps the consent record, private by default, with the chosen @username until verify', () => {
+test('the sign-up document keeps the consent record, public with birthday on by default (v5.2.1, owner), with the chosen @username until verify', () => {
   const d = ST.signupDoc(fakeF, '2026-12-12', '1996-03-12', 'asha_runs', 'RHN12345');
   assert.equal(d.termsVersion, '2026-12-12'); assert.equal(d.adult, true); assert.equal(d.dob, '1996-03-12');
-  assert.deepEqual(d.consent, { terms: true, version: '2026-12-12', at: 'NOW', adult: true, showBirthday: false, publicProfile: false, productEmail: false });
-  assert.equal(d.private, true); assert.equal(d.marketing, false); assert.equal(d.shareBday, false);
+  assert.deepEqual(d.consent, { terms: true, version: '2026-12-12', at: 'NOW', adult: true, showBirthday: true, publicProfile: true, productEmail: false });
+  assert.equal(d.private, false); assert.equal(d.marketing, false, 'marketing email needs a clear yes'); assert.equal(d.shareBday, true);
   assert.equal(d.wantUsername, 'asha_runs'); assert.equal(d.inviteCode, 'RHN12345');
   assert.ok(!('username' in d) && !('usernameChangedAt' in d), 'the rules guard username; it is claimed after verify');
 });
