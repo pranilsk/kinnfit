@@ -2,6 +2,17 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.2.2 - Fixes from the live bug report, and fewer repeats (18 Dec 2026; branch fix/v5.2.2-report)
+- Track › Today updates as soon as a logger closes (it kept saying "Nothing logged yet today").
+- Club: picking an area no longer says "Couldn't load communities/events". Area saves queue in order, a refused search saves the area again and retries once, and the message blames the connection only when offline. Opening Club saves the area once, not twice. Club starts where the phone is when location was already allowed.
+- Sleep starts with the last bed and wake times (or 23:00 to 07:00); weight starts with the last weight.
+- Runs start by themselves after 5 seconds instead of asking about weak GPS.
+- Profile › Share copies, or shows the username, instead of failing silently. An empty comment says "Write a comment first."
+- Fewer refused calls: no Discover copy (nothing shows Discover), no read of a friend request that isn't there.
+- One object, one place: the comment count is only on the 💬 pill; your communities aren't repeated in "Communities near you"; the event page has one Chat and one Add to calendar.
+- Privacy policy: birthday default corrected; Discover copies stopped.
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.2.1 - Everyone is suggested, and sign-up moves on again (18 Dec 2026; branch feature/v5.2.1-suggest-everyone)
 - Fixed: in 5.2.0, tapping "Looks good" on the About you step of sign-up saved the profile but did not move on to the next step.
 - Owner's call: no question and no sign-up tick. Every member is suggested in People you may know and announced as new, unless they switch off "Suggest me to people on KinnFit" in Settings, Privacy and safety. Each member's own app adds them (once a day).

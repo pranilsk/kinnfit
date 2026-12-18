@@ -153,7 +153,8 @@ export async function sendRequest(uid, name, tok) {
     if (tok) { req.inv = tok; const inv = await fb.get('invites/' + tok); await fb.batch([{ op: 'set', path, data: req }, { op: 'update', path: 'invites/' + tok, data: { uses: (inv.uses || 0) + 1 } }]); }
     else await fb.set(path, req);
     noteSent(); A().pushSend({ t: 'req', to: uid });
-    try { const back_ = await fb.get('requests/' + uid + '_' + me); if (back_ && C.reqInVisible(Object.assign({}, back_, { at: back_.at }), now)) { await A().acceptReq(uid, true); return 'accepted'; } } catch (e) { /* they have not asked us */ }
+    // v5.2.2: no read of their request to us here: it is refused when there is none (every time), and the live list of
+    // requests to me (checked above) already has it when there is one.
     return 'ok';
   } catch (e) { console.warn(e); return e && e.code === 'permission-denied' ? 'denied' : 'error'; }
 }

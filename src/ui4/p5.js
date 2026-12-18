@@ -20,7 +20,7 @@ export function init(api) { X.X5.A = api; H.setup(); }
 export const isOpen = () => st.stack.some(t => PAGES.includes(t.p) || P8.PAGES.includes(t.p));
 const PAGES = ['club', 'clubchat', 'clsafe', 'clafter', 'clreqs', 'clrules', 'clh1', 'clh2', 'clh3', 'clreview', 'cledit', 'clcancel', 'clcancelled'];
 export function start() { try { X.bootLists(); X.loadMine(true); } catch (e) { /* signed out */ } return () => {}; }
-export function reset() { Object.assign(cs, { rows: [], byId: {}, det: {}, askDoc: {}, asks: {}, slots: undefined, mineAt: 0, answered: {}, loadedAt: 0, cellsKey: '', hf: null, sel: '' }); destroyMap(); P8.reset(); }
+export function reset() { Object.assign(cs, { rows: [], byId: {}, det: {}, askDoc: {}, asks: {}, slots: undefined, mineAt: 0, answered: {}, loadedAt: 0, cellsKey: '', cellsWant: '', hf: null, sel: '' }); destroyMap(); P8.reset(); }
 export const myClubs = X.myClubsForChats;
 export const clubsForBlock = X.clubsForBlock;
 export const exportEvents = X.exportEvents;
@@ -283,7 +283,7 @@ REG.views.club = t => {
   const tag = s === 'cancelled' ? 'Cancelled' : s === 'ended' ? 'Ended' : host ? 'You’re hosting' : member ? 'You’re in' : s === 'asked' ? 'Request sent' : s === 'waitlisted' ? 'On the waiting list' : s === 'cancelled' ? 'Cancelled' : s === 'ended' ? 'Ended' : '';
   // v5.0 Monochrome (Figma 7.3): picture band, big title, when · length · kind, then I'm in / Chat / Calendar for members.
   const pill = (ic, l, key, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(key, { id: h.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
-  const mact = member && h.status !== 'off' && s !== 'ended' ? `<div class="kf-profact kf-cact">${pill('check', host ? 'Hosting' : 'I’m in', 'clmore', 'kf-pill--soft')}${pill('chat', 'Chat', 'clchat', 'kf-btn-text')}${pill('calendar', 'Calendar', 'clcal', 'kf-btn-text')}</div>` : '';
+  const mact = member && h.status !== 'off' && s !== 'ended' ? `<div class="kf-profact kf-cact">${pill('check', host ? 'Hosting' : 'I’m in', 'clmore', 'kf-pill--soft')}</div>` : ''; // v5.2.2 (owner: one button per action): Event chat and Add to calendar are once each, further down
   const hero = `${CV.heroHTML(h.cover, k[2], h.by === me() && h.status === 'on' && online() ? act('clcoveredit', { id: h.id }) : '', 'Cover photo of ' + h.title, act('clcoverdel', { id: h.id }))}<div class="kf-chead"><h2 class="kf-ctitle">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><p class="kf-csub">${esc(A().planTime(h.when))} · ${h.dur} min · ${esc(k[1])}${tag && (!member || s === 'cancelled' || s === 'ended') ? ' · ' + esc(tag) : ''}</p></div>${mact}`;
   let notes = '';
   if (h.status === 'off') notes += banner('warn', 'alert', `<b>Cancelled by host.</b>${h.cx ? ' ' + esc(K.causeLabel(h.cx)) + '.' : ''}${h.cxm ? ' “' + esc(h.cxm) + '”' : ''}`);
@@ -292,7 +292,7 @@ REG.views.club = t => {
   if (s === 'removed') notes += banner('warn', 'ban', 'You can’t join this event.');
   if (s === 'asked' && cs.askDoc[h.id] === null && (S().hAsks || []).includes(h.id)) notes += banner('warn', 'alert', `Your request for ${esc(h.title)} wasn’t accepted.`);
   const facts = `<div class="k-list">
-    <div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes${member && h.status !== 'off' ? '' : ''}</small></span>${member && h.status !== 'off' ? small('Add to calendar', 'clcal', { d: { id: h.id } }) : ''}</div>
+    <div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes${member && h.status !== 'off' ? '' : ''}</small></span></div>
     <div class="k-row k-row--static">${icon('map-pin', 22)}<span class="k-row-main">${esc(K.areaOf(h))}<small>${h.km != null ? esc(K.kmAbout(h.km)) + ' · ' : ''}${member ? 'Your exact spot is below' : 'Exact spot shared after you join'}</small></span></div>
     <div class="k-row k-row--static">${icon('users', 22)}<span class="k-row-main">${K.countOf(h)} of ${K.capOf(h)} going<small>${left ? left + (left === 1 ? ' spot' : ' spots') + ' left' : 'Full'}${K.waitOf(h) ? ' · ' + K.waitOf(h) + ' waiting' : ''}</small></span></div>
     ${(h.paces || []).length ? `<div class="k-row k-row--static">${icon('run', 22)}<span class="k-row-main">Pace groups<small>${esc(h.paces.join(' · '))} min/km. You pick one after you join.</small></span></div>` : ''}

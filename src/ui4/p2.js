@@ -322,7 +322,7 @@ function detailHTML(s,sheetOnly){
 export async function postComment(form){
   const u=U(), uid=form.dataset.uid, id=form.dataset.id, k=K();
   const inp=form.querySelector('input[name="text"]'), text=String(inp.value||'').trim().slice(0,280);
-  k.draft=text; if(!text) return;
+  k.draft=text; if(!text){k.err='Write a comment first.';A.renderLayer();focusComposer();return;} // v5.2.2: an empty send used to do nothing
   if(!online()){k.err='Needs internet to comment.';A.renderLayer();return;}
   if(A.hasBadWords(text)){k.err=A.BAD_MSG;A.renderLayer();focusComposer();return;}
   if(Date.now()-(k.lastC||0)<2000){k.err='You’re commenting fast. Wait a moment.';A.renderLayer();focusComposer();return;}
@@ -587,16 +587,9 @@ function loadOrig(list){
   Promise.all(need.map(p=>{const id=evIdOf(p);return A.fb.get(`public/${p.by}/events/${id}`).then(d=>{if(d) DST.orig[p.by+'/'+id]=Object.assign({uid:p.by,id},d);}).catch(()=>{});})).then(()=>(A.renderSoon||A.render)());
 }
 export const discState=()=>DST;
-export async function publishDiscover(id,evd,city){
-  if(S().private!==false) return;
-  // The post as stored now: its report count and hidden mark carry over to the copy (an edit can't reset them).
-  const cur=await A.fb.get(`public/${U().uid}/events/${id}`).catch(()=>null); if(cur) evd=Object.assign({},evd,{nf:cur.nf,hide:cur.hide});
-  const d=DS.mirrorDoc(evd,{id,uid:U().uid,name:A.myName(),private:false,city,now:A.fb.now(),exp:new Date(Date.now()+DS.DAYS*864e5)});
-  if(!d) return;
-  if(d.photo&&d.photo.length>BIG_PHOTO&&A.downsizePhoto){ try{ d.photo=await A.downsizePhoto(d.photo); }catch(e){ delete d.photo; } } // v5.0.2: Discover keeps the everyday size
-  const p='discover/'+DS.discoverId(U().uid,id);
-  try{ await A.fb.del(p).catch(()=>{}); await A.fb.set(p,d); DST.at=0; }catch(e){ /* the post is with the crew; Discover is a bonus */ }
-}
+// v5.2.2: nothing shows Discover any more, so no public copy is made (it cost a write, a refused delete and split cheers).
+// Old copies still go when the post is deleted, and expire after 30 days.
+export async function publishDiscover(){ return; }
 export async function unpublishDiscover(id){ try{ await A.fb.del('discover/'+DS.discoverId(U().uid,id)); }catch(e){ if(!isDenied(e)) /* v5.0.5: refused = there was no copy */ A.toast('Couldn’t take it off Discover. Try again, or it leaves in 30 days.'); } DST.list=DST.list.filter(p=>p.id!==DS.discoverId(U().uid,id)); }
 const isDenied=e=>!!e&&(e.code==='permission-denied'||e.code==='not-found'||/permission/i.test(String(e.message)));
 // v5.0.5: a new caption reaches the Discover copy too (the rules let the author set its words only to the post's own words).

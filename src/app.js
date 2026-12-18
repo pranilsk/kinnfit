@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.2.1';
+const VERSION = '5.2.2';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -2307,7 +2307,8 @@ function settleHTML(el){ if(el&&el.__mo){ el.__mo.takeRecords(); el.__dirty=fals
 // it is redrawn once when the page closes. The Chats page still gets its own update check (P4.onRender).
 let pendingMain=false, soon=0, soonLayer=0;
 function render(){ inRender++; actIdx=null; try{ renderNow(); } finally { inRender--; actIdx=null; } }
-onPageClose(()=>{ if(pendingMain) render(); });
+// v5.2.2: always redraw on close. The loggers save without asking for a redraw, so Track could still say "Nothing logged".
+onPageClose(()=>{ pendingMain=false; render(); });
 // Speed 1.4: data that arrives from the database (listeners, loaders) asks for one redraw in the next frame, so several
 // arrivals together cost one redraw. Taps still call render() straight away (the code after them reads the screen).
 function renderSoon(){ if(soon) return; soon=requestAnimationFrame(()=>{ soon=0; render(); }); }
@@ -2759,7 +2760,9 @@ P2.init({downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toas
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,
   deleteEvent:path=>delEventWithComments(path),sendDMQuiet,
   openCompose:()=>openStoryCompose(),openStoryCam:()=>openStoryCam(),openPostCam:m=>openPostCam(m),
-  shareMyLink:async()=>{const t='Add me on KinnFit: my username is @'+(S.username||'')+'.';try{if(navigator.share){await navigator.share({text:t});}else{await navigator.clipboard.writeText(t);toast('Copied. Paste it in a message.');}}catch(e){}},
+  shareMyLink:async()=>{const code=social.myCode, t='Add me on KinnFit: @'+(S.username||'')+(code?' '+location.origin+'/?add='+code:''); // v5.2.2: never fail silently
+    if(navigator.share){ try{ await navigator.share({text:t}); return; }catch(e){ if(e&&e.name==='AbortError') return; } }
+    try{ await navigator.clipboard.writeText(t); toast('Copied. Paste it in a message.'); }catch(e){ toast('Your username is @'+(S.username||'')+'. Share it so friends can add you.'); } },
   shareWinEvent:id=>{const w=(S.wins||[]).find(x=>'win-'+x.id===id);if(w)shareWin(w);else toast('You can share a picture of your achievements.');},
   openDiscReport:(path,uid,text)=>{P7.openReport({title:'Report post',chat:'discover',msg:path,about:uid,text:String(text||'').slice(0,200)});},
   openCityReport:(path,uid,text)=>{P7.openReport({title:'Report post',chat:'city',msg:path,about:uid,text:String(text||'').slice(0,200)});},

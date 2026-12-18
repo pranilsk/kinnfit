@@ -1,3 +1,6 @@
+UPDATING TO v5.2.2 (18 Dec 2026) - Bug-report fixes and fewer repeats
+Rules publish: no. Push Worker deploy: no. Merge, then GitHub > Actions > deploy > Run workflow (type deploy).
+
 UPDATING TO v5.2.1 (18 Dec 2026) - Everyone is suggested; sign-up fix
 Rules publish: no. Push Worker deploy: no. Merge, then GitHub > Actions > deploy > Run workflow (type deploy).
 

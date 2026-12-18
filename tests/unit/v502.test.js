@@ -160,7 +160,7 @@ test('photos: full quality first, the everyday size after 24 hours; rules allow 
   assert.ok(app.includes('const PHOTO_FULL={max:1920,maxBytes:680000};') && app.includes('const PQ=opt.full?PHOTO_FULL:PHOTO_HQ;'));
   assert.ok(app.includes('function downsizePhoto(d,o)') && app.includes('P2.init({downsizePhoto,'));
   assert.ok(p2.includes('bigPhotos(l=>l.filter(x=>x.id!==id).concat([{id,t:Date.now()}]))'), 'a big photo is remembered when posted');
-  assert.ok(p2.includes('d.photo=await A.downsizePhoto(d.photo)'), 'Discover gets the everyday size');
+  // v5.2.2: no Discover copies are made any more, so the "Discover gets the everyday size" check went with them
   assert.ok(p2.includes('await A.fb.update(path,{photo:small})'));
   const m = p2.match(/export const BIG_PHOTO=215000, SHRINK_AFTER=24\*3600e3;\nconst bigKey[^\n]*\nfunction bigPhotos[^\n]*\nexport const dueToShrink=([^\n]*)/) || p2.replace(/\r\n/g, '\n').match(/export const dueToShrink=([^\n]*)/);
   const SHRINK_AFTER = 24 * 3600e3, due = new Function('SHRINK_AFTER', 'return ' + m[1].replace(/;$/, ''))(SHRINK_AFTER);

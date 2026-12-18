@@ -38,20 +38,22 @@ const redraw = () => X.redraw();
 const keep = (id, c) => { if (!c) { ks.byId[id] = null; return null; } ks.byId[id] = Object.assign(c, { id }); return ks.byId[id]; };
 export async function getK(id) { return keep(id, await fb().get(P(id))); }
 export async function loadNear(force) {
-  if (!U() || !online() || ks.loading) return;
+  if (!U() || !online()) return;
+  if (ks.loading) { ks.again = true; return; } // v5.2.2: the area changed while loading: load again when this one ends
   const c = cs.center || X.defaultCenter(), key = c.lat + ',' + c.lng;
   if (!force && ks.nearKey === key && Date.now() - ks.nearAt < 300000) return;
   ks.loading = true; ks.err = '';
   try {
-    const cells = K.cellsAround(c.lat, c.lng); await X.registerCells(cells);
+    const cells = K.cellsAround(c.lat, c.lng);
     // v4.6.0: my own square first (30), then the ones around it (30), so a busy city never pushes out the nearest ones.
     const here = K.cellOf(c.lat, c.lng), around = cells.filter(x => x !== here);
-    const [a, b] = await Promise.all([fb().list('clubs', { where: [['cell', 'in', [here]]], limit: 30 }), fb().list('clubs', { where: [['cell', 'in', around]], limit: 30 })]);
+    const a = await X.listInCells(cells, 'clubs', { where: [['cell', 'in', [here]]], limit: 30 }), b = await X.listInCells(cells, 'clubs', { where: [['cell', 'in', around]], limit: 30 });
     const rows = a.concat(b);
     ks.near = rows.filter(r => r.status === 'on').map(r => keep(r.id, Object.assign(r, { km: K.kmBetween(c.lat, c.lng, r.lat, r.lng) })));
     ks.nearAt = Date.now(); ks.nearKey = key;
-  } catch (e) { console.warn('kclubs', e); ks.err = 'Couldn’t load communities.'; }
+  } catch (e) { console.warn('kclubs', e); ks.err = X.loadErr('communities'); }
   ks.loading = false; redraw();
+  if (ks.again) { ks.again = false; const n = cs.center || X.defaultCenter(); if (n.lat + ',' + n.lng !== key) loadNear(true); }
 }
 export async function loadMine() {
   if (!U() || !online()) return;
@@ -143,7 +145,8 @@ export function discoverHTML() {
   return discoverListHTML();
 }
 function discoverListHTML() {
-  const near = nearClubs(); if (!near.length) return nearLoading() ? '<div class="k-skel k-skel--block"></div>' : '';
+  // v5.2.2 (owner: one object, one place): communities I'm in show once, in the Yours row above, not again here.
+  const mineIds = new Set(S().kclubs || []), near = nearClubs().filter(c => !mineIds.has(c.id)); if (!near.length) return nearLoading() ? '<div class="k-skel k-skel--block"></div>' : '';
   const ce = cs.center || X.defaultCenter(), ar = nearestArea(ce.lat, ce.lng), kinds = KC.kindsIn(near);
   const pill = (label, k, on, v) => `<button type="button" class="k-chip" ${act(k, { v })} aria-pressed="${on}">${esc(label)}</button>`;
   const chips = `<div class="kc-chips kc-scroll" role="group" aria-label="Filter communities">${ar ? pill('All ' + ar.area[1], 'kcscope', ks.scope === 'city', 'city') + pill('Only ' + ar.area[0], 'kcscope', ks.scope === 'area', 'area') : ''}${kinds.length > 1 ? kinds.map(k => pill(k[1], 'kckind', ks.kind === k[0], k[0])).join('') : ''}</div>`;

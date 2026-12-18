@@ -211,7 +211,7 @@ function cheerSummary(ev,o,mine){
   const parts=[];
   if(rc.total) parts.push(`<button type="button" class="kf-psum-btn" data-act="k2" data-k2="reactors" ${id}>Cheered by ${esc(who)}</button>`);
   // v5.0.1 (Figma 4.2): the summary line shows only when there are cheers or comments; the comment button already invites the first one.
-  if(nc) parts.push(`<button type="button" class="k-postcount kf-psum-btn" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id}>${countLabel(nc,'comment','comments','Comment')}</button>`);
+  // v5.2.2 (owner: one object, one place): the comment count lives only on the 💬 pill, not again under the caption.
   if(!parts.length) return '';
   return `<p class="kf-psum">${parts.join('<span aria-hidden="true"> · </span>')}</p>`;
 }
