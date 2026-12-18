@@ -114,7 +114,7 @@ test('1.7: with a full-screen page open the main screen is not built; closing th
   ctx.render(); ctx.render();
   assert.equal(ctx.built, 0); assert.equal(ctx.p4, 2, 'the Chats page still checks for new data');
   assert.equal(ctx.timers, 1, 'review: starter and XP checks still run (once) while a page is open');
-  ctx.open = false; ctx.hook(); assert.equal(ctx.built, 1); ctx.hook(); assert.equal(ctx.built, 1, 'no second redraw when nothing was skipped');
+  ctx.open = false; ctx.hook(); assert.equal(ctx.built, 1); ctx.hook(); assert.equal(ctx.built, 2, 'v5.2.2: closing always redraws, since loggers save without asking for a redraw (Track kept saying Nothing logged)');
 });
 
 test('1.2: an open sheet of the same kind is updated in place; a different post, step or kind is drawn fresh', () => {

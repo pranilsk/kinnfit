@@ -159,7 +159,7 @@ function onPos(pos) {
   const c = pos.coords, p = { lat: c.latitude, lng: c.longitude, t: pos.timestamp || Date.now(), acc: c.accuracy || 99 };
   run.gps.acc = Math.round(p.acc); run.gps.at = Date.now(); if (p.acc < run.gps.best) run.gps.best = p.acc;
   if (run.status === 'finding') {
-    if (p.acc <= 25) { startTiming(p); } else { run.gps.state = 'weak'; updateGps(); }
+    if (p.acc <= 25) { startTiming(p); } else { run.gps.state = 'weak'; updateGps(); updateFinding(); }
     return;
   }
   run.gps.state = p.acc > 40 ? 'weak' : 'ok';
@@ -176,7 +176,8 @@ function startClock() { stopClock(); run.timer = setInterval(onSec, 1000); }
 function stopClock() { if (run && run.timer) { clearInterval(run.timer); run.timer = null; } }
 function onSec() {
   if (!run) return;
-  if (run.status === 'finding') { if (run.gps.state !== 'weak' && Date.now() - run.findStart > 8000) { run.gps.state = 'weak'; updateGps(); } updateFinding(); return; }
+  // v5.2.2: no question about weak GPS: after 5 seconds the run starts by itself and keeps improving the signal as it goes.
+  if (run.status === 'finding') { if (Date.now() - run.findStart > 5000) { startTiming(null); return; } updateFinding(); return; }
   if (run.src === 'gps' && run.status === 'live' && run.gps.at && Date.now() - run.gps.at > 20000 && run.gps.state !== 'lost') { run.gps.state = 'lost'; updateGps(); announce('GPS signal lost. Still timing.'); }
   updateStats(); if (Math.round(elapsedS()) % 15 === 0) persist();
 }

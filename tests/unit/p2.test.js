@@ -76,14 +76,15 @@ test('post footer (v5.0 Figma 3.1): Cheer · N pill, comments pill, "Cheered by 
   const ev = { uid: 'u1', id: 'e1', name: 'Bob', at: 1, nc: 5, photo: 'data:image/jpeg;base64,x', text: 'Shared a moment 📸', reactions: { a: '🔥', b: '👏' } };
   const h = F.feedCardHTML(ev, o);
   assert.ok(h.includes('>Cheer · 2<'));
-  // v4.2.6 (owner's request): on a feed card, "N comments" opens the comments sheet; inside the post page it stays on the post.
-  assert.match(h, /data-k2="cmts"[^>]*>5 comments<\/button>/);
-  assert.match(F.feedCardHTML(ev, { ...o, inDetail: true }), /data-k2="post"[^>]*>5 comments<\/button>/);
+  // v4.2.6: on a feed card the count opens the comments sheet; inside the post page it stays on the post.
+  // v5.2.2 (owner: one object, one place): the count is only on the pill, never again as a "5 comments" line.
+  assert.match(h, /kf-cmtpill[^>]*data-k2="cmts"[^>]*aria-label="5 comments"/); assert.ok(!/>5 comments<\/button>/.test(h));
+  assert.match(F.feedCardHTML(ev, { ...o, inDetail: true }), /kf-cmtpill[^>]*data-k2="post"[^>]*aria-label="5 comments"/);
   assert.ok(!h.includes('Shared a moment'));
   assert.ok(!h.includes('k-posttext'));
   const cap = F.feedCardHTML({ ...ev, text: 'Sunday 10k', nc: 1 }, o);
   assert.match(cap, /k-posttext--caption">Sunday 10k</);
-  assert.match(cap, />1 comment<\/button>/);
+  assert.match(cap, /aria-label="1 comment"/);
 });
 test('audience picker: three radios, one checked, Close friends disabled while the list is empty', () => {
   const html = F.audiencePickerHTML('me', { closeCount: 0 });

@@ -320,8 +320,10 @@ function waterStep(d) {
 }
 
 // ---------------- sleep (F3-09) ----------------
+// v5.2.2: a new night starts with the bed and wake times of the last night logged (or 23:00 and 07:00), so Save works in one tap.
+function lastSleepTimes(k) { for (let i = 1; i <= 14; i++) { const x = ((S().sleepd || {})[addDays(k, -i)]) || {}; if (x.bed && x.wake) return { bed: x.bed, wake: x.wake }; } return null; }
 function sleepPage() {
-  const k = f.day, h = (S().sleep || {})[k], det = ((S().sleepd || {})[k]) || {}, d = f.sd || (f.sd = { bed: det.bed || '', wake: det.wake || '', hours: h != null ? String(h) : '', q: det.q || 0 });
+  const k = f.day, h = (S().sleep || {})[k], det = ((S().sleepd || {})[k]) || {}, last = h == null ? lastSleepTimes(k) : null, d = f.sd || (f.sd = { bed: det.bed || (last ? last.bed : '23:00'), wake: det.wake || (last ? last.wake : '07:00'), hours: h != null ? String(h) : '', q: det.q || 0 });
   const has = h != null;
   const nights = [[today(), 'Last night'], [addDays(today(), -1), 'Night before']];
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>
@@ -379,7 +381,7 @@ function weightPage() {
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>${offBanner()}${trend}
     <form data-k3form="f.weight" class="k-stack" novalidate>
       ${K.field('k3wd', 'Date', { type: 'date', name: 'day', value: k, min: addDays(today(), -L.FOOD_BACK_DAYS), maxv: today() })}
-      ${K.field('k3wv', 'Weight (kg)', { name: 'kg', inputmode: 'decimal', value: f.wv != null ? f.wv : (cur != null ? cur : ''), ph: 'For example 72.4', err: f.err })}
+      ${K.field('k3wv', 'Weight (kg)', { name: 'kg', inputmode: 'decimal', value: f.wv != null ? f.wv : (cur != null ? cur : (prevWeight(k) ? r1(prevWeight(k).kg) : '')), ph: 'For example 72.4', err: f.err })}
       ${K.field('k3wn', 'Private note (optional)', { name: 'note', max: 200, value: f.wn != null ? f.wn : note, help: 'Only you see this. It is never shared with your partner or crew.' })}
       <button class="k-btn k-btn--primary" type="submit">${cur != null ? 'Update weight' : 'Save weight'}</button></form>
     ${recent.length ? `<span class="k-label">Recent weigh-ins</span><div class="k-list">${recent.map(d => `<div class="k-row k-row--static"><span class="k-row-main">${esc(dayLbl(d))}<small>${esc(dayShort(d))}</small></span><span class="k-row-val">${r1(weights()[d])} kg</span></div>`).join('')}</div>` : K.empty('scale', 'No weigh-ins yet', 'Add today’s weight to start your trend.')}`;

@@ -34,9 +34,9 @@ test('Discover copies only crew wins, runs, workouts and photos from public acco
   // a run card's picture is a route map: the words go, the map does not
   const run = DS.mirrorDoc({ kind: 'win', text: 'Shared a run', photo: 'data:image/jpeg;base64,A', aud: 'crew' }, Object.assign({ id: 'run-123' }, o));
   assert.equal(run.text, 'Shared a run'); assert.equal('photo' in run, false);
-  // the app only copies when the account is clearly public (private === false), never when the setting is missing
+  // v5.2.2: nothing shows Discover any more, so the app makes no copy at all (old copies still go when a post is deleted)
   const p2 = src('ui4/p2.js');
-  assert.match(lift(p2, 'async function publishDiscover(id,evd,city){'), /if\(S\(\)\.private!==false\) return;/);
+  assert.ok(p2.includes('export async function publishDiscover(){ return; }') && p2.includes('export async function unpublishDiscover(id)'));
 });
 
 test('Discover hides reported, blocked, expired and hidden-after-reports posts (but the author still sees theirs)', () => {

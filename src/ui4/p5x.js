@@ -16,7 +16,7 @@ export const detPath = id => `huddles/${id}/private/detail`;
 
 export const cs = {
   seg: 'discover', mode: 'list', mseg: 'going', f: { kinds: [], when: 'week', maxKm: 10 },
-  center: null, rows: [], loading: false, err: '', loadedAt: 0, loadedKey: '', cellsKey: '',
+  center: null, rows: [], loading: false, err: '', loadedAt: 0, loadedKey: '', cellsKey: '', cellsWant: '',
   byId: {}, det: {}, askDoc: {}, asks: {}, slots: undefined, mineAt: 0, mineLoading: false, answered: {}, joinedAt: {}, sel: '',
   map: null, mapEl: null, mapFail: false, sim: [],
   hf: null, hstep: 1, hedit: null, hsaving: false, hdirty: false, locState: 'idle', areaQ: ''
@@ -52,27 +52,46 @@ export async function useMyLocation() {
   catch (e) { cs.locState = e && e.code === 1 ? 'denied' : 'failed'; redraw(); return false; }
 }
 
+// v5.2.2: with no area picked yet, start where the phone is if the person already allowed location (no new prompt),
+// instead of the first area in the list. New communities and events then start there too.
+function autoLocate() {
+  try { const P = navigator.permissions; if (!P || !P.query) return; P.query({ name: 'geolocation' }).then(p => { if (p && p.state === 'granted' && !ls.get('kinn-hcenter')) useMyLocation().then(ok => { if (ok) { loadNearby(true); redraw(); } }); }).catch(() => {}); } catch (e) { /* no permissions API */ }
+}
 // ---------------- reading Clubs ----------------
 const keep = h => { cs.byId[h.id] = h; return h; };
-export async function registerCells(cells) {
-  const key = cells.join(','); if (cs.cellsKey === key) return;
-  await fb().set('users/' + me(), { hcells: cells }, true); cs.cellsKey = key; // the rules only list Clubs in cells I registered (at most 9)
+// v5.2.2: saves of the area queue in order and the same area is saved once, so a search never runs before its own area is
+// saved (picking an area used to show "Couldn't load", and opening Club saved the cells twice).
+let cellsQ = Promise.resolve();
+export function registerCells(cells) {
+  const key = cells.join(','); if (cs.cellsWant === key) return cellsQ;
+  cs.cellsWant = key;
+  cellsQ = cellsQ.catch(() => {}).then(() => fb().set('users/' + me(), { hcells: cells }, true)).then(() => { cs.cellsKey = key; }, e => { if (cs.cellsWant === key) cs.cellsWant = ''; throw e; });
+  return cellsQ; // the rules only list Clubs in cells I registered (at most 9)
 }
+// A list the rules refused because another area was saved in between: save this one again and ask once more.
+export async function listInCells(cells, path, q) {
+  await registerCells(cells);
+  try { return await fb().list(path, q); }
+  catch (e) { if (!/permission/i.test(String(e && (e.code || e.message)))) throw e; cs.cellsKey = ''; cs.cellsWant = ''; await registerCells(cells); return fb().list(path, q); }
+}
+export const loadErr = what => online() ? 'Couldn’t load ' + what + '. Try again.' : 'Couldn’t load ' + what + '. Check your connection and try again.';
 export async function loadNearby(force) {
-  if (!U()) return; if (!cs.center) cs.center = defaultCenter();
+  if (!U()) return;
+  if (!cs.center) { cs.center = defaultCenter(); if (!ls.get('kinn-hcenter')) autoLocate(); }
   const c = cs.center, key = c.lat + ',' + c.lng;
   if (!online()) return;
-  if (cs.loading) return;
+  if (cs.loading) { cs.again = true; return; } // v5.2.2: the area changed while loading: load again when this one ends
   if (!force && cs.loadedAt && cs.loadedKey === key && Date.now() - cs.loadedAt < 60000) return;
-  cs.loading = true; cs.err = ''; redraw();
+  cs.loading = true; cs.again = false; cs.err = ''; redraw();
   try {
-    const cells = K.cellsAround(c.lat, c.lng); await registerCells(cells);
-    const rows = await fb().list('huddles', { where: [['cell', 'in', cells], ['v', '==', 2], ['when', '>=', new Date(Date.now() - 36e5)]], orderBy: ['when', 'asc'], limit: 30 });
+    const cells = K.cellsAround(c.lat, c.lng);
+    const rows = await listInCells(cells, 'huddles', { where: [['cell', 'in', cells], ['v', '==', 2], ['when', '>=', new Date(Date.now() - 36e5)]], orderBy: ['when', 'asc'], limit: 30 });
     cs.rows = rows.map(h => keep(Object.assign(h, { km: K.kmBetween(c.lat, c.lng, h.lat, h.lng) })));
     cs.loadedAt = Date.now(); cs.loadedKey = key;
     A().ensurePubs(cs.rows.map(h => h.by)).then(() => { if (cs.seg === 'discover') redraw(); }).catch(() => {});
-  } catch (e) { console.warn('clubs', e); cs.err = 'Couldn’t load events. Check your connection and try again.'; }
+  } catch (e) { console.warn('clubs', e); cs.err = loadErr('events'); }
   cs.loading = false; redraw();
+  const now = cs.center || c; if (cs.again || now.lat + ',' + now.lng !== key) { cs.again = false; if (now.lat + ',' + now.lng !== key) loadNearby(); }
 }
 export const hiddenBy = uid => (S().blocked || []).includes(uid);
 export const away = uid => { const p = SO().pubs[uid]; return !!p && p.away === true; };
