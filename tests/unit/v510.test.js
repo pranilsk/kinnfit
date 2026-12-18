@@ -61,8 +61,8 @@ test('which notices ring the phone, and the app sends no text of its own', () =>
 test('new people has its own switch, and its own group on phone and server', () => {
   assert.equal(AL.groupOf('joined'), 'people'); assert.equal(AL.groupOf('chal_new'), 'chal'); assert.ok(AL.GROUPS.some(g => g.id === 'people'));
 });
-test('the joined notice is a choice on About you, and goes when the account goes', () => {
+test('the joined notice goes out for every new member at About you (v5.2.1, owner: no tick), and goes when the account goes', () => {
   const st = read('ui6/start.js');
-  assert.ok(st.includes('Tell people on KinnFit I joined') && st.includes('if (s.tell !== false) tellJoined(p.name)'));
-  assert.ok(read('app.js').includes("fb.del('newcomers/'+uid)")); assert.ok(read('privacy.html').includes('Tell people on KinnFit I joined'));
+  assert.ok(!st.includes('id="st-tell"') && st.includes('tellJoined(p.name); setFindMe(true, p.name)'));
+  assert.ok(read('app.js').includes("fb.del('newcomers/'+uid)")); assert.ok(read('privacy.html').includes('when you set up your profile (every new member)'));
 });

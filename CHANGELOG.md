@@ -2,6 +2,13 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.2.1 - Everyone is suggested, and sign-up moves on again (18 Dec 2026; branch feature/v5.2.1-suggest-everyone)
+- Fixed: in 5.2.0, tapping "Looks good" on the About you step of sign-up saved the profile but did not move on to the next step.
+- Owner's call: no question and no sign-up tick. Every member is suggested in People you may know and announced as new, unless they switch off "Suggest me to people on KinnFit" in Settings, Privacy and safety. Each member's own app adds them (once a day).
+- Fixed: People you may know could stay empty for the rest of the day after the first time the app was opened (since 5.0.3). The day's saved people were only shown if they were in that session's freshly mixed list; now anyone who can't be shown is swapped for someone who can.
+- Privacy policy updated.
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.2.0 - Friend suggestions for everyone who says yes (18 Dec 2026; branch feature/v5.2.0-find-people)
 - Why: most accounts are private, so People you may know was empty for most people (it only knew friends of friends on public accounts, your communities, your groups and Discover posters).
 - New members: the sign-up tick now reads "Tell people on KinnFit I joined and suggest me to them". Left on, they can be suggested to everyone.
