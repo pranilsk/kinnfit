@@ -78,8 +78,8 @@ export function logSheetHTML(state,extra){
       +circ('moon','Sleep',log('sleep'))+circ('pulse','Activity',log('activity'))
       +circ('weight','Weight',log('weight'))+circ('timer','Timer','data-act="opentimer"'))}
     ${group('together','Together',
-      circ('calendar','Plan','data-act="tab" data-tab="chats"',{sub:'Pick a chat, then make a plan'})
+      circ('calendar','Plan','data-act="kc" data-kc="planpick"',{sub:'Pick who it’s with, then make a plan'})
       +circ('pin','Event','data-act="kc" data-kc="clhost"')
-      +circ('trophy','Challenge','data-act="openchallenges"')
+      +circ('trophy','Challenge','data-act="kc" data-kc="chcreate"',{sub:'Start a new challenge'})
       +circ('users','Community','data-act="kc" data-kc="kcnew"')+more)}</div>`;
 }

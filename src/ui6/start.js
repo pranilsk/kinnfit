@@ -196,8 +196,9 @@ export function aboutHTML(s, T){
     ${tile('st-h', 'h', 'Height', HEIGHTS.map(h => opt(h, h + ' cm (' + ftIn(h) + ')', s.h)).join(''), s.h, tileText('h', s.h))}
     ${tile('st-w', 'w', 'Weight', WEIGHTS.map(w => opt(w, w + ' kg', s.w)).join(''), s.w, tileText('w', s.w))}</div>`;
   const acts = kfSeg({label: 'How active are you?', options: ACTS, selected: s.act == null ? '' : String(s.act), act: v => act('act', {v})});
-  const err = Object.values(e).filter(Boolean);
+  const err = Object.entries(e).filter(x => x[1] && !(s.needDob && x[0] === 'dob')).map(x => x[1]);
   return `<div class="k-auth st-screen" id="st-03">${headHTML('About you', {step: 2})}
+    ${s.needDob ? `<h2 class="st-h2">Birthday</h2>${fieldBox('st-dob', 'Date of birth', input({id: 'st-dob', key: 'sdob', type: 'date', value: s.dob, ac: 'bday', err: e.dob, extra: ` max="${today()}" min="1900-01-01"`}), errLine('st-dob', e.dob ? esc(e.dob) : '') + '<span class="k-help">KinnFit is for adults 18 and over. Your sign-up didn’t finish saving, so we need this once more.</span>')}` : ''}
     <h2 class="st-h2" id="st-goal-h">Main goal</h2>${goals}
     <h2 class="st-h2">Body</h2>${body}<p class="st-lock">${icon('lock', 14)}<span>Only you see these. Used to work out your plan.</span></p>
     <h2 class="st-h2">How active are you?</h2>${acts}
@@ -358,6 +359,8 @@ export function prepSetup(s){
   if ((s.step === 'join' || s.step === 'crew') && !S.profile) s.step = 'about';
   if (s.step === 'about' && S.profile && S.username) s.step = 'join';
   if (s.act == null) s.act = '';
+  // v5.3.0 (audit F1): the sign-up record never saved and this phone has no birthday: ask for it on About you.
+  s.needDob = !(S.pendingDob || A.ls.get('kinn-dob'));
   s.j = null; s.c = null; s.seed = Math.floor(Math.random() * 1e6);
   const want = A.ls.get('kinn-want-uname-' + U.uid);
   if (want && !usernameProblem(want)) s.uname = want;
@@ -425,11 +428,21 @@ async function saveAbout(){
   const s = view().setup, S = A.getS(); if (s.busy) return;
   s.err = checkBody({goal: s.goal, sex: s.sex, h: s.h, w: s.w, act: s.act, tw: ''}, A.bmiOf, A.minHealthyKg);
   if (!s.goal) s.err.goal = 'Pick your main goal.';
-  const dob = S.pendingDob || A.ls.get('kinn-dob') || '';
-  if (!dob) s.err.dob = 'We need your date of birth. Log out and sign up again, or contact us.';
+  let dob = S.pendingDob || A.ls.get('kinn-dob') || '';
+  if (!dob && s.needDob) { // v5.3.0 (audit F1): same 18+ check as sign-up
+    const b = checkBirthday(s.dob);
+    if (b.minor || AUTH.underageLocked(A.ls)) { if (b.minor) AUTH.lockUnderage(A.ls); s.err.dob = 'KinnFit is for adults 18 and over.'; } else if (!b.ok) s.err.dob = b.err; else dob = b.dob;
+  } else if (!dob) s.err.dob = 'We need your date of birth. Log out and sign up again, or contact us.';
   if (Object.keys(s.err).length) { A.render(); return; }
   if (!online()) { s.err = {net: 'Needs internet to save. Your answers are still here.'}; A.render(); return; }
   s.busy = true; A.render();
+  if (s.needDob || !S.hasUserDoc) { // the account record the sign-up should have made (or boot's recovery write failed), now with the birthday (same fields as boot's recovery)
+    const f = A.fb, uid = A.getU().uid;
+    // security review: an existing record keeps its terms acceptance and join date; only a missing one is written whole.
+    try { await f.set('users/' + uid, S.hasUserDoc ? {dob, adult: true} : {termsVersion: A.TERMS_VERSION, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now()}, true); }
+    catch (x) { s.busy = false; s.err = {net: 'Couldn’t save. Check your connection and try again.'}; A.render(); return; }
+    S.pendingDob = dob; S.hasUserDoc = true; s.needDob = false; A.ls.set('kinn-dob', dob);
+  }
   if (!S.username) {
     const ok = s.uname ? await (claiming || claimSoon(s)) : false;
     if (!S.username) { s.busy = false; if (s.step !== 'uname') { s.unTaken = ok === false && s.unSt === 'taken' ? s.uname : ''; s.back = 'about'; s.step = 'uname'; } A.render(); return; }
@@ -595,6 +608,7 @@ function onInput(e){
   }
   const s = v.setup; if (!s) return;
   if (k === 'tell') { s.tell = val; persist(); return; }
+  if (k === 'sdob') { s.dob = val; if (s.err) delete s.err.dob; return; } // v5.3.0 (audit F1)
   if (k === 'suname') { const n = slug(val); s.uname = n; if (t.value !== n) t.value = n; if (e.type === 'input') checkUname('set'); return; }
   if (k === 'sex' || k === 'h' || k === 'w') { s[k] = val; const tl = t.closest('.st-tile'); if (tl) tl.classList.toggle('is-set', !!val); const tv = document.getElementById(t.id + '-v'); if (tv) tv.textContent = tileText(k, val) || 'Choose'; if (s.err) { delete s.err[k]; delete s.err.goal; } persist(); paintPlan(); return; }
   if (k === 'q' && s.c && e.type === 'input') { s.c.q = val; searchSoon(); }

@@ -237,7 +237,7 @@ export function onRender() {
   if (cs.mapEl || cs.mapFail) return;
   const inner = document.createElement('div'); inner.className = 'k5-mapinner'; box.innerHTML = ''; box.appendChild(inner); cs.mapEl = inner;
   A().makeMap(inner, cs.center, cs.f.maxKm > 12 ? 10 : 11.3).then(m => {
-    if (cs.mapEl !== inner) { m.remove(); return; }
+    if (cs.mapEl !== inner) { try { m.remove(); } catch (e) { /* gone */ } return; }
     cs.map = m; try { m.touchZoomRotate.disableRotation(); } catch (e) { /* ignore */ }
     m.on('load', drawCircles); m.on('error', e => { if (/style|Failed to fetch/i.test(String(e && e.error && e.error.message || ''))) mapFailed(); });
   }).catch(mapFailed);

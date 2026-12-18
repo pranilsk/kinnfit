@@ -226,6 +226,9 @@ REG.clicks.chnew = () => {
   if (!CH.hasFreeSlot(ps.chals, me(), Date.now())) { toast('You are in 3 active challenges, the most you can join.'); return; }
   ps.formErr = {}; ps.formMsg = ''; push({p: 'chnew'});
 };
+// v5.3.0 (audit F7): Create › Challenge starts a new challenge (was: the Challenges list). Back goes to that list.
+let chBusy = false; // code review: a second tap while loading opened the form twice
+REG.clicks.chcreate = async () => { if (chBusy) return; if (!online()) { toast('Needs internet.'); return; } chBusy = true; try { await X.loadChals(true); } catch (e) { /* the form still opens */ } finally { chBusy = false; } push({p: 'chlist'}); REG.clicks.chnew(); };
 REG.views.chnew = () => {
   const f = ps.form, m = CH.METRICS[f.metric], er = ps.formErr;
   const body = `<form class="k4-body" data-kcform="chnew" novalidate>

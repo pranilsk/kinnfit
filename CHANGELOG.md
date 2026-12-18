@@ -2,6 +2,21 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.3.0 - Fixes from the full experience audit (19 Dec 2026; branch release/v5.3.0)
+- Fixed (blocker): an account whose sign-up record never saved, on a phone with no saved birthday, ended on "Something went wrong" and could not get out. Setup now asks for the birthday on About you (same 18+ check), saves the account record, and claims the friend code only after that. Startup also runs once instead of twice.
+- Making someone a community admin, mentor or ordinary member now asks first.
+- Sheets and menus are still glass but 84% solid, so the feed no longer reads through the buttons; solid when the phone asks for less transparency.
+- Reduced motion now means almost no motion (it made every margin and height animate); tab switches fade for 150 ms otherwise.
+- Community posts say Cheer, like everywhere else. One wording for deleting a post.
+- Create › Challenge opens New challenge; Create › Plan asks who the plan is with, then opens the plan form in that chat.
+- Club › Crew shows one "N friend requests" row instead of a second set of Accept/Decline buttons.
+- Report and Block on a stranger's profile moved into the ⋯ menu.
+- Workout summary: a short celebration, how it compares with last time, and your streak.
+- Leaving the Club map no longer logs an error. Share copies the link when the share sheet isn't available. Send is greyed out until there's a message.
+- Bigger tap areas for segments, chips, small buttons, text buttons, reactions, inline links and checkboxes (same look). Focus returns to the button that opened a sheet. Your own avatar shows your initial, not "Y". Landscape hides the stories row and uses a solid tab bar. Create labels wrap instead of cutting off.
+- Site: HSTS header and a real 404 page.
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.2.2 - Fixes from the live bug report, and fewer repeats (18 Dec 2026; branch fix/v5.2.2-report)
 - Track › Today updates as soon as a logger closes (it kept saying "Nothing logged yet today").
 - Club: picking an area no longer says "Couldn't load communities/events". Area saves queue in order, a refused search saves the area again and retries once, and the message blames the connection only when offline. Opening Club saves the area once, not twice. Club starts where the phone is when location was already allowed.

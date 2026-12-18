@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.2.2';
+const VERSION = '5.3.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -369,7 +369,12 @@ const BAD_MSG='That has words that aren’t allowed on KinnFit. Please reword it
 function badName(n){const l=String(n||'').toLowerCase();return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|official|admin|moderator|support)/.test(l)||hasBadWords(n);}
 
 // ---------------- loading ----------------
-async function loadAll(){
+// v5.3.0 (audit F1): one load at a time. Two auth events in a row used to run two loads and claim two friend codes at once.
+let loadP=null, loadUid=null;
+// code review: reuse a load only for the same account, and never wait on one for more than 60 s
+function loadAll(){const id=U&&U.uid; if(loadP&&loadUid===id)return loadP; loadUid=id; const p=Promise.race([loadAllNow(id),new Promise(r=>setTimeout(r,60000))]).finally(()=>{if(loadP===p){loadP=null;loadUid=null;}}); loadP=p; return p;}
+async function loadAllNow(forUid){
+  const gone=()=>!U||U.uid!==forUid; // the account changed while this load waited
   stopVerifyWatch(); view.screen='loading'; render();
   try{
     // Load the profile, stats and the last 5 weeks of logs at the same time (faster first screen, fewer database reads).
@@ -377,8 +382,10 @@ async function loadAll(){
     const [u0,st,rows,susp]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null)]);
     let u=u0;
     // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
-    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob'); if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);}catch(e){}}}
-    S=emptyState();
+    let saved=!!u0; // v5.3.0 (security review): the account record exists (or was just recreated), so a friend code can be claimed
+    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob'); if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
+    if(gone())return;
+    S=emptyState(); S.hasUserDoc=saved;
     applyUserDoc(u);
     // A delete that didn't finish: offer to finish it (F1-10).
     if(u.deleting===true){view.finishDelete=true;view.screen='auth';render();return;}
@@ -388,9 +395,12 @@ async function loadAll(){
     S.sessions.sort((a,b)=>a.date<b.date?-1:1);
     // v4.0.0-alpha.8 (US-073): the owner marked this account suspended. Show the suspended screen (export and delete still work); nothing social starts.
     if(susp){view.suspended=true;view.banned=susp.ban===true;view.suspendedIn=true;view.suspDel=false;view.screen='auth';render();return;}
-    social.myCode=(u.code&&u.codeV===2)?u.code:await claimCode(u.code);
+    // v5.3.0 (audit F1): with no saved profile and no date of birth the rules refuse any users write, so claiming a code here
+    // dead-ended on "Something went wrong". Setup asks for the date of birth first; the code is claimed once the profile exists.
+    social.myCode=(u.code&&u.codeV===2)?u.code:(saved?await claimCode(u.code):'');
     if(S.profile){try{await claimUsername();}catch(e){}}
     if(S.profile&&(!S.challenge||(S.challenge.v!==2&&!S.challenge.hidden))){S.challenge={start:today(),v:2};saveUser({challenge:S.challenge});}
+    if(gone())return; // code review: never start one account's listeners on another account's data
     startListeners(); scheduleStats(); setTimeout(()=>P2.retryUnpublish(),4000); // v4.5.0: finish removing Discover copies after going private
     try{const old=JSON.parse(ls.get('kinn-tracker-v1')||'null');importOffer=!!(old&&!old.sample&&(Object.keys(old.food||{}).length||(old.sessions||[]).length||Object.keys(old.weights||{}).length))&&!ls.get('kinn-imported-'+U.uid);}catch(e){importOffer=false;}
     try{ls.del('kinn-workout-'+today());const wk=JSON.parse(ls.get(workoutKey())||'null');if(wk&&wk.ex)view.workout=wk;}catch(e){}
@@ -455,6 +465,9 @@ async function loadDaysRange(from,to){
   rows.forEach(r=>{if(r.id<addDays(today(),-180)){clearDay(r.id);addDayRow(r);}});
   S.sessions.sort((a,b)=>a.date<b.date?-1:1); return rows.length;
 }
+// v5.3.0 (audit F1): the profile was just created in setup, so the friend code can be claimed now.
+let codeBusy=false;
+function laterCode(u){if(social.myCode||codeBusy||!u||!u.dob)return;if(u.code&&u.codeV===2){social.myCode=u.code;return;}codeBusy=true;claimCode(u.code).then(c=>{social.myCode=c;renderSoon();}).catch(()=>{}).finally(()=>{codeBusy=false;});}
 async function claimCode(old){
   // Fully random 8-character codes (no name in them), so nobody can guess someone's code.
   const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -543,7 +556,7 @@ function startListeners(){
   unsubs.push(fb.watch(`users/${U.uid}/days`,{idFrom:addDays(today(),-2)},rows=>{
     if(deleting) return; const ch=daysChanged(rows); if(dayFirst||ch){dayFirst=false;renderSoon();}
   },err));
-  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))renderSoon();userFirst=false;},err));
+  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;laterCode(u);const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))renderSoon();userFirst=false;},err));
 }
 let notifLimit=60;
 function watchNotifs(){
@@ -1668,6 +1681,16 @@ async function mapStyle(){
   });
   return styleCache[dark]=st;
 }
+// v5.3.0 (audit F21): when a sheet or dialog closes, focus goes back to the button that opened it (it went to the page body).
+(function sheetFocus(){
+  const SEL='.sheet,.k-sheet,.kf-sheet,.k-dialog,.kf-menu,.k-menu';let tap=null,opener=null,open=false,queued=false;
+  const sig=el=>{if(!el)return '';const a=['data-act','data-k2','data-k3','data-kc','data-id','data-uid','data-tab','data-q'].map(k=>el.hasAttribute(k)?`[${k}="${CSS.escape(el.getAttribute(k))}"]`:'').join('');return a||(el.id?'#'+CSS.escape(el.id):'');};
+  document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('button,a,[role="button"],[tabindex]');if(b&&!b.closest(SEL))tap={el:b,sig:sig(b)};},true);
+  const check=()=>{queued=false;const now=!!document.querySelector(SEL);if(now&&!open){opener=tap;}else if(!now&&open&&opener){const o=opener;opener=null;setTimeout(()=>{const ae=document.activeElement;if(ae&&ae!==document.body&&ae.isConnected)return;let el=o.el&&o.el.isConnected?o.el:null;if(!el&&o.sig){try{el=document.querySelector(o.sig);}catch(e){el=null;}}if(el&&el.focus)el.focus({preventScroll:true});},0);}open=now;};
+  try{new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(check);}}).observe(document.body,{childList:true,subtree:true});}catch(e){}
+})();
+// v5.3.0 (audit F9): leaving the map cancels its tile downloads; that cancel is expected, not an error.
+window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;if(r&&r.name==='AbortError')e.preventDefault();});
 async function makeMap(container,center,zoom){
   const ml=await loadMapLib(); const style=await mapStyle();
   return new ml.Map({container,style,center:[center.lng,center.lat],zoom:zoom||11.5,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:false,cooperativeGestures:false});
@@ -2307,6 +2330,9 @@ function settleHTML(el){ if(el&&el.__mo){ el.__mo.takeRecords(); el.__dirty=fals
 // it is redrawn once when the page closes. The Chats page still gets its own update check (P4.onRender).
 let pendingMain=false, soon=0, soonLayer=0;
 function render(){ inRender++; actIdx=null; try{ renderNow(); } finally { inRender--; actIdx=null; } }
+// v5.3.0 (audit F22): switching tab cross-fades the content for 150 ms (opacity only, none under reduced motion).
+let fadedTab='';
+function tabFade(){const t=view.screen==='app'?view.tab+'/'+(view.clubSeg||'')+'/'+(view.trackSeg||''):'';if(t===fadedTab)return;const was=fadedTab;fadedTab=t;if(!was||!t)return;try{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const ap=document.getElementById('app');if(ap&&ap.animate)ap.animate([{opacity:.4},{opacity:1}],{duration:150,easing:'cubic-bezier(0,0,.2,1)'});}catch(e){}}
 // v5.2.2: always redraw on close. The loggers save without asking for a redraw, so Track could still say "Nothing logged".
 onPageClose(()=>{ pendingMain=false; render(); });
 // Speed 1.4: data that arrives from the database (listeners, loaders) asks for one redraw in the next frame, so several
@@ -2317,7 +2343,7 @@ function renderNow(){
   rgen++; // a new redraw: the per-redraw caches (rmemo) start empty
   if(view.screen==='app'&&pageOpen()){ pendingMain=true; try{P4.onRender();}catch(e){console.warn('p4',e);} if(!afterT) afterT=setTimeout(afterDraw,0); return; }
   pendingMain=false;
-  applyTheme(); normTab();
+  applyTheme(); normTab(); queueMicrotask(tabFade); // v5.3.0 (audit F22): after this redraw, fade the content if the tab changed
   const app=$('#app'), snap=captureInputs(app), tabs=$('#tabs');
   if(view.screen==='app'){
     if(S.profile) enableBackGuard();
@@ -2792,7 +2818,7 @@ P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>onl
 V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,friendRows,timeLabel,hasBadWords,maskBad,badName,BAD_MSG,sendNotif,pushSend,saveUser,dayWrite,rid,planTime,ensurePubs,pickImage,shrinkImage,bumpC,openDM,openHudById,isAdminUser,makeMap,toastActionHTML}); // v6
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
   dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
-  countArea,confetti,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});
+  countArea,confetti,activity,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});
 if('serviceWorker' in navigator && !fb.isMock){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;if(liveFlow())return; /* the Reload banner stays up for after the run */reloading=true;location.reload();}); // another tab tapped Reload: a run or workout here is not cut off
   window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(reg=>{

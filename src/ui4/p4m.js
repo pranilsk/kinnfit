@@ -63,6 +63,14 @@ REG.clicks.cfilter = b => { st.cf = b.dataset.v; A().render(); };
 REG.clicks.openclub = b => { closeAll(); A().openClub(b.dataset.id); };
 REG.clicks.openchat = b => openChat(b.dataset.id);
 
+// v5.3.0 (audit F8): Create › Plan asks who the plan is with, then opens the plan form in that chat (was: the Chats list, 2 extra taps).
+REG.clicks.planpick = () => { if (!online()) { toast('Needs internet to make a plan.'); return; } push({ p: 'planpick' }); };
+REG.views.planpick = () => {
+  const list = C.chatsFor('all', SO().chats, blocked());
+  const rows = list.map(c => { const t = titleOf(c), lead = c.type === 'group' ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t[0] || 'G').toUpperCase())}</span>` : face(otherOf(c), 40, t); return `<button type="button" class="k-row is-link" ${act('planwith', { id: c.id })}>${lead}<span class="k-row-main"><b>${esc(t)}</b></span></button>`; }).join('');
+  return page('Make a plan', `<p class="k-help">Who is the plan with?</p>${rows ? `<div class="k-list">${rows}</div>` : empty('chat', 'No chats yet', 'Start a chat with a friend, then make a plan in it.', btn('New message', 'newmsg'))}`);
+};
+REG.clicks.planwith = b => { const id = b.dataset.id; if (!id) return; openChat(id); if (st.ch && st.ch.id === id) REG.clicks.plannew({ dataset: { id } }); };
 // ---------------- new message (F8-02) and new group (F8-06) ----------------
 export function openNewMessage() { st.f.nmq = ''; push({ p: 'newmsg' }); }
 REG.clicks.newmsg = () => openNewMessage();

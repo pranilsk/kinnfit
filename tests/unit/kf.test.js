@@ -164,7 +164,7 @@ test('shell: tabs map to the existing routes and the right tab is active', () =>
 test('shell: Create sheet (v6 CORE-03) keeps every log route, in Share · Log · Together circles', () => {
   const s = SH.logSheetHTML({ online: true });
   for (const q of ['food', 'gym', 'weight', 'water', 'sleep', 'run', 'activity']) assert.ok(s.includes(`data-q="${q}"`), q);
-  assert.ok(s.includes('data-act="opentimer"') && s.includes('data-act="openchallenges"'));
+  assert.ok(s.includes('data-act="opentimer"') && s.includes('data-act="kc" data-kc="chcreate"') && s.includes('data-act="kc" data-kc="planpick"'));
   assert.ok(SH.logSheetHTML({ online: false }).includes('Sharing needs internet'), 'sharing needs internet');
   assert.ok(SH.logSheetHTML({ run: true }).includes('Back to your run'));
   for (const g of ['Log', 'Share', 'Together']) assert.ok(new RegExp(`class="kf-cgroup" id="kfcg-[a-z]+">${g}<`).test(s), g);
