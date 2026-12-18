@@ -2,6 +2,14 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.2.0 - Friend suggestions for everyone who says yes (18 Dec 2026; branch feature/v5.2.0-find-people)
+- Why: most accounts are private, so People you may know was empty for most people (it only knew friends of friends on public accounts, your communities, your groups and Discover posters).
+- New members: the sign-up tick now reads "Tell people on KinnFit I joined and suggest me to them". Left on, they can be suggested to everyone.
+- Existing members are asked once: "Let people on KinnFit find you?" Yes shows your first name and photo in People you may know. Not now is not asked again.
+- Settings, Privacy and safety: new switch "Suggest me to people on KinnFit". Off deletes the entry.
+- Privacy policy updated (new row). Deleting your account deletes the entry.
+Rules publish: yes. Push Worker deploy: no.
+
 ## 5.1.0 - Share card, community challenges and notifications (17 Dec 2026; branch feature/v5.1.0-fast-share)
 - Share card: after a run, a workout or an activity, one picture with up to three numbers. Add a photo, post it to your crew and communities, or share the picture anywhere. You see it first; nothing is posted until you tap Post. Routes keep their ends hidden; weight lifted is off until you switch it on.
 - Community challenges: the owner or an admin starts one goal a month (distance, workouts, active minutes or logging days). Members choose to join; only they are on the leaderboard.

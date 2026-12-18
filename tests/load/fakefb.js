@@ -93,6 +93,7 @@ function seed() {
       for (let m = 0; m < 12; m++) put(cp + '/scores/' + uid(m + 1), {name: nameOf(m + 1).split(' ')[0], total: 61000 - m * 4700, at: now0}); }
     if (k < 3) { const u = read('users/' + ME); u.kclubs = (u.kclubs || []).concat([id]); }
   }
+  for (let i = 0; i < 6; i++) { const id = uid(N_FRIENDS + 300 + i); put('findme/' + id, {name: nameOf(N_FRIENDS + 300 + i).split(' ')[0], at: now0 - i * DAY, r: (i + 0.5) / 6}); if (!read('public/' + id)) put('public/' + id, {name: nameOf(N_FRIENDS + 300 + i), private: true, streak: 0, weekMin: 0, code: 'F' + i, lastActive: ''}); } // v5.2.0: people who said yes to being suggested (private accounts)
   for (let i = 0; i < 4; i++) put('newcomers/' + uid(N_FRIENDS + 200 + i), {name: nameOf(N_FRIENDS + 200 + i).split(' ')[0], at: now0 - i * DAY - 36e5}); // v5.1.0
   let n = 0; colls.forEach(m => { n += m.size; }); K.docs = n; K.seedMs = Math.round(performance.now() - t0);
   console.info('[load] seeded', n, 'documents in', K.seedMs, 'ms');

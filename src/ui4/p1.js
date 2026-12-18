@@ -10,6 +10,7 @@ import {loadLegal} from './legal.js';
 import {updatePasswordREST} from './identity.js';
 import {confirmDialog} from './core/dialog.js';
 import {esc,validDay,ageOn,today,num} from './core/format.js';
+import {setFindMe} from '../ui6/newp.js'; // v5.2.0: Suggest me to people on KinnFit
 import * as START from '../ui6/start.js'; // v6 start: one-screen sign-up and the new onboarding (START-01…05)
 
 let A=null;               // api from app.js
@@ -71,7 +72,7 @@ export const settingsHTML=()=>{
 function ctx(){
   const S=A.getS(), U=A.getU()||{};
   const next=S.usernameChangedAt?S.usernameChangedAt+30*864e5:0;
-  return {email:U.email||'',emailVerified:!!U.emailVerified,name:(S.profile&&S.profile.name)||'',username:S.username||'',private:S.private!==false,shareBday:S.shareBday===true,showCity:S.hideCity!==true,theme:S.theme||'auto',
+  return {email:U.email||'',emailVerified:!!U.emailVerified,name:(S.profile&&S.profile.name)||'',username:S.username||'',private:S.private!==false,findMe:(S.flags||{}).findMe==='y',shareBday:S.shareBday===true,showCity:S.hideCity!==true,theme:S.theme||'auto',
     away:S.away===true,blocked:(S.blocked||[]).length,closeN:(S.closeFriends||[]).length,units:'km · kg',pushOn:A.pushOn(),usernameNext:next>Date.now()?next:0,offline:!online(),version:A.VERSION,isOwner:A.isAdminUser(),
     contactEmail:A.supportEmail(),standalone:A.isStandalone(),lastExport:A.ls.get('kinn-last-export')||'',checkAt:+(A.ls.get('kinn-checkup-'+(U.uid||''))||0)||0};
 }
@@ -499,6 +500,7 @@ export async function click(name,b,e){
       const S=A.getS();
       if(S.private!==false){ const ok=await confirmDialog({title:'Make your account public?',body:'Anyone on KinnFit can see your posts, including their photos and your city (never your area), and your achievements. Your food, weight and daily logs stay private.',confirmLabel:'Make public',cancelLabel:'Keep private'}); if(!ok) return; }
       A.setPrivate(S.private===false); return redraw(); }
+    case 'swfind': { const on=(A.getS().flags||{}).findMe!=='y'; const ok=await setFindMe(on); A.toast(ok?(on?'People on KinnFit can now find you.':'You’re no longer suggested to people.'):'Couldn’t save. Check your connection and try again.'); return redraw(); } // v5.2.0
     case 'swbday': A.setBirthday(!(A.getS().shareBday===true)); return redraw();
     case 'swcity': { const S=A.getS(); S.hideCity=S.hideCity!==true; A.saveUser({hideCity:S.hideCity}); return redraw(); } // v5.0.2 (owner)
     case 'logout': return doLogout();

@@ -77,6 +77,7 @@ function privacy(c){
     <div class="k-list">${kcRow('lock','Privacy checkup',c.checkAt?'Last done '+fmtDate(c.checkAt):'Five quick questions about who sees what','chk')}${kcRow('shield','Safety centre','Helplines, how reporting works, who to contact','safety')}${kcRow('flag','My reports','See what happened to your reports','myreps')}</div>
     <div class="k-list">${switchRow('swprivate','Private account',c.private,'On: only your crew sees your posts and achievements. Off: anyone on KinnFit can, on Discover, with your city. Food, weight and daily logs are always private.')}
     ${c.private?'':switchRow('swcity','Show my city on posts',c.showCity,'Your public posts show your city, like Bengaluru. Never your area or exact place. You can also hide it on one post.')}
+    ${switchRow('swfind','Suggest me to people on KinnFit',c.findMe,'Your first name and photo can show in People you may know, so people can send you a friend request. You choose who to accept. Works for private accounts too: your posts stay private.')}
     ${switchRow('swbday','Show my birthday',c.shareBday,'Day and month only, never the year.')}</div>
     <h2 class="k-group-title">How it works today</h2>
     <div class="k-list">

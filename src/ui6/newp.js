@@ -2,7 +2,7 @@
 // newcomers/{uid} = {name, at}, written once by the person's own app when they finish their profile with "Tell people I joined" on.
 // It holds a first name only. Everyone can be listed, private accounts too: adding them still needs their yes.
 // Shown in the Inbox; the push Worker sends one phone notification a day at most.
-import {X} from './core.js';
+import {X, register} from './core.js';
 import {esc} from '../ui4/core/format.js';
 
 const A = () => X.A, S = () => A().getS(), U = () => A().getU(), SO = () => A().getSocial();
@@ -63,3 +63,59 @@ export function pushFor(to, d) {
   if (k === 'chal_invite' && ref.startsWith('chal:')) return { t: 'inv', to, k: 'chal', id: ref.slice(5) };
   return null;
 }
+
+// ---------- v5.2.0: People you may know, for everyone who said yes (docs/adr/0010-find-me.md) ----------
+// findme/{uid} = {name, at, r}: a first name, when, and a random number so each phone reads a different 30 people.
+// Written only after the person said yes: the sign-up tick, the one-time question, or Settings > Privacy and safety.
+// Private accounts too (they chose it). Adding them still needs their yes. "No" or deleting the account removes it.
+export const FIND_READ = 30, FIND_MAX = 15, FIND_TTL = 3600e3;
+// The person's answer, kept in their own settings (flags.findMe): 'y', 'n', or '' when not asked yet.
+export const findAnswer = s => { const v = s && s.flags && s.flags.findMe; return v === 'y' || v === 'n' ? v : ''; };
+export const firstName = n => String(n || '').trim().split(/\s+/)[0].slice(0, 20);
+// Pure (tested): who to suggest. cards[uid] null = can't be read (they blocked me, or the account is gone).
+export function pickFind(rows, o) {
+  const skip = new Set([o.me].concat(o.friends || [], o.pending || [], o.blocked || [], o.dismissed || [])), seen = new Set();
+  return (rows || []).filter(r => r && r.id && !skip.has(r.id) && !seen.has(r.id) && seen.add(r.id) && o.cards[r.id] && o.cards[r.id].away !== true)
+    .slice(0, o.max || FIND_MAX).map(r => ({ uid: r.id, name: String(o.cards[r.id].name || r.name || 'KinnFit member'), sub: 'On KinnFit' }));
+}
+const fs = { uid: '', at: 0, loading: false, rows: [], cards: {} };
+function loadFind() {
+  const u = U(); if (!u) return; if (fs.uid !== u.uid) Object.assign(fs, { uid: u.uid, at: 0, rows: [], cards: {}, loading: false });
+  if (fs.loading || !A().online() || Date.now() - fs.at < FIND_TTL) return; fs.loading = true;
+  (async () => {
+    try {
+      const x = Math.random();
+      let rows = await A().fb.list('findme', { where: [['r', '>=', x]], orderBy: ['r', 'asc'], limit: FIND_READ });
+      if (rows.length < FIND_READ) rows = rows.concat(await A().fb.list('findme', { where: [['r', '<', x]], orderBy: ['r', 'asc'], limit: FIND_READ - rows.length }));
+      const so = SO(), cards = {};
+      await Promise.all(rows.filter(r => r.id !== u.uid).map(async r => {
+        cards[r.id] = so.pubs[r.id] || await A().fb.get('public/' + r.id).catch(() => null);
+        if (cards[r.id] && !so.pubs[r.id]) so.pubs[r.id] = cards[r.id]; })); // their photo shows too
+      if (fs.uid !== u.uid) return; fs.rows = rows; fs.cards = cards;
+    } catch (e) { /* tried again after the wait */ }
+    if (fs.uid !== u.uid) return; fs.at = Date.now(); fs.loading = false; if (fs.rows.length) (A().renderSoon || A().render)();
+  })();
+}
+// o: {me, friends, pending, blocked, dismissed, max}
+export function findPeople(o) { if (!U()) return []; loadFind(); return pickFind(fs.rows, Object.assign({}, o, { cards: fs.cards })); }
+export async function setFindMe(on, name) {
+  const u = U(), s = S(); if (!u || !s) return false;
+  s.flags = s.flags || {}; s.flags.findMe = on ? 'y' : 'n'; A().saveUser({ flags: { findMe: s.flags.findMe } });
+  try {
+    if (on) { const n = firstName(name || A().myName()); if (!n) return false; await A().fb.set('findme/' + u.uid, { name: n, at: A().fb.now(), r: 0.000001 + Math.random() * 0.999998 }); }
+    else await A().fb.del('findme/' + u.uid);
+    return true;
+  } catch (e) { console.warn('findme', e); return false; }
+}
+// Asked once, wherever People you may know shows, to people who set up their profile before v5.2.0.
+export function askHTML() {
+  const s = S(); if (!U() || !s || !s.profile || findAnswer(s)) return '';
+  return `<section class="k-card v6-findask" aria-labelledby="v6fa-h"><h2 id="v6fa-h">Let people on KinnFit find you?</h2>
+    <p>Show your first name and photo in People you may know, so people can send you a friend request. You still choose who to accept. You can change this in Settings, Privacy and safety.</p>
+    <div class="v6-findask-b"><button type="button" class="kf-pill kf-press v6-findask-yes" data-act="v6" data-v6="find:yes">Yes, show me</button><button type="button" class="kf-pill kf-pill--soft kf-press" data-act="v6" data-v6="find:no">Not now</button></div></section>`;
+}
+register('find', async (a) => {
+  const yes = a === 'yes', ok = await setFindMe(yes);
+  A().toast(yes ? (ok ? 'Done. People on KinnFit can now find you.' : 'Couldn’t save. Try again in Settings, Privacy and safety.') : 'Okay. You can turn it on in Settings, Privacy and safety.');
+  A().render();
+});
