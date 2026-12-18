@@ -36,6 +36,11 @@ quality gates pass.
 6. **No secrets in code.** Use environment variables; `.env*` files are blocked by hooks.
 7. **Record decisions.** Architecture choices go in `docs/adr/NNNN-title.md`.
 8. **Escalate instead of guessing** when requirements are ambiguous: note the question in the PRD's Open Questions.
+9. **Time-limit every loop and long step.** Limits live in `project.config.json` `loop`: each step or browser call at most
+   `stepTimeoutSec` (90 s), each fix attempt or screen at most `iterationTimeoutMin` (30 min), the whole run at most
+   `totalBudgetMin` (120 min), each gate at most `gateTimeoutSec`. Never use an unlimited wait (`setDefaultTimeout(0)`,
+   `waitForTimeout` loops, `while` with no exit). When a limit hits: stop that step, note "TIMED OUT: <what>", move to
+   the next task, and when the budget is spent, conclude with what is done and what was not covered.
 
 ## Definition of done
 

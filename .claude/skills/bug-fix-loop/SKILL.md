@@ -20,5 +20,9 @@ Each invocation does **one** fix so progress is reviewable and a bad change is e
 - All gates green and no open bugs
 - Every remaining bug is blocked
 - `loop.maxIterations` from project.config.json reached in this session
+- `loop.totalBudgetMin` used up in this session
+- One iteration may take at most `loop.iterationTimeoutMin`. If a fix runs past it, stop, count it as a failed
+  attempt on that target (2 of these marks it `blocked`), and move to the next target.
+- Run gates with `loops/run-gates.ps1`, which stops any gate after `loop.gateTimeoutSec`.
 
 Never weaken a gate, skip a test or edit protected paths to make the loop finish.
