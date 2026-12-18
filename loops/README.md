@@ -40,5 +40,11 @@ Logs: `loops/logs/gates-<timestamp>.log`, latest summary in `loops/logs/last-gat
 - Gates green and no open bugs → stop.
 - Same failure 3 iterations in a row → stop and hand to a human (the skill marks it `blocked` after 2 attempts).
 - `loop.maxIterations` in `project.config.json` caps every run.
+- Time limits (all in `project.config.json` `loop`): `gateTimeoutSec` (900) per gate, `iterationTimeoutMin` (30) per
+  fix attempt, `totalBudgetMin` (120) per run, `stepTimeoutSec` (90) per agent step or browser call. A gate or fix
+  that runs past its limit is killed with everything it started, logged as `TIMED OUT`, and the loop moves on; two
+  timed-out attempts in a row on the same failure, or a spent budget, end the run with a final gate check.
+  Overrides: `run-gates.ps1 -TimeoutSec 600`, `bug-fix-loop.ps1 -IterationTimeoutMin 20 -TotalBudgetMin 60`.
+- Each unit test also has a 120 s cap (`node --test --test-timeout=120000`).
 - One fix per iteration, at most `loop.maxFilesChangedPerIteration` files.
 - Hooks block: editing guardrails, reading `.env`, adding `.skip` / `.only`, hard-coded secrets, force pushes.

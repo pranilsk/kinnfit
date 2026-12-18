@@ -19,6 +19,10 @@
   "loop": {
     "maxIterations": 5,
     "maxFilesChangedPerIteration": 10,
+    "gateTimeoutSec": 900,
+    "iterationTimeoutMin": 30,
+    "totalBudgetMin": 120,
+    "stepTimeoutSec": 90,
     "protectedPaths": ["evals/", ".claude/hooks/", ".claude/settings.json", "project.config.json"]
   },
   "_examples": {
