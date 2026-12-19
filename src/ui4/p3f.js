@@ -94,7 +94,7 @@ export function refreshSync() { if (f) PG.patch('k3sync-w', syncChip()); }
 export function weekStrip(k, t) {
   const d = new Date(k + 'T12:00:00'), back = (d.getDay() + 6) % 7, mon = addDays(k, -back);
   return `<div class="kf-fweek" role="group" aria-label="Pick a day">${Array.from({ length: 7 }, (_, i) => { const day = addDays(mon, i), off = i - back, dt = new Date(day + 'T12:00:00');
-    return `<button type="button" class="kf-fday kf-press${off === 0 ? ' is-on' : ''}" ${off === 0 ? 'aria-current="date" disabled' : K.act('f.day', { v: off })} aria-label="${esc(dayShort(day))}${day === t ? ', today' : ''}"><small>${'MTWTFSS'[i]}</small><b class="num">${dt.getDate()}</b></button>`; }).join('')}</div>`;
+    return `<button type="button" class="kf-fday kf-press${off === 0 ? ' is-on' : ''}" ${off === 0 ? 'aria-current="date" disabled' : day > t ? 'disabled aria-disabled="true"' /* v5.3.2: no logging food for days that haven't happened */ : K.act('f.day', { v: off })} aria-label="${esc(dayShort(day))}${day === t ? ', today' : ''}"><small>${'MTWTFSS'[i]}</small><b class="num">${dt.getDate()}</b></button>`; }).join('')}</div>`;
 }
 export function ringPct(v, goal) { return goal > 0 ? Math.max(0, Math.min(1, v / goal)) : 0; }
 const hero = k => {
@@ -271,7 +271,7 @@ function copySheet(s) {
   const none = !es.length;
   const inner = `<div class="k-stack">
     ${K.seg([['day', 'A whole day'], ['meal', 'One meal']], s.mode, 'f.cmode', 'What to copy')}
-    <div role="group" aria-label="Copy from"><span class="k-label">Copy from</span><div class="k-chips">${days.map(d => K.chip(dayLbl(d) + (entriesOf(d).length ? ' (' + entriesOf(d).length + ')' : ''), 'f.csrc', src === d, { day: d })).join('')}</div></div>
+    <div role="group" aria-label="Copy from"><span class="k-label">Copy from</span><div class="k-chips">${days.map(d => { const c = entriesOf(d).filter(e => foodOf(e.food)).length; /* v5.3.2: count only what can be copied */ return K.chip(dayLbl(d) + (c ? ' (' + c + ')' : ''), 'f.csrc', src === d, { day: d }); }).join('')}</div></div>
     ${s.mode === 'meal' ? `<div role="group" aria-label="Which meal"><span class="k-label">Which meal</span><div class="k-chips">${L.SLOTS.map(x => K.chip(x, 'f.cfrom', s.from === x, { v: x })).join('')}</div></div>
       <div role="group" aria-label="Put it in"><span class="k-label">Put it in</span><div class="k-chips">${L.SLOTS.map(x => K.chip(x, 'f.cto', s.to === x, { v: x })).join('')}</div></div>` : ''}
     ${none ? `<p class="k-help" role="status">Nothing logged on ${esc(dayShort(src))}${s.mode === 'meal' ? ' for ' + s.from.toLowerCase() : ''}.</p>` : `<p class="k-help" role="status">${es.length} ${es.length === 1 ? 'item' : 'items'} · ${fmt(kc)} kcal will be added to ${esc(dayShort(k))}.</p>`}

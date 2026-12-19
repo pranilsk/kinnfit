@@ -26,7 +26,7 @@ export const ps = {
 export function reset() { Object.assign(ps, {chals: [], inv: [], chalAt: 0, chalLoading: false, chalErr: '', scores: {}, scoreAt: {}, last: {}, sel: '', busy: '', hidden: {}, undo: {}, yearDone: false, remId: ''}); clearTimeout(syncT); clearInterval(remTimer); remTimer = null; }
 
 // ---------------- progress (F6): what the screens read ----------------
-export function loggedSet() { const t = today(), s = new Set(); for (let i = 0; i < 180; i++) { const k = addDays(t, -i); if (A().activeOn(k)) s.add(k); } return s; }
+export function loggedSet() { const t = today(), s = new Set(); for (let i = 0; i < 730; i++) { const k = addDays(t, -i); if (A().activeOn(k)) s.add(k); } return s; }
 export const passInfo = () => G.streakInfo(loggedSet(), today());
 export function targetsOrNull() { try { return S().profile ? A().targets() : null; } catch (e) { return null; } }
 export function series(metric, n) {

@@ -234,12 +234,13 @@ export function joinHTML(j, H){
        ${nearSec}
        ${more.length ? `<h2 class="st-sec">More communities</h2>${more.map(card).join('')}` : ''}
        ${!anyw.length && !near.length && !more.length && !j.nearLoading ? '<p class="k-help">No communities to show yet. You can find or start one from Club.</p>' : ''}`;
+  const none = !j.loading && !j.nearLoading && !anyw.length && !near.length && !more.length; // v5.3.2: nothing to pick → no "pick at least one", and Continue just goes on
   return `<div class="k-auth st-screen" id="st-04">${headHTML('Join a community', {back: act('jback'), step: 3})}
-    <p class="st-lead">People who move like you. Pick at least one — you can leave any time.</p>
+    <p class="st-lead">${none ? 'There are no communities to join yet. You can carry on and join one later.' : 'People who move like you. Pick at least one — you can leave any time.'}</p>
     ${body}
     <p class="k-help st-fine">Members see your first name, photo and posts. Never your phone number, email, weight or location. Joining means you agree to each community’s house rules and the ${legalBtn('guidelines', 'community guidelines')}.</p>
-    <div class="st-foot">${kfBtn({label: j.busy ? 'Joining…' : n ? 'Continue · ' + n + ' joined' : 'Continue', style: 'inverse', act: act('joingo'), state: j.busy ? 'loading' : n && online2(H) ? '' : 'disabled'})}
-    ${n ? '' : `<button type="button" class="k-linkbtn st-skip" ${act('skip')}>Skip for now</button>`}</div></div>`;
+    <div class="st-foot">${kfBtn({label: j.busy ? 'Joining…' : n ? 'Continue · ' + n + ' joined' : 'Continue', style: 'inverse', act: none ? act('skip') : act('joingo'), state: j.busy ? 'loading' : none || (n && online2(H)) ? '' : 'disabled'})}
+    ${n || none ? '' : `<button type="button" class="k-linkbtn st-skip" ${act('skip')}>Skip for now</button>`}</div></div>`;
 }
 const online2 = H => H.online !== false;
 
@@ -255,7 +256,7 @@ export function crewHTML(c){
   const list = (c.people || []).filter(p => !q || p.name.toLowerCase().includes(q) || (p.username || '').includes(q));
   const found = c.found && !list.some(p => p.uid === c.found.uid) ? [c.found] : [];
   const res = q ? (found.concat(list).length ? found.concat(list).map(personRow).join('') : c.searching ? '<p class="k-help">Searching…</p>' : `<p class="k-help">No one called “${esc(q)}” here yet. Try their exact @username.</p>`) : '';
-  return `<div class="k-auth st-screen" id="st-05">${headHTML('Find your crew', {close: act('done'), closeLabel: 'Skip and go to Kin'})}
+  return `<div class="k-auth st-screen" id="st-05">${headHTML('Find your crew', {close: act('done'), closeLabel: 'Skip and go to Kin'})}<p class="st-step">Optional · after step 3 of 3</p>
     <p class="st-lead">Friends make it stick. Add a few now or later.</p>
     <form class="st-searchf" data-stform="find" role="search" novalidate><span class="kf-search st-search">${icon('search', 20)}<label class="k-sr" for="st-q">Name or @username</label><input class="kf-search-input" id="st-q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" placeholder="Name or @username" data-stin="q" value="${esc(c.q || '')}"></span></form>
     ${q ? `<section class="st-people" aria-live="polite">${res}</section>` : ''}
@@ -392,7 +393,7 @@ function persist(){
 }
 function setStep(step){
   const s = view().setup; s.step = step; s.err = {}; persist(); view().focusH1 = true; A.render(); window.scrollTo(0, 0);
-  A.announce(step === 'join' ? 'Step 3 of 3, join a community' : step === 'crew' ? 'Find your crew' : 'Step 2 of 3');
+  A.announce(step === 'join' ? 'Step 3 of 3, join a community' : step === 'crew' ? 'Find your crew, optional' : 'Step 2 of 3');
   if (step === 'join') loadJoin(); if (step === 'crew') loadCrew();
 }
 // After setup ends this returns false, so p1/app.js stop showing the gate.

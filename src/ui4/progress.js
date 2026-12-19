@@ -16,7 +16,7 @@ const avg = a => a.length ? sum(a) / a.length : null;
 export const PASS_EVERY = 7, PASS_MAX = 2;
 export function streakInfo(logged, today, start) {
   let streak = 0, run = 0, passes = 0, best = 0, earned = 0; const used = [];
-  const from = start || addDays(today, -179);
+  const from = start || addDays(today, -729); // v5.3.2: two years, so a streak over 180 days is not cut at 180
   for (let k = from; k < today; k = addDays(k, 1)) {
     if (logged.has(k)) {
       streak++; run++; best = Math.max(best, streak);

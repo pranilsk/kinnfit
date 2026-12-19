@@ -230,7 +230,7 @@ REG.clicks.kccopy = async b => { const d = ks.det[b.dataset.id]; if (d) toast(aw
 REG.clicks.kcjoin = b => { if (ks.byId[b.dataset.id]) openSheet({ t: 'kcjoin', id: b.dataset.id }); };
 REG.sheets.kcjoin = s => {
   const c = ks.byId[s.id]; if (!c) return '';
-  return sheet('Join ' + c.name, `<div class="kc-see"><div><b>${icon('eye', 18)} Members see</b><p>Your first name, photo, posts, claps and when you joined</p></div><div><b>${icon('lock', 18)} Never shown</b><p>Your phone number, email, weight, meals or location</p></div></div>
+  return sheet('Join ' + c.name, `<div class="kc-see"><div><b>${icon('eye', 18)} Members see</b><p>Your first name, photo, posts, cheers and when you joined</p></div><div><b>${icon('lock', 18)} Never shown</b><p>Your phone number, email, weight, meals or location</p></div></div>
     ${CO.rulesHTML(c)}<p class="k-help">Meet in public places, tell a friend where you’re going, and never pay anyone. By joining you agree to the house rules and the <a class="k-link" href="guidelines.html" target="_blank" rel="noopener">community guidelines</a>, and confirm you are 18 or older.</p>
     ${btn(s.busy ? 'Joining…' : 'Agree and join', 'kcjoingo', { d: { id: c.id }, dis: s.busy || !online() })}`);
 };

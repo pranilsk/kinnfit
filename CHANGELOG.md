@@ -2,6 +2,15 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.3.2 - Bugs from the second experience audit (19 Dec 2026; branch release/v5.3.2)
+Only bugs that the coming redesign won't touch; layout, position and design changes wait for it.
+- Streak: one number everywhere. Streaks were counted over the last 180 days only, so a 181-day streak showed 180 on Track and 181 on Profile. Now two years are counted, and Profile and the card friends see use the same streak as Track (rest-day passes included).
+- Sign-up: when there are no communities to join, the step no longer says "Pick at least one" with a greyed-out Continue; Continue just goes on. "Find your crew" says it is optional instead of looking like a fourth step after "Step 3 of 3".
+- Food: Copy a meal counts only foods that can be copied ("Yesterday (6)" with nothing to copy is gone), and days that haven't happened yet can't be picked in the week strip.
+- Story viewer: the day is shown once ("Yesterday, 4:17 pm"), not twice.
+- The settings icon is a gear (it looked like a sun). The join sheet says "cheers", the app's word, not "claps".
+- Rules publish: no. Push Worker deploy: no.
+
 ## 5.3.1 - The rest of the experience audit (19 Dec 2026; branch release/v5.3.1)
 Every screen was measured again on the 5.3.0 build. What was still open:
 - Tap areas really reach 44 px now. In 5.3.0 the Crew/Communities and Today/Progress switches, chat and Inbox filter chips, Club's Filters and Map buttons, community rings, Add to your story, suggestion Add and Don't suggest, Cheer, Comment, Going?, Edit profile and the Activity minutes buttons still stopped at 18-42 px (their own box or the row they sit in cut the bigger area off). Same look.
