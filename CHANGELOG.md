@@ -12,6 +12,7 @@ Every screen was measured again on the 5.3.0 build. What was still open:
 - The workout summary compares with the last time you did the same routine, even if you renamed it.
 - The birthday typed during sign-up is kept per account, so a second account on the same phone can never pick it up.
 - Your very first cheer gets a short thank-you.
+- iPhone: with the keyboard open, a chat (or comments) no longer slides up under the status bar with a gap above the keyboard. iOS was also scrolling the screen behind the chat; that screen is now held still while the keyboard is up.
 - Kept as the owner decided: Club shows Communities before Crew; one dark theme.
 Rules publish: no. Push Worker deploy: no.
 

@@ -1409,9 +1409,10 @@ a.k-link,.k5-tips a,.k-help a,.k-banner a{padding:8px 0} /* code review: stays i
 .kl-bar .kf-iconbtn+.kf-iconbtn{margin-left:2px} /* two 34 px icons 8 px apart left 42 px each */
 .k-story-plus{z-index:2}
 .k-story-plus::after{inset:-13px!important}
-.v6-kpost-from,.k-chips .k-chip{z-index:1} /* the next card or row painted over the lower half of their ring */
-.kf-ghost{position:relative;z-index:96;pointer-events:none} /* v5.3.1: a closing sheet fading out; never takes taps */
+.k-chips .k-chip{z-index:1} /* the next card or row painted over the lower half of their ring */
+.kf-ghost{position:relative;z-index:75;pointer-events:none} /* v5.3.1: a closing sheet fading out; never takes taps; under toasts (80) */
 .kf-ghost *{pointer-events:none!important}
+.kf-ghost,.kf-ghost *{animation:none!important} /* code review: back in the page, the sheet would replay its slide-up and look like it reopened */
 /* v5.3.1 (audit F19, re-measured): a link that stands on its own line is a full 44 px row; steppers get the 44 px ring. */
 a.k-link.k-link--row{display:flex;align-items:center;min-height:44px;padding:0!important;overflow-wrap:anywhere}
 .stepper button{position:relative}

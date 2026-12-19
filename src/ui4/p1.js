@@ -316,6 +316,7 @@ function setBody(){
   S.profile=p; setStep('targets');
 }
 async function setCrew(){
+  const me0=A.getU().uid; // code review: read before the await, in case of a sign-out meanwhile
   const s=view().setup, S=A.getS(); if(s.busy) return; s.err={};
   const name=s.uname, p=SETUP.usernameProblem(name);
   if(p||s.state==='taken'){ A.render(); return; }
@@ -327,7 +328,7 @@ async function setCrew(){
   if(!r||r.err){ s.busy=false; s.state=/taken/.test(r&&r.err||'')?'taken':s.state; s.err.save=(r&&r.err)||'Couldn’t save your @username. Try again.'; A.render(); return; }
   // The profile is saved now. The starter challenge stays off until the person chooses it on the next steps.
   const p0=S.profile; S.challenge={v:2,hidden:true};
-  A.saveUser({profile:p0,challenge:S.challenge}); S.weights[today()]=p0.weight; A.dayWrite(today(),{weight:p0.weight}); A.ls.del('kinn-dob-'+A.getU().uid);
+  A.saveUser({profile:p0,challenge:S.challenge}); S.weights[today()]=p0.weight; A.dayWrite(today(),{weight:p0.weight}); A.ls.del('kinn-dob-'+me0);
   A.forcePublish(); s.busy=false; nextStep();
 }
 function finishSetup(){

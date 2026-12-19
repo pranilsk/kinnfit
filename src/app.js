@@ -383,7 +383,7 @@ async function loadAllNow(forUid){
     let u=u0;
     // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
     let saved=!!u0; // v5.3.0 (security review): the account record exists (or was just recreated), so a friend code can be claimed
-    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob-'+U.uid); if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
+    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob-'+U.uid); ls.del('kinn'+'-dob'); /* v5.3.1: the old one-for-every-account key is never read again */ if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
     if(gone())return;
     S=emptyState(); S.hasUserDoc=saved;
     applyUserDoc(u);
@@ -1022,7 +1022,7 @@ function sheetHTML(){
     inner=`<h2>${s.type==='onboard'?'Let’s set your targets':'Edit profile'}</h2><span class="sub">${s.type==='profile'?'Only your name, bio and link are shared. Your body details stay private.':'Only your first name is shared with friends.'}</span>
       <form id="pform" class="stack">
       <label class="label" for="pn">First name</label><input class="input" id="pn" value="${esc(p.name)}" maxlength="40" required>${s.type==='profile'?`<label class="label" for="pbio">Bio (optional)</label><textarea class="input k-biofield" id="pbio" maxlength="150" rows="2" placeholder="For example: Morning runner, learning to lift" aria-describedby="pbioh">${esc(S.bio||'')}</textarea><label class="label" for="plink">Link (optional)</label><input class="input" id="plink" type="text" inputmode="url" maxlength="100" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yoursite.com" value="${esc(S.link||'')}" aria-describedby="pbioh"><span class="small-note" id="pbioh">Anyone who opens your profile can see your bio and link.</span>`:''}
-      <div class="grid2"><div><label class="label" for="pdob">Date of birth</label><input class="input" id="pdob" type="date" value="${p.dob||S.pendingDob||ls.get('kinn-dob-'+U.uid)||''}" min="1925-01-01" required></div>
+      <div class="grid2"><div><label class="label" for="pdob">Date of birth</label><input class="input" id="pdob" type="date" value="${esc(p.dob||S.pendingDob||ls.get('kinn-dob-'+U.uid)||'')}" min="1925-01-01" required></div>
       <div><label class="label" for="ps">Sex (for the formula)</label><select class="input" id="ps"><option value="m" ${p.sex==='m'?'selected':''}>Male</option><option value="f" ${p.sex==='f'?'selected':''}>Female</option></select></div></div>
       ${heightField({id:'ph',value:p.height,inputCls:'input',labelCls:'label'})}<div><label class="label" for="pw">Weight (kg)</label><input class="input" id="pw" inputmode="decimal" value="${p.weight}" required></div>
       <label class="label" for="pact">How active are you?</label><select class="input" id="pact">${ACTIVITY.map((a,i)=>`<option value="${i}" ${p.activity==i?'selected':''}>${a[0]}</option>`).join('')}</select>
@@ -1064,7 +1064,7 @@ function layerKey(){const s=view.sheet;if(s)return [s.type,s.uid||'',s.id||'',s.
 function fadeOut(node){
   try{if(!node||typeof node.animate!=='function'||document.hidden)return;node.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));node.removeAttribute('id');
     const g=document.createElement('div');g.className='kf-ghost';g.setAttribute('aria-hidden','true');g.inert=true;g.appendChild(node);document.body.appendChild(g);
-    const done=()=>{try{g.remove();}catch(e){}};node.animate([{opacity:1},{opacity:0}],{duration:150,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}).finished.then(done,done);setTimeout(done,400);
+    const done=()=>{try{g.remove();}catch(e){}};setTimeout(done,400); /* code review: set first, so an old browser without .finished still cleans up */ const an=node.animate([{opacity:1},{opacity:0}],{duration:150,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});if(an&&an.finished)an.finished.then(done,done);
   }catch(e){}
 }
 function renderLayer(){
@@ -1684,7 +1684,7 @@ async function mapStyle(){
               :{bg:'#F3F6FB',water:'#D6DBF6',park:'#E2ECC6',build:'#ECE5D8',road:'#FFFFFF',minor:'#FCFAF5',casing:'#E3DBCC',text:'#6E6A7C',halo:'#F3F6FB',rail:'#DCD4C4',border:'#C8C0DA'};
   // v5.3.1 (audit F9): roads with no ref and places with no rank made MapLibre warn "Expected number, found null".
   // A missing number now fails the comparison quietly, which is what MapLibre did anyway.
-  const NUL={'<':1e9,'<=':1e9,'>':-1e9,'>=':-1e9}, quiet=e=>!Array.isArray(e)?e:(e[0] in NUL&&Array.isArray(e[1])&&e[1][0]==='get')?[e[0],['number',e[1],NUL[e[0]]]].concat(e.slice(2).map(quiet)):e.map(quiet);
+  const NUL={'<':1e9,'<=':1e9,'>':-1e9,'>=':-1e9}, quiet=(e,d=0)=>!Array.isArray(e)||d>32?e:(Object.prototype.hasOwnProperty.call(NUL,e[0])&&Array.isArray(e[1])&&e[1][0]==='get')?[e[0],['number',e[1],NUL[e[0]]]].concat(e.slice(2).map(x=>quiet(x,d+1))):e.map(x=>quiet(x,d+1));
   (st.layers||[]).forEach(l=>{const id=l.id||'',p=l.paint=l.paint||{}; if(Array.isArray(l.filter)) l.filter=quiet(l.filter);
     if(l.type==='background') p['background-color']=P.bg;
     else if(l.type==='fill'){ if(/water/.test(id)) p['fill-color']=P.water; else if(/park|grass|wood|forest|green|landcover|pitch|cemetery|golf/.test(id)) p['fill-color']=P.park; else if(/building/.test(id)){p['fill-color']=P.build;delete p['fill-outline-color'];} else p['fill-color']=P.bg; }
