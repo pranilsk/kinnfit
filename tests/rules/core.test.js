@@ -2467,3 +2467,24 @@ test('v5.6.1: the host of a new community event tells current members once each,
   await seedClub('n3', { at: Timestamp.now() });
   await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/kcev_n3_alice'), note('alice', 'hud:n3'))); // not a community event
 });
+
+// ===== v5.6.2: the KinnFit owner account (isAdmin) seeds a city: up to 30 communities, events without the 3-slot cap. =====
+const ADMIN = 'owner1', adminDb = () => env.authenticatedContext(ADMIN, { email: 'khandelwalpranil86@gmail.com', email_verified: true }).firestore();
+const createKAs = (db, uid, cid, name) => { const b = writeBatch(db), p = pubK({ by: uid, name });
+  b.set(doc(db, 'kcnames/' + kKey(name)), kRes(cid, uid, name)); b.set(doc(db, 'clubs/' + cid), p);
+  b.set(doc(db, KDET(cid)), { place: 'Main gate', plat: 12.9716, plng: 77.5946 });
+  b.set(doc(db, KMEM(cid, uid)), { name: 'Host', role: 'owner', at: serverTimestamp(), kg: serverTimestamp() }); return b.commit(); };
+test('v5.6.2: only the owner account may run more than 3 communities (up to 30)', async () => {
+  await assertSucceeds(createKAs(adminDb(), ADMIN, ADMIN + '_4', 'Seed Four'));
+  await assertSucceeds(createKAs(adminDb(), ADMIN, ADMIN + '_30', 'Seed Thirty'));
+  await assertFails(createKAs(adminDb(), ADMIN, ADMIN + '_31', 'Seed Thirty One'));
+  await assertFails(createKAs(verified('alice'), 'alice', 'alice_4', 'Alice Four'));
+});
+test('v5.6.2: the owner account hosts events without a host slot; others still need one', async () => {
+  const db = adminDb(), b = writeBatch(db);
+  b.set(doc(db, 'huddles/ho1'), pubClub({ by: ADMIN })); b.set(doc(db, DET('ho1')), privClub({ by: ADMIN, going: [ADMIN], names: { [ADMIN]: 'Host' } }));
+  await assertSucceeds(b.commit());
+  const a = verified('alice'), c = writeBatch(a);
+  c.set(doc(a, 'huddles/hx1'), pubClub({ by: 'alice' })); c.set(doc(a, DET('hx1')), privClub());
+  await assertFails(c.commit());
+});

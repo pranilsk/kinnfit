@@ -240,14 +240,16 @@ export async function loadSlots() {
   await Promise.all(held.map(async id => { const d = await fb().get('huddles/' + id).catch(() => undefined); if (d) keep(Object.assign(d, { id })); else if (d === null) cs.byId[id] = null; }));
   return s;
 }
-export async function hostLimit() { const s = await loadSlots(); const key = K.slotToClaim(s, cs.byId, Date.now()); return { key, live: K.liveSlotIds(s, cs.byId, Date.now()).length }; }
+// v5.6.2: the KinnFit owner account has no 3-event cap (rules: isAdmin), so it can seed a city's communities.
+export const isOwnerAcct = () => !!(A().isAdminUser && A().isAdminUser());
+export async function hostLimit() { if (isOwnerAcct()) return { key: 'owner', live: 0 }; const s = await loadSlots(); const key = K.slotToClaim(s, cs.byId, Date.now()); return { key, live: K.liveSlotIds(s, cs.byId, Date.now()).length }; }
 export async function createClub(f) {
-  const { key } = await hostLimit(); if (!key) return { error: 'limit' };
+  const own = isOwnerAcct(), { key } = own ? { key: '' } : await hostLimit(); if (!own && !key) return { error: 'limit' };
   const id = 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), o = { me: me(), name: A().myName() };
   try {
-    await fb().batch([{ op: 'set', path: 'hostslots/' + me(), data: { [key]: id }, merge: true }, { op: 'set', path: 'huddles/' + id, data: Object.assign(K.buildPub(f, o), { at: fb().now() }) }, { op: 'set', path: detPath(id), data: K.buildDet(f, o) }]);
+    await fb().batch([...(own ? [] : [{ op: 'set', path: 'hostslots/' + me(), data: { [key]: id }, merge: true }]), { op: 'set', path: 'huddles/' + id, data: Object.assign(K.buildPub(f, o), { at: fb().now() }) }, { op: 'set', path: detPath(id), data: K.buildDet(f, o) }]);
   } catch (e) { console.warn(e); return { error: denied(e) ? 'denied' : 'net' }; }
-  listAdd('hMine', id); cs.joinedAt[id] = Date.now(); cs.slots = Object.assign({}, cs.slots, { [key]: id }); await getClub(id).catch(() => {}); await getDet(id); A().bumpC && A().bumpC('plan'); cs.mineAt = 0;
+  listAdd('hMine', id); cs.joinedAt[id] = Date.now(); if (key) cs.slots = Object.assign({}, cs.slots, { [key]: id }); await getClub(id).catch(() => {}); await getDet(id); A().bumpC && A().bumpC('plan'); cs.mineAt = 0;
   return { id };
 }
 export async function saveEdit(h, det, f) {

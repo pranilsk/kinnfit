@@ -2,6 +2,11 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.6.2 - Owner account can seed a city (19 Dec 2026; branch feature/owner-community-seed)
+Owner's request: create 20 to 30 Bangalore communities from the owner account. The rules allowed 3 communities and 3 upcoming events per account.
+- Only the KinnFit owner account (the admin email in the rules and config) may own up to 30 communities and host events without the 3-upcoming cap. Everyone else is unchanged.
+Rules publish: YES. Push Worker deploy: no.
+
 ## 5.6.1 - Club phase 2: members-only events, who can host, member alerts (19 Dec 2026; branch feature/club-phase-2)
 Owner's request: build phase 2 of docs/audits/CLUB-END-TO-END.md.
 - Hosting from a community asks "Who is it for?": Members of <community> only (default) or Members and people nearby. A members-only event is hidden from Discover for everyone else, and its page shows "Only members of <community> can join" with a link to the community. The rules enforce it: only current members can join or ask.
