@@ -87,7 +87,7 @@ export function logSheetHTML(state,extra){
       +circ('weight','Weight',log('weight'))+circ('timer','Timer','data-act="opentimer"'))}
     ${group('together','Together',
       circ('calendar','Plan','data-act="kc" data-kc="planpick"',{sub:'Pick who it’s with, then make a plan'})
-      +circ('pin','Event','data-act="kc" data-kc="clhost"')
+      +circ('pin','Event','data-act="kc" data-kc="clhost"',{sub:'In one of your communities'})
       +circ('trophy','Challenge','data-act="kc" data-kc="chcreate"',{sub:'Start a new challenge'})
       +circ('users','Community','data-act="kc" data-kc="kcnew"')+more)}</div>`;
 }

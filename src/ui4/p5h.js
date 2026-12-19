@@ -18,6 +18,8 @@ const pad = n => String(n).padStart(2, '0');
 function blankForm(o) {
   const c = cs.center || X.defaultCenter(), near = nearestArea(c.lat, c.lng), now = Date.now(), t = new Date(now + K.DAY); t.setHours(7, 0, 0, 0);
   const f = { title: '', kind: 'run', dur: 60, lat: c.lat, lng: c.lng, areaName: near ? 'Near ' + near.area[0] + ', ' + near.area[1] : '', place: '', day: C.dayInput(t.getTime()), time: C.timeInput(t.getTime()), mode: 'open', cap: 10, note: '', publicOk: false, nearMe: false, gps: null };
+  // v5.6.0 (owner): an event started inside a community starts from that community's kind, area and members-only meeting point.
+  if (o && o.club) { const k = o.club; Object.assign(f, { kind: K.KINDS.some(x => x[0] === k.kind) ? k.kind : f.kind, lat: k.plat != null ? k.plat : k.lat != null ? k.lat : f.lat, lng: k.plng != null ? k.plng : k.lng != null ? k.lng : f.lng, areaName: k.area || f.areaName, place: k.place || '' }); }
   if (o && o.copyOf) { const { h, d } = o.copyOf; Object.assign(f, { title: h.title, kind: h.kind, dur: h.dur, lat: d.plat, lng: d.plng, areaName: h.area, place: d.place, mode: h.mode, cap: h.cap, note: d.note || '' }); }
   return f;
 }
@@ -31,6 +33,7 @@ export async function startHosting(o) {
   const lim = await X.hostLimit().catch(() => ({ key: 'a', live: 0 }));
   if (!lim.key) { toast('You can host up to ' + K.MAX_HOST + ' upcoming events. Cancel or finish one to host another.'); return; }
   cs.forClub = (o && o.forClub) || ''; // v2 E5: an event started from a club goes on the club's list
+  cs.forClubName = cs.forClub && o.club ? o.club.name || '' : '';
   cs.hf = blankForm(o); cs.hedit = null; cs.herr = {}; cs.hshow = false; cs.hdirty = !!(o && o.copyOf);
   if (!X.rulesSeen()) push({ p: 'clrules', first: true }); else push({ p: 'clh1' });
 }
@@ -46,7 +49,7 @@ REG.clicks.clrulesgo = () => { const t = top(); if (!t) return; if (!t.ok) { t.e
   X.markRules(); replace({ p: 'clh1' }); };
 
 // ---------------- common step frame ----------------
-const stepTop = (n, title) => `<p class="k-help k5-step" id="k5step">Step ${n} of 3</p>`;
+const stepTop = (n, title) => `<p class="k-help k5-step" id="k5step">Step ${n} of 3${cs.forClubName ? ' · For <b>' + esc(cs.forClubName) + '</b>' : ''}</p>`; // v5.6.0: say which community
 const frame = (n, title, body, nextLabel, nextKey) => page(title, `${stepTop(n)}${!online() ? banner('warn', 'wifi-off', 'Needs internet. You can fill this in, but publishing needs a connection.') : ''}${body}
   <div class="k4-stack k5-nav">${btn(nextLabel, nextKey)}${ghost(n === 1 ? 'Cancel' : 'Back', 'clhback')}</div>`, { noBack: true, right: ibtn('close', 'Close', 'clhclose') });
 const val = id => { const e = document.getElementById(id); return e ? e.value : undefined; };
@@ -151,7 +154,7 @@ REG.clicks.clh3go = () => { grab(); cs.hshow = true; const e = errorsOf(cs.hf); 
 // ---------------- review and publish (F9-11) ----------------
 REG.views.clreview = t => {
   const f = cs.hf, k = K.kindOf(f.kind), when = whenOf(f), off = !online(), card = (title, step, rows) => `<div class="k-card"><div class="k5-cardhead"><h3 class="k-group-title">${esc(title)}</h3>${small('Edit', 'clhedit', { d: { step } })}</div>${rows}</div>`;
-  return page('Review your event', `<p class="k-help k5-step">Step 3 of 3 · Check everything</p>${off ? banner('warn', 'wifi-off', 'Needs internet to publish.') : ''}${t.full ? banner('warn', 'alert', 'You can host up to ' + K.MAX_HOST + ' upcoming events. Cancel or finish one first.') : ''}${t.err ? err(t.err) : ''}
+  return page('Review your event', `<p class="k-help k5-step">Step 3 of 3 · Check everything${cs.forClubName ? ' · For <b>' + esc(cs.forClubName) + '</b>' : ''}</p>${off ? banner('warn', 'wifi-off', 'Needs internet to publish.') : ''}${t.full ? banner('warn', 'alert', 'You can host up to ' + K.MAX_HOST + ' upcoming events. Cancel or finish one first.') : ''}${t.err ? err(t.err) : ''}
     ${card('What', 1, `<p><b>${esc(f.title)}</b><br>${esc(k[1])} · ${esc(String(f.dur))} min</p>`)}
     ${card('Where and when', 2, `<p>${esc(A().planTime(when))}<br>${esc(f.areaName)}</p><p class="k-help">Exact spot (members only): ${esc(f.place)}</p>`)}
     ${card('Who can join', 3, `<p>${f.mode === 'ask' ? 'You approve each person' : 'Anyone, instantly'} · up to ${f.cap} people</p>${K.hasPaces(f.kind) && (f.paces || []).length ? `<p class="k-help">Pace groups: ${esc(K.togglePace(f.paces, '').join(' · '))} min/km</p>` : ''}${f.note ? `<p class="k-help">Note (members only): ${esc(f.note)}</p>` : ''}`)}
@@ -168,8 +171,8 @@ REG.clicks.clpublish = async () => {
   const r = await X.createClub(asForm(cs.hf)); t.busy = false;
   if (r.error === 'limit') { t.full = true; draw(); return; }
   if (r.error) { t.err = r.error === 'denied' ? 'That couldn’t be published. Check the details and try again. Your event is kept here.' : 'Couldn’t publish. Check your connection and try again. Your event is kept here.'; draw(); return; }
-  const fc = cs.forClub, made = asForm(cs.hf); cs.forClub = ''; if (fc && REG.linkKClubEvent) await REG.linkKClubEvent(fc, { id: r.id, title: made.title, when: made.when });
-  cs.hdirty = false; const id = r.id; leaveHost(); toast('Your event is live. People nearby can find it now.'); A().announce('Your event is live.'); cs.sel = ''; X.loadNearby(true); const P5 = REG.clicks.clopen; P5({ dataset: { id } });
+  const fc = cs.forClub, fcName = cs.forClubName || '', made = asForm(cs.hf); cs.forClub = ''; cs.forClubName = ''; if (fc && REG.linkKClubEvent) await REG.linkKClubEvent(fc, { id: r.id, title: made.title, when: made.when });
+  cs.hdirty = false; const id = r.id; leaveHost(); toast(fcName ? 'Your event is live in ' + fcName + '.' : 'Your event is live. People nearby can find it now.'); A().announce('Your event is live.'); cs.sel = ''; X.loadNearby(true); const P5 = REG.clicks.clopen; P5({ dataset: { id } });
 };
 
 // ---------------- edit (F9-14) ----------------

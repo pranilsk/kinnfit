@@ -2,6 +2,17 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.6.0 - Events live inside communities (19 Dec 2026; branch feature/club-end-to-end)
+Owner's request: hosting an event outside a community made no sense, and inside a community the option was hidden. Plan and audit: docs/audits/CLUB-END-TO-END.md (phase 1).
+- No more stand-alone events from the Club page: its "Host an event" button and the "Or host a one-off event" link are gone; Start a community stays.
+- Every "Host an event" (the + sheet > Event, Your events) now asks which of your communities it is for. With one, it goes straight in; with none, it offers to start a community.
+- Inside a community, owners and admins have an Event button next to Chat and Members on every tab. Before, the owner only found "New event" on the About tab.
+- Hosting from a community says "For <community>" on each step and starts from its activity, area and members-only meeting point.
+- The event page shows "Part of <community>" with a link back. Publishing says "Your event is live in <community>".
+- Your events opens on the list that has your events (a just-hosted event no longer looks gone). Host again keeps the community.
+- The community action row fits a 360 px phone (icon over label, equal columns).
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.5.1 - Top-left buttons per tab, Your clubs cards (19 Dec 2026; branch feature/headers-your-clubs)
 Owner's request: the Chats icon showed on every tab; it now lives on Kin only, and each tab gets its own top-left button.
 - Kin: Chats icon top left (unchanged).
