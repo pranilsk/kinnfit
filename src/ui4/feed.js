@@ -282,7 +282,17 @@ export function commentHTML(c,o){
   const acts=[];
   if(mineC||o.owner) acts.push(`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtdel"${d}>Delete</button>`);
   if(!mineC){ acts.push(`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtreport"${d}>Report</button>`,`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmthide"${d}>Hide</button>`,`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtblock"${d} data-uid="${esc(c.from)}">Block</button>`); }
-  return `<li class="k-cmt">${o.face(c.from,c.name||'Friend')}<div class="k-cmt-main"><div class="k-cmt-bubble"><b>${esc(mineC?'You':c.name||'A friend')}</b> ${esc(mineC?c.text:o.mask(c.text))}</div><span class="k-postmeta">${esc(o.when(c.at))}${!mineC&&o.online!==false?` · <button type="button" class="kf-cmtreply" data-act="k2" data-k2="cmtreply"${d} data-name="${esc(String(c.name||'').split(' ')[0])}" aria-label="Reply to ${esc(c.name||'this comment')}">Reply</button>`:''}</span>${open?`<div class="k-cmt-actions">${acts.join('')}</div>`:''}</div><button type="button" class="k-iconbtn" data-act="k2" data-k2="cmtmore"${d} aria-expanded="${open}" aria-label="Comment options">${icon('more',22)}</button></li>`;
+  return `<li class="k-cmt">${o.face(c.from,c.name||'Friend')}<div class="k-cmt-main"><div class="k-cmt-bubble"><b>${esc(mineC?'You':c.name||'A friend')}</b> ${esc(mineC?c.text:o.mask(c.text))}</div><span class="k-postmeta">${esc(o.when(c.at))}${!mineC&&o.online!==false?` · <button type="button" class="kf-cmtreply" data-act="k2" data-k2="cmtreply"${d}${c.re?` data-re="${esc(c.re)}"`:''} data-name="${esc(String(c.name||'').split(' ')[0])}" aria-label="Reply to ${esc(c.name||'this comment')}">Reply</button>`:''}</span>${open?`<div class="k-cmt-actions">${acts.join('')}</div>`:''}</div><button type="button" class="k-iconbtn" data-act="k2" data-k2="cmtmore"${d} aria-expanded="${open}" aria-label="Comment options">${icon('more',22)}</button></li>`;
+}
+// v5.7.0 (owner): replies sit under their comment, hidden until "View N replies" is tapped. A reply whose comment is gone shows on its own.
+export function threadHTML(cmts,o){
+  const ids=new Set(cmts.map(c=>c.id)), kids={}, tops=[];
+  for(const c of cmts){ if(c.re&&ids.has(c.re)&&c.re!==c.id) (kids[c.re]=kids[c.re]||[]).push(c); else tops.push(c); }
+  const open=o.threads||new Set();
+  return tops.map(c=>{ const r=kids[c.id]||[]; if(!r.length) return commentHTML(c,o);
+    const on=open.has(c.id), n=r.length, lab=on?'Hide replies':`View ${n} ${n===1?'reply':'replies'}`;
+    return commentHTML(c,o)+`<li class="k-thread"><button type="button" class="k-threadbtn" data-act="k2" data-k2="cmtthread" data-cid="${esc(c.id)}" aria-expanded="${on}" aria-controls="kth-${esc(c.id)}"><span class="k-threadline" aria-hidden="true"></span>${esc(lab)}</button>${on?`<ul class="k-cmtlist k-cmtreplies" id="kth-${esc(c.id)}">${r.map(x=>commentHTML(x,o)).join('')}</ul>`:''}</li>`;
+  }).join('');
 }
 // v4.2.6: the comment list and the comment box are shared by the full post page and the comments sheet.
 function cmtParts(o){
@@ -291,8 +301,9 @@ function cmtParts(o){
   if(o.cmts===undefined) list=`<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line" style="width:70%"></div>`;
   else if(o.cmts===null) list=`<div class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>Couldn’t load comments.</b><span class="k-banner-actions"><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="k2" data-k2="cmtretry">Retry</button></span></span></div>`;
   else if(!o.cmts.length) list=`<p class="k-help k-center">No comments yet. Say something kind.</p>`;
-  else list=`<ul class="k-cmtlist">${o.cmts.map(c=>commentHTML(c,o)).join('')}</ul>`;
-  const composer=o.online?`<form class="k-composer" data-k2form="comment" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" novalidate>${o.err?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(o.err)}</span></span>`:''}<div class="k-composer-row"><label class="k-sr" for="k2cin">Write a comment</label><input class="k-input" id="k2cin" name="text" maxlength="280" autocomplete="off" placeholder="Message" value="${esc(o.draft||'')}"${o.err?' aria-invalid="true"':''}><button type="submit" class="k-iconbtn k-send" aria-label="Send comment">${icon('send',22)}</button></div></form>`
+  else list=`<ul class="k-cmtlist">${threadHTML(o.cmts,o)}</ul>`;
+  const reBar=o.reTo&&o.online?`<div class="k-rebar" role="status"><span>Replying to <b>${esc(o.reTo.name||'a comment')}</b></span><button type="button" class="k-iconbtn k-iconbtn--sm" data-act="k2" data-k2="cmtrecancel" aria-label="Cancel reply">${icon('close',18)}</button></div>`:'';
+  const composer=o.online?`<form class="k-composer" data-k2form="comment" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" novalidate>${reBar}${o.err?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(o.err)}</span></span>`:''}<div class="k-composer-row"><label class="k-sr" for="k2cin">Write a comment</label><input class="k-input" id="k2cin" name="text" maxlength="280" autocomplete="off" ${o.reTo?'placeholder="Write a reply"':'placeholder="Message"'} value="${esc(o.draft||'')}"${o.err?' aria-invalid="true"':''}><button type="submit" class="k-iconbtn k-send" aria-label="Send comment">${icon('send',22)}</button></div></form>`
     :`<div class="k-composer"><div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main">Needs internet to comment.</span></div></div>`;
   return {list,composer};
 }

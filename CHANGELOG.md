@@ -12,8 +12,10 @@ Owner's requests: "start phase 3", fix what the Bangalore seed found (docs/audit
 - A Club page with only your own communities nearby now says so and links to Your clubs (S2).
 - Events made from a community start with the community's banner (S3).
 - "Exact spot · only for people going" replaces "members only" on events (S4); the owner's limit text says 30 (S5); finding a free community slot checks all slots at once (S7).
+- Club page: the distance slider is gone from the page (owner). Filters is now a tidy list: Distance, Activity and When rows show the current choice; tap one to open it (Distance opens the slider). One open at a time.
+- Comments: Reply now starts a thread under that comment. Replies stay hidden behind "View N replies" until tapped; replying opens the thread and shows "Replying to Name" with a cancel. Comments gain an optional `re` field (rules).
 - Not done: a new-account hosting limit. The rules can't see how old an account is (no creation date in sign-in tokens, no server), so it needs a backend.
-Rules publish: YES (names whole-word) and indexes (host record). Push Worker deploy: no.
+Rules publish: YES (names whole-word, comment replies) and indexes (host record). Push Worker deploy: no.
 
 ## 5.6.2 - Owner account can seed a city (19 Dec 2026; branch feature/owner-community-seed)
 Owner's request: create 20 to 30 Bangalore communities from the owner account. The rules allowed 3 communities and 3 upcoming events per account.

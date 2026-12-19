@@ -57,3 +57,28 @@ test('banner maker: 24 backgrounds, 24 icons, name and area written on it, every
   const ui = read('ui4/bannerui.js'); assert.ok(ui.includes("ghost('Choose a photo instead', 'kbphoto'") && ui.includes('CV.COVER_MAX'));
   assert.ok(read('sw.js').includes("'ui4/banner.js', 'ui4/bannerui.js'") && read('index.html').includes('"./ui4/bannerui.js":"./ui4/bannerui.js?v='));
 });
+
+test('owner: no distance slider on the Club page; Filters is a list of Distance, Activity, When that open on tap', () => {
+  const p5 = read('ui4/p5.js');
+  const empty = p5.slice(p5.indexOf('function emptyNear('), p5.indexOf('function discoverBody()'));
+  assert.ok(!empty.includes('type="range"') && !p5.includes('REG.inputs.cldistr'), 'no slider in the empty state');
+  const sh = p5.slice(p5.indexOf('REG.sheets.clfilters'), p5.indexOf('REG.clicks.clfreset'));
+  assert.ok(sh.includes("fRow('dist', 'Distance'") && sh.includes("fRow('kind', 'Activity'") && sh.includes("fRow('when', 'When'"));
+  assert.ok(!sh.includes('kl-fh'), 'no loose headings');
+  assert.ok(p5.includes('aria-expanded="${open}"') && p5.includes("REG.clicks.clfopen = b => { cs.fopen = cs.fopen === b.dataset.v ? '' : b.dataset.v;"));
+  assert.ok(p5.includes("distSlider(f.maxKm, 'clfdist')") && p5.includes('REG.inputs.clfdist'), 'Distance opens to the slider');
+});
+
+test('owner: replies sit in a closed thread under their comment; tapping opens it', async () => {
+  const F = await import('../../src/ui4/feed.js');
+  const o = { myUid: 'me', blocked: [], hidden: new Set(), show: new Set(), face: () => '', when: () => '1m', mask: t => t, online: true, threads: new Set() };
+  const c = [{ id: 'a', from: 'x', name: 'Ravi', text: 'Great run' }, { id: 'b', from: 'me', name: 'Me', text: 'Thanks', re: 'a' }, { id: 'c', from: 'y', name: 'Asha', text: 'Same!', re: 'a' }, { id: 'd', from: 'y', name: 'Asha', text: 'Lost', re: 'gone' }];
+  let h = F.threadHTML(c, o);
+  assert.ok(h.includes('View 2 replies') && h.includes('aria-expanded="false"') && !h.includes('Thanks'), 'closed by default');
+  assert.ok(h.includes('Lost'), 'a reply whose comment is gone still shows');
+  o.threads.add('a'); h = F.threadHTML(c, o);
+  assert.ok(h.includes('Hide replies') && h.includes('Thanks') && h.includes('Same!') && h.includes('k-cmtreplies'));
+  assert.ok(h.includes('data-re="a"'), 'replying to a reply stays in the same thread');
+  const p2 = read('ui4/p2.js');
+  assert.ok(p2.includes("const top=d.re||d.cid; k.reTo={id:top,name:d.name||''}") && p2.includes('re?{re}:{})}'));
+});

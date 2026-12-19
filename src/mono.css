@@ -1461,3 +1461,23 @@ html.kb-open .k-tabbar,html.kb-open .kf-tabbar{display:none!important}
 .kb-ic{aspect-ratio:1;min-height:44px;border-radius:12px;border:2px solid transparent;background:#2a2a2e;display:grid;place-items:center;padding:6px;cursor:pointer}
 .kb-ic img{width:100%;height:100%;object-fit:contain}
 .kb-ic[aria-pressed="true"]{border-color:var(--ink,#fff);background:#3a3a40}
+/* v5.7.0 (owner): Filters as a list: Distance, Activity, When rows; tap to open */
+.kl-flist{display:flex;flex-direction:column;margin:8px 0 4px;border-top:1px solid var(--kf-line,rgba(255,255,255,.08))}
+.kl-frow{border-bottom:1px solid var(--kf-line,rgba(255,255,255,.08))}
+.kl-fhead{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:64px;padding:10px 0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.kl-fhead .kcr-pt{display:flex;flex-direction:column;gap:2px}
+.kl-fhead b{font:600 16px/22px var(--kf-font-body)}
+.kl-fhead small{font:400 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
+.kl-fchev{display:grid;place-items:center;transform:rotate(90deg);transition:transform .2s ease;color:var(--kf-text-2)}
+.kl-frow.is-open .kl-fchev{transform:rotate(-90deg)}
+.kl-fbody{padding:4px 0 16px}
+.kl-fbody .kl-wrap{margin:0}
+@media (prefers-reduced-motion:reduce){.kl-fchev{transition:none}}
+/* v5.7.0 (owner): reply threads under comments, closed until tapped */
+.k-thread{list-style:none;margin:-4px 0 8px 52px}
+.k-threadbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;font:600 13px/18px var(--kf-font-body);color:var(--kf-text-2);cursor:pointer}
+.k-threadline{display:inline-block;width:24px;height:1px;background:currentColor;opacity:.6}
+.k-cmtreplies{margin:0;padding:0}
+.k-cmtreplies .k-cmt{margin-bottom:8px}
+.k-rebar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px 8px;font:400 13px/18px var(--kf-font-body);color:var(--kf-text-2)}
+.k-rebar b{color:var(--kf-text);font-weight:600}

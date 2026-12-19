@@ -2498,3 +2498,15 @@ test('v5.7.0: names may contain admin or support inside a word, never as a word'
     const db = verified(uid); await assertFails(setDoc(doc(db, 'newcomers/' + uid), { name, at: serverTimestamp() }));
   }
 });
+
+test('v5.7.0: a comment may name the comment it replies to; nothing else new', async () => {
+  const al = verified('alice');
+  await assertSucceeds(setDoc(doc(al, 'public/alice/events/e1'), { t: 'run', at: serverTimestamp(), aud: 'crew' }).catch(() => {}));
+  const c = (o = {}) => ({ from: 'alice', name: 'Alice', text: 'Nice run', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(al, 'public/alice/events/e1/comments/c1'), c()));
+  await assertSucceeds(setDoc(doc(al, 'public/alice/events/e1/comments/c2'), c({ re: 'c1' })));
+  await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c3'), c({ re: '' })));
+  await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c4'), c({ re: 'x'.repeat(41) })));
+  await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c5'), c({ re: 5 })));
+  await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c6'), c({ re: 'c1', to: 'bob' })));
+});

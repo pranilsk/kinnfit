@@ -1,5 +1,5 @@
 UPDATING TO v5.7.0 (19 Dec 2026) - Club phase 3, banner maker, Bangalore seed fixes
-Rules publish: YES (whole-word name check) and a new Firestore index (host track record); the deploy workflow publishes both. The index takes a few minutes to build; until then the host line shows "Tap for options". Push Worker deploy: no.
+Rules publish: YES (whole-word name check, comment reply threads) and a new Firestore index (host track record); the deploy workflow publishes both. The index takes a few minutes to build; until then the host line shows "Tap for options". Push Worker deploy: no.
 
 UPDATING TO v5.6.2 (19 Dec 2026) - Owner account can seed a city
 Rules publish: YES (owner account: up to 30 communities, no 3-event cap). Push Worker deploy: no.

@@ -94,33 +94,33 @@ REG.clicks.clfilters = () => openSheet({ t: 'clfilters' });
 const saveEvCover = async (id, v) => { const h = (cs.byId || {})[id]; try { await A().fb.update('huddles/' + id, { cover: v === null ? A().fb.delField() : v }); if (h) { if (v === null) delete h.cover; else h.cover = v; } redraw(); toast(v === null ? 'Cover removed.' : 'Cover updated.'); } catch (e) { toast('Couldn’t save the cover. Try again.'); } };
 REG.clicks.clcoveredit = b => { const id = b.dataset.id, h = cs.byId[id]; if (!h) return; BU.openBanner(A(), { name: h.title, area: h.area, kind: h.kind }, d => saveEvCover(id, d)); }; // v5.7.0: banner or photo
 REG.clicks.clcoverdel = async b => { const id = b.dataset.id; if (await confirmDialog({ title: 'Remove the cover photo?', body: 'The event shows its icon again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true })) saveEvCover(id, null); };
+// v5.7.0 (owner): Filters is a tidy list. Distance, Activity and When are rows showing the current choice; tap one to open its options.
+cs.fopen = cs.fopen || '';
+const fRow = (k, title, val, inner) => { const open = cs.fopen === k; return `<div class="kl-frow${open ? ' is-open' : ''}"><button type="button" class="kl-fhead kf-press" ${act('clfopen', { v: k })} aria-expanded="${open}" aria-controls="klf-${k}"><span class="kcr-pt"><b>${esc(title)}</b><small>${esc(val)}</small></span><span class="kl-fchev" aria-hidden="true">${icon('chevron', 20)}</span></button>${open ? `<div class="kl-fbody" id="klf-${k}">${inner}</div>` : ''}</div>`; };
+const distSlider = (km, k) => { const i = Math.max(0, K.DISTANCES.indexOf(km)); return `<div class="kl-dist"><div class="kl-dist-top"><label for="kldist">Distance</label><b id="kldistv">Within ${km} km</b></div>
+    <input id="kldist" type="range" min="0" max="${K.DISTANCES.length - 1}" step="1" value="${i}" data-kcin="${k}" aria-valuetext="Within ${km} km">
+    <div class="kl-dist-scale" aria-hidden="true">${K.DISTANCES.map(d => '<span>' + d + ' km</span>').join('')}</div></div>`; };
+REG.clicks.clfopen = b => { cs.fopen = cs.fopen === b.dataset.v ? '' : b.dataset.v; redraw(); };
+REG.inputs.clfdist = (v, e) => { const km = K.DISTANCES[+v] || K.DISTANCES[0], lab = document.getElementById('kldistv'); if (lab) lab.textContent = 'Within ' + km + ' km'; if (e && e.type === 'change') { cs.f.maxKm = km; redraw(); } };
 REG.sheets.clfilters = () => {
   const f = cs.f;
   // v5.0 Monochrome (Figma 6.5): Show on top; Area row, distance, Activity, When, then Reset.
   const c = cs.center || {}, n = X.discoverRows().length + P8.nearClubs().length;
   return sheet('Filters', `<button type="button" class="kcr-row kf-press kl-farea" ${act('clarea')} aria-haspopup="dialog"><span class="kf-well" aria-hidden="true">${icon('map-pin', 20)}</span><span class="kcr-pt"><b>${esc(c.gps ? 'Near me' : String(c.label || 'Pick an area').split(',')[0])}</b><small>Within ${f.maxKm} km</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>
-    <h3 class="kl-fh">Distance</h3><div class="k-chips kl-wrap" role="group" aria-label="Distance">${K.DISTANCES.map(d => chip('Within ' + d + ' km', 'cldist', f.maxKm === d, { v: d })).join('')}</div>
-    <h3 class="kl-fh">Activity</h3><div class="k-chips kl-wrap" role="group" aria-label="Activity">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>
-    <h3 class="kl-fh">When</h3><div class="k-chips kl-wrap" role="group" aria-label="When">${K.WHENS.map(w => chip(w[1], 'clwhen', f.when === w[0], { v: w[0] })).join('')}</div>
+    <div class="kl-flist">${fRow('dist', 'Distance', 'Within ' + f.maxKm + ' km', distSlider(f.maxKm, 'clfdist'))}
+    ${fRow('kind', 'Activity', f.kinds.length ? f.kinds.map(x => K.kindOf(x)[1]).join(', ') : 'All activities', `<div class="k-chips kl-wrap" role="group" aria-label="Activity">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>`)}
+    ${fRow('when', 'When', (K.WHENS.find(w => w[0] === f.when) || [])[1] || 'Any time', `<div class="k-chips kl-wrap" role="group" aria-label="When">${K.WHENS.map(w => chip(w[1], 'clwhen', f.when === w[0], { v: w[0] })).join('')}</div>`)}</div>
     <button type="button" class="kf-btn-text kl-freset" ${act('clfreset')}>Reset</button>`, '', `<button type="button" class="kf-nppost kf-press" ${act('sheetclose')}>Show ${n}</button>`);
 };
-REG.clicks.clfreset = () => { cs.f.kinds = []; cs.f.when = 'week'; cs.f.maxKm = 10; redraw();
+REG.clicks.clfreset = () => { cs.f.kinds = []; cs.f.when = 'week'; cs.f.maxKm = 10; cs.fopen = ''; redraw();
 };
-// Empty state (Figma 64): distance slider, Kinni, one line, Widen + Create a club.
+// Empty state (Figma 64): Kinni, one line, Widen + Start a community. v5.7.0 (owner): the distance slider lives in Filters only.
 function emptyNear(km) {
-  const i = Math.max(0, K.DISTANCES.indexOf(km)), w = K.widerKm(km);
-  return `<div class="kl-dist"><div class="kl-dist-top"><label for="kldist">Distance</label><b id="kldistv">Within ${km} km</b></div>
-    <input id="kldist" type="range" min="0" max="${K.DISTANCES.length - 1}" step="1" value="${i}" data-kcin="cldistr" aria-valuetext="Within ${km} km">
-    <div class="kl-dist-scale" aria-hidden="true">${K.DISTANCES.map(d => '<span>' + d + ' km</span>').join('')}</div></div>
-    <div class="kl-empty">${kinni('curious', { size: 120 })}<h2>No communities within ${km} km</h2><p>${w ? 'Widen the search, or start one. Your crew will follow.' : 'Start one. Your crew will follow.'}</p>
+  const w = K.widerKm(km);
+  return `<div class="kl-empty">${kinni('curious', { size: 120 })}<h2>No communities within ${km} km</h2><p>${w ? 'Widen the search, or start one. Your crew will follow.' : 'Start one. Your crew will follow.'}</p>
     <div class="kl-empty-btns">${w ? ghost('Widen to ' + w + ' km', 'clwiden') : ''}${btn('Start a community', 'kcnew')}</div>
     </div>`; // v5.6.0 (owner): no stand-alone events; host from inside a community
 }
-REG.inputs.cldistr = (v, e) => {
-  const km = K.DISTANCES[+v] || K.DISTANCES[0];
-  const lab = document.getElementById('kldistv'); if (lab) lab.textContent = 'Within ' + km + ' km';
-  if (e && e.type === 'change') { cs.f.maxKm = km; redraw(); }
-};
 function discoverBody() {
   const c = cs.center, list = X.discoverRows(), f = cs.f, clubs = P8.nearClubs();
   // v5.0 Monochrome (Figma 6.3): area pill, Filters, and a round map button on one line.
