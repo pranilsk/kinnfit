@@ -6,7 +6,7 @@ import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
 import * as KF from './ui4/kf.js';
 import * as ST from './ui4/states.js';
-import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS} from './ui4/core/toast.js';
+import {toastHTML,toastActionHTML,TOAST_MS,TOAST_ACTION_MS,TOAST_FOCUS_MS,dismissOnTouch} from './ui4/core/toast.js';
 import * as P1 from './ui4/p1.js';
 import * as P2 from './ui4/p2.js';
 import * as SC from './ui4/storycam.js';
@@ -36,7 +36,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.8.0';
+const VERSION = '5.8.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -887,18 +887,18 @@ const GEAR_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 function vMe(){
   // v5.0 Monochrome (Figma 10.1): back, @username and the gear; photo, name, bio, four numbers, Edit profile and Share, then every post in one grid.
   const p=S.profile, evs=Object.values(social.myEv||{});
-  const level=P6.myLevel();
+  const level=P6.myLevel(), streak=activity().streak||0;
   const myEv=social.myEv||{}, priv=(S.wins||[]).filter(w=>!myEv['win-'+w.id]).slice().reverse().map(w=>{const sm=winSummary(w);return {val:sm.stat||w.title||'Win',sub:'Only you',label:sm.text||'Win'};});
   const posts=P2.myPostsHTML(evs,[],U.uid,priv);
   // v5.8.0 (owner): photo on the left with the name and numbers beside it, the bio below, then two sides: Posts and Communities.
-  const pt=view.profTab==='clubs'?'clubs':'posts', ptab=(id,ic,l)=>`<button type="button" role="tab" aria-selected="${pt===id}" class="kf-proftab kf-press" data-act="proftab" data-v="${id}">${K_ICON(ic,20)}<span>${l}</span></button>`;
+  const pt=view.profTab==='clubs'?'clubs':'posts', ptab=(id,l)=>`<button type="button" role="tab" aria-selected="${pt===id}" class="kf-proftab kf-press" data-act="proftab" data-v="${id}"><span>${l}</span></button>`;
   return `<header class="kf-tabhead kf-profhead" data-page="profile">${KF.kfIconBtn({icon:'edit',label:'Edit profile',act:'data-act="sheet" data-sheet="profile"',className:'kf-tabhead-chats'})}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>
   <section class="kf-prof kf-prof--row" aria-label="Your profile">
-    <button type="button" data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="kf-profav kf-press">${av(U.uid,myName(),88)}</button>
-    <div class="kf-profside"><h2 class="kf-profname">${esc(p.name||'You')}</h2>${P2.profileStatsHTML(P2.myPostCount(evs),P2.crewCount(social.friends,S.blocked),activity().streak||0,level)}</div>
+    <button type="button" data-act="sheet" data-sheet="avatar" aria-label="${P2.photoLabel(streak)}" class="kf-profav kf-press">${P2.streakRingHTML(av(U.uid,myName(),88),streak)}</button>
+    <div class="kf-profside"><h2 class="kf-profname${String(p.name||'').length>20?' is-long':''}">${esc(p.name||'You')}</h2>${P2.profileStatsHTML(P2.myPostCount(evs),P2.crewCount(social.friends,S.blocked),level)}</div>
     ${S.bio||S.link?`<div class="kf-profbio">${bioLinkHTML(S.bio,S.link)}</div>`:''}
   </section>
-  <div class="kf-proftabs" role="tablist" aria-label="Your profile">${ptab('posts','image','Posts')}${ptab('clubs','users','Communities')}</div>
+  <div class="kf-proftabs" role="tablist" aria-label="Your profile">${ptab('posts','Posts')}${ptab('clubs','Communities')}</div>
   ${pt==='clubs'?P8.hostedHTML():posts||`<div class="kf-empty-posts"><p>Your posts show here, newest first.</p><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="quick">Share something</button></div>`}`;
 }
 // A reel-ratio (9:16) achievement card: your photo if there is one, otherwise a tinted card.
@@ -1755,9 +1755,11 @@ function vAdmin(){
 // ---------------- faster food ----------------
 function slotForNow(){const h=new Date().getHours();return h<11?'Breakfast':h<16?'Lunch':h<19?'Snack':'Dinner';}
 let undoFn=null;
-function toastAction(msg,label,fn,dur){undoFn=fn;const el=$('#toast');el.innerHTML=toastActionHTML(msg,label,'undo');clearTimeout(toastT);const arm=ms=>{clearTimeout(toastT);toastT=setTimeout(()=>{undoFn=null;toast('');},ms);};arm(dur||TOAST_ACTION_MS);
-  // The timer pauses while the toast is touched or has focus (WCAG 2.2.1), and restarts shortly after.
-  const bar=el.firstElementChild;if(bar){bar.addEventListener('pointerdown',()=>clearTimeout(toastT));bar.addEventListener('focusin',()=>clearTimeout(toastT));bar.addEventListener('focusout',()=>arm(4000));}}
+function toastAction(msg,label,fn){undoFn=fn;const el=$('#toast');el.innerHTML=toastActionHTML(msg,label,'undo');clearTimeout(toastT);const arm=ms=>{clearTimeout(toastT);toastT=setTimeout(closeToast,ms);};arm(TOAST_ACTION_MS);
+  const btn=el.querySelector('button');if(btn)btn.addEventListener('focus',()=>{if(btn.matches(':focus-visible'))arm(TOAST_FOCUS_MS);});}
+// v5.8.1 (owner): Undo goes after 2 seconds, or as soon as you touch anywhere else. Callers can't make it stay longer.
+function closeToast(){undoFn=null;toast('');}
+dismissOnTouch(document,()=>!!document.querySelector('#toast > *'),closeToast);
 
 // ---------------- workouts and rest timer ----------------
 let restT=null, restEnd=0;

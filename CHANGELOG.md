@@ -2,6 +2,12 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.8.1 - Undo closes fast, redesigned profile (19 Dec 2026; branch fix/undo-and-profile-numbers)
+Owner's voice request.
+- Undo: lasts 2 seconds everywhere (it was 4 to 8, and paused while touched). Touching anywhere else closes it, and any other short message, at once. Someone who reaches the button by keyboard gets 5 seconds. The message rises in place; it used to slide in from the right edge with Undo off screen.
+- Profile (Figma 10.1 v5.8.1): the photo wears the streak, as a ring that opens at the bottom for a small flame and the days; with no streak the ring is plain. Posts, crew and level are three plain numbers, evenly spaced, no boxes. More space, one 20 px margin, text-only sides, posts edge to edge.
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.8.0 - Track colour and glass cards, whole-meal food log, profile sides, smoother map (19 Dec 2026; branch feature/track-profile-polish)
 Owner's voice request; colour, plus-sheet layout, card style and two extras picked by the owner.
 - Location: nothing is filled in by itself any more. A new community and a new event start with no location; an event offers "Community's usual spot" as one tap. Banners print only the name unless you type a location (or tap "Use <area>").

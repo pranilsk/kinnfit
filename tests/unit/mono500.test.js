@@ -141,12 +141,12 @@ test('Chats (Figma 9.1): pencil starts a message, search box, filter chips, rows
   assert.ok(m.includes("'Coming up', 'Plans and events you’re in', 'coming'"), 'Coming up stays reachable from New message');
 });
 
-test('Profile (Figma 10.1): four numbers, "N posts" grid head, and run/lift/text tiles', async () => {
+test('Profile (Figma 10.1): three numbers (v5.8.1: the streak is on the photo), "N posts" grid head, and run/lift/text tiles', async () => {
   const P = await import('../../src/ui4/p2.js');
   const F = await import('../../src/ui4/feed.js');
-  const h = P.profileStatsHTML(86, 24, 12, 14);
+  const h = P.profileStatsHTML(86, 24, 14);
   assert.ok(h.startsWith('<div class="kf-pnums">'));
-  assert.ok(h.includes('<b class="num">86</b><small>posts</small>') && h.includes('<small>crew</small>') && h.includes('<b class="num">12</b><small>day streak</small>') && h.includes('<b class="num">Lv 14</b><small>level</small>'));
+  assert.ok(h.includes('<b class="num">86</b><small>posts</small>') && h.includes('<small>crew</small>') && h.includes('<b class="num">14</b><small>level</small>'));
   assert.ok(P.profileStatsHTML(1, 2).startsWith('<div class="k-pstats">'), 'the two-number form for other people is unchanged');
   assert.deepEqual(F.tileFacts({ kind: 'win', win: { type: 'run', dist: 8.1, sec: 2650 } }), { icon: 'run', val: '8.1 km', sub: 'Run · 44:10' });
   assert.deepEqual(F.tileFacts({ kind: 'win', win: { type: 'gym', exName: 'Bench press', kg: 60, reps: 5 } }), { icon: 'dumbbell', val: 'Bench press', sub: '60 kg × 5' });
@@ -163,7 +163,7 @@ test('Track · Progress (Figma 8.2): compact streak card, Trends chips over a ch
   assert.ok(p6.includes('<summary>How streaks work</summary>'), 'the pass rules stay one tap away');
   assert.ok(p6.includes('class="kf-chartcard"') && p6.includes('aria-label="What to chart"') && p6.includes('aria-label="Range"'));
   assert.ok(p6.includes('class="kcr-row kf-prrow"') && p6.includes("<h2>Challenges</h2><button type=\"button\" class=\"kcr-seeall\""));
-  assert.ok(p6.includes('export function myLevel()') && read('app.js').includes('const level=P6.myLevel();'), 'Profile shows the XP level');
+  assert.ok(p6.includes('export function myLevel()') && read('app.js').includes('const level=P6.myLevel(),'), 'Profile shows the XP level');
 });
 
 test('Settings (Figma 10.3): search box, You / People / App groups, version line; search hides rows that do not match', async () => {

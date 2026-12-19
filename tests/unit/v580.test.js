@@ -46,7 +46,7 @@ test('Your clubs has Clubs beside the four event lists; a failed load is not "No
 });
 test('profile has Posts and Communities and no Share; Share lives in Settings; Track uses the sage colour', () => {
   const a = read('app.js');
-  assert.ok(a.includes("ptab('posts','image','Posts')") && a.includes("ptab('clubs','users','Communities')") && !a.includes('data-act="shareuser"'));
+  assert.ok(a.includes("ptab('posts','Posts')") && a.includes("ptab('clubs','Communities')") && !a.includes('data-act="shareuser"'));
   assert.ok(read('ui4/settings.js').includes('Share my profile'));
   assert.ok(goalsRingHTML(2, 4, '').includes('var(--kf-sage)'));
 });

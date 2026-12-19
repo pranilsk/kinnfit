@@ -1595,17 +1595,36 @@ html:root:root{--kf-sage:#8FBF9F;--kf-sage-line:rgba(143,191,159,.2);--kf-sage-s
 .kl-mineseg>button{flex:1 1 auto!important;padding:0 6px!important;font-size:13px!important}
 .kl-mineseg .k-badge{min-width:16px;padding:0 4px;font-size:11px}
 /* Profile */
-.kf-prof.kf-prof--row{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;justify-items:start;gap:12px 18px!important;margin-top:4px;padding:4px 0 14px!important;border-bottom:0!important;text-align:left}
-.kf-prof--row .kf-profav,.kf-prof--row .kf-profav .av,.kf-prof--row .kf-profav img{width:84px!important;height:84px!important;min-width:84px}
-.kf-profside{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0}
-.kf-prof--row .kf-profname{margin:0!important;overflow-wrap:anywhere}
-.kf-prof--row .kf-pnums{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:8px;width:100%}
-.kf-prof--row .kf-pnum{align-items:flex-start;text-align:left}
-.kf-prof--row .kf-profbio{grid-column:1/-1}
-.kf-proftabs{display:grid;grid-template-columns:1fr 1fr;margin:0 -16px;border-top:1px solid var(--kf-line)}
-.kf-proftab{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0;border:0;background:none;color:var(--kf-text-2);font:600 14px/20px var(--kf-font-body)}
+/* Figma 10.1 v5.8.1. One 20 px margin for the icons, ring and bio; the numbers run from the name's left edge to the gear's
+   right edge. The browser's own 8 px body margin is dropped here, so the tabs' line and the posts reach both screen edges. */
+body:has(.kf-prof--row){margin:0}
+.kf-profhead{grid-template-columns:44px minmax(0,1fr) 44px!important;margin:0 -10px;padding:0!important}
+.kf-profhead .kf-iconbtn{width:44px!important;height:44px!important;min-width:44px!important}
+.kf-prof.kf-prof--row{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;justify-items:start;gap:0 24px!important;margin:8px 0!important;padding:0!important;border-bottom:0!important;text-align:left}
+.kf-prof--row .kf-profav{position:relative;width:104px!important;height:104px!important;min-width:104px}
+.kf-ring{position:absolute;inset:0;width:104px;height:104px;fill:none;stroke-width:2;stroke-linecap:round}
+.kf-ringpic{position:absolute;inset:8px;border-radius:50%;overflow:hidden}
+.kf-prof--row .kf-profav .av,.kf-prof--row .kf-profav img{width:88px!important;height:88px!important;font-size:32px!important}
+.kf-ringmark{position:absolute;left:0;right:0;top:96px;height:16px;display:flex;align-items:center;justify-content:center;gap:3px;color:var(--kf-text)}
+.kf-ringmark svg{flex:none;fill:#F0A35E} /* the one warm tone on the page */
+.kf-ringmark b{font:700 13px/16px var(--kf-font-body)}
+.kf-profside{display:flex;flex-direction:column;gap:12px;width:100%;min-width:0}
+.kf-prof--row .kf-profname{margin:0!important;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.kf-prof--row .kf-profname.is-long{font-size:18px;line-height:24px}
+.kf-prof--row .kf-pnums{display:flex;justify-content:space-between;gap:12px;width:100%;padding:0!important}
+.kf-prof--row .kf-pnum{align-items:flex-start;text-align:left;min-width:0}
+.kf-prof--row .kf-pnum b{font-size:17px;line-height:22px}
+.kf-prof--row .kf-profbio{grid-column:1/-1;margin-top:24px;color:var(--kf-icon)}
+.kf-prof--row .k-bio-text{margin:0}
+.kf-prof--row .k-bio-link{color:var(--kf-text);font-weight:600}
+.kf-proftabs{display:grid;grid-template-columns:1fr 1fr;margin:0 -20px!important;box-shadow:inset 0 -1px var(--kf-line)}
+.kf-proftab{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0;border:0;background:none;color:var(--kf-text-2);font:600 14px/20px var(--kf-font-body)}
+.kf-proftab span{position:relative;display:inline-flex;align-items:center;height:48px}
 .kf-proftab[aria-selected="true"]{color:var(--kf-text)}
-.kf-proftab[aria-selected="true"]::after{content:'';position:absolute;left:24px;right:24px;bottom:0;height:2px;border-radius:2px;background:var(--kf-text)}
+.kf-proftab[aria-selected="true"] span::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--kf-text)}
+.kf-proftabs~.k-pgrid{margin:-12px -20px 0!important}
+.kf-proftabs~.kf-hosted{margin:4px 0 0}
+@media (max-width:359px){.kf-prof.kf-prof--row{column-gap:20px!important}.kf-prof--row .kf-profname.is-long{font-size:16px;line-height:22px}}
 .kf-hosted{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding:0;list-style:none}
 .kf-hostcard{display:flex;flex-direction:column;width:100%;height:100%;padding:0;border:1px solid var(--kf-line);border-radius:18px;background:var(--kf-surface-1);color:var(--kf-text);text-align:left;overflow:hidden}
 .kf-hostpic{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:2/1;overflow:hidden;background:linear-gradient(160deg,var(--kf-surface-3),var(--kf-surface-1))}
@@ -1625,3 +1644,6 @@ html:root:root{--kf-sage:#8FBF9F;--kf-sage-line:rgba(143,191,159,.2);--kf-sage-s
 @keyframes kfmFade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.kfm .k5-mapinner{animation:none}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.kfm-chip,.kfm-gbtn,.kfm-side,.kfm-sheet{background:rgba(28,29,34,.94)}}
+/* v5.8.1: the old rise dropped the toast's translateX(-50%), so it slid in from the right with Undo off screen. It now rises in place. */
+@keyframes kf-toast-up{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:no-preference){#toast>.k-toast{animation:kf-toast-up 160ms var(--kf-ease-out) both}}
