@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.6.1';
+const VERSION = '5.6.2';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -2820,7 +2820,7 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
 P4.init({tabHead,clubHead,fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
   myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),clubLeft:id=>{}});
-P5.init({tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
+P5.init({isAdminUser,tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
 P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,

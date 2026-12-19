@@ -317,7 +317,8 @@ async function deleteClub(id) { const c = ks.byId[id];
 // Account deletion: delete the clubs I own, leave the ones I joined, withdraw my requests.
 export async function purgeMine() {
   // My own club ids are fixed ({me}_1 to _3), so they are always checked, even if my list missed one.
-  const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || []), me() + '_1', me() + '_2', me() + '_3'])];
+  const own = Array.from({ length: A().isAdminUser && A().isAdminUser() ? 30 : 3 }, (_, i) => me() + '_' + (i + 1)); // v5.6.2: the owner account may have up to 30
+  const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || []), ...own])];
   for (const id of ids) {
     try {
       const c = await getK(id); if (!c) continue;
@@ -403,7 +404,8 @@ REG.clicks.kcloc = async () => {
   ks.locating = false; draw();
 };
 async function freeClubId() {
-  for (const s of ['1', '2', '3']) { const id = me() + '_' + s, c = await fb().get(P(id)).catch(() => undefined); if (c === null) return id; }
+  const n = A().isAdminUser && A().isAdminUser() ? 30 : 3; // v5.6.2: the owner account seeds up to 30 (rules allow it)
+  for (let i = 1; i <= n; i++) { const s = String(i), id = me() + '_' + s, c = await fb().get(P(id)).catch(() => undefined); if (c === null) return id; }
   return '';
 }
 REG.clicks.kcpublish = async () => {
