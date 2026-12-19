@@ -97,7 +97,7 @@ test('v4.6: who may post or chat, by role; an older club stays open to everyone'
   for (const [who, member, mentor, admin] of [['all', true, true, true], ['mentors', false, true, true], ['admins', false, false, true]]) {
     assert.deepEqual([KC.may(who, 'member'), KC.may(who, 'mentor'), KC.may(who, 'admin'), KC.may(who, 'owner')], [member, mentor, admin, true]);
   }
-  assert.deepEqual(KC.settingsOf({}), { post: 'all', talk: 'all', photos: true, links: true, slow: false, rules: '' });
+  assert.deepEqual(KC.settingsOf({}), { post: 'all', talk: 'all', host: 'admins', photos: true, links: true, slow: false, rules: '' });
 });
 test('v4.6: a new community starts with house rules, photos on and links off; 200 people fill it', () => {
   const { pub } = KC.build(form(), { me: 'alice', name: 'Alice' });

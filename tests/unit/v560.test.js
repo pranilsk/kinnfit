@@ -22,7 +22,7 @@ test('no stand-alone hosting on the Club page; every Host an event asks which co
 
 test('inside a community: owners and admins see Event on every tab', () => {
   const p8 = read('ui4/p8.js');
-  assert.ok(p8.includes("${mod ? pill('calendar', 'Event', 'kcevent', 'kf-btn-text') : ''}"));
+  assert.ok(p8.includes("${canHost(c) ? pill('calendar', 'Event', 'kcevent', 'kf-btn-text') : ''}"), 'v5.6.1: anyone allowed to host');
   assert.ok(!p8.includes("mod && !own ? small('New event'"), 'the owner is no longer left out on Feed');
 });
 
@@ -39,6 +39,6 @@ test('hosting from a community starts from its kind, area and meeting point, and
 test('event page says which community it is part of; Your events opens where your events are', () => {
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js');
   assert.ok(p8.includes('export const communityOf = eid =>') && p5.includes('Part of ${esc(kc.name)}'));
-  assert.ok(p5.includes("${actionBlock(h, s, det)}${partOf}"));
+  assert.ok(p5.includes("${lockMo ? lockHTML : actionBlock(h, s, det)}${partOf}"), 'v5.6.1: members-only lock replaces the join button');
   assert.ok(p5.includes("if (!cs.mpicked && !b[cs.mseg].length)") && p5.includes('cs.mpicked = true;'));
 });

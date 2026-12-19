@@ -67,5 +67,5 @@ idea that **the community is the home**: events, posts and chat all live inside 
 | Phase | What | Rules publish |
 |---|---|---|
 | 1 (v5.6.0, built and tested) | C1, C2, C4, C6, C8, C9: no stand-alone hosting; Event button in the action row for hosts; host form filled from the community; "Part of" on event page; Your events opens on Hosting when that's where your events are; + > Event picks a community. Also found and fixed while testing: the meeting point was blank when hosting from +; the action row overflowed a 375 px phone | No |
-| 2 | C3, C5, C7: members-only events, who-can-host setting, auto feed post for a new event, member notifications | Yes |
+| 2 (v5.6.1, built and tested) | C3, C5, C7: members-only events, who-can-host setting, a Next up card leading the feed for each new event (instead of an auto post), member notifications | Yes |
 | 3 | C10, C11 + new-account limit and first-join safety card | Maybe (track record counts) |

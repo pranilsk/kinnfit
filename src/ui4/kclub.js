@@ -133,7 +133,7 @@ export const WHO = [['all', 'Everyone'], ['mentors', 'Mentors and admins'], ['ad
 export const whoLabel = w => (WHO.find(x => x[0] === w) || WHO[0])[1];
 export const may = (who, role) => who === 'all' || isMod(role) || (who === 'mentors' && role === 'mentor');
 // A club made before 4.6.0 has none of these fields: everyone posts, photos and links are fine, no slow mode.
-export const settingsOf = c => ({ post: c.post || 'all', talk: c.talk || 'all', photos: c.photos !== false, links: c.links !== false, slow: c.slow === true, rules: String(c.rules || '') });
+export const settingsOf = c => ({ post: c.post || 'all', talk: c.talk || 'all', host: c.host || 'admins', /* v5.6.1: who may add events */ photos: c.photos !== false, links: c.links !== false, slow: c.slow === true, rules: String(c.rules || '') });
 export const DEFAULT_RULES = 'Be kind. No comments about anyone’s body.\nNo selling, no asking for money, no phone numbers.\nMeet in public places.\nOnly share photos you took. Say so if a photo was made or changed with AI.';
 export const NEW_SETTINGS = { post: 'all', talk: 'all', photos: true, links: false, slow: false };
 export const POST_KINDS = [['post', 'Post', 'chat'], ['win', 'Achievement', 'trophy'], ['plan', 'Plan', 'calendar'], ['news', 'Announcement', 'bell']];

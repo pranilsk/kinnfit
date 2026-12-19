@@ -1,5 +1,8 @@
 rules_version = '2';
 // KinnFit security rules (v4.6.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v5.6.1: community events. An event may name its community (kc) and be members-only (mo, joins and asks need a current member);
+// the owner sets who may add events (host: all / mentors / admins) and such a member adds one of their own; the host of a new
+// community event may notify that community's members once each (club_kcev), within 30 minutes.
 // v5.0.5: joining a community works again (kg may be the club's start time in milliseconds, which is what the app sends); the
 // author may update the words of their own Discover copy to match the post.
 // v5.0.4: anyone verified may cheer and comment on a public account's crew posts (Discover); non-friends wait 30 s between
@@ -288,7 +291,17 @@ service cloud.firestore {
           && newData().kind == 'report_update'
           && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^rep:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time;
       }
-      allow create: if ((noteOk() || clubNoteOk() || chalNoteOk()) && notSusp()) || ownerNoteOk();
+      // v5.6.1: the host of a new community event tells that community's current members, once each (id kcev_<event>_<host>), within 30 minutes of making it.
+      function kcNoteOk() {
+        return verified() && me() != uid
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
+          && newData().from == me() && okName(newData().fromName) && newData().kind == 'club_kcev'
+          && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^hud:[A-Za-z0-9_-]{1,40}$') && newData().at == request.time
+          && nid == 'kcev_' + newData().ref.split(':')[1] + '_' + me()
+          && !blockedEither(uid) && kcNoteRel(get(/databases/$(database)/documents/huddles/$(newData().ref.split(':')[1])).data);
+      }
+      function kcNoteRel(m) { return m.by == me() && m.status == 'on' && 'kc' in m && m.at > request.time - duration.value(30, 'm') && kCur(m.kc, uid); }
+      allow create: if ((noteOk() || clubNoteOk() || chalNoteOk() || kcNoteOk()) && notSusp()) || ownerNoteOk();
       allow update: if noteOk() && notSusp() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';
       allow update: if ownerNoteOk() && resource.data.from == me();
       // The owner marks a notice read or unread (F11): only the rd flag changes.
@@ -723,6 +736,8 @@ service cloud.firestore {
     }
     function womanOrAny(h) { return h.women == false || get(/databases/$(database)/documents/users/$(me())).data.profile.sex == 'f'; }
     function hudOf(hid) { return get(/databases/$(database)/documents/huddles/$(hid)).data; }
+    // v5.6.1: a members-only event takes only current members (or the owner) of its community.
+    function memOk(h) { return h.get('mo', false) != true || kSeeInside(h.kc); }
     function hudNew(hid) { return get(/databases/$(database)/documents/huddles/$(hid)).data.get('v', 1) == 2; }
     function hudAfter(hid) { return getAfter(/databases/$(database)/documents/huddles/$(hid)).data; }
     // 0.01 degrees is about 1 km: the public circle. A number counts as rounded when it is within 0.0001 of a whole hundredth.
@@ -731,7 +746,9 @@ service cloud.firestore {
     function okCause(c) { return c in ['weather', 'people', 'personal', 'other']; }
     // The public summary of a new-shape Club.
     function hudOk2(d) {
-      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'paces', 'cover'])
+      return d.keys().hasOnly(['v', 'by', 'byName', 'title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'at', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'paces', 'cover', 'kc', 'mo'])
+        // v5.6.1: kc = the community the event belongs to; mo = only that community's members may join. Both set at creation, never changed.
+        && (!('kc' in d) || (d.kc is string && d.kc.matches('^[A-Za-z0-9_-]{1,40}$'))) && (!('mo' in d) || (d.mo is bool && 'kc' in d))
         && (!('cover' in d) || okPhoto(d.cover, 90000)) // v5.0.2: a cover photo (2:1 banner)
         // Pace groups (v2 E2): at most 4 from the fixed list (ui4/clubs.js PACES).
         && (!('paces' in d) || (d.paces is list && d.paces.size() <= 4 && d.paces.hasOnly(['4:30', '5:00', '5:30', '6:00', '6:30', '7:00', '7:30', '8:00', '9:00', '10:00', '11:00', '12:00'])))
@@ -780,7 +797,7 @@ service cloud.firestore {
       allow create: if verified() && notSusp() && hudOk2(newData()) && newData().by == me()
         && newData().n == 1 && newData().wn == 0 && newData().status == 'on' && newData().edited == false
         && !('tchg' in newData()) && newData().when > request.time + duration.value(25, 'm') && newData().at == request.time
-        && slotHeld(hid)
+        && slotHeld(hid) && (!('kc' in newData()) || kSeeInside(newData().kc)) // v5.6.1: only a member can put an event in a community
         && existsAfter(detPath(hid)) && getAfter(detPath(hid)).data.by == me() && getAfter(detPath(hid)).data.going == [me()]
         && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng);
       // The host: edit, change the time (with a time-change stamp), cancel (with a reason) or change the counts together with the detail.
@@ -835,7 +852,7 @@ service cloud.firestore {
       match /private/detail {
         function mainA() { return getAfter(/databases/$(database)/documents/huddles/$(hid)).data; }
         function det() { return resource.data; }
-        function openNow() { return mainA().status == 'on' && mainA().mode == 'open' && mainA().when > request.time; }
+        function openNow() { return mainA().status == 'on' && mainA().mode == 'open' && mainA().when > request.time && memOk(mainA()); }
         function listsOk() {
           return newData().names.keys().toSet().difference(newData().going.toSet()).size() == 0
             && newData().get('wnames', {}).keys().toSet().difference(newData().get('waitlist', []).toSet()).size() == 0
@@ -925,7 +942,7 @@ service cloud.firestore {
         allow list: if verified() && hudOf(hid).by == me() && request.query.limit <= 50;
         allow create: if verified() && notSusp() && uid == me()
           && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && newData().name.size() > 0 && newData().at == request.time
-          && hudOf(hid).mode == 'ask' && hudOf(hid).status == 'on' && hudOf(hid).when > request.time
+          && hudOf(hid).mode == 'ask' && hudOf(hid).status == 'on' && hudOf(hid).when > request.time && memOk(hudOf(hid))
           && !blockedEither(hudOf(hid).by)
           && (
             (hudOf(hid).get('v', 1) == 1
@@ -1010,6 +1027,7 @@ service cloud.firestore {
     function kLast(cid) { return /databases/$(database)/documents/clubs/$(cid)/last/$(me()); }
     function kSetOk(d) {
       return (!('rules' in d) || str(d.rules, 600)) && (!('post' in d) || d.post in ['all', 'mentors', 'admins']) && (!('talk' in d) || d.talk in ['all', 'mentors', 'admins'])
+        && (!('host' in d) || d.host in ['all', 'mentors', 'admins']) // v5.6.1: who may add events (missing = admins)
         && (!('photos' in d) || d.photos is bool) && (!('links' in d) || d.links is bool) && (!('slow' in d) || d.slow is bool) && (!('pin' in d) || str(d.pin, 60));
     }
     // Who it is from: the sender's own name and role, exactly as on their member document, so nobody can pose as an admin.
@@ -1020,7 +1038,7 @@ service cloud.firestore {
         && ((newData().nf >= 3 && newData().get('hide', false) == true) || (newData().nf < 3 && changed().hasOnly(['nf'])));
     }
     function clubOk(d) {
-      return kSetOk(d) && d.keys().hasOnly(['by', 'byName', 'name', 'kind', 'about', 'area', 'lat', 'lng', 'cell', 'mode', 'n', 'at', 'evs', 'status', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin', 'cover'])
+      return kSetOk(d) && d.keys().hasOnly(['by', 'byName', 'name', 'kind', 'about', 'area', 'lat', 'lng', 'cell', 'mode', 'n', 'at', 'evs', 'status', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin', 'cover', 'host'])
         && (!('cover' in d) || okPhoto(d.cover, 90000)) // v5.0.2: a cover photo (2:1 banner)
         && okName(d.byName) && str(d.byName, 20) && okName(d.name) && okKind(d.kind) && str(d.about, 200)
         && str(d.area, 60) && d.area.size() > 0
@@ -1068,13 +1086,20 @@ service cloud.firestore {
         && closeTo(getAfter(/databases/$(database)/documents/clubs/$(cid)/private/detail).data.plng, newData().lng);
       // The owner edits the words, the join mode and the settings, and may lower the count by one when removing someone.
       allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me()
-        && changed().hasOnly(['name', 'kind', 'about', 'mode', 'n', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin', 'cover']) && clubOk(newData())
+        && changed().hasOnly(['name', 'kind', 'about', 'mode', 'n', 'rules', 'post', 'talk', 'photos', 'links', 'slow', 'pin', 'cover', 'host']) && clubOk(newData())
         && (!('n' in changed()) || newData().n == resource.data.n - 1)
         && (!('name' in changed()) || kKey(newData().name) == kKey(resource.data.name) || kNameHeld(cid, newData().name)); // v5.0.2: a new name is reserved too
       // The event list is saved on its own (checking ten events takes most of the rules' budget for one request). v4.6.0: an admin
       // of the community may add events and pin a post too, nothing else.
       allow update: if verified() && notSusp() && changed().hasOnly(['evs', 'pin']) && kMod(cid)
         && str(newData().get('pin', ''), 60) && newData().get('evs', []) is list && newData().get('evs', []).size() <= 10 && evsOk(newData().get('evs', []));
+      // v5.6.1: a member the owner allows to host (host = all, or mentors and they are a mentor) only adds one event of their own at the end of the list.
+      allow update: if verified() && notSusp() && changed().hasOnly(['evs']) && kMember(cid) && kRole(cid) != 'admin'
+        && kMay(cid, resource.data.get('host', 'admins'))
+        && newData().evs is list && newData().evs.size() == resource.data.get('evs', []).size() + 1 && newData().evs.size() <= 10
+        && newData().evs.toSet().hasAll(resource.data.get('evs', []).toSet()) && evOk(newData().evs[newData().evs.size() - 1])
+        && get(/databases/$(database)/documents/huddles/$(newData().evs[newData().evs.size() - 1].id)).data.by == me()
+        && get(/databases/$(database)/documents/huddles/$(newData().evs[newData().evs.size() - 1].id)).data.get('kc', '') == cid;
       // Anyone else: only the count, by one, together with their own membership.
       allow update: if verified() && resource.data.by != me() && changed().hasOnly(['n'])
         && ((newData().n == resource.data.n + 1 && newData().n <= 200 && !exists(kMem(cid, me())) && existsAfter(kMem(cid, me())))
