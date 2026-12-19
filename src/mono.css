@@ -1417,3 +1417,12 @@ a.k-link,.k5-tips a,.k-help a,.k-banner a{padding:8px 0} /* code review: stays i
 a.k-link.k-link--row{display:flex;align-items:center;min-height:44px;padding:0!important;overflow-wrap:anywhere}
 .stepper button{position:relative}
 .stepper button::after{content:'';position:absolute;inset:-5px}
+/* ===== v5.3.1 (iPhone keyboard, all text boxes): every overlay with a text box sits inside the part of the screen the
+   keyboard leaves, like chats already did. --vvt/--vvh/--kbh come from ui4/core/keyboard.js. The floating tab bar hides
+   while typing (iOS left it floating mid-screen). ===== */
+html.kb-open .sheet-back:not(.is-story){top:var(--vvt,0px)!important;bottom:auto!important;height:var(--vvh,100dvh)!important}
+html.kb-open .sheet-back:not(.is-story)>.sheet{max-height:calc(var(--vvh,100dvh) - 16px)!important;overflow:auto}
+html.kb-open .kf-sheet{bottom:var(--kbh,0px)!important;max-height:calc(var(--vvh,100dvh) - 24px)!important}
+html.kb-open .k-dialog{top:calc(var(--vvt,0px) + var(--vvh,100dvh) / 2)!important;max-height:calc(var(--vvh,100dvh) - 24px);overflow:auto}
+html.kb-open .k-sv{top:var(--vvt,0px)!important;bottom:auto!important;height:var(--vvh,100dvh)!important}
+html.kb-open .k-tabbar,html.kb-open .kf-tabbar{display:none!important}

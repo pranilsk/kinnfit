@@ -103,3 +103,22 @@ test('iPhone chat: the document behind a full-screen page is held still while th
   const k = readFileSync(new URL('ui4/core/keyboard.js', SRC), 'utf8');
   assert.ok(k.includes("win.addEventListener('scroll', on, { passive: true })") && k.includes("win.removeEventListener('scroll', on)"), 'the document scroll is watched too');
 });
+
+test('iPhone keyboard: every overlay with a text box stays in the space above the keyboard, not only chats', async () => {
+  const { LAYER } = await import('../../src/ui4/core/keyboard.js');
+  for (const s of ['.k-page', '.k-sheet', '.kf-sheet', '.sheet-back', '.k-cmtback', '.k-dialog', '.k-sv', '#chatlayer > *']) assert.ok(LAYER.split(', ').includes(s), s + ' is held still too');
+  const css = read('mono.css');
+  for (const r of ['html.kb-open .sheet-back:not(.is-story){top:var(--vvt,0px)!important;bottom:auto!important;height:var(--vvh,100dvh)!important}',
+    'html.kb-open .kf-sheet{bottom:var(--kbh,0px)!important;max-height:calc(var(--vvh,100dvh) - 24px)!important}',
+    'html.kb-open .k-dialog{top:calc(var(--vvt,0px) + var(--vvh,100dvh) / 2)!important;',
+    'html.kb-open .k-sv{top:var(--vvt,0px)!important;bottom:auto!important;height:var(--vvh,100dvh)!important}',
+    'html.kb-open .k-tabbar,html.kb-open .kf-tabbar{display:none!important}']) assert.ok(css.includes(r), r);
+});
+
+test('SQL injection: the only SQL (push Worker, D1) never builds a query from input', () => {
+  const w = readFileSync(new URL('../../worker/kinnfit-push/worker.js', import.meta.url), 'utf8');
+  const calls = [...w.matchAll(/\.prepare\(\s*(['`])([\s\S]*?)\1\s*\)/g)];
+  assert.ok(calls.length >= 15, 'found the statements');
+  assert.equal((w.match(/\.prepare\(/g) || []).length, calls.length, 'every prepare() takes one fixed string, nothing added to it');
+  for (const c of calls) assert.ok(!c[2].includes('${'), 'no values pasted into SQL: ' + c[2].slice(0, 40));
+});
