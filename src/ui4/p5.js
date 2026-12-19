@@ -30,7 +30,7 @@ export const purgeMine = X.purgeMine;
 export const purgeKClubs = P8.purgeMine;
 export const openKClub = P8.openKClub;
 export const exportKClubs = P8.exportLines;
-export const hostNow = () => H.startHosting();
+export const hostNow = () => P8.pickHost(); // v5.6.0 (owner): every event belongs to a community
 export const onTab = () => { cs.seg = cs.seg || 'discover'; X.loadNearby(false); X.loadMine(false); P8.loadNear(false); P8.loadMine(); };
 const kindBlock = h => 'k-block--' + K.kindOf(h.kind)[3];
 
@@ -112,7 +112,7 @@ function emptyNear(km) {
     <div class="kl-dist-scale" aria-hidden="true">${K.DISTANCES.map(d => '<span>' + d + ' km</span>').join('')}</div></div>
     <div class="kl-empty">${kinni('curious', { size: 120 })}<h2>No communities within ${km} km</h2><p>${w ? 'Widen the search, or start one. Your crew will follow.' : 'Start one. Your crew will follow.'}</p>
     <div class="kl-empty-btns">${w ? ghost('Widen to ' + w + ' km', 'clwiden') : ''}${btn('Start a community', 'kcnew')}</div>
-    <button type="button" class="kl-seeall" ${act('clhost')}>Or host a one-off event</button></div>`;
+    </div>`; // v5.6.0 (owner): no stand-alone events; host from inside a community
 }
 REG.inputs.cldistr = (v, e) => {
   const km = K.DISTANCES[+v] || K.DISTANCES[0];
@@ -138,7 +138,7 @@ function discoverBody() {
     const soon = list[0] && +new Date(list[0].when) - Date.now() < 7 * 864e5;
     body = (list[0] ? `<h2 class="kl-h">${soon ? 'This week near you' : 'Coming up near you'}</h2>` + featuredHTML(list[0]) : '') + P8.discoverHTML()
       + (rest.length ? `<section class="kl-sec" aria-labelledby="kleh"><div class="kl-head"><h2 id="kleh">More events</h2><span>${rest.length} more</span></div><div class="kl-list">${rest.map(eventRowHTML).join('')}</div></section>` : '')
-      + `<div class="kl-actions">${btn('Start a community', 'kcnew', { icon: 'plus' })}${ghost('Host an event', 'clhost', { icon: 'plus' })}</div>`;
+      + `<div class="kl-actions">${btn('Start a community', 'kcnew', { icon: 'plus' })}</div>`; // v5.6.0 (owner): events are hosted inside a community
   }
   // v5.0.2 (owner): one slim bar: search communities, then the area, Filters and map as round icons (the top used half the screen).
   const areaI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-areabtn" ${act('clarea')} aria-haspopup="dialog" aria-label="Area: ${esc((c.gps ? 'Near me' : c.label || 'Pick an area') + ', ' + f.maxKm + ' km')}">${icon('map-pin', 20)}</button>`;
@@ -155,13 +155,14 @@ function mapBody(list) {
 }
 function mineBody() {
   const b = K.myBuckets(Object.values(cs.byId).filter(Boolean), X.ctx()), tabs = [['going', 'Going'], ['hosting', 'Hosting'], ['requested', 'Requested'], ['past', 'Past']];
+  if (!cs.mpicked && !b[cs.mseg].length) { const f = tabs.map(x => x[0]).find(k => b[k].length); if (f) cs.mseg = f; } // v5.6.0: a just-hosted event no longer looks gone
   const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Mine">${tabs.map(t => `<button type="button" role="tab" aria-selected="${cs.mseg === t[0]}" ${act('clmseg', { v: t[0] })}>${t[1]}${b[t[0]].length ? ` <span class="k-badge" aria-label="${b[t[0]].length}">${b[t[0]].length}</span>` : ''}</button>`).join('')}</div>`;
   const l = b[cs.mseg], msg = { going: 'No events yet. Find one near you or host your own.', hosting: 'You aren’t hosting an event. Host one and people nearby can join.', requested: 'No requests or waiting lists right now.', past: 'Events you went to or hosted show up here for 90 days.' }[cs.mseg];
   const body = cs.mineLoading && !Object.keys(cs.byId).length ? '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>' : l.length ? `<div class="k5-list">${l.map(cardHTML).join('')}</div>` : empty('map-pin', 'Nothing here', msg, `<div class="k4-stack">${cs.mseg === 'hosting' || cs.mseg === 'going' ? btn('Host an event', 'clhost', { icon: 'plus' }) : ''}${cs.mseg === 'going' ? ghost('Find events', 'clseg', { d: { v: 'discover' } }) : ''}</div>`);
   return seg + body;
 }
 REG.clicks.clseg = b => { cs.seg = b.dataset.v; if (cs.seg === 'discover') { X.loadNearby(false); P8.loadNear(false); } else { X.loadMine(true); P8.loadMine(); } redraw(); A().announce(cs.seg === 'mine' ? 'Mine' : 'Discover'); };
-REG.clicks.clmseg = b => { cs.mseg = b.dataset.v; redraw(); };
+REG.clicks.clmseg = b => { cs.mseg = b.dataset.v; cs.mpicked = true; redraw(); };
 REG.clicks.clmode = b => { cs.mode = b.dataset.v; cs.mapMsg = ''; if (cs.mode === 'list') destroyMap(); redraw(); };
 REG.clicks.cldist = b => { cs.f.maxKm = +b.dataset.v; redraw(); };
 REG.clicks.clwhen = b => { cs.f.when = b.dataset.v; redraw(); };
@@ -170,7 +171,7 @@ REG.clicks.clretry = () => X.loadNearby(true);
 REG.clicks.clwiden = () => { const d = K.DISTANCES.find(x => x > cs.f.maxKm); if (d) cs.f.maxKm = d; redraw(); };
 REG.clicks.clopen = b => openClub(b.dataset.id);
 REG.clicks.clafter = b => openAfter(b.dataset.id);
-REG.clicks.clhost = () => H.startHosting();
+REG.clicks.clhost = () => P8.pickHost(); // v5.6.0 (owner): asks which community; none yet = start one
 
 // ---------------- the area picker (F9-03) ----------------
 REG.clicks.clarea = () => { cs.areaQ = ''; openSheet({ t: 'clarea' }); };
@@ -301,7 +302,8 @@ REG.views.club = t => {
     <div class="k-row k-row--static">${icon(h.mode === 'ask' ? 'shield' : 'check', 22)}<span class="k-row-main">${h.mode === 'ask' ? 'Host approves each person' : 'Anyone can join'}<small>Events are always free.</small></span></div></div>`;
   const hostCard = `<div class="k-list"><button type="button" class="k-row is-link" ${act('clhostcard', { id: h.id })}>${face(h.by, 44, h.byName)}<span class="k-row-main">Hosted by ${esc(K.hostFirst(h))}<small>${host ? 'That’s you' : 'Tap for options'}</small></span><span class="k-row-end">${icon('more', 22)}</span></button></div>`;
   const safe = !member && h.status !== 'off' && s !== 'ended' ? `<button type="button" class="k-row is-link k5-safe" ${act('clsafe', { id: h.id })}>${icon('shield', 22)}<span class="k-row-main">Meet in public places, tell a friend<small>Read the safety tips before you go</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>` : '';
-  return page(h.title, `${inv ? banner('', 'users', `<b>${esc(first(inv))}</b> invited you.`) : ''}${notes}${tchg}${hero}${actionBlock(h, s, det)}${member && det ? memberBlock(h, det, s) : facts}${!member ? hostCard + safe : ''}${h.status === 'off' ? similarBlock(h) : ''}${s === 'ended' && member ? afterCard(h) : ''}`, { right: ibtn('more', 'More options', 'clmore', { id: h.id }), cls: 'k5-page' });
+  const kc = P8.communityOf(h.id), partOf = kc ? `<div class="k-list"><button type="button" class="k-row is-link kl-partof" ${act('kcopen', { id: kc.id })}>${icon('users', 22)}<span class="k-row-main">Part of ${esc(kc.name)}<small>Open the community</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button></div>` : ''; // v5.6.0
+  return page(h.title, `${inv ? banner('', 'users', `<b>${esc(first(inv))}</b> invited you.`) : ''}${notes}${tchg}${hero}${actionBlock(h, s, det)}${partOf}${member && det ? memberBlock(h, det, s) : facts}${!member ? hostCard + safe : ''}${h.status === 'off' ? similarBlock(h) : ''}${s === 'ended' && member ? afterCard(h) : ''}`, { right: ibtn('more', 'More options', 'clmore', { id: h.id }), cls: 'k5-page' });
 };
 function actionBlock(h, s, det) {
   const off = !online(), a = K.actionFor(s, h), note = K.STATE_NOTE[s];
@@ -531,4 +533,4 @@ REG.clicks.clsendafter = async () => {
 };
 REG.clicks.clthank = async () => { const t = top(), h = t && cs.byId[t.id]; if (!h) return; try { await A().sendNotifStrict(h.by, 'shout_' + h.id.slice(0, 20) + '_' + me(), { kind: 'shoutout', text: 'Thanks for hosting ' + h.title + '!' }); t.thanked = true; toast('Thank you sent.'); draw(); } catch (e) { toast('Couldn’t send the thank you.'); } };
 REG.clicks.clafterreport = () => { const t = top(), h = t && cs.byId[t.id]; if (!h) return; t.rep = true; openReport({ title: 'Report a problem', chat: 'club', msg: h.id, about: h.by, text: 'After event: ' + h.title }); };
-REG.clicks.clagain = b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (!h || !d) return; pop(); H.startHosting({ copyOf: { h, d } }); };
+REG.clicks.clagain = b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (!h || !d) return; pop(); const kc = P8.communityOf(h.id); H.startHosting(kc && P8.hostable().includes(kc) ? { copyOf: { h, d }, forClub: kc.id, club: { name: kc.name } } : { copyOf: { h, d } }); };
