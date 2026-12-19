@@ -64,7 +64,7 @@ export function crewPage(force, club) {
   // v5.0 Monochrome (Figma 9.1): Chats has no Chats | Groups switch; Groups is a filter chip and the pencil starts a new message.
   if (onChats && st.crew) return A().tabHead('Crew', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="My code" ${act('mycode')}>${icon('qr', 24)}</button>`) + `<div class="k4-body kcr-crew"><button type="button" class="kcr-backlink" ${act('crewout')}>${icon('back', 18)}<span>Chats</span></button>${offlineNote()}${st.seg === 'requests' ? requestsBody() : crewBody()}</div>`;
   if (onChats) { if (st.seg === 'groups') { st.seg = 'chats'; st.cf = 'groups'; } const fr = A().friendRows(), inn = SO().reqIn.filter(r => C.reqInVisible(r, Date.now())).length;
-    const crewRow = `<div class="kcr-list kcr-more">${navRow('users', 'Your crew', fr.length ? fr.length + (fr.length === 1 ? ' friend' : ' friends') : 'Add friends', 'crewin', {}, inn ? inn + ' new' : '')}</div>`;
+    const crewRow = `<div class="kcr-list kcr-more">${navRow('users', 'Your crew', fr.length ? fr.length + (fr.length === 1 ? ' friend' : ' friends') : 'Add friends', 'crewin', {}, inn ? inn + (inn === 1 ? ' request' : ' requests') : '')}</div>`;
     return A().tabHead('Chats', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="New message" ${act('newmsg')}>${icon('edit', 24)}</button>`) + `<div class="k4-body kch-list">${offlineNote()}${crewRow}${M.chatsBody()}</div>`; }
   const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
   // v2 reskin (C1): Crew sits under the Club tab header; on the Chats tab the header reads Chats.
