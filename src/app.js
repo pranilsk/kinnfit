@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.3.1';
+const VERSION = '5.3.2';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -678,6 +678,7 @@ function activity(){
   let last=''; for(let i=0;i<180;i++){const k=addDays(today(),-i);if(activeOn(k)){last=k;break;}}
   let streak=0, k=activeOn(today())?today():addDays(today(),-1);
   while(activeOn(k)&&streak<999){streak++;k=addDays(k,-1);}
+  try{const ps=P6.passInfo();if(ps&&typeof ps.streak==='number')streak=ps.streak;}catch(e){} // v5.3.2: one streak everywhere (Progress, Profile, your card), rest-day passes included
   return {lastActive:last, streak:streak};
 }
 function exOf(id){return EXERCISES.find(e=>e.id===id)||(S.customEx||[]).find(e=>e.id===id);}
@@ -2206,7 +2207,7 @@ async function loadMyEvents(force){
 }
 function rxKeys(){const out=[];Object.values(social.myEv||{}).forEach(ev=>{const rx=ev.reactions||{};Object.keys(rx).forEach(u=>{if(u!==U.uid&&rx[u])out.push(ev.id+'|'+u+'|'+rx[u]);});});return out;}
 // ---------------- 24-hour stories (achievements) ----------------
-function storyWhen(ms){const d=new Date(ms),k=dayKey(d);return (k===today()?'Today':k===addDays(today(),-1)?'Yesterday':'')+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+' · '+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear();}
+function storyWhen(ms){const d=new Date(ms),k=dayKey(d),rel=k===today()?'Today':k===addDays(today(),-1)?'Yesterday':'';return (rel||d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear())+', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});} // v5.3.2: the day once, not twice
 let storyState=null, storyT=null;
 
 // ---------------- notifications ----------------
