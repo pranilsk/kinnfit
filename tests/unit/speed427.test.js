@@ -33,7 +33,7 @@ test('F1: search focuses straight away on phones too (v5.0.2 owner: Create > Foo
   const p3 = src('ui4/p3.js'), f = src('ui4/p3f.js');
   assert.ok(p3.includes("case 'food': closeOthers('f'); F.open('diary'); return;"));
   assert.ok(f.includes("if (area === 'search') focusSearch();"));
-  assert.ok(f.includes("case 'add': f.slot = d.slot; f.page = 'search'; f.q = ''; f.tab = 'all'; draw(); focusSearch(); return;"));
+  assert.ok(f.includes("case 'find': f.slot = d.slot; f.page = 'search'; f.q = ''; f.tab = 'all'; draw(); focusSearch(); return;"));
   assert.ok(!f.includes("'ontouchstart' in window"), 'no longer skipped on touch phones');
   assert.ok(!/focusSearch[^\n]*setTimeout/.test(f), 'no timer: iPhone opens the keyboard only inside the tap');
 });

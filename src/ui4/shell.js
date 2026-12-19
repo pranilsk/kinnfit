@@ -70,7 +70,7 @@ export function logSheetHTML(state,extra){
   const st=state||{}, off=st.online===false;
   const circ=(ic,label,act,o)=>`<button type="button" class="kf-ccirc kf-press"${o&&o.dis?' disabled':''} ${act}><span class="kf-ccirc-i" aria-hidden="true">${icon(ic,22)}</span><span class="kf-ccirc-l">${esc(label)}</span>${o&&o.sub?`<span class="sr">, ${esc(o.sub)}</span>`:''}</button>`;
   const log=q=>`data-act="k3" data-k3="log" data-q="${q}"`;
-  const group=(id,name,circles)=>`<h3 class="kf-cgroup" id="kfcg-${id}">${name}</h3><div class="kf-cgrid kf-cgrid--circ" role="group" aria-labelledby="kfcg-${id}">${circles}</div>`;
+  const group=(id,name,circles)=>`<h3 class="kf-cgroup" id="kfcg-${id}">${name}</h3><div class="kf-cgrid kf-cgrid--circ${id==='share'?' kf-cgrid--wide':''}" role="group" aria-labelledby="kfcg-${id}">${circles}</div>`;
   const live=st.workout?['Workout running','gym','Back to your workout']:st.run?['Run running','run','Back to your run']:null;
   const more=(Array.isArray(extra)?extra:[]).filter(t=>t&&t.label&&t.act).map(t=>circ(t.icon||'plus',t.label,t.act)).join('');
   return `<div class="kf-create kf-create--v6"><div class="kf-create-head"><h2 id="logtitle" class="t-title2" tabindex="-1">Create</h2><button type="button" class="kf-iconbtn kf-press kf-create-x" data-act="closesheet" aria-label="Close">${icon('close',22)}</button></div>

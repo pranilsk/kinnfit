@@ -2,6 +2,18 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.8.0 - Track colour and glass cards, whole-meal food log, profile sides, smoother map (19 Dec 2026; branch feature/track-profile-polish)
+Owner's voice request; colour, plus-sheet layout, card style and two extras picked by the owner.
+- Location: nothing is filled in by itself any more. A new community and a new event start with no location; an event offers "Community's usual spot" as one tap. Banners print only the name unless you type a location (or tap "Use <area>").
+- Map: the panel follows the finger and glides to a stop using transform only; less blur; the map draws at 2x at most; redraws no longer resize or reload the map; zoom, pick and recentre glide; the map library loads ahead while you look at the Club list (not on data saver).
+- Your clubs: Clubs is the first of five options beside Going, Hosting, Requested and Past.
+- Create sheet: Post and Story as two wide buttons, then four in every row.
+- Track (Today): one calm colour, sage green, and a glass card per goal. Progress is unchanged.
+- Food: each meal is a full-width glass card with its calories and protein. Adding to a meal opens four dish boxes that search the food list, with amounts, "Add another dish" (up to 10) and one button that saves them all. The Search food box still adds a single food.
+- Profile: photo on the left, name and numbers beside it, bio below, then Posts | Communities (the ones you host). Share moved to Settings > People; where sharing isn't supported it copies the text and says so.
+- Club: a failed load says "Couldn't load communities" with Try again, not "No communities".
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.7.0 - Club phase 3 (scam checks, host track record), banner maker, Bangalore seed fixes (19 Dec 2026; branch feature/club-phase-3)
 Owner's requests: "start phase 3", fix what the Bangalore seed found (docs/audits/BLR-SEED-2026-12-19.md), and keep the seed banners as backgrounds people can pick.
 - Banner maker: every Add cover / Change cover (new community, community page, new event, event page) opens "Make a banner": 24 backgrounds and 24 sport icons, the name and area written on it, or "Choose a photo instead".

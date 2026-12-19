@@ -46,7 +46,7 @@ export function clubsPage() {
   const head = A().clubHead(''); // v5.5.1 (owner): no search icon up top; the search box on the page does it
   const mine = cs.seg === 'mine';
   const back = mine ? `<button type="button" class="kcr-backlink" ${act('clseg', { v: 'discover' })}>${icon('back', 18)}<span>Communities</span></button>` : '';
-  return head + `<div class="k4-body kl-body" role="tabpanel">${offlineNote()}${afterBanner()}${back}${mine ? P8.mineHTML() + '<h2 class="kl-h">Your events</h2>' + mineBody() : discoverBody()}</div>`;
+  return head + `<div class="k4-body kl-body" role="tabpanel">${offlineNote()}${afterBanner()}${back}${mine ? mineBody() : discoverBody()}</div>`;
 }
 function afterBanner() {
   const l = X.afterList(); if (!l.length) return '';
@@ -92,7 +92,7 @@ function filterSummary(f) {
 REG.clicks.clfilters = () => openSheet({ t: 'clfilters' });
 // v5.0.2 (owner): the host adds, changes or removes the event's cover photo from the event page.
 const saveEvCover = async (id, v) => { const h = (cs.byId || {})[id]; try { await A().fb.update('huddles/' + id, { cover: v === null ? A().fb.delField() : v }); if (h) { if (v === null) delete h.cover; else h.cover = v; } redraw(); toast(v === null ? 'Cover removed.' : 'Cover updated.'); } catch (e) { toast('Couldn’t save the cover. Try again.'); } };
-REG.clicks.clcoveredit = b => { const id = b.dataset.id, h = cs.byId[id]; if (!h) return; BU.openBanner(A(), { name: h.title, area: h.area, kind: h.kind }, d => saveEvCover(id, d)); }; // v5.7.0: banner or photo
+REG.clicks.clcoveredit = b => { const id = b.dataset.id, h = cs.byId[id]; if (!h) return; BU.openBanner(A(), { name: h.title, suggest: h.area, kind: h.kind }, d => saveEvCover(id, d)); }; // v5.7.0: banner or photo
 REG.clicks.clcoverdel = async b => { const id = b.dataset.id; if (await confirmDialog({ title: 'Remove the cover photo?', body: 'The event shows its icon again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true })) saveEvCover(id, null); };
 // v5.7.0 (owner): Filters is a tidy list. Distance, Activity and When are rows showing the current choice; tap one to open its options.
 cs.fopen = cs.fopen || '';
@@ -132,14 +132,14 @@ function discoverBody() {
   let body;
   if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for communities and events. Yours are still saved.');
   else if (cs.loading && !cs.rows.length) body = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
-  else if (cs.err && !cs.rows.length && !clubs.length) body = empty('alert', 'Couldn’t load communities', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
+  else if ((cs.err || P8.nearErr()) && !cs.rows.length && !clubs.length && cs.mode !== 'map') body = empty('alert', 'Couldn’t load communities', cs.err || P8.nearErr(), `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
   else if (cs.mode === 'map' && !cs.mapFail) return fullMapHTML(list); // v5.7.0 (owner): the map opens full screen
   else if (cs.mode === 'map') body = mapBody(list) + (list.length ? '' : clubs.length ? P8.discoverHTML() : emptyNear(f.maxKm)); // v4.2.2 (B4): the area map shows even with no events; v5.0.5: communities show under it, not 'No communities'
   else if (!list.length && !clubs.length && !P8.nearLoading()) body = emptyNear(f.maxKm);
   else {
     const rest = list.slice(1);
     const soon = list[0] && +new Date(list[0].when) - Date.now() < 7 * 864e5;
-    body = (list[0] ? `<h2 class="kl-h">${soon ? 'This week near you' : 'Coming up near you'}</h2>` + featuredHTML(list[0]) : '') + P8.discoverHTML()
+    body = (P8.nearErr() && !clubs.length ? banner('warn', 'alert', 'Communities didn’t load.', small('Try again', 'clretry')) : '') + (list[0] ? `<h2 class="kl-h">${soon ? 'This week near you' : 'Coming up near you'}</h2>` + featuredHTML(list[0]) : '') + P8.discoverHTML()
       + (rest.length ? `<section class="kl-sec" aria-labelledby="kleh"><div class="kl-head"><h2 id="kleh">More events</h2><span>${rest.length} more</span></div><div class="kl-list">${rest.map(eventRowHTML).join('')}</div></section>` : '')
       + `<div class="kl-actions">${btn('Start a community', 'kcnew', { icon: 'plus' })}</div>`; // v5.6.0 (owner): events are hosted inside a community
   }
@@ -162,8 +162,9 @@ function fullMapHTML(list) {
   const area = c.gps ? 'Near me' : String(c.label || 'Pick an area').split(',')[0];
   const found = P8.searchBodyHTML();
   const rows = clubs.length ? `<div class="kfm-list">${clubs.map(k => `<button type="button" class="kfm-row kf-press" ${act('clkpick', { id: k.id })}>${pinArt(k)}<span class="kcr-pt"><b>${esc(k.name)}</b><small>${esc([K.kindOf(k.kind)[1], k.km != null ? K.kmAbout(k.km) : '', k.n ? k.n + (k.n === 1 ? ' member' : ' members') : ''].filter(Boolean).join(' · '))}</small></span><span class="kfm-chev" aria-hidden="true">${icon('chevron', 18)}</span></button>`).join('')}</div>`
+    : P8.nearErr() ? `<p class="k-help">Communities didn’t load. Check your connection.</p><div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`
     : `<p class="k-help">No communities within ${f.maxKm} km. ${K.widerKm(f.maxKm) ? 'Widen the distance in Filters, or start one.' : 'Start one.'}</p><div class="k4-stack">${btn('Start a community', 'kcnew', { icon: 'plus' })}</div>`;
-  const body = selC ? P8.mapCardHTML(selC) : sel ? cardHTML(sel) : found || `<div class="kfm-head"><h2 id="kfmh">${clubs.length ? clubs.length + (clubs.length === 1 ? ' community' : ' communities') : 'Communities'} within ${f.maxKm} km</h2><span>${esc(area)}</span></div>${pos === 'peek' ? '' : rows}`;
+  const body = selC ? P8.mapCardHTML(selC) : sel ? cardHTML(sel) : found || `<div class="kfm-head"><h2 id="kfmh">${!clubs.length && P8.nearErr() ? 'Couldn’t load communities' : (clubs.length ? clubs.length + (clubs.length === 1 ? ' community' : ' communities') : 'Communities') + ' within ' + f.maxKm + ' km'}</h2><span>${esc(area)}</span></div><div class="kfm-rows">${rows}</div>`;
   const glass = (ic, label, k, d) => `<button type="button" class="kfm-gbtn kf-press" ${act(k, d)} aria-label="${esc(label)}">${icon(ic, 22)}</button>`;
   return `<div class="kfm" data-pos="${pos}">
     <div class="k5-map kfm-map" id="k5map" data-own="1" tabindex="0" role="application" aria-label="Map of communities and events near ${esc(area)}. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
@@ -176,18 +177,50 @@ function fullMapHTML(list) {
       <div class="kfm-body">${body}</div>
     </section></div>`;
 }
-REG.clicks.clmsheet = () => { cs.sheetPos = SHEET[(SHEET.indexOf(cs.sheetPos) + 1) % SHEET.length]; redraw(); };
-REG.clicks.clkpick = b => { const k = P8.nearClubs().find(x => x.id === b.dataset.id); cs.ksel = b.dataset.id; if (cs.sheetPos === 'full') cs.sheetPos = 'half'; redraw();
-  if (cs.map && k && Number.isFinite(k.lat)) { try { if (reduced()) cs.map.jumpTo({ center: [k.lng, k.lat] }); else cs.map.flyTo({ center: [k.lng, k.lat], duration: 600 }); } catch (e) { /* not ready */ } } };
-// Drag the handle: up shows more, down shows less (a tap still steps through peek, half and full).
-const wiredGrab = new WeakSet(); let skipTapUntil = 0; // module state: the page is redrawn in place, so data-* marks would be wiped
+REG.clicks.clmsheet = () => slideSheet(SHEET[(SHEET.indexOf(cs.sheetPos) + 1) % SHEET.length]);
+REG.clicks.clkpick = b => { const k = P8.nearClubs().find(x => x.id === b.dataset.id); cs.ksel = b.dataset.id; cs.sel = ''; redraw(); if (cs.sheetPos !== 'peek') slideSheet('peek');
+  if (cs.map && k && Number.isFinite(k.lat)) { try { glideTo(k.lng, k.lat); } catch (e) { /* not ready */ } } };
+// v5.8.0 (owner: the map wasn't smooth). The panel follows the finger and then glides to the nearest stop. It moves with
+// transform only (no height animation), so the glass and the map behind it aren't laid out again on every frame.
+const glideTo = (lng, lat, zoom) => { const o = Object.assign({ center: [lng, lat] }, zoom ? { zoom } : {}); if (reduced()) cs.map.jumpTo(o); else cs.map.easeTo(Object.assign(o, { duration: 450, offset: [0, zoom ? 0 : -60] })); };
+let warmed = false;
+function warmSoon() { // the map library and style load while you look at the list, so the map opens at once
+  if (warmed || !online() || !A().warmMap) return; const n = typeof navigator !== 'undefined' ? navigator.connection : null; if (n && n.saveData) return;
+  warmed = true; (window.requestIdleCallback || (f => setTimeout(f, 1200)))(() => A().warmMap().catch(() => { warmed = false; }));
+}
+const wiredGrab = new WeakSet(); let skipTapUntil = 0, sliding = 0; // module state: the page is redrawn in place, so data-* marks would be wiped
+const sheetEl = () => document.querySelector('.kfm-sheet');
+// Open the panel to its full height but keep what is visible where it is. Returns the three stops as visible heights.
+function liftSheet(el) {
+  const cur = el.getBoundingClientRect(), vis = Math.round(window.innerHeight - cur.top - (window.innerHeight - el.parentElement.getBoundingClientRect().bottom));
+  if (cs.sheetPos === 'peek' && !el.classList.contains('is-lift')) cs.peekH = el.offsetHeight;
+  el.classList.add('is-lift'); el.style.transition = 'none';
+  const full = el.offsetHeight, gap = Math.round(el.parentElement.getBoundingClientRect().bottom - (el.offsetTop + full)), at = Math.min(full, Math.max(0, vis - gap));
+  el.style.transform = `translate3d(0,${full - at}px,0)`;
+  return { full, at, stops: { peek: Math.min(full, cs.peekH || 190), half: Math.min(full, Math.round(window.innerHeight * 0.52)), full } };
+}
+function settle(el, L, pos) {
+  const token = ++sliding, done = () => { if (token !== sliding) return; cs.sheetPos = pos; el.classList.remove('is-lift'); el.style.transform = ''; el.style.transition = ''; const w = el.parentElement; if (w) w.dataset.pos = pos; redraw(); };
+  void el.offsetHeight;
+  el.style.transition = 'transform .3s cubic-bezier(.22,.9,.3,1)'; el.style.transform = `translate3d(0,${L.full - L.stops[pos]}px,0)`;
+  setTimeout(done, 310);
+}
+function slideSheet(pos) { const el = sheetEl(); if (!el || reduced()) { cs.sheetPos = pos; redraw(); return; } settle(el, liftSheet(el), pos); }
+// Where the panel stops when the finger lifts: a quick flick goes one stop that way, otherwise the nearest stop.
+export function sheetStop(stops, h, speed, from) {
+  const i = SHEET.indexOf(from); if (Math.abs(speed) > 0.45) return SHEET[Math.max(0, Math.min(2, i + (speed > 0 ? 1 : -1)))];
+  return SHEET.reduce((a, k) => Math.abs(stops[k] - h) < Math.abs(stops[a] - h) ? k : a, 'peek');
+}
 function wireSheetDrag() {
   const g = document.querySelector('.kfm-grab'); if (!g || wiredGrab.has(g)) return; wiredGrab.add(g);
-  let y0 = null, moved = false;
-  g.addEventListener('pointerdown', e => { y0 = e.clientY; moved = false; });
-  g.addEventListener('pointermove', e => { if (y0 != null && Math.abs(e.clientY - y0) > 12) moved = true; });
-  g.addEventListener('pointerup', e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (!moved) return;
-    const i = SHEET.indexOf(cs.sheetPos), n = Math.max(0, Math.min(2, i + (dy < 0 ? 1 : -1))); cs.sheetPos = SHEET[n]; skipTapUntil = Date.now() + 500; redraw(); });
+  let d = null;
+  g.addEventListener('pointerdown', e => { d = { y0: e.clientY, y: e.clientY, t: e.timeStamp, v: 0, L: null, el: sheetEl() }; try { g.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ } });
+  g.addEventListener('pointermove', e => { if (!d || !d.el) return; if (!d.L) { if (Math.abs(e.clientY - d.y0) < 6) return; sliding++; d.L = liftSheet(d.el); d.y0 = e.clientY; }
+    const dt = Math.max(1, e.timeStamp - d.t); d.v = 0.6 * d.v + 0.4 * (d.y - e.clientY) / dt; d.y = e.clientY; d.t = e.timeStamp;
+    d.h = Math.max(d.L.stops.peek * 0.8, Math.min(d.L.full, d.L.at + d.y0 - e.clientY)); d.el.style.transform = `translate3d(0,${d.L.full - d.h}px,0)`; });
+  const up = e => { const x = d; d = null; if (!x || !x.L) return; skipTapUntil = Date.now() + 500; const v = e.timeStamp - x.t > 90 ? 0 : x.v, pos = sheetStop(x.L.stops, x.h || x.L.at, v, cs.sheetPos);
+    if (reduced()) { x.el.classList.remove('is-lift'); x.el.style.transform = ''; x.el.style.transition = ''; cs.sheetPos = pos; redraw(); } else settle(x.el, x.L, pos); };
+  g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
   g.addEventListener('click', e => { if (Date.now() < skipTapUntil) { skipTapUntil = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }
 function mapBody(list) {
@@ -198,9 +231,12 @@ function mapBody(list) {
     ${cs.ksel && P8.nearClubs().some(c => c.id === cs.ksel) ? P8.mapCardHTML(P8.nearClubs().find(c => c.id === cs.ksel)) : sel ? `<div class="k5-car" aria-label="Events on the map"><div class="k5-carnav">${ibtn('back', 'Previous event', 'clcar', { v: -1 })}<span class="k-help" role="status" aria-live="polite">Event ${i + 1} of ${list.length}</span>${ibtn('chevron', 'Next event', 'clcar', { v: 1 })}</div>${cardHTML(sel)}</div>` : ''}`;
 }
 function mineBody() {
-  const b = K.myBuckets(Object.values(cs.byId).filter(Boolean), X.ctx()), tabs = [['going', 'Going'], ['hosting', 'Hosting'], ['requested', 'Requested'], ['past', 'Past']];
-  if (!cs.mpicked && !b[cs.mseg].length) { const f = tabs.map(x => x[0]).find(k => b[k].length); if (f) cs.mseg = f; } // v5.6.0: a just-hosted event no longer looks gone
-  const seg = `<div class="k-seg k4-seg" role="tablist" aria-label="Mine">${tabs.map(t => `<button type="button" role="tab" aria-selected="${cs.mseg === t[0]}" ${act('clmseg', { v: t[0] })}>${t[1]}${b[t[0]].length ? ` <span class="k-badge" aria-label="${b[t[0]].length}">${b[t[0]].length}</span>` : ''}</button>`).join('')}</div>`;
+  const b = K.myBuckets(Object.values(cs.byId).filter(Boolean), X.ctx()), tabs = [['clubs', 'Clubs'], ['going', 'Going'], ['hosting', 'Hosting'], ['requested', 'Requested'], ['past', 'Past']];
+  // v5.8.0 (owner): your communities are the first option, beside your events, so the page is one short list at a time.
+  b.clubs = P8.mineIds();
+  if (!cs.mpicked && (b.clubs.length || !b[cs.mseg].length)) { const f = tabs.map(x => x[0]).find(k => b[k].length); if (f) cs.mseg = f; } // v5.6.0: a just-hosted event no longer looks gone
+  const seg = `<div class="k-seg k4-seg kl-mineseg" role="tablist" aria-label="Yours">${tabs.map(t => `<button type="button" role="tab" aria-selected="${cs.mseg === t[0]}" ${act('clmseg', { v: t[0] })}>${t[1]}${b[t[0]].length ? ` <span class="k-badge" aria-label="${b[t[0]].length}">${b[t[0]].length}</span>` : ''}</button>`).join('')}</div>`;
+  if (cs.mseg === 'clubs') return seg + (P8.mineHTML() || empty('users', 'No communities yet', 'Join one near you, or start your own.', `<div class="k4-stack">${btn('Start a community', 'kcnew', { icon: 'plus' })}${ghost('Find communities', 'clseg', { d: { v: 'discover' } })}</div>`));
   const l = b[cs.mseg], msg = { going: 'No events yet. Find one near you or host your own.', hosting: 'You aren’t hosting an event. Host one and people nearby can join.', requested: 'No requests or waiting lists right now.', past: 'Events you went to or hosted show up here for 90 days.' }[cs.mseg];
   const body = cs.mineLoading && !Object.keys(cs.byId).length ? '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>' : l.length ? `<div class="k5-list">${l.map(cardHTML).join('')}</div>` : empty('map-pin', 'Nothing here', msg, `<div class="k4-stack">${cs.mseg === 'hosting' || cs.mseg === 'going' ? btn('Host an event', 'clhost', { icon: 'plus' }) : ''}${cs.mseg === 'going' ? ghost('Find events', 'clseg', { d: { v: 'discover' } }) : ''}</div>`);
   return seg + body;
@@ -211,7 +247,7 @@ REG.clicks.clmode = b => { cs.mode = b.dataset.v; cs.mapMsg = ''; if (cs.mode ==
 REG.clicks.cldist = b => { cs.f.maxKm = +b.dataset.v; redraw(); };
 REG.clicks.clwhen = b => { cs.f.when = b.dataset.v; redraw(); };
 REG.clicks.clkind = b => { const v = b.dataset.v; if (!v) cs.f.kinds = []; else cs.f.kinds = cs.f.kinds.includes(v) ? cs.f.kinds.filter(x => x !== v) : cs.f.kinds.concat([v]); redraw(); };
-REG.clicks.clretry = () => X.loadNearby(true);
+REG.clicks.clretry = () => { X.loadNearby(true); P8.loadNear(true); };
 REG.clicks.clwiden = () => { const d = K.DISTANCES.find(x => x > cs.f.maxKm); if (d) cs.f.maxKm = d; redraw(); };
 REG.clicks.clopen = b => openClub(b.dataset.id);
 REG.clicks.clafter = b => openAfter(b.dataset.id);
@@ -253,16 +289,17 @@ function drawClubPins() {
 }
 REG.clicks.clkselx = () => { cs.ksel = ''; redraw(); };
 function mapFailed() { cs.mapFail = true; destroyMap(); cs.mode = 'list'; cs.mapMsg = 'The map didn’t load. Showing the list.'; redraw(); }
-function recenterMap() { if (cs.map && cs.center) { try { cs.map.jumpTo({ center: [cs.center.lng, cs.center.lat], zoom: cs.f.maxKm > 12 ? 10 : 11.3 }); } catch (e) { /* not ready */ } } }
+function recenterMap() { if (cs.map && cs.center) { try { glideTo(cs.center.lng, cs.center.lat, cs.f.maxKm > 12 ? 10 : 11.3); } catch (e) { /* not ready */ } } }
 function circlesData() {
   return { type: 'FeatureCollection', features: X.discoverRows().map(h => ({ type: 'Feature', properties: { id: h.id, kind: h.kind }, geometry: { type: 'Polygon', coordinates: [circleGeo(h.lat, h.lng, 0.5)] } })) };
 }
 function drawCircles() {
   const m = cs.map; if (!m || !m.isStyleLoaded || !m.isStyleLoaded()) return; const dark = A().isDark();
   const col = dark ? '#9C9EFF' : '#5B5CF6', data = circlesData();
-  if (m.getSource('k5c')) m.getSource('k5c').setData(data);
+  const sig = data.features.map(f => f.properties.id + f.geometry.coordinates[0][0]).join('|');
+  if (m.getSource('k5c')) { if (cs.circSig !== sig) { cs.circSig = sig; m.getSource('k5c').setData(data); } }
   else {
-    m.addSource('k5c', { type: 'geojson', data });
+    cs.circSig = sig; m.addSource('k5c', { type: 'geojson', data });
     m.addLayer({ id: 'k5-fill', type: 'fill', source: 'k5c', paint: { 'fill-color': col, 'fill-opacity': 0.22 } });
     m.addLayer({ id: 'k5-line', type: 'line', source: 'k5c', paint: { 'line-color': col, 'line-width': 2, 'line-opacity': 0.8 } });
     m.addLayer({ id: 'k5-sel', type: 'line', source: 'k5c', filter: ['==', ['get', 'id'], cs.sel || ''], paint: { 'line-color': dark ? '#F5F3EF' : '#101014', 'line-width': 4 } });
@@ -275,14 +312,17 @@ function drawCircles() {
 }
 function selectClub(id, fly) {
   cs.ksel = ''; cs.sel = id; const h = cs.byId[id]; redraw();
-  if (cs.map && h && fly !== false) { try { if (reduced()) cs.map.jumpTo({ center: [h.lng, h.lat] }); else cs.map.flyTo({ center: [h.lng, h.lat], duration: 600 }); } catch (e) { /* ignore */ } }
+  if (cs.map && h && fly !== false) { try { glideTo(h.lng, h.lat); } catch (e) { /* ignore */ } }
 }
 export function onRender() {
   const v = A().view, on = v.screen === 'app' && v.tab === 'people' && v.clubSeg !== 'crew' && cs.seg === 'discover' && cs.mode === 'map', box = document.getElementById('k5map');
   document.body.classList.toggle('kfm-on', !!(on && box && box.classList.contains('kfm-map'))); // v5.7.0: full-screen map hides the tab bar
   if (on && box) wireSheetDrag();
+  if (v.screen === 'app' && v.tab === 'people' && cs.seg === 'discover') warmSoon();
   if (!on || !box) { if (cs.map && !(on && !box)) destroyMap(); return; }
-  if (cs.map && cs.mapEl) { if (box.firstChild !== cs.mapEl || box.childNodes.length !== 1) { box.innerHTML = ''; box.appendChild(cs.mapEl); } try { cs.map.resize(); } catch (e) { /* ignore */ } drawCircles(); return; }
+  if (cs.map && cs.mapEl) { if (box.firstChild !== cs.mapEl || box.childNodes.length !== 1) { box.innerHTML = ''; box.appendChild(cs.mapEl); cs.mapSize = ''; }
+    const sz = box.clientWidth + 'x' + box.clientHeight; if (sz !== cs.mapSize) { cs.mapSize = sz; try { cs.map.resize(); } catch (e) { /* ignore */ } } // v5.8.0: only when the size really changed; a resize repaints the whole map
+    drawCircles(); return; }
   if (cs.mapEl || cs.mapFail) return;
   const inner = document.createElement('div'); inner.className = 'k5-mapinner'; box.innerHTML = ''; box.appendChild(inner); cs.mapEl = inner;
   A().makeMap(inner, cs.center, cs.f.maxKm > 12 ? 10 : 11.3).then(m => {
@@ -291,7 +331,7 @@ export function onRender() {
     m.on('load', drawCircles); m.on('error', e => { if (/style|Failed to fetch/i.test(String(e && e.error && e.error.message || ''))) mapFailed(); });
   }).catch(mapFailed);
 }
-REG.clicks.clzoom = b => { if (cs.map) { try { b.dataset.v > 0 ? cs.map.zoomIn() : cs.map.zoomOut(); } catch (e) { /* ignore */ } } };
+REG.clicks.clzoom = b => { if (cs.map) { try { const o = { duration: reduced() ? 0 : 260 }; b.dataset.v > 0 ? cs.map.zoomIn(o) : cs.map.zoomOut(o); } catch (e) { /* ignore */ } } };
 REG.clicks.clrecenter = () => recenterMap();
 REG.clicks.clcar = b => { const l = X.discoverRows(); if (!l.length) return; const i = Math.max(0, l.findIndex(h => h.id === cs.sel)), n = l[(i + +b.dataset.v + l.length) % l.length]; selectClub(n.id); };
 

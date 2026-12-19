@@ -26,12 +26,12 @@ test('inside a community: owners and admins see Event on every tab', () => {
   assert.ok(!p8.includes("mod && !own ? small('New event'"), 'the owner is no longer left out on Feed');
 });
 
-test('hosting from a community starts from its kind, area and meeting point, and names it', () => {
+test('hosting from a community starts from its kind, offers its usual spot in one tap (v5.8.0), and names it', () => {
   const p8 = read('ui4/p8.js'), p5h = read('ui4/p5h.js');
   assert.ok(p8.includes('H.startHosting({ forClub: c.id, club: clubSeed(c) })'));
   assert.ok(p8.includes("place: d.place || '', plat: d.plat, plng: d.plng"));
   assert.ok(p8.includes("if (!ks.det[c.id]) ks.det[c.id] = await fb().get(`${P(c.id)}/private/detail`)"), 'meeting point loads when hosting from +');
-  assert.ok(p5h.includes("if (o && o.club) {") && p5h.includes("areaName: k.area || f.areaName, place: k.place || ''"));
+  assert.ok(p5h.includes("if (o && o.club) {") && p5h.includes("areaName: k.area || '', place: k.place || '' };") && p5h.includes('REG.clicks.clhspot'));
   assert.ok(p5h.includes("' · For <b>' + esc(cs.forClubName) + '</b>'"));
   assert.ok(p5h.includes("toast(fcName ? 'Your event is live in ' + fcName + '.'"));
 });
@@ -40,5 +40,5 @@ test('event page says which community it is part of; Your events opens where you
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js');
   assert.ok(p8.includes('export const communityOf = eid =>') && p5.includes('Part of ${esc(kc.name)}'));
   assert.ok(p5.includes("${lockMo ? lockHTML : actionBlock(h, s, det)}${partOf}"), 'v5.6.1: members-only lock replaces the join button');
-  assert.ok(p5.includes("if (!cs.mpicked && !b[cs.mseg].length)") && p5.includes('cs.mpicked = true;'));
+  assert.ok(p5.includes("if (!cs.mpicked && (b.clubs.length || !b[cs.mseg].length))") && p5.includes('cs.mpicked = true;'));
 });
