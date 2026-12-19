@@ -5,6 +5,7 @@ import {morph} from './core/morph.js'; // speed 1.3: lists change in place
 import * as PG from './core/pages.js';
 import {icon} from './icons.js';
 import {esc, today, short} from './core/format.js';
+import {subTabsHTML} from './shell.js';
 import {pic} from './core/photo.js';
 import {confirmDialog} from './core/dialog.js';
 import * as C from './crew.js';
@@ -33,32 +34,33 @@ function chatRow(c) {
   const me = U().uid, seen = A().readAt(c.id), unread = C.unreadOf(c, me, seen, S().chatMute), muted = chatMuted(c.id);
   const who = c.lastBy === me ? 'You: ' : (c.type === 'group' && c.lastBy ? (c.members.includes(c.lastBy) ? first(A().memberName(c, c.lastBy)) : 'Former member') + ': ' : '');
   const t = titleOf(c);
-  const lead = c.type === 'group' ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t[0] || 'G').toUpperCase())}</span>` : face(otherOf(c), 40, t);
-  return `<button type="button" class="k-row is-link k4-chatrow${unread ? ' is-unread' : ''}" data-key="c:${esc(c.id)}" ${act('openchat', { id: c.id })}>${lead}<span class="k-row-main"><b>${esc(t)}</b><small>${c.lastText ? esc(who + C.clip(c.lastText, 60)) : 'No messages yet'}</small></span>
-    <span class="k4-meta"><span class="k4-time">${esc(A().timeLabel(c.lastAt))}</span>${muted ? `<span class="k4-muted" aria-label="Muted">${icon('volume', 14)}</span>` : unread ? '<span class="k4-unread" role="img" aria-label="Unread"></span>' : ''}</span></button>`;
+  const lead = c.type === 'group' ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t[0] || 'G').toUpperCase())}</span>` : face(otherOf(c), 52, t);
+  return `<button type="button" class="kx-chat${unread ? ' is-unread' : ''} kf-press" data-key="c:${esc(c.id)}" ${act('openchat', { id: c.id })}>${unread ? '<i class="kx-unread" aria-hidden="true"></i>' : ''}${lead}<span class="kx-chat-t"><b>${esc(t)}${unread ? '<span class="sr">, unread</span>' : ''}</b><small>${c.lastText ? esc(who + C.clip(c.lastText, unread ? 120 : 60)) : 'No messages yet'}</small></span>
+    <span class="kx-chat-m"><time>${esc(A().timeLabel(c.lastAt))}</time>${muted ? `<span class="k4-muted" role="img" aria-label="Muted">${icon('volume', 14)}</span>` : ''}</span></button>`;
 }
 function inviteStrip() {
   const now = Date.now(), list = st.ginv.filter(g => C.ginvState(g, now, blocked()) === 'live');
   if (!list.length) return '';
   return `<section aria-label="Group invites"><h2 class="k-group-title">Group invites</h2><div class="k-list">${list.map(g => `<div class="k-row k-row--static k4-req"><span class="av grp k4-gtile" style="background:${colorFor(g.chat)}">${esc((g.gname || 'G')[0].toUpperCase())}</span><span class="k-row-main"><button type="button" class="k-linkbtn k4-name" ${act('ginvopen', { id: g.chat })}>${esc(g.gname)}</button><small>${esc(first(g.byName))} invited you</small></span><span class="k4-reqbtns">${small('Accept', 'ginvaccept', { d: { id: g.chat }, dis: !online() })}${small('Decline', 'ginvdecline', { d: { id: g.chat }, dis: !online() })}</span></div>`).join('')}</div></section>`;
 }
-export function chatsBody() {
-  const filters = [['all', 'All'], ['friends', 'Friends'], ['groups', 'Groups'], ['clubs', 'Communities']];
+export function chatsBody(topRow) {
+  const filters = [['all', 'All'], ['friends', 'Friends'], ['groups', 'Groups'], ['clubs', 'Clubs']], finding = !!(st.cfind || st.cq);
   let list = C.searchChats(C.chatsFor(st.cf, SO().chats, blocked()), st.cq, titleOf);
   // v4.2.4: lasting clubs have a chat too. They show under All and Clubs, next to the chats of events you are going to.
   const kc = (st.cf === 'all' || st.cf === 'clubs') && REG.clubChats ? REG.clubChats().filter(c => !st.cq || String(c.name).toLowerCase().includes(String(st.cq).toLowerCase())) : [];
-  const kcRows = kc.length ? `<h2 class="k-group-title">Community chats</h2><div class="k-list">${kc.map(c => `<button type="button" class="k-row is-link" ${act('kcchatopen', { id: c.id })}>${icon('users', 24)}<span class="k-row-main"><b>${esc(c.name)}</b><small>${c.n} ${c.n === 1 ? 'member' : 'members'} · club chat</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`).join('')}</div>` : '';
+  const kcRows = kc.length ? `<h2 class="k-group-title">Community chats</h2><div class="k-list">${kc.map(c => `<button type="button" class="kx-chat kf-press" ${act('kcchatopen', { id: c.id })}><span class="kx-disc" aria-hidden="true">${icon('users', 24)}</span><span class="kx-chat-t"><b>${esc(c.name)}</b><small>${c.n} ${c.n === 1 ? 'member' : 'members'}</small></span></button>`).join('')}</div>` : '';
   const clubs = st.cf === 'clubs' ? (A().myClubs ? A().myClubs() : []) : [];
-  const evRows = clubs.length ? `<h2 class="k-group-title">Event chats</h2><div class="k-list">${clubs.map(h => `<button type="button" class="k-row is-link" ${act('openclub', { id: h.id })}>${icon('map-pin', 24)}<span class="k-row-main"><b>${esc(h.title)}</b><small>${esc(A().planTime(h.when))} · ${(h.going || []).length} going</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`).join('')}</div>` : '';
+  const evRows = clubs.length ? `<h2 class="k-group-title">Event chats</h2><div class="k-list">${clubs.map(h => `<button type="button" class="kx-chat kf-press" ${act('openclub', { id: h.id })}><span class="kx-disc" aria-hidden="true">${icon('map-pin', 24)}</span><span class="kx-chat-t"><b>${esc(h.title)}</b><small>${esc(A().planTime(h.when))} · ${(h.going || []).length} going</small></span></button>`).join('')}</div>` : '';
   const rows = st.cf === 'clubs' ? (kcRows || evRows ? kcRows + evRows : empty('map-pin', 'No communities yet', 'Communities and events you join show up here, with their chat.'))
     : list.length || kcRows ? `${list.length ? `<div class="k-list">${list.map(chatRow).join('')}</div>` : ''}${kcRows}` : empty('chat', st.cq ? 'No chats match' : 'No chats yet', st.cq ? 'Try another name.' : 'Message a friend or start a group.', st.cq ? '' : `<div class="k4-stack">${btn('New message', 'newmsg', { icon: 'plus' })}</div>`);
-  return `<div class="kf-searchfield">${icon('search', 18)}<label class="k-sr" for="kcsearch2">Search chats</label><input class="k-input" id="kcsearch2" type="search" data-kcin="cq" value="${esc(st.cq)}" placeholder="Search" autocomplete="off"></div>
-    <div class="k-chips kch-chips" role="group" aria-label="Filter chats">${filters.map(f => chip(f[1], 'cfilter', st.cf === f[0], { v: f[0] })).join('')}</div>${inviteStrip()}${rows}`;
+  const field = finding ? `<div class="kf-searchfield kx-chatfind">${icon('search', 18)}<label class="k-sr" for="kcsearch2">Search chats</label><input class="k-input" id="kcsearch2" type="search" data-kcin="cq" value="${esc(st.cq)}" placeholder="Search chats" autocomplete="off"></div>` : '';
+  return `<div class="kx-filterbar">${subTabsHTML({ options: filters, selected: st.cf, label: 'Filter chats', act: v => act('cfilter', { v }) })}<button type="button" class="kf-iconbtn kf-press" ${act('cfind')} aria-expanded="${finding}" aria-label="${finding ? 'Close search' : 'Search chats'}">${icon(finding ? 'close' : 'search', 22)}</button></div>${field}${topRow && st.cf === 'all' && !st.cq ? topRow : ''}${inviteStrip()}${rows}`;
 }
 export function groupsBody() {
   const gs = SO().chats.filter(c => c.type === 'group');
   return `${inviteStrip()}<div class="k4-actions">${small('New group', 'newgroup', { icon: 'plus' })}</div>${gs.length ? `<div class="k-list">${gs.map(chatRow).join('')}</div>` : empty('users', 'No groups yet', 'Start a group with friends for a run club, a challenge or just banter. They join when they accept.', `<div class="k4-stack">${btn('New group', 'newgroup', { icon: 'plus' })}</div>`)}`;
 }
+REG.clicks.cfind = () => { const on = !!(st.cfind || st.cq); st.cfind = !on; st.cq = ''; A().render(); if (!on) { const el = document.getElementById('kcsearch2'); if (el) el.focus(); } };
 REG.clicks.cfilter = b => { st.cf = b.dataset.v; A().render(); };
 REG.clicks.openclub = b => { closeAll(); A().openClub(b.dataset.id); };
 REG.clicks.openchat = b => openChat(b.dataset.id);

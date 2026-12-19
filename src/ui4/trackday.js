@@ -15,45 +15,47 @@ export function weekDotsHTML(days) {
   }).join('')}</div>`;
 }
 
-// Ring headline from how many goals are done.
-export function ringWords(done, total) {
-  if (!total) return 'Set your goals';
-  if (done >= total) return 'All done';
-  if (done === total - 1) return 'Nearly there';
-  if (done > 0) return 'Good start';
-  return 'Let’s get going';
+// v5.9.0 (owner: no boxes). One ring split into an arc per goal, each filling with its own progress; beside it what comes next.
+// Two short lines: the goal to do next and how far it is.
+export function heroWords(goals, tip) {
+  const open = goals.filter(g => !g.done);
+  if (!goals.length) return ['Set your goals', 'Tap Edit to choose them.'];
+  if (!open.length) return ['All done', tip || 'Every goal is done. Rest well.'];
+  if (tip && open.length === goals.length) return ['Let’s get going', tip];
+  return [open[0].label + ' is next', open[0].left || open[0].value];
+}
+export function goalsRingHTML(goals, tip) {
+  const n = goals.length || 1, done = goals.filter(g => g.done).length, r = 50, gap = 10, arcLen = 360 / n - gap;
+  const pt = d => { const a = (d - 90) * Math.PI / 180; return (52 + r * Math.cos(a)).toFixed(2) + ' ' + (52 + r * Math.sin(a)).toFixed(2); };
+  const arc = (i, p, c) => { const a = i * 360 / n + gap / 2, s = arcLen * p; return `<path class="${c}" d="M${pt(a)}A${r} ${r} 0 ${s > 180 ? 1 : 0} 1 ${pt(a + s)}"/>`; };
+  const words = heroWords(goals, tip);
+  return `<section class="kx-hero" aria-label="Goals today: ${done} of ${goals.length} done">
+    <span class="kx-dayring" aria-hidden="true"><svg width="104" height="104" viewBox="0 0 104 104">${goals.map((g, i) => { const p = g.done ? 1 : Math.max(0, Math.min(1, g.pct || 0)); return arc(i, 1, 'is-rest') + (p > 0.02 ? arc(i, p, 'is-fill') : ''); }).join('')}</svg><b>${done}/${goals.length}</b></span>
+    <span class="kx-hero-text"><b>${esc(words[0])}</b><span>${esc(words[1])}</span></span></section>`;
 }
 
-// done/total goals as a ring card. tip: one short sentence under the headline.
-export function goalsRingHTML(done, total, tip) {
-  const p = total ? Math.max(0, Math.min(1, done / total)) : 0, r = 40, c = 2 * Math.PI * r;
-  return `<section class="kf-ringcard" aria-label="Goals today: ${done} of ${total} done">
-    <span class="kf-ring" aria-hidden="true"><svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--kf-line)" stroke-width="6"/><circle class="kf-ring-fill" cx="48" cy="48" r="${r}" fill="none" stroke="var(--kf-sage)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p)).toFixed(1)}" transform="rotate(-90 48 48)" style="--kf-ring-c:${c.toFixed(1)}"/></svg><b>${done}/${total}</b></span>
-    <span class="kf-ringcard-text"><span class="kf-ringcard-title">${esc(ringWords(done, total))}</span>${tip ? `<span class="kf-ringcard-tip">${esc(tip)}</span>` : ''}</span></section>`;
-}
-
-// goals: [{icon, label, value, done, pct (0..1, shown as a bar while not done), act (attribute string), addLabel}]
+// goals: [{icon, label, sub, value, done, pct (0..1), act (attribute string), addLabel}]. The + sits in a thin ring that fills.
+const C40 = 2 * Math.PI * 18;
 export function goalRowsHTML(goals, editAct) {
   const row = g => {
-    const end = g.done
-      ? `<span class="kf-goal-check" aria-hidden="true">${icon('check', 16)}</span>`
-      : `<span class="kf-goal-add" aria-hidden="true">${icon('plus', 16)}</span>`;
-    const bar = !g.done && g.pct != null ? `<span class="kf-goal-bar" aria-hidden="true"><span style="width:${Math.round(Math.max(0, Math.min(1, g.pct)) * 100)}%"></span></span>` : '';
-    return `<button type="button" class="kf-goal kf-press" ${g.act || ''} aria-label="${esc(g.label)}: ${esc(g.value)}${g.done ? ', done' : '. ' + esc(g.addLabel || 'Log it')}"><span class="kf-goal-ic" aria-hidden="true">${icon(g.icon, 20)}</span><span class="kf-goal-main"><span class="kf-goal-label">${esc(g.label)}</span>${bar}</span><span class="kf-goal-val">${esc(g.value)}</span>${end}</button>`;
+    const p = Math.max(0, Math.min(1, g.pct || 0));
+    const end = g.done ? `<span class="kx-goal-end is-done" aria-hidden="true">${icon('check', 18)}</span>`
+      : `<span class="kx-goal-end" aria-hidden="true"><svg class="kx-goal-ring" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/>${p > 0.01 ? `<circle class="is-fill" cx="20" cy="20" r="18" stroke-dasharray="${(C40 * p).toFixed(1)} ${C40.toFixed(1)}" transform="rotate(-90 20 20)"/>` : ''}</svg>${icon('plus', 18)}</span>`;
+    return `<button type="button" class="kx-goal kf-press" ${g.act || ''} aria-label="${esc(g.label)}${g.sub ? ', ' + esc(g.sub.toLowerCase()) : ''}: ${esc(g.value)}${g.done ? ', done' : '. ' + esc(g.addLabel || 'Log it')}"><span class="kx-goal-ic" aria-hidden="true">${icon(g.icon, 24)}</span><span class="kx-goal-l"><b>${esc(g.label)}</b>${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</span><span class="kx-goal-v">${esc(g.value)}</span>${end}</button>`;
   };
-  return `<div class="kf-section kf-section--title"><h2 class="t-title3">Goals</h2>${editAct ? `<button type="button" class="kf-link" ${editAct}>Edit</button>` : ''}</div><div class="kf-goals">${(goals || []).map(row).join('')}</div>`;
+  return `<section class="kx-sec" aria-label="Goals"><div class="kx-sechead"><h2>Goals</h2>${editAct ? `<button type="button" class="kx-text" ${editAct}>Edit<span class="sr"> goals</span></button>` : ''}</div><div class="kx-goals">${(goals || []).map(row).join('')}</div></section>`;
 }
 
 // next: {title, sub, act} or null
 export function upNextHTML(next) {
   if (!next) return '';
-  return `<div class="kf-section kf-section--title"><h2 class="t-title3">Up next</h2></div><button type="button" class="kf-goal kf-upnext kf-press" ${next.act || ''}><span class="kf-goal-ic" aria-hidden="true">${icon('calendar', 20)}</span><span class="kf-goal-main"><span class="kf-goal-label">${esc(next.title)}</span>${next.sub ? `<span class="kf-goal-sub">${esc(next.sub)}</span>` : ''}</span><span class="kf-row-chev" aria-hidden="true">${icon('chevron', 18)}</span></button>`;
+  return `<section class="kx-sec" aria-label="Up next"><div class="kx-sechead"><h2>Up next</h2></div><button type="button" class="kx-goal is-event kf-press" ${next.act || ''}><span class="kx-goal-ic" aria-hidden="true">${icon('calendar', 24)}</span><span class="kx-goal-l"><b>${esc(next.title)}</b>${next.sub ? `<small>${esc(next.sub)}</small>` : ''}</span><span class="kx-chev" aria-hidden="true">${icon('chevron', 18)}</span></button></section>`;
 }
 
-// The whole Today body under the header and segment.
+// The whole Today body under the header and tabs.
 export function trackTodayHTML(o) {
-  const goals = o.goals || [], done = goals.filter(g => g.done).length;
-  return `${weekDotsHTML(o.week)}${goalsRingHTML(done, goals.length, o.tip)}${goalRowsHTML(goals, o.editAct)}${upNextHTML(o.next)}`;
+  const goals = o.goals || [];
+  return `<div class="kx-today">${goalsRingHTML(goals, o.tip)}${weekDotsHTML(o.week)}${goalRowsHTML(goals, o.editAct)}${upNextHTML(o.next)}</div>`;
 }
 
 // Monday-first days of the week that holds `todayKey`. activeOn(key) says if anything was logged that day.

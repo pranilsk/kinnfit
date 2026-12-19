@@ -190,24 +190,24 @@ function visibleFeed(){
     &&!(e.hide===true&&e.uid!==me)&&!flagged().has(`public/${e.uid}/events/${e.id}`)); // v4.5.0: hidden after 3 reports, or reported by me
 }
 function weekKey(){ const d=new Date(); const t=new Date(d.getFullYear(),d.getMonth(),d.getDate()); t.setDate(t.getDate()-((t.getDay()+6)%7)); return dayKey(t); }
-function recapData(){
+function recapData(own){
   const s=S(), days=[]; for(let i=0;i<7;i++) days.push(addDays(today(),-i));
   let logged=0,mins=0,sets=0,kcal=0,kd=0;
   days.forEach(k=>{
     const food=(s.food||{})[k]||[], ses=(s.sessions||[]).filter(x=>x.date===k), acts=(s.acts||[]).filter(a=>a.date===k);
-    if(food.length||ses.some(x=>x.sets&&x.sets.length)||acts.length) logged++;
-    ses.forEach(x=>{sets+=(x.sets||[]).length;}); acts.forEach(a=>{mins+=a.min||0;});
+    if(A.activeOn(k)) logged++;
+    ses.forEach(x=>{const n=(x.sets||[]).length; sets+=n; mins+=n*3;}); acts.forEach(a=>{mins+=a.min||0;});
     if(food.length){kcal+=A.dayTotals(k).kcal;kd++;}
   });
   let wc=null; const ws=days.map(k=>[k,(s.weights||{})[k]]).filter(x=>x[1]!=null).reverse();
   if(ws.length>=2) wc=r1(ws[ws.length-1][1]-ws[0][1]);
-  return F.buildRecap({days:logged,mins,sets,kcalAvg:kd?Math.round(kcal/kd):0,includeWeight:s.recapWeight===true,weightChange:wc,streak:A.activity().streak});
+  return F.buildRecap({days:logged,mins,sets,kcalAvg:kd?Math.round(kcal/kd):0,includeWeight:own===true||s.recapWeight===true,weightChange:wc,streak:A.activity().streak});
 }
 export function homeHTML(){
   const u=U(), s=S(), so=SO(), k=K();
   if(!so.feedLoaded){
     if(!online()){ so.feed=readCache(); so.feedLoaded=true; }
-    else { loadFeed(false); return F.skeletonHome(); } // v4.5.0: a redraw while loading must not queue another full load
+    else { loadFeed(false); return F.skeletonHome(F.homeHeaderHTML({bare:true,icons:A.headerIcons()})); } // v4.5.0: a redraw while loading must not queue another full load
   }
   const d=new Date(), g=storyGroups();
   const friends=A.friendRows(), items=friends.filter(x=>g[x.id]).sort((a,b)=>hasUnseen(g[b.id])-hasUnseen(g[a.id]));
@@ -236,12 +236,11 @@ export function homeHTML(){
       body+=all.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
     }
   }
-  let recap=''; const dow=d.getDay();
-  if((dow===0||dow===6||dow===1)&&!A.ls.get('kinn-recap-'+weekKey())){ const r=recapData(); recap=F.recapCardHTML(r,{canShare:!!navigator.share,weightOn:s.recapWeight===true,hasWeight:r.weightChange!=null||Object.keys(s.weights||{}).length>1}); }
+  const recap=F.weekLineHTML(recapData(),Array.from({length:7},(_,i)=>A.activeOn(addDays(today(),i-6)))); // v5.9.0: always there, one line; nothing logged = nothing shown
   const updated=Number(A.ls.get('kinn-feedat-'+u.uid))||0;
   const off=!online()?A.offlineBanner()+F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
   // v4.2 (owner): no greeting or title on Kin; just the bell and your profile, top right.
-  return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off}
+  return `<div class="k-home kx-kin">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off}
     ${bar}
     ${seg}${cards}${recap}${body}${A.extraBanners()}</div>`;
 }
@@ -744,6 +743,7 @@ export function sheetHTML(s){
     case 'k2post': return detailHTML(s);
     case 'cmts': if(!s.uid) return ''; return detailHTML(s,true);
     case 'k2menu': return menuHTML(s);
+    case 'k2week': { const r=recapData(true); /* v5.9.0: your own sheet knows the weight change; it is shared only when the switch is on */ return F.weekShareHTML(r,{canShare:!!navigator.share,weightOn:s.weight===true,hasWeight:r.weightChange!=null}); }
     case 'k2aud': return F.changeAudienceHTML(s.aud,{closeCount:closeCount(),friendCount:SO().friends.length});
     case 'k2cap': return F.editCaptionHTML(s);
     case 'reactors': return reactorsSheetHTML(s);
@@ -780,9 +780,9 @@ export async function click(name,b,e){
     case 'compose': A.openPostCam?A.openPostCam('post'):A.openCompose(); return; // v5.0.2: Post opens the camera
     case 'storycam': A.openStoryCam(); return;
     case 'shareme': A.shareMyLink(); return;
-    case 'recapclose': A.ls.set('kinn-recap-'+weekKey(),'1'); A.render(); return;
-    case 'recapweight': { const s=S(); s.recapWeight=s.recapWeight!==true; A.saveUser({recapWeight:s.recapWeight}); A.render(); return; }
-    case 'recapshare': { const r=recapData(); const t='My week on KinnFit: '+r.days+' of 7 days logged, '+fmt(r.mins)+' active minutes.'; try{await navigator.share({text:t});}catch(er){} return; }
+    case 'recapopen': view().sheet={type:'k2week',weight:false}; A.renderLayer(); return;
+    case 'recapweight': if(sh&&sh.type==='k2week'){ sh.weight=!sh.weight; A.renderLayer(); } return;
+    case 'recapshare': { const t=F.weekShareText(recapData(true),!!(sh&&sh.type==='k2week'&&sh.weight)); if(navigator.share){ try{await navigator.share({text:t});}catch(er){ return; } } else { try{await navigator.clipboard.writeText(t); A.toast('Copied. Paste it anywhere.');}catch(er){ A.toast(t); } } view().sheet=null; A.renderLayer(); return; }
     // menu actions
     case 'editcap': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2cap',uid:d.uid,id:d.id,text:String(ev.text||'').slice(0,120),err:''}; A.renderLayer(); return; }
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }

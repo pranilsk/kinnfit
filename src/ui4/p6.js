@@ -5,6 +5,7 @@ import {esc, today, addDays, short, fmt, r1} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
 import * as G from './progress.js';
 import * as K2 from './kf.js';
+import {subTabsHTML} from './shell.js';
 import * as RP from './report.js';
 import * as CH from './challenges.js';
 import * as AL from './alerts.js';
@@ -94,24 +95,29 @@ REG.clicks.remgo = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().openQui
 
 // ---------------- Progress (F6-02) ----------------
 const chartIcon = {weight: 'scale', kcal: 'food', protein: 'food', workouts: 'dumbbell', runs: 'run'};
+// v5.9.0: one line from edge to edge in sage, ending in an open ring; workouts and runs are bars. The labels are text, not drawn.
+function smooth(pts) { let d = 'M' + pts[0].map(n => n.toFixed(1)).join(' '); for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], m = ((a[0] + b[0]) / 2).toFixed(1); d += `C${m} ${a[1].toFixed(1)} ${m} ${b[1].toFixed(1)} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`; } return d; }
 function chartSVG(metric, s) {
   const pts = s.pts, real = G.real(pts); if (!real.length) return '';
-  const W = 320, H = 156, L = 40, R = 8, T = 12, B = 24, bars = metric === 'workouts' || metric === 'runs';
+  const W = 390, H = 180, T = 24, B = 24, bars = metric === 'workouts' || metric === 'runs', L = bars ? 20 : 0, R = 20;
   const vals = real.map(p => p.v).concat(s.avg ? G.real(s.avg).map(p => p.v) : []);
-  let lo = bars ? 0 : Math.min(...vals), hi = Math.max(...vals); if (hi === lo) { hi = lo + 1; } if (!bars) { const pad = (hi - lo) * 0.1; lo -= pad; hi += pad; }
-  const x = i => L + (pts.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (pts.length - 1)), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  const fmtY = v => metric === 'kcal' || metric === 'protein' ? fmt(v) : String(Math.round(v * 10) / 10);
-  let inner = `<line x1="${L}" x2="${W - R}" y1="${y(hi)}" y2="${y(hi)}" class="k6-grid"/><line x1="${L}" x2="${W - R}" y1="${y(lo)}" y2="${y(lo)}" class="k6-grid"/>
-    <text x="${L - 4}" y="${y(hi) + 4}" text-anchor="end" class="k6-axis">${fmtY(hi)}</text><text x="${L - 4}" y="${y(lo) + 4}" text-anchor="end" class="k6-axis">${fmtY(lo)}</text>
-    <text x="${L}" y="${H - 6}" class="k6-axis">${esc(short(pts[0].k))}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="k6-axis">Today</text>`;
-  if (bars) { const bw = Math.max(2, (W - L - R) / pts.length * 0.62); inner += pts.map((p, i) => p.v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(p.v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(lo) - y(p.v)).toFixed(1)}" rx="2" class="k6-bar"/>` : '').join(''); }
+  let lo = bars ? 0 : Math.min(...vals), hi = Math.max(...vals);
+  if (hi === lo) hi = lo + 1;
+  if (metric === 'weight' && hi - lo < 2) { const m = (hi + lo) / 2; lo = m - 1; hi = m + 1; } // a quiet month should look quiet
+  const x = i => bars ? L + (i + 0.5) * (W - L - R) / pts.length : pts.length === 1 ? W / 2 : i * (W - R) / (pts.length - 1), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const unit = { weight: ' kg', protein: ' g', kcal: ' kcal', runs: ' km' }[metric] || '', fmtY = v => (metric === 'kcal' || metric === 'protein' ? fmt(v) : String(Math.round(v * 10) / 10)) + unit;
+  let inner = '';
+  if (bars) { const bw = Math.max(2, Math.min(14, (W - L - R) / pts.length * 0.56)); inner = `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" class="kx-base"/>` + pts.map((p, i) => p.v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(p.v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(lo) - y(p.v)).toFixed(1)}" rx="${Math.min(3, bw / 2).toFixed(1)}" class="kx-bar"/>` : '').join(''); }
   else {
     const line = s.avg || pts, seg = []; let cur = []; line.forEach((p, i) => { if (p.v == null) { if (cur.length) seg.push(cur); cur = []; } else cur.push([x(i), y(p.v)]); }); if (cur.length) seg.push(cur);
-    inner += seg.map(sg => sg.length > 1 ? `<polyline points="${sg.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" class="k6-line" fill="none"/>` : '').join('');
-    if (s.avg && !s.weekly) inner += pts.map((p, i) => p.v != null ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="2.6" class="k6-dot"/>` : '').join('');
-    else inner += real.length <= 40 ? pts.map((p, i) => p.v != null ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3" class="k6-pt"/>` : '').join('') : '';
+    const last = seg.length ? seg[seg.length - 1][seg[seg.length - 1].length - 1] : null, long = seg.filter(g => g.length > 1);
+    inner = '<defs><linearGradient id="kxfill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8FBF9F" stop-opacity=".2"/><stop offset="1" stop-color="#8FBF9F" stop-opacity="0"/></linearGradient></defs>'
+      + long.map(g => `<path d="${smooth(g)}L${g[g.length - 1][0].toFixed(1)} ${H}L${g[0][0].toFixed(1)} ${H}Z" fill="url(#kxfill)"/>`).join('')
+      + (real.length <= 40 ? pts.map((p, i) => p.v != null ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="2" class="kx-dot"/>` : '').join('') : '')
+      + long.map(g => `<path d="${smooth(g)}" class="kx-line"/>`).join('')
+      + (last ? `<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="6" class="kx-end"/>` : '');
   }
-  return `<svg class="k6-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.label)}" focusable="false">${inner}</svg>`;
+  return `<div class="kx-trend"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.label)}" focusable="false">${inner}</svg><span class="kx-ax is-top" aria-hidden="true">${fmtY(hi)}</span>${bars ? '' : `<span class="kx-ax is-low" aria-hidden="true">${fmtY(lo)}</span>`}</div><div class="kx-dates" aria-hidden="true"><span>${esc(short(pts[0].k))}</span><span>Today</span></div>`;
 }
 function progressChart() {
   const metric = ps.metric, n = ps.range, T = X.targetsOrNull();
@@ -119,24 +125,25 @@ function progressChart() {
   const s = X.series(metric, n), inRange = G.inRangeDays(s.pts, T), ex = {T, inRange, runs: s.runs};
   s.label = G.summarize(metric, s.pts, n, ex);
   const few = G.fewPoints(s.pts), cards = G.statCards(metric, s.pts, ex);
+  const nums = `<div class="kx-nums kx-nums--chart">${cards.map(c => `<div><b>${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('')}</div>`;
   let body;
   if (n === 365 && ps.yearLoading) body = '<div class="k-skel k-skel--block" aria-label="Loading older logs"></div>';
   else if (!G.real(s.pts).length) body = empty(chartIcon[metric], 'Nothing to show yet', {weight: 'Log your weight on a few days to see a trend.', kcal: 'Log your meals to see calories against your range.', protein: 'Log your meals to see your protein.', workouts: 'Log a workout or an activity to start this chart.', runs: 'Track or log a run to see it here.'}[metric]);
-  else if (few) body = `<div class="k6-cards">${cards.map(c => `<div class="k6-stat"><b class="num">${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('')}</div>`;
-  else body = chartSVG(metric, s) + `<div class="k6-cards">${cards.map(c => `<div class="k6-stat"><b class="num">${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('')}</div>`;
-  const rows = G.tableRows(metric, s.pts, s.weekly);
-  const table = ps.table && rows.length ? `<table class="k6-table"><caption class="k-help">${esc({weight: 'Weight', kcal: 'Calories', protein: 'Protein', workouts: 'Workouts', runs: 'Distance'}[metric])}${s.weekly ? ' by week' : ' by day'}</caption><thead><tr><th scope="col">${s.weekly ? 'Week' : 'Day'}</th><th scope="col">Value</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>` : '';
-  return `<p class="k6-summary" role="status">${esc(s.label)}</p>${n === 365 && !online() && !ps.yearDone ? banner('warn', 'wifi-off', 'Needs internet for the older logs. This shows what is saved on this phone.') : ''}${body}
-    ${rows.length && !few ? `<button type="button" class="k-linkbtn" ${act('pgtable')} aria-expanded="${ps.table}">${ps.table ? 'Hide table' : 'Show as table'}</button>` : ''}${table}`;
+  else body = few ? nums : chartSVG(metric, s);
+  const rows = G.tableRows(metric, s.pts, s.weekly), canTable = rows.length && !few;
+  const table = ps.table && canTable ? `${nums}<table class="k6-table kx-table"><caption class="sr">${esc({weight: 'Weight', kcal: 'Calories', protein: 'Protein', workouts: 'Workouts', runs: 'Distance'}[metric])}${s.weekly ? ' by week' : ' by day'}</caption><thead><tr><th scope="col">${s.weekly ? 'Week' : 'Day'}</th><th scope="col">Value</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>` : '';
+  const ranges = `<div class="kx-range">${subTabsHTML({ options: G.RANGES, selected: ps.range, label: 'Range', act: v => act('pgrange', { v }) })}${canTable ? `<button type="button" class="kx-text" ${act('pgtable')} aria-expanded="${ps.table}">${ps.table ? 'Hide table' : 'Table'}</button>` : ''}</div>`;
+  return `<p class="kx-say" role="status">${esc(s.label)}</p>${n === 365 && !online() && !ps.yearDone ? banner('warn', 'wifi-off', 'Needs internet for the older logs. This shows what is saved on this phone.') : ''}${body}${ranges}${table}`;
 }
-// v5.0 Monochrome (Figma 8.2): one compact card. The rules of passes are one tap away, under "How streaks work".
+// v5.9.0: three plain numbers. The rules of passes are one tap away, under "How streaks work".
+const FLAME = '<svg viewBox="5 5 14 16.5" width="13" height="15" aria-hidden="true"><path d="M12 21C8.1 21 5.5 18.4 5.5 14.8C5.5 11.2 8.5 9.2 9.5 5.5C12.2 7.1 12.9 9.8 12.5 11.5C13.5 11.1 14.3 10 14.5 8.7C16.2 10.3 18.5 12.3 18.5 14.8C18.5 18.4 15.9 21 12 21Z"/></svg>';
 function streakCard() {
   const info = X.passInfo(), ready = !!S().olderDone;
   const lastUsed = info.lastUsed && ready ? ` A pass kept your streak on ${esc(short(info.lastUsed))}.` : '';
-  const best = Math.max(info.best || 0, info.streak), sub = `Best ${best} · ${info.passes} rest-day ${info.passes === 1 ? 'pass' : 'passes'} left`;
-  return `<section class="kf-streakc" aria-label="Streak and streak passes"><div class="kf-streakc-row"><span class="kf-well kf-well--l" aria-hidden="true">${icon('fire', 22)}</span><span class="kcr-pt"><b><span class="num">${info.streak}</span>-day streak</b><small>${esc(sub)}</small></span></div>
+  const num = (v, l, ic) => `<div><b>${ic || ''}${v}</b><span>${l}</span></div>`;
+  return `<section class="kx-streak" aria-label="Streak and rest passes"><div class="kx-nums">${num(info.streak, 'day streak', info.streak ? FLAME : '')}${num(Math.max(info.best || 0, info.streak), 'best')}${num(info.passes, 'rest ' + (info.passes === 1 ? 'pass' : 'passes'))}</div>
     ${info.atRisk && info.streak ? banner('warn', 'alert', 'Log something today to keep your streak. You have no pass left.') : ''}
-    <details class="kf-streakc-more"><summary>How streaks work</summary><p class="k-help">A day counts when you log food, weight, a workout or an activity. Earn a streak pass for every 7 days in a row (you can hold 2). One is used on its own when you miss a day.${info.nextIn != null && info.streak ? ' Next pass in ' + info.nextIn + (info.nextIn === 1 ? ' day.' : ' days.') : ''}${lastUsed}</p></details></section>`;
+    <details class="kx-how"><summary>How streaks work</summary><p class="k-help">A day counts when you log food, weight, a workout or an activity. Earn a rest pass for every 7 days in a row (you can hold 2). One is used on its own when you miss a day.${info.nextIn != null && info.streak ? ' Next pass in ' + info.nextIn + (info.nextIn === 1 ? ' day.' : ' days.') : ''}${lastUsed}</p></details></section>`;
 }
 // ---------------- monthly report (v2 E3, spec 67): a PDF made on this phone ----------------
 function reportSummary(ym) {
@@ -148,35 +155,37 @@ function reportCard() {
   const t = today(), ym = ps.repMonth || RP.prevMonth(t), s = reportSummary(ym), keys = RP.monthKeys(ym);
   const cur = ym === RP.thisMonth(t), range = `1–${cur ? +t.slice(8) : keys.length} ${RP.monthTitle(ym).slice(0, 3)}`;
   const lines = [`Logged on ${s.logged} of ${cur ? 'the days so far' : s.days + ' days'}`, s.wChange != null ? `Weight ${s.wChange > 0 ? '+' : ''}${s.wChange} kg` : s.wStart != null ? `One weigh-in: ${s.wStart} kg` : 'No weight logged', `${s.workouts} workouts and activities${s.runs ? ' · ' + s.runKm + ' km run' : ''}`];
-  const seg = K2.kfChipRow(K2.kfChip({ label: RP.monthTitle(RP.prevMonth(t)), selected: !cur, act: act('repmonth', { v: RP.prevMonth(t) }) }) + K2.kfChip({ label: 'This month so far', selected: cur, act: act('repmonth', { v: RP.thisMonth(t) }) }), 'Report month');
-  return `<section class="kf-card kf-reportcard" aria-labelledby="k6rep"><p class="kf-card-eyebrow">Monthly report</p><h2 class="t-title3" id="k6rep">${esc(RP.monthTitle(ym))} · PDF</h2>${seg}<p class="t-footnote kf-muted">${esc(range)} · weight, calories, protein, workouts, runs</p><ul class="kf-replines">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${btn('Download PDF', 'repdl', { icon: 'download', d: { v: ym } })}<p class="kf-lockline">${icon('lock', 16)}<span>Only you can see this. Your crew never sees weight or food.</span></p></section>`;
+  const seg = subTabsHTML({ options: [['p', RP.monthTitle(RP.prevMonth(t))], ['c', 'This month so far']], selected: cur ? 'c' : 'p', label: 'Report month', act: v => act('repmonth', { v: v === 'c' ? RP.thisMonth(t) : RP.prevMonth(t) }) });
+  return `<div class="k4-body kx-report">${seg}<h2 class="kx-say">${esc(RP.monthTitle(ym))}</h2><p class="kx-note">${esc(range)} · weight, calories, protein, workouts, runs</p><ul class="kx-replines">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${btn('Download PDF', 'repdl', { icon: 'download', d: { v: ym } })}<p class="kf-lockline">${icon('lock', 16)}<span>Only you can see this. Your crew never sees weight or food.</span></p></div>`;
 }
+REG.views.monthrep = () => page('Monthly report', reportCard());
+REG.clicks.repopen = () => push({ p: 'monthrep' });
 REG.clicks.repmonth = b => { ps.repMonth = b.dataset.v; redraw(); };
 REG.clicks.repdl = b => {
   const ym = b.dataset.v, s = reportSummary(ym), T = X.targetsOrNull();
   const doc = RP.pdf(RP.reportLines(ym, s, { T: T ? { kLo: Math.round(T.kLo), kHi: Math.round(T.kHi) } : null, made: short(today()) }));
   toast(download(RP.fileName(ym), doc, 'application/pdf') ? 'Report saved. Find it in your downloads.' : 'Couldn’t save the report.');
 };
-function prCard() {
+export function prCard() {
   const gym = G.gymPRs(S().sessions, id => { const e = A().exOf(id); return e ? e.name : ''; }), runs = G.runPRs(S().acts);
-  if (!gym.length && !runs.longest) return `<section class="kcr-sec" aria-label="Personal records"><div class="kcr-sechead"><h2>Personal records</h2></div><p class="k-help">Your best lifts and runs show up here once you log them.</p></section>`;
-  // v5.0 (Figma 8.2): trophy in a round well, the record on the left, value · when on the right.
-  const row = (ic, t, sub) => `<div class="kcr-row kf-prrow"><span class="kf-well" aria-hidden="true">${icon('trophy', 20)}</span><span class="kcr-pt"><b>${esc(t)}</b></span><span class="kf-prval">${esc(sub)}</span></div>`;
-  return `<section class="kcr-sec" aria-label="Personal records"><div class="kcr-sechead"><h2>Personal records</h2></div><div class="kcr-list">
-    ${gym.map(p => row('dumbbell', p.name, (p.bw ? p.r + ' reps' : r1(p.w) + ' kg × ' + p.r) + ' · ' + short(p.date))).join('')}
-    ${runs.longest ? row('run', 'Longest run', r1(runs.longest.m / 1000) + ' km · ' + short(runs.longest.date)) : ''}
-    ${runs.fastest ? row('timer', 'Fastest pace', G.paceText(runs.fastest.pace) + ' · ' + short(runs.fastest.date)) : ''}</div></section>`;
+  const head = '<div class="kx-sechead"><h2>Personal records</h2><button type="button" class="kx-text" data-act="k3" data-k3="log" data-q="gym">Add<span class="sr"> a workout</span></button></div>';
+  if (!gym.length && !runs.longest) return `<section class="kx-sec" aria-label="Personal records">${head}<p class="kx-note">Your best lifts and runs show up here once you log them.</p></section>`;
+  const row = (t, v, when) => `<div class="kx-row"><span class="kx-row-t"><b>${esc(t)}</b><small>${esc(when)}</small></span><b class="kx-row-v">${esc(v)}</b></div>`;
+  return `<section class="kx-sec" aria-label="Personal records">${head}
+    ${gym.map(p => row(p.name, p.bw ? p.r + ' reps' : r1(p.w) + ' kg × ' + p.r, short(p.date))).join('')}
+    ${runs.longest ? row('Longest run', r1(runs.longest.m / 1000) + ' km', short(runs.longest.date)) : ''}
+    ${runs.fastest ? row('Fastest pace', G.paceText(runs.fastest.pace), short(runs.fastest.date)) : ''}</section>`;
 }
-function challengeEntry() {
-  const now = Date.now(), act_ = CH.active(ps.chals, me(), now).length, inv = CH.invitesFor(ps.inv, me(), now).length;
-  return `<section class="kcr-sec" aria-label="Challenges"><div class="kcr-sechead"><h2>Challenges</h2><button type="button" class="kcr-seeall" ${act('chlist')}>See all</button></div><div class="kcr-list"><button type="button" class="kcr-row kf-press k6-chentry" ${act('chlist')}><span class="kf-well" aria-hidden="true">${icon('trophy', 20)}</span><span class="kcr-pt"><b>Challenges with friends</b><small>${act_ ? act_ + ' active' : 'None active'}${inv ? ' · ' + inv + (inv === 1 ? ' invite' : ' invites') : ''}</small></span>${inv ? `<span class="k-badge" aria-label="${inv} new">${inv}</span>` : ''}<span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button></div></section>`;
+// v5.9.0: rows at the end of Progress. more: [[title, right text, act attributes]]
+export function progressRowsHTML(more) {
+  const now = Date.now(), on = CH.active(ps.chals, me(), now).length, inv = CH.invitesFor(ps.inv, me(), now).length;
+  const row = ([t, r, a, isNew]) => `<button type="button" class="kx-row kx-link kf-press" ${a}><b>${esc(t)}</b><small${isNew ? ' class="is-new"' : ''}>${esc(r)}</small><span class="kx-chev" aria-hidden="true">${icon('chevron', 18)}</span></button>`;
+  return `<section class="kx-sec kx-links" aria-label="More">${[['Challenges', inv ? inv + (inv === 1 ? ' invite' : ' invites') : on ? on + ' active' : 'None active', act('chlist'), !!inv],
+    ['Monthly report', RP.monthTitle(RP.prevMonth(today())).split(' ')[0] + ' is ready', act('repopen')], ...(more || [])].map(row).join('')}</section>`;
 }
-export function progressHTML() {
-  const chips = G.RANGES.map(r => chip(r[1], 'pgrange', ps.range === r[0], {v: r[0]})).join(''), mchips = ['workouts', 'runs', 'weight', 'protein', 'kcal'].map(k => G.METRICS.find(m => m[0] === k)).filter(Boolean).map(m => chip(m[1], 'pgmetric', ps.metric === m[0], {v: m[0]})).join(''); // v5.0: Figma 8.2 order
-  // v5.0 Monochrome (Figma 8.2): streak, Trends (metric chips over one chart card), Personal records, Challenges. The range sits under the chart.
-  return `<div class="k4-body kf-trackprog">${streakCard()}
-    <section class="kcr-sec" aria-label="Trends"><div class="kcr-sechead"><h2>Trends</h2></div><div class="k-chips kch-chips" role="group" aria-label="What to chart">${mchips}</div>
-      <div class="kf-chartcard">${progressChart()}<div class="k-chips kf-rangechips" role="group" aria-label="Range">${chips}</div></div></section>${prCard()}${challengeEntry()}${reportCard()}</div>`;
+export function progressTopHTML() {
+  const order = ['workouts', 'runs', 'weight', 'protein', 'kcal'].map(k => G.METRICS.find(m => m[0] === k)).filter(Boolean);
+  return `${streakCard()}<section class="kx-trends" aria-label="Trends">${subTabsHTML({ options: order, selected: ps.metric, label: 'What to chart', cls: 'is-bleed', act: v => act('pgmetric', { v }) })}${progressChart()}</section>`;
 }
 REG.clicks.pgrange = b => { ps.range = +b.dataset.v; ps.table = false; if (ps.range === 365) X.loadYear(); redraw(); A().announce(b.textContent + ' range'); };
 REG.clicks.pgmetric = b => { ps.metric = b.dataset.v; ps.table = false; redraw(); };

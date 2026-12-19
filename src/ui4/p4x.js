@@ -62,6 +62,7 @@ export const top = () => st.stack[st.stack.length - 1] || null;
 export function draw() {
   const t = top();
   if (!t) { if (PG.isOpen()) PG.close(); return; }
+  if (t.p === 'repbase' && !st.sheet) { pop(); return; } // v5.9.0: a sheet closed with st.sheet = null left this empty page up, and the tab behind stopped taking taps
   const v = REG.views[t.p]; if (!v) return;
   const ta = document.getElementById('kcin'), keep = ta ? ta.value : null;
   if (ta && st.ch) st.ch.draft = keep;

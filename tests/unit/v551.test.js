@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs';
 const SRC = new URL('../../src/', import.meta.url);
 const read = f => readFileSync(new URL(f, SRC), 'utf8').replace(/\r\n/g, '\n');
 
-test('top left per tab: Chats on Kin only, Your clubs on Club, History on Track', async () => {
+test('top left per tab: Chats on Kin only, the map on Club (v5.9.0), History on Track', async () => {
   const app = read('app.js');
-  assert.ok(app.includes("const left=view.tab==='people'?P5.yourClubsBtnHTML():view.tab==='track'?KF.kfIconBtn({icon:'calendar',label:'History'") && app.includes(":view.tab==='home'?null:'';"));
+  assert.ok(app.includes("const left=view.tab==='people'?P5.clubMapBtnHTML():view.tab==='track'?KF.kfIconBtn({icon:'calendar',label:'History'") && app.includes(":view.tab==='home'?null:'';"));
   assert.ok(app.includes("return tabHead('Track','')+offlineBanner()"), 'History is not repeated on the right');
   const SH = await import('../../src/ui4/shell.js');
   assert.ok(SH.headerIconsHTML({ tab: 'home' }, 0, {}, 1).includes('kf-tabhead-chats'));
@@ -18,8 +18,8 @@ test('top left per tab: Chats on Kin only, Your clubs on Club, History on Track'
 
 test('Club: no header search icon, the box is always in the bar; Your clubs lists big picture cards', () => {
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), css = read('mono.css');
-  assert.ok(p5.includes("const head = A().clubHead('');") && p5.includes('${P8.searchBoxHTML()}${areaI}${filtI}${view}'));
-  assert.ok(p5.includes("export const yourClubsBtnHTML = () =>") && p5.includes("act('clseg', { v: cs.seg === 'mine' ? 'discover' : 'mine' })"));
+  assert.ok(p5.includes("const head = A().clubHead('');") && p5.includes('${P8.searchBoxHTML()}${near}'));
+  assert.ok(p5.includes("options: [['discover', 'Discover'], ['mine', 'Yours']]") && p5.includes("act: v => act('clseg', { v })"));
   assert.ok(!p5.includes('P8.ringsHTML(nMine)'), 'the Yours row left the page');
   assert.ok(p8.includes('<ul class="kc-mycards" role="list">') && p8.includes("CV.cardCoverHTML(c.cover, 'kf-ccard-art has-cover')") && p8.includes('Request sent'));
   assert.ok(css.includes('.kc-mycards .kf-ccard{width:100%}') && css.includes('.kc-mycards .kf-ccard-art{height:160px}'));

@@ -35,9 +35,9 @@ test('the map panel stops at the nearest height, or one stop on with a flick', (
   assert.equal(sheetStop(st, 200, 0, 'peek'), 'peek'); assert.equal(sheetStop(st, 400, 0, 'peek'), 'half'); assert.equal(sheetStop(st, 700, 0, 'half'), 'full');
   assert.equal(sheetStop(st, 200, 0.9, 'peek'), 'half'); assert.equal(sheetStop(st, 760, -0.9, 'full'), 'half'); assert.equal(sheetStop(st, 150, -0.9, 'peek'), 'peek');
 });
-test('Create: Share is its own wide row, the rest sit four to a row', () => {
-  const h = logSheetHTML({ online: true }); assert.equal((h.match(/kf-cgrid--wide/g) || []).length, 1);
-  assert.ok(read('mono.css').includes('.kf-cgrid--circ{grid-template-columns:repeat(4,minmax(0,1fr))'));
+test('Create: Post and Story are two wide buttons, the rest sit four to a row', () => {
+  const h = logSheetHTML({ online: true }); assert.equal((h.match(/class="kx-wide /g) || []).length, 2);
+  assert.ok(read('mono.css').includes('.kx-four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))'));
 });
 test('Your clubs has Clubs beside the four event lists; a failed load is not "No communities"', () => {
   const p5 = read('ui4/p5.js');
@@ -48,5 +48,5 @@ test('profile has Posts and Communities and no Share; Share lives in Settings; T
   const a = read('app.js');
   assert.ok(a.includes("ptab('posts','Posts')") && a.includes("ptab('clubs','Communities')") && !a.includes('data-act="shareuser"'));
   assert.ok(read('ui4/settings.js').includes('Share my profile'));
-  assert.ok(goalsRingHTML(2, 4, '').includes('var(--kf-sage)'));
+  assert.ok(goalsRingHTML([{ label: 'Water', done: true }], '').includes('class="is-fill"') && read('mono.css').includes('.kx-dayring .is-fill{stroke:var(--kf-sage)}'));
 });

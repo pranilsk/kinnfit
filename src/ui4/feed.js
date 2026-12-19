@@ -64,24 +64,30 @@ export function buildRecap(d){
   r.empty=!(r.days||r.mins||r.sets);
   return r;
 }
-export function recapCardHTML(r,o){
-  o=o||{};
+// v5.9.0: your last 7 days as one thin line of seven, a short sentence and Share. on: [bool x7], oldest first.
+export function weekLineHTML(r,on){
   if(!r||r.empty) return '';
-  const stat=(n,l)=>`<div class="k-stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`;
-  const wt=r.weightChange!=null?stat((r.weightChange>0?'+':'')+r.weightChange+' kg','Weight this week'):'';
-  return `<section class="k-card k-recap" aria-labelledby="k2rc"><div class="k-recap-head"><h2 id="k2rc">Your week</h2><button type="button" class="k-iconbtn" data-act="k2" data-k2="recapclose" aria-label="Hide weekly recap">${icon('close',20)}</button></div>
-    <div class="k-stats">${stat(r.days+' of 7','days logged')}${stat(fmt(r.mins)+' min','active time')}${r.sets?stat(fmt(r.sets),'sets lifted'):stat(fmt(r.kcalAvg),'avg kcal a day')}${wt}</div>
-    ${o.hasWeight?`<div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2rw">Include my weight change</span><small>Off by default. Only you see this card.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!o.weightOn}" aria-labelledby="k2rw" data-act="k2" data-k2="recapweight"><i></i></button></div>`:''}
-    <p class="k-help">Only you see this. Your weight is never included unless you turn it on.</p>
-    ${o.canShare?`<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="recapshare">${icon('share',18)}Share my week</button>`:''}</section>`;
+  const facts=[fmt(r.mins)+' min active',r.sets?fmt(r.sets)+' sets':''].filter(Boolean).join(' · ');
+  return `<section class="kx-week" aria-label="Your last 7 days"><div class="kx-wk7" aria-hidden="true">${(on||[]).map(x=>`<i${x?' class="is-on"':''}></i>`).join('')}</div>
+    <div class="kx-wkline"><p><b>${r.days} of 7 days</b> · ${esc(facts)}</p><button type="button" class="kx-text is-strong" data-act="k2" data-k2="recapopen" aria-haspopup="dialog">Share<span class="sr"> my week</span></button></div></section>`;
+}
+// The words that leave the phone. Weight goes in only when you switch it on in the share step, every time.
+export function weekShareText(r,withWeight){
+  return 'My week on KinnFit: '+r.days+' of 7 days logged, '+fmt(r.mins)+' active minutes'+(r.sets?', '+fmt(r.sets)+' gym sets':'')+(withWeight&&r.weightChange!=null?', weight '+(r.weightChange>0?'+':'')+r.weightChange+' kg':'')+'.';
+}
+export function weekShareHTML(r,o){
+  o=o||{};
+  return sheet('Share your week',`<p class="kx-quote">${esc(weekShareText(r,o.weightOn))}</p>
+    ${o.hasWeight?`<div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2rw">Include my weight change</span><small>Off unless you turn it on, each time.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!o.weightOn}" aria-labelledby="k2rw" data-act="k2" data-k2="recapweight"><i></i></button></div>`:''}
+    <button type="button" class="k-btn k-btn--primary" data-act="k2" data-k2="recapshare">${icon(o.canShare?'share':'copy',20)}${o.canShare?'Share':'Copy'}</button>
+    <p class="k-help">Nobody sees your week unless you share it.</p>`,'Cancel');
 }
 
 // ---------- Home ----------
 const skelStory=()=>`<span class="k-story-skel"><span class="k-skel" style="width:60px;height:60px;border-radius:50%"></span><span class="k-skel k-skel--line" style="width:44px"></span></span>`;
-export function skeletonHome(){
-  return `<div class="k-home" aria-busy="true" aria-label="Loading your feed"><div class="k-stories">${skelStory()+skelStory()+skelStory()+skelStory()}</div>
-    <span class="k-skel k-skel--block" style="height:150px"></span>
-    ${[0,1].map(()=>`<div class="k-card"><div style="display:flex;gap:12px;align-items:center"><span class="k-skel" style="width:44px;height:44px;border-radius:50%"></span><span style="flex:1;display:flex;flex-direction:column;gap:8px"><span class="k-skel k-skel--line" style="width:55%"></span><span class="k-skel k-skel--line" style="width:30%"></span></span></div><span class="k-skel k-skel--line"></span><span class="k-skel k-skel--line" style="width:80%"></span></div>`).join('')}</div>`;
+export function skeletonHome(headHTML){
+  return `<div class="k-home kx-kin" aria-busy="true" aria-label="Loading your feed">${headHTML||''}<div class="k-stories">${skelStory()+skelStory()+skelStory()+skelStory()}</div>
+        ${[0,1].map(()=>`<div class="k-card"><div style="display:flex;gap:12px;align-items:center"><span class="k-skel" style="width:44px;height:44px;border-radius:50%"></span><span style="flex:1;display:flex;flex-direction:column;gap:8px"><span class="k-skel k-skel--line" style="width:55%"></span><span class="k-skel k-skel--line" style="width:30%"></span></span></div><span class="k-skel k-skel--line"></span><span class="k-skel k-skel--line" style="width:80%"></span></div>`).join('')}</div>`;
 }
 export function homeHeaderHTML(o){
   // v4.2 (owner): Kin shows no greeting or title, just the bell and your profile at the top right. The heading stays for screen readers.
@@ -198,7 +204,7 @@ export function reactBar(ev,o){
 export function cheerBarHTML(ev,o){
   const rc=reactionCounts(ev), my=(ev.reactions||{})[o.myUid]||'', off=!o.online, nc=Math.max(0,ev.nc|0);
   const id=`data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"`;
-  return `<div class="kf-cheerbar"><button type="button" class="kf-cheer kf-press" data-act="k2" data-k2="react" ${id} data-e="${esc(my||'🔥')}" aria-pressed="${!!my}" aria-label="${my?'Cheered':'Cheer'}${rc.total?', '+rc.total:''}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}>${icon('cheer',18)}<span aria-hidden="true">${my?'Cheered':'Cheer'}${rc.total?' · '+rc.total:''}</span></button><button type="button" class="kf-cmtpill kf-press" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id} aria-label="${countLabel(nc,'comment','comments','Comment')}">${icon('comment',18)}${nc?`<span aria-hidden="true">${nc}</span>`:''}</button></div>`;
+  return `<div class="kf-cheerbar"><button type="button" class="kf-cheer kf-press" data-act="k2" data-k2="react" ${id} data-e="${esc(my||'🔥')}" aria-pressed="${!!my}" aria-label="${my?'Cheered':'Cheer'}${rc.total?', '+rc.total:''}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}>${icon('cheer',24)}${rc.total?`<span aria-hidden="true">${rc.total}</span>`:''}</button><button type="button" class="kf-cmtpill kf-press" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id} aria-label="${countLabel(nc,'comment','comments','Comment')}">${icon('comment',24)}${nc?`<span aria-hidden="true">${nc}</span>`:''}</button></div>`;
 }
 function cheerSummary(ev,o,mine){
   const rc=reactionCounts(ev), nc=Math.max(0,ev.nc|0), ids=Object.keys(ev.reactions||{}).filter(u=>(ev.reactions||{})[u]);

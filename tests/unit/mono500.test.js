@@ -36,18 +36,20 @@ test('Track · Today: week runs Monday to Sunday with today, logged, missed and 
 
 test('Track · Today: ring words and the goals ring count done goals', async () => {
   const T = await import('../../src/ui4/trackday.js');
-  assert.equal(T.ringWords(3, 4), 'Nearly there');
-  assert.equal(T.ringWords(4, 4), 'All done');
-  assert.equal(T.ringWords(0, 4), 'Let’s get going');
-  assert.equal(T.ringWords(1, 4), 'Good start');
+  // v5.9.0: the words beside the ring name the next goal and how far it is
+  const g = (label, done, left) => ({ label, done, left, value: '' });
+  assert.deepEqual(T.heroWords([g('Water', true), g('Protein', false, '28 g to go today')], ''), ['Protein is next', '28 g to go today']);
+  assert.equal(T.heroWords([g('Water', true)], '')[0], 'All done');
+  assert.deepEqual(T.heroWords([g('Water', false)], 'Nothing logged yet today.'), ['Let’s get going', 'Nothing logged yet today.']);
+  assert.equal(T.heroWords([], '')[0], 'Set your goals');
   const html = T.trackTodayHTML({ week: [], tip: 'Protein is the last one.', goals: [
     { icon: 'dumbbell', label: 'Workout', value: 'Push day · 48 min', done: true },
     { icon: 'run', label: 'Move', value: '160 / 150 min', done: true },
     { icon: 'water', label: 'Water', value: '8 / 8', done: true },
     { icon: 'food', label: 'Protein', value: '82 / 110 g', done: false, pct: 0.75, addLabel: 'Log food', act: 'data-act="k3" data-k3="log" data-q="food"' }] });
-  assert.ok(html.includes('<b>3/4</b>') && html.includes('Nearly there') && html.includes('Protein is the last one.'));
-  assert.equal((html.match(/kf-goal-check/g) || []).length, 3);
-  assert.ok(html.includes('style="width:75%"'), 'the open goal shows its progress');
+  assert.ok(html.includes('<b>3/4</b>') && html.includes('Protein is next') && html.includes('aria-label="Goals today: 3 of 4 done"'));
+  assert.equal((html.match(/kx-goal-end is-done/g) || []).length, 3);
+  assert.ok(html.includes('stroke-dasharray="84.8 113.1"'), 'the open goal shows its progress');
   assert.ok(html.includes('aria-label="Protein: 82 / 110 g. Log food"') && html.includes('data-q="food"'));
 });
 
@@ -64,7 +66,7 @@ test('Cheer: one pill, "Cheer · N" or "Cheered · N"; a second tap sends your c
   const ev = { uid: 'u1', id: 'e1', name: 'Asha', at: 1, nc: 3, text: 'first sub-29 5K', kind: 'win', win: { type: 'run', dist: 5.2, sec: 1721 }, reactions: { a: '🔥', b: '💪' } };
   const h = F.feedCardHTML(ev, o);
   assert.match(h, /class="kf-cheer kf-press" data-act="k2" data-k2="react" data-uid="u1" data-id="e1" data-e="🔥" aria-pressed="false" aria-label="Cheer, 2"/);
-  assert.ok(h.includes('>Cheer · 2<'));
+  assert.ok(h.includes('<span aria-hidden="true">2</span></button><button type="button" class="kf-cmtpill')); // v5.9.0: the icon and its count; the words are in the label
   assert.ok(h.includes('Cheered by Rohan, Dev Kumar'));
   assert.ok(h.includes('>5.2 km</b><small>Distance') && h.includes('>28:41</b><small>Time') && h.includes('/km</b><small>Pace'));
   assert.ok(h.indexOf('kf-cheerbar') < h.indexOf('kf-pcap'), 'caption follows the cheer bar');
@@ -134,9 +136,9 @@ test('Club · Crew (Figma 6.1): requests with Decline and Accept, the weekly nud
 
 test('Chats (Figma 9.1): pencil starts a message, search box, filter chips, rows with a blue unread mark', () => {
   const p4 = read('ui4/p4.js'), m = read('ui4/p4m.js');
-  assert.ok(p4.includes("A().tabHead('Chats', ''") && p4.includes('aria-label="New message"') && p4.includes("icon('edit', 24)"));
-  assert.ok(m.includes('placeholder="Search"') && m.includes('class="k-chips kch-chips"'));
-  assert.ok(m.includes('class="k4-unread" role="img" aria-label="Unread"'));
+  assert.ok(p4.includes("backHeadHTML({ title: 'Chats', backLabel: 'Back to Kin'") && p4.includes('aria-label="New message"') && p4.includes("icon('edit', 24)"));
+  assert.ok(m.includes('placeholder="Search chats"') && m.includes("label: 'Filter chats'") && m.includes("act('cfind')"));
+  assert.ok(m.includes('class="kx-unread" aria-hidden="true"') && m.includes('<span class="sr">, unread</span>'));
   assert.ok(!m.includes("small('Coming up', 'coming'"), 'the button row is gone from the list');
   assert.ok(m.includes("'Coming up', 'Plans and events you’re in', 'coming'"), 'Coming up stays reachable from New message');
 });
@@ -159,10 +161,10 @@ test('Profile (Figma 10.1): three numbers (v5.8.1: the streak is on the photo), 
 
 test('Track · Progress (Figma 8.2): compact streak card, Trends chips over a chart card, PR rows, Challenges with See all', () => {
   const p6 = read('ui4/p6.js');
-  assert.ok(p6.includes('-day streak</b>') && p6.includes("rest-day ${info.passes === 1 ? 'pass' : 'passes'} left"));
+  assert.ok(p6.includes("num(info.streak, 'day streak'") && p6.includes("'rest ' + (info.passes === 1 ? 'pass' : 'passes')"));
   assert.ok(p6.includes('<summary>How streaks work</summary>'), 'the pass rules stay one tap away');
-  assert.ok(p6.includes('class="kf-chartcard"') && p6.includes('aria-label="What to chart"') && p6.includes('aria-label="Range"'));
-  assert.ok(p6.includes('class="kcr-row kf-prrow"') && p6.includes("<h2>Challenges</h2><button type=\"button\" class=\"kcr-seeall\""));
+  assert.ok(p6.includes('class="kx-trend"') && p6.includes("label: 'What to chart'") && p6.includes("label: 'Range'"));
+  assert.ok(p6.includes('<h2>Personal records</h2>') && p6.includes("['Challenges',") && p6.includes("act('chlist')") && p6.includes("act('repopen')"));
   assert.ok(p6.includes('export function myLevel()') && read('app.js').includes('const level=P6.myLevel(),'), 'Profile shows the XP level');
 });
 
@@ -185,9 +187,9 @@ test('Settings (Figma 10.3): search box, You / People / App groups, version line
 
 test('Communities (Figma 6.3) and chat (Figma 9.2): area pill, Filters, map button, Yours tiles; dark bubbles and a + in the composer', () => {
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), m = read('ui4/p4m.js'), css = read('mono.css');
-  assert.ok(p5.includes("icon('map-pin', 18)") && p5.includes('<span>Filters</span>') && p5.includes("aria-label=\"${cs.mode === 'map' ? 'Show the list' : 'Show the map'}\""));
-  assert.ok(p5.includes("'This week near you'") && p5.includes('${P8.searchBoxHTML()}${areaI}') && p5.includes("kl-areabtn\" ${act('clarea')}")) // v5.0.2 (owner): the header search finds communities; the area pill picks the area;
-  assert.ok(p8.includes('<h2 id="kcmineh">Your clubs</h2>') && read('ui4/p5.js').includes('aria-label="Your clubs"'), 'v5.5.1 (owner): Yours moved to the Your clubs button, top left');
+  assert.ok(p5.includes("icon('map-pin', 18)") && p5.includes("act('clfilters')") && p5.includes("aria-label=\"${on ? 'Show the list' : 'Show the map'}\""));
+  assert.ok(p5.includes("'This week near you'") && p5.includes('${P8.searchBoxHTML()}${near}') && p5.includes("kx-nearbtn kf-press\" ${act('clarea')}")) // v5.0.2 (owner): the header search finds communities; the area pill picks the area;
+  assert.ok(p8.includes('<h2 id="kcmineh">Your clubs</h2>') && read('ui4/p5.js').includes("['mine', 'Yours']"), 'v5.9.0: Yours is a tab beside Discover');
   assert.ok(m.includes("aria-label=\"Send a photo\">${icon('plus', 24)}"));
   assert.match(css, /\.k4-bub,\.k4-bub\.mine\{[^}]*background:var\(--kf-surface-2\)!important/);
 });
@@ -221,7 +223,7 @@ test('Inbox (4.3) and comments (3.4) follow Figma', () => {
 
 test('Friend profile (4.4) follows Figma and keeps Cheer in the menu', () => {
   const p4 = read('ui4/p4.js'), p2 = read('ui4/p2.js');
-  assert.ok(p4.includes("page(p.username ? '@' + p.username : (p.name || 'Friend')") && p4.includes('class="kf-prof kf-fprof"'));
+  assert.ok(p4.includes("page(p.username ? '@' + p.username : (p.name || 'Friend')") && p4.includes('class="kf-prof kf-prof--row kf-fprof"'));
   assert.ok(p4.includes("pill('chat', 'Message', 'dm', 'kf-pill--soft')") && p4.includes("pill('check', 'In your crew', 'fmenu', 'kf-btn-text')"));
   assert.ok(p4.includes("navRow('heart', 'Send a cheer'"), 'Cheer moved into the friend menu, not removed');
   assert.ok(p2.includes('<h2 class="k-sr">${n} ${n===1?\'post\':\'posts\'}</h2>')) // v5.0.2 (owner): the count is for screen readers only;
@@ -378,8 +380,8 @@ test('v5.0.1: Active today says what a friend did; requests show mutual friends'
 test('v5.0.1: smaller Figma fixes', () => {
   const css = read('mono.css'), feed = read('ui4/feed.js'), p6 = read('ui4/p6.js'), p5 = read('ui4/p5.js'), p8c = read('ui4/p8c.js');
   assert.ok(feed.includes('<span class="k-story-name">Your day</span>'), 'your story is "Your day"');
-  assert.ok(p6.includes('<p class="kf-card-eyebrow">Monthly report</p>') && css.includes('.kf-replines li::marker{content:none}'));
-  assert.ok(p5.includes("String(c.label || 'Pick an area').split(',')[0]"), 'area chip shows the area only');
+  assert.ok(p6.includes("page('Monthly report', reportCard())") && css.includes('.kf-replines li::marker{content:none}'));
+  assert.ok(p5.includes("'Near ' + String(c.label).split(',')[0]"), 'area chip shows the area only');
   assert.ok(!p8c.includes('👏') && p8c.includes("icon('cheer', 18)"), 'community clap is an icon, not an emoji');
   assert.ok(css.includes('.kf-well{background:var(--kf-surface-3)!important}'));
 });

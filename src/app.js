@@ -36,7 +36,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.8.2';
+const VERSION = '5.9.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -782,7 +782,7 @@ function onSaving(n){const was=pendingWrites;pendingWrites=n;try{P3.onPending();
 // v2 reskin (C1): every tab root gets the tab header: eyebrow + Large Title, bell (Inbox) and avatar (Profile).
 function meInfo(){return {uid:U&&U.uid,name:myName(),photo:S.photo||null};}
 function headIcons(){ // v5.5.1 (owner): top left is Chats on Kin, Your clubs on Club, History (calendar) on Track
-  const left=view.tab==='people'?P5.yourClubsBtnHTML():view.tab==='track'?KF.kfIconBtn({icon:'calendar',label:'History',act:'data-act="youseg" data-seg="progress"',className:'kf-tabhead-chats'}):view.tab==='home'?null:'';
+  const left=view.tab==='people'?P5.clubMapBtnHTML():view.tab==='track'?KF.kfIconBtn({icon:'calendar',label:'History',act:'data-act="youseg" data-seg="progress"',className:'kf-tabhead-chats'}):view.tab==='home'?null:'';
   return K.headerIconsHTML(view,unreadNotifs(),meInfo(),unreadCount()+social.reqIn.length,left);}
 function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t==='track'?'track':t==='chats'?'chats':'profile';}
 // Tab header for the ui4 tab roots (Club, Chats). extra = icon buttons placed before the bell.
@@ -814,18 +814,27 @@ function todayModel(T,d,mins,needP){
   const k=today(), wat=S.water[k]||0, sess=S.sessions.filter(x=>x.date===k&&x.sets&&x.sets.length), acts=S.acts.filter(a=>a.date===k);
   const wmin=sess.reduce((n,x)=>n+x.sets.length*3,0)+acts.reduce((n,a)=>n+(+a.min||0),0);
   const wname=sess.length?(sess[0].name||'Workout'):acts.length?acts[0].kind:'';
+  const toGo=(n,u,w)=>fmt(n)+' '+u+' to go '+w, glasses=8-wat;
   const goals=[
-    {icon:'dumbbell',label:'Workout',value:wname?(wname==='Workout'?'':wname+' · ')+wmin+' min':'Not yet',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
-    {icon:'run',label:'Move',value:fmt(mins)+' / 150 min',done:mins>=150,pct:mins/150,act:'data-act="sheet" data-sheet="activity"',addLabel:'Log activity'},
-    {icon:'water',label:'Water',value:wat+' / 8',done:wat>=8,pct:wat/8,act:'data-act="k3" data-k3="log" data-q="water"',addLabel:'Log water'},
-    {icon:'food',label:'Protein',value:fmt(d.p)+' / '+T.p+' g',done:T.p>0&&d.p>=T.p,pct:T.p?d.p/T.p:0,act:'data-act="k3" data-k3="log" data-q="food"',addLabel:'Log food'}];
+    {icon:'dumbbell',label:'Workout',value:wname?(wname==='Workout'?'':wname+' · ')+wmin+' min':'Not yet',left:'Any workout or activity counts',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
+    {icon:'water',label:'Water',value:wat+' of 8',left:toGo(glasses,glasses===1?'glass':'glasses','today'),done:wat>=8,pct:wat/8,act:'data-act="k3" data-k3="log" data-q="water"',addLabel:'Log water'},
+    {icon:'food',label:'Protein',value:fmt(d.p)+' of '+T.p+' g',left:toGo(Math.max(1,Math.ceil(needP)),'g','today'),done:T.p>0&&d.p>=T.p,pct:T.p?d.p/T.p:0,act:'data-act="k3" data-k3="log" data-q="food"',addLabel:'Log food'},
+    {icon:'run',label:'Move',sub:'This week',value:fmt(mins)+' of 150 min',left:toGo(Math.max(1,Math.ceil(150-mins)),'min','this week'),done:mins>=150,pct:mins/150,act:'data-act="sheet" data-sheet="activity"',addLabel:'Log activity'}];
   const left=goals.filter(g=>!g.done);
-  const tip=!left.length?'Every goal is done. Rest well.':left.length===1&&left[0].label==='Protein'&&needP>0?`Protein is the last one. ${fmt(needP)} g more closes the day.`:d.kcal===0&&left.length===goals.length?'Nothing logged yet today. Start with what you ate last.':left.map(g=>g.label).join(', ')+' still to go.'; // v5.0.1: never "nothing logged" when a goal is already done
+  const tip=!left.length?'Every goal is done. Rest well.':d.kcal===0&&left.length===goals.length?'Nothing logged yet today. Start with what you ate last.':''; // v5.0.1: never "nothing logged" when a goal is already done
   let next=null;
   try{ const now=Date.now(); const ev=(P5.myClubs()||[]).map(h=>({h,t:+new Date(h.when&&h.when.toMillis?h.when.toMillis():h.when)})).filter(x=>x.t>now&&x.h.status!=='cancelled').sort((a,b)=>a.t-b.t)[0];
     if(ev){ const dt=new Date(ev.t), hh=dt.getHours(), mm=dt.getMinutes(); const time=(hh%12||12)+(mm?':'+String(mm).padStart(2,'0'):'')+(hh<12?' am':' pm');
       next={title:WD[dt.getDay()]+' '+time+' · '+String(ev.h.title||'Event'),sub:[ev.h.place,'you’re going'].filter(Boolean).join(' · '),act:`data-act="kc" data-kc="clopen" data-id="${esc(ev.h.id)}"`}; } }catch(e){ /* clubs not loaded yet */ }
   return {week:TD.weekOf(k,activeOn),goals,tip,next,editAct:'data-act="k4" data-k4="legacy" data-sec="plan"'};
+}
+// v5.9.0: the one big button in Create. The meal for this time of day if it isn't logged yet, else the next open goal.
+function createNext(){
+  const k=today(), slot=slotForNow(), have=new Set((S.food[k]||[]).map(f=>f.slot));
+  if(slot!=='Snack'&&!have.has(slot)) return {icon:'food',label:'Log '+slot.toLowerCase(),q:'food'};
+  if(((S.water||{})[k]||0)<8) return {icon:'water',label:'Log water',q:'water'};
+  if(!movedOn(k)) return {icon:'dumbbell',label:'Log a workout',q:'gym'};
+  return null;
 }
 // ---- Track · Today (v2 reskin) ----
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -975,7 +984,12 @@ function settingsSheet(s){
 // v4.0.0-alpha.7 (F6): trends, streak passes, records and challenges are built in ui4/p6.js. The old 14/30-day charts and the weight card are replaced
 // (weight is logged from the + Log sheet). The birthday goal, wins, calendar and recap cards stay until their own screens are built.
 function vProgress(){
-  return trackHead()+P6.progressHTML()+bgoalCard()+winsCard()+calendarCard()+recapCard(true);
+  // v5.9.0: one calm page. Goals you set once (birthday, achievements) and the report are rows that open on their own.
+  const p=S.profile, nb=p&&p.dob?daysUntil(upcomingBday(p.dob.slice(5))):null, nw=(S.wins||[]).length;
+  const more=[
+    ['Birthday goal',nb==null?'Add your birthday':S.bgoal&&S.bgoal.due>=today()?(nb===0?'Today':nb+(nb===1?' day to go':' days to go')):'Set a goal','data-act="sheet" data-sheet="bday"'],
+    ['Achievements',nw?nw+' saved':'Add your first','data-act="sheet" data-sheet="wins"']];
+  return trackHead()+`<div class="kx-prog">${P6.progressTopHTML()}${recapCard()}${calendarCard()}${P6.prCard()}${P6.progressRowsHTML(more)}</div>`;
 }
 
 // ---------------- sheets ----------------
@@ -1013,7 +1027,7 @@ function sheetHTML(){
   } else if(s.type==='achieve'){
     inner=achieveSheet(s);
   } else if(s.type==='quick'){
-    inner=K.logSheetHTML(P3.logState(),BLR.createTiles()); // v6 nav: + Create circles; Together appends the Bengaluru tiles
+    inner=K.logSheetHTML(Object.assign(P3.logState(),{next:createNext()}),BLR.createTiles()); // v6 nav: + Create circles; Together appends the Bengaluru tiles
   } else if(s.type==='timer'){
     inner=timerSheet();
   } else if(s.type==='challenges'){
@@ -1036,6 +1050,10 @@ function sheetHTML(){
       <label class="label" for="ptw">Target weight in kg (optional)</label><input class="input" id="ptw" inputmode="decimal" placeholder="For example 78" value="${p.targetWeight||''}">
       <p class="formmsg" id="perr" role="alert"></p>
       <button class="cta" type="submit">Save ${ICON.arrow}</button></form>${s.type==='profile'?`<h3 class="sechead k-edpeople">People</h3>${P6.coupleCard()}${P2.closeRow()}`:''}`;
+  } else if(s.type==='bday'){
+    inner=bgoalCard();
+  } else if(s.type==='wins'){
+    inner=winsCard();
   } else if(s.type==='bgoal'){
     inner=bgoalSheet(s);
   } else if(s.type==='feedback'){
@@ -1600,19 +1618,18 @@ function starterCard(){
 
 // ---------------- weekly recap ----------------
 function weekStats(end){let mins=0,days=0,sets=0,kcal=0,kd=0;for(let i=0;i<7;i++){const k=addDays(end,-i);if(activeOn(k))days++;const s=S.sessions.find(x=>x.date===k);if(s){sets+=s.sets.length;mins+=s.sets.length*3;}S.acts.filter(a=>a.date===k).forEach(a=>mins+=a.min);const t=dayTotals(k).kcal;if(t>300){kcal+=t;kd++;}}return {mins,days,sets,kcal:kd?kcal/kd:0};}
-function recapCard(always){
-  const dow=new Date().getDay(); if(!always&&dow!==0&&dow!==1) return '';
-  const end=(!always&&dow===1)?addDays(today(),-1):today(), w=weekStats(end), p=weekStats(addDays(end,-7));
-  if(!always&&!w.days) return '';
-  const cmp=(a,b,u)=>b?`<span class="meta" style="color:${a>=b?'var(--good)':'var(--muted)'}">${a>=b?'+':'−'}${fmt(Math.abs(a-b))}${u} vs the week before</span>`:'';
-  const wa=avg7(end), wp=avg7(addDays(end,-7));
-  const rows=[['Active minutes',fmt(w.mins),cmp(w.mins,p.mins,' min')],['Days you logged',w.days+' of 7',cmp(w.days,p.days,'')],['Gym sets',fmt(w.sets),cmp(w.sets,p.sets,'')]];
-  if(w.kcal) rows.push(['Average calories',fmt(w.kcal)+' kcal','']);
-  {let sl=0,sn=0,wt=0,wn=0;for(let i=0;i<7;i++){const k=addDays(end,-i);if((S.sleep||{})[k]!=null){sl+=S.sleep[k];sn++;}if((S.water||{})[k]){wt+=S.water[k];wn++;}}
-   if(sn) rows.push(['Average sleep',r1(sl/sn)+' h','']); if(wn) rows.push(['Average water',r1(wt/wn)+' glasses','']);}
-  if(wa&&wp) rows.push(['Weight, 7-day average',r1(wa)+' kg',`<span class="meta">${kgDiff(wa,wp,'the week before')}</span>`]);
-  return `<section class="card" aria-label="Your week"><div class="row between"><h2 style="font-size:17px">${always?'Your last 7 days':'Your week in KinnFit'}</h2><button class="chip" data-act="sharerecap">Share</button></div>
-    <div class="list">${rows.map(r=>`<div class="item"><div class="grow"><div class="name">${r[0]}</div>${r[2]}</div><span class="num" style="font-weight:800">${r[1]}</span></div>`).join('')}</div></section>`;
+// v5.9.0: Track › Progress, your last 7 days as six plain numbers, each with how it moved against the 7 days before.
+function recapCard(){
+  const end=today(), w=weekStats(end), p=weekStats(addDays(end,-7)), wa=avg7(end), wp=avg7(addDays(end,-7));
+  const cmp=(a,b)=>!b?'':a===b?'same':fmt(Math.abs(a-b))+(a>b?' more':' less');
+  let sl=0,sn=0,wt=0,wn=0;for(let i=0;i<7;i++){const k=addDays(end,-i);if((S.sleep||{})[k]!=null){sl+=S.sleep[k];sn++;}if((S.water||{})[k]){wt+=S.water[k];wn++;}}
+  const c=[[fmt(w.mins),'active min',cmp(w.mins,p.mins)],[w.days+' of 7','days logged',cmp(w.days,p.days)],[fmt(w.sets),'gym sets',cmp(w.sets,p.sets)]];
+  if(sn) c.push([r1(sl/sn)+' h','sleep','average']);
+  if(wn) c.push([r1(wt/wn),'glasses of water','average']);
+  if(wa){const d=wp?r1(wa-wp):null;c.push([r1(wa)+' kg','weight',d==null?'average':Math.abs(d)<0.05?'same':Math.abs(d)+(d>0?' up':' down')]);}
+  if(w.kcal&&c.length<6) c.push([fmt(w.kcal),'kcal a day','average']);
+  return `<section class="kx-sec" aria-label="Last 7 days"><div class="kx-sechead"><h2>Last 7 days</h2><button type="button" class="kx-text is-strong" data-act="sharerecap">Share<span class="sr"> my week</span></button></div>
+    <div class="kx-six">${c.map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span>${x[2]?`<small>${x[2]}</small>`:''}</div>`).join('')}</div></section>`;
 }
 async function shareRecap(){
   const w=weekStats(today()), url=location.origin+location.pathname+'?add='+social.myCode;
@@ -1769,17 +1786,18 @@ function movedOn(k){return S.sessions.some(s=>s.date===k&&s.sets.length)||S.acts
 function calendarCard(){
   const off=view.calOff||0, base=new Date(); base.setDate(1); base.setMonth(base.getMonth()+off);
   const y=base.getFullYear(), m=base.getMonth(), days=new Date(y,m+1,0).getDate(), first=(new Date(y,m,1).getDay()+6)%7, t=today();
-  let cells='', active=0, moved=0, run=0, best=0;
+  let cells='', active=0, moved=0;
   for(let i=0;i<first;i++) cells+='<span></span>';
   for(let d=1;d<=days;d++){
     const k=dayKey(new Date(y,m,d)), mv=movedOn(k), lg=activeOn(k), fut=k>t;
-    if(lg) active++; if(mv) moved++; if(lg&&!fut){run++;best=Math.max(best,run);}else run=0;
-    cells+=`<span class="cal ${mv?'mv':lg?'lg':''} ${k===t?'today':''} ${fut?'fut':''}" title="${short(k)}${mv?': moved':lg?': logged':''}">${d}</span>`;
+    if(lg) active++; if(mv) moved++;
+    cells+=`<span class="kx-day${mv?' is-moved':lg?' is-logged':''}${k===t?' is-today':''}${fut?' is-future':''}"${k===t?' aria-current="date"':''}>${d}${mv?'<span class="sr"> moved</span>':lg?'<span class="sr"> logged</span>':''}</span>`;
   }
-  return `<section class="card" aria-label="Activity calendar"><div class="row between"><button class="iconbtn" data-act="calprev" aria-label="Previous month">‹</button><h2 style="font-size:17px">${['January','February','March','April','May','June','July','August','September','October','November','December'][m]} ${y}</h2><button class="iconbtn" data-act="calnext" aria-label="Next month" ${off>=0?'disabled style="opacity:.3"':''}>›</button></div>
-    <div class="calgrid">${['M','T','W','T','F','S','S'].map(d=>`<span class="calh">${d}</span>`).join('')}${cells}</div>
-    <div class="row" style="gap:14px;flex-wrap:wrap"><span class="small-note"><span class="cal mv legend"></span> Moved</span><span class="small-note"><span class="cal lg legend"></span> Logged food or weight</span></div>
-    <span class="small-note">${moved} days moved and ${active} days logged this month. Longest chain: ${best} day${best===1?'':'s'}.</span></section>`;
+  const name=['January','February','March','April','May','June','July','August','September','October','November','December'][m]+(y===new Date().getFullYear()?'':' '+y);
+  return `<section class="kx-sec" aria-label="Activity calendar"><div class="kx-sechead kx-calhead"><h2>${name}</h2><span class="kx-calnav"><button type="button" class="kf-iconbtn kf-press" data-act="calprev" aria-label="Previous month">${K_ICON('back',20)}</button><button type="button" class="kf-iconbtn kf-press" data-act="calnext" aria-label="Next month"${off>=0?' disabled':''}>${K_ICON('chevron',20)}</button></span></div>
+    <p class="kx-note">${moved} ${moved===1?'day':'days'} moved, ${active} ${active===1?'day':'days'} logged</p>
+    <div class="kx-cal">${['M','T','W','T','F','S','S'].map(d=>`<small aria-hidden="true">${d}</small>`).join('')}${cells}</div>
+    <p class="kx-note kx-legend" aria-hidden="true"><i class="is-moved"></i>Moved<i class="is-logged"></i>Logged food or weight</p></section>`;
 }
 
 // ---------------- water and sleep ----------------
@@ -2584,7 +2602,7 @@ async function onActClick(e){
     return;}
   if(a==='stseg'){view.stSeg=b.dataset.seg;render();return;}
   if(a==='bgtype'){view.sheet.gtype=b.dataset.v;renderLayer();return;}
-  if(a==='bgdone'){if(S.bgoal){S.bgoal.done=true;saveUser({bgoal:S.bgoal});render();toast('🎉 Goal reached. Proud of you!');confetti();}return;}
+  if(a==='bgdone'){if(S.bgoal){S.bgoal.done=true;saveUser({bgoal:S.bgoal});renderLayer();render();toast('🎉 Goal reached. Proud of you!');confetti();}return;}
   if(a==='sharebday'){S.shareBday=S.shareBday!==true;saveUser({shareBday:S.shareBday});lastPub='';publish();render();toast(S.shareBday?'Friends will see your birthday (day and month).':'Your birthday is hidden from friends.');return;}
   if(a==='bdaywish'){const id=b.dataset.uid,nm=String((social.pubs[id]||{}).name||'').split(' ')[0];view.sheet={type:'shout',uid:id,text:'🎂 Happy birthday'+(nm?', '+nm:'')+'! Have an amazing year',bday:true};renderLayer();return;}
   if(a==='sharerecap'){shareRecap();return;}
@@ -2802,7 +2820,7 @@ function applyUpdate(){
   w.postMessage({type:'SKIP_WAITING'});
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
-P2.init({downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
+P2.init({activeOn,downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
   av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,

@@ -77,7 +77,7 @@ export const fewPoints = pts => real(pts).length < 4;
 // ---------------- one-sentence summaries ----------------
 const fmtN = n => Math.round(n).toLocaleString('en-IN');
 export function summarize(metric, pts, n, o) {
-  const pr = real(pts), span = n === 365 ? 'the last year' : 'the last ' + n + ' days', ex = o || {};
+  const pr = real(pts), wk = !!bucketFor(metric, n), dw = (pr.length === 1 ? (wk ? 'week' : 'day') : wk ? 'weeks' : 'days'), span = n === 365 ? 'the last year' : 'the last ' + n + ' days', ex = o || {};
   if (!pr.length) return {weight: 'No weigh-ins in ' + span + '.', kcal: 'No food logged in ' + span + '.', protein: 'No food logged in ' + span + '.', workouts: 'No workouts in ' + span + '.', runs: 'No runs in ' + span + '.'}[metric];
   if (metric === 'weight') {
     const first = pr[0].v, last = pr[pr.length - 1].v, d = round1(last - first);
@@ -85,11 +85,11 @@ export function summarize(metric, pts, n, o) {
   }
   if (metric === 'kcal') {
     const a = avg(pr.map(p => p.v)), t = ex.T;
-    return `You averaged ${fmtN(a)} kcal on ${pr.length} logged ${pr.length === 1 ? 'day' : 'days'}` + (t ? `; ${ex.inRange} of them in your ${fmtN(t.kLo)} to ${fmtN(t.kHi)} range.` : '.');
+    return `You averaged ${fmtN(a)} kcal on ${pr.length} logged ${dw}` + (t ? `; ${ex.inRange} of them in your ${fmtN(t.kLo)} to ${fmtN(t.kHi)} range.` : '.');
   }
   if (metric === 'protein') {
     const a = avg(pr.map(p => p.v));
-    return `You averaged ${fmtN(a)} g of protein on ${pr.length} logged ${pr.length === 1 ? 'day' : 'days'}` + (ex.T ? `, against about ${ex.T.p} g a day.` : '.');
+    return `You averaged ${fmtN(a)} g of protein on ${pr.length} logged ${dw}` + (ex.T ? `, against about ${ex.T.p} g a day.` : '.');
   }
   if (metric === 'workouts') {
     const tot = sum(pts.map(p => p.v || 0)), perWeek = n >= 7 ? round1(tot / (n / 7)) : tot;
