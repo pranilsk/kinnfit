@@ -1,14 +1,14 @@
 // KinnFit persistent clubs (v2 E5, spec 27-40, docs/adr/0002-persistent-clubs.md): pure functions only, so they can be tested
 // without a browser or a database. The screens are in ui4/p8.js. Events stay in huddles/{id} (ui4/clubs.js); a club lists its
 // upcoming events in its own "evs" field, so the event rules do not change.
-import {KINDS, cellOf, round2, round5, first} from './clubs.js';
+import {KINDS, cellOf, round2, round5, first, payWords} from './clubs.js';
 
 export const MODES = [['open', 'Anyone', 'People join straight away.'], ['ask', 'Approval', 'You approve each request.'], ['invite', 'Invite only', 'Only friends you invite can join.']];
 export const MAX_EVS = 10;
 // Each person can own up to 3 clubs: the id is {uid}_1, _2 or _3 (the rules check this).
 export const freeId = (uid, used) => ['1', '2', '3'].map(s => uid + '_' + s).find(id => !(used || []).includes(id)) || '';
 
-const BAD_NAME = /(kinnfit|kinn ?team|official|admin|moderator|support)/i;
+const BAD_NAME = /(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/i; // v5.7.0: whole words only (Badminton is fine)
 // v5.0.2 (owner): a refused name says why and gives examples, using the community's own area when it has one.
 export function nameExamples(areaName) {
   const a = String(areaName || '').split(',')[0].replace(/^near /i, '').trim().slice(0, 20) || 'Koramangala';
@@ -17,7 +17,7 @@ export function nameExamples(areaName) {
 export function nameHelp(kind, name, areaName) {
   const ex = nameExamples(areaName);
   if (kind === 'length') return 'Use 3 to 40 characters. A good name says what you do and where, like ' + ex + '.';
-  if (kind === 'official') { const w = (String(name || '').match(BAD_NAME) || [''])[0];
+  if (kind === 'official') { const m = String(name || '').match(BAD_NAME), w = m ? (m[3] || m[1] || '').trim() : '';
     return (w ? 'Names can’t use “' + w + '”. ' : '') + 'Words like KinnFit, official, admin, moderator and support are kept for KinnFit, so no community looks like it’s run by us. Try ' + ex + '.'; }
   return 'That name has a word we don’t allow on KinnFit. Keep it friendly and say what you do, like ' + ex + '.';
 }
@@ -29,6 +29,7 @@ export function checkForm(f) {
   else if (BAD_NAME.test(name) || /^ *kinn *$/i.test(name)) e.name = nameHelp('official', name, f.areaName);
   if (!KINDS.some(k => k[0] === f.kind)) e.kind = 'Pick an activity.';
   if (about.length > 200) e.about = 'Keep it to 200 characters.';
+  else if (hasMoney(about) || payWords(about)) e.about = MONEY_MSG; // v5.7.0 (C10, S6): the About is public; no money asks
   if (!MODES.some(m => m[0] === f.mode)) e.mode = 'Pick who can join.';
   if (!f.areaName || !Number.isFinite(f.lat) || !Number.isFinite(f.lng)) e.area = 'Pick an area or use your location.';
   const place = String(f.place || '').trim();
@@ -140,11 +141,17 @@ export const POST_KINDS = [['post', 'Post', 'chat'], ['win', 'Achievement', 'tro
 export const postKind = k => POST_KINDS.find(x => x[0] === k) || POST_KINDS[0];
 export const hasLink = t => /(https?:\/\/|www\.|wa\.me|t\.me\/|chat\.whatsapp)/i.test(String(t || ''));
 // An Indian mobile number, however it is spaced. Communities exist so nobody has to hand out theirs.
+// v5.7.0 (phase 3, C10): asking for money is the common scam in fitness groups ("pay ₹500 on GPay to join").
+// Narrow on purpose so normal chat ("the entry gate", "costs nothing") still goes through; event notes use payWords.
+const MONEY_RE = /(₹\s*\d|\brs\.?\s*\d|\binr\s*\d|\bupi\b|\bg ?pay\b|\bphone ?pe\b|\bpaytm\b|\bpaypal\b|[a-z0-9._-]{2,}@(ok(axis|hdfcbank|icici|sbi)|ybl|ibl|axl|apl|upi|paytm)\b|\bpay\s+(me|us|here|now|first|in advance)\b|\b(send|transfer)\s+(the\s+|me\s+)?(money|amount|payment|cash)\b|\badvance\s+(payment|fees?)\b|\b(registration|joining|entry|membership)\s+fees?\b)/i;
+export const hasMoney = t => MONEY_RE.test(String(t || ''));
+export const MONEY_MSG = 'Please don’t ask for money or UPI here. Communities and events on KinnFit are free.';
 export const hasPhone = t => /(^|[^\d])(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)/.test(String(t || ''));
 // What stops this text being posted ('' = fine). o = {links, badWords(t), badMsg}.
 export function textProblem(text, o) {
   if (o.badWords && o.badWords(text)) return o.badMsg;
   if (hasPhone(text)) return 'Please don’t share phone numbers here. Members can message each other in KinnFit.';
+  if (hasMoney(text)) return MONEY_MSG; // v5.7.0 (C10)
   if (!o.links && hasLink(text)) return 'Links are turned off in this community.';
   return '';
 }

@@ -14,6 +14,8 @@ import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 import * as H from './p5h.js';
 import * as P8 from './p8.js'; // v2 E5: persistent clubs
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
+import * as KC from './kclub.js'; // v5.7.0: phone and money checks for event chat
+import * as BU from './bannerui.js'; // v5.7.0 (owner): banner maker
 import {i3d, kinni} from './art.js';
 
 export function init(api) { X.X5.A = api; H.setup(); }
@@ -90,7 +92,7 @@ function filterSummary(f) {
 REG.clicks.clfilters = () => openSheet({ t: 'clfilters' });
 // v5.0.2 (owner): the host adds, changes or removes the event's cover photo from the event page.
 const saveEvCover = async (id, v) => { const h = (cs.byId || {})[id]; try { await A().fb.update('huddles/' + id, { cover: v === null ? A().fb.delField() : v }); if (h) { if (v === null) delete h.cover; else h.cover = v; } redraw(); toast(v === null ? 'Cover removed.' : 'Cover updated.'); } catch (e) { toast('Couldn’t save the cover. Try again.'); } };
-REG.clicks.clcoveredit = b => { const id = b.dataset.id; CV.pickCover(A(), d => saveEvCover(id, d)); };
+REG.clicks.clcoveredit = b => { const id = b.dataset.id, h = cs.byId[id]; if (!h) return; BU.openBanner(A(), { name: h.title, area: h.area, kind: h.kind }, d => saveEvCover(id, d)); }; // v5.7.0: banner or photo
 REG.clicks.clcoverdel = async b => { const id = b.dataset.id; if (await confirmDialog({ title: 'Remove the cover photo?', body: 'The event shows its icon again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true })) saveEvCover(id, null); };
 REG.sheets.clfilters = () => {
   const f = cs.f;
@@ -300,7 +302,8 @@ REG.views.club = t => {
     <div class="k-row k-row--static">${icon('users', 22)}<span class="k-row-main">${K.countOf(h)} of ${K.capOf(h)} going<small>${left ? left + (left === 1 ? ' spot' : ' spots') + ' left' : 'Full'}${K.waitOf(h) ? ' · ' + K.waitOf(h) + ' waiting' : ''}</small></span></div>
     ${(h.paces || []).length ? `<div class="k-row k-row--static">${icon('run', 22)}<span class="k-row-main">Pace groups<small>${esc(h.paces.join(' · '))} min/km. You pick one after you join.</small></span></div>` : ''}
     <div class="k-row k-row--static">${icon(h.mode === 'ask' ? 'shield' : 'check', 22)}<span class="k-row-main">${h.mode === 'ask' ? 'Host approves each person' : 'Anyone can join'}<small>Events are always free.</small></span></div></div>`;
-  const hostCard = `<div class="k-list"><button type="button" class="k-row is-link" ${act('clhostcard', { id: h.id })}>${face(h.by, 44, h.byName)}<span class="k-row-main">Hosted by ${esc(K.hostFirst(h))}<small>${host ? 'That’s you' : 'Tap for options'}</small></span><span class="k-row-end">${icon('more', 22)}</span></button></div>`;
+  if (!host && !X.recOf(h.by)) X.loadHostRecord(h.by); // v5.7.0 (C11): fills in the host line when it arrives
+  const hostCard = `<div class="k-list"><button type="button" class="k-row is-link" ${act('clhostcard', { id: h.id })}>${face(h.by, 44, h.byName)}<span class="k-row-main">Hosted by ${esc(K.hostFirst(h))}<small>${host ? 'That’s you' : esc(X.recordText(X.recOf(h.by)) || 'Tap for options')}</small></span><span class="k-row-end">${icon('more', 22)}</span></button></div>`;
   const safe = !member && h.status !== 'off' && s !== 'ended' ? `<button type="button" class="k-row is-link k5-safe" ${act('clsafe', { id: h.id })}>${icon('shield', 22)}<span class="k-row-main">Meet in public places, tell a friend<small>Read the safety tips before you go</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>` : '';
   const kc = P8.communityOf(h.id) || P8.kcById(h.kc), lockMo = !member && !['in', 'asked', 'waitlisted', 'removed', 'ended', 'cancelled'].includes(s) && !X.seesEvent(h); // v5.6.1: members-only
   const lockHTML = lockMo ? banner('', 'lock', `Only members of <b>${esc(kc ? kc.name : 'its community')}</b> can join this event.`, h.kc ? small('See the community', 'kcopen', { d: { id: h.kc } }) : '') : '';
@@ -329,7 +332,7 @@ function hostBar(h) {
 }
 function memberBlock(h, det, s) {
   const host = s === 'host', names = det.names || {}, going = det.going || [];
-  const spot = `<div class="k-card k5-spot"><h3 class="k-group-title">${icon('lock', 16)} Exact spot · members only</h3><p class="k5-place"><b>${esc(det.place)}</b></p>${det.note ? `<p class="k-quote">${esc(det.note)}</p>` : ''}
+  const spot = `<div class="k-card k5-spot"><h3 class="k-group-title">${icon('lock', 16)} Exact spot · only for people going</h3><p class="k5-place"><b>${esc(det.place)}</b></p>${det.note ? `<p class="k-quote">${esc(det.note)}</p>` : ''}
     <div id="k5pin" class="k5-pin" data-own="1" role="img" aria-label="Map preview of the meeting point"></div>
     <div class="k4-actions"><a class="k-btn k-btn--ghost k-btn--small is-auto" href="${esc(K.mapsUrl(det.plat, det.plng))}" target="_blank" rel="noopener noreferrer">${icon('map-pin', 18)}Open in Maps</a>${small('Copy', 'clcopy', { icon: 'copy', d: { id: h.id } })}</div></div>`;
   const when = `<div class="k-list"><div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes · ${esc(K.areaOf(h))}</small></span>${h.status !== 'off' ? small('Add to calendar', 'clcal', { d: { id: h.id } }) : ''}</div></div>`;
@@ -408,7 +411,7 @@ REG.clicks.clleave = async b => { const h = cs.byId[b.dataset.id]; if (!h) retur
 
 // The safety card (F9-05): once per account, before the first join; re-readable from the Club page.
 REG.views.clsafe = t => {
-  const tips = ['Meet only in busy public places.', 'Tell a friend where you’re going and when.', 'Never pay anyone or share bank details. Events are free.', 'Leave any time. Report or block anyone from the event page.'];
+  const tips = ['Meet only in busy public places.', 'Tell a friend where you’re going and when.', 'Never pay anyone, share bank details, a UPI PIN or an OTP. Events are free.', 'Leave any time. Report or block anyone from the event page.'];
   return page('Before you meet', `<div class="k-block k-block--lav k5-safehero"><span class="k-empty-ic" aria-hidden="true" style="background:var(--k-surface)">${icon('shield', 32)}</span><h2 class="k5-title">Meet safely</h2></div>
     <ol class="k4-list k5-tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}<li>In an emergency in India, call <a href="tel:112"><b>112</b></a>.</li></ol>
     <p class="k-help">Read the <a href="guidelines.html" target="_blank" rel="noopener">community guidelines</a>.</p>
@@ -494,6 +497,8 @@ REG.inputs.clmsgdraft = v => { const t = top(); if (t && t.p === 'clubchat') t.d
 REG.submits.clsend = async () => {
   const t = top(), ta = document.getElementById('kcin'); if (!t || t.p !== 'clubchat' || !ta) return; const text = ta.value.trim().slice(0, 1000), er = document.getElementById('kcerr'); if (!text) return;
   if (A().hasBadWords(text)) { if (er) { er.textContent = A().BAD_MSG; er.hidden = false; } ta.focus(); return; }
+  const why = KC.hasPhone(text) ? 'Please don’t share phone numbers here. Use KinnFit chat.' : KC.hasMoney(text) ? KC.MONEY_MSG : ''; // v5.7.0 (C10): event chat too
+  if (why) { if (er) { er.textContent = why; er.hidden = false; } ta.focus(); return; }
   if (er) er.hidden = true; const item = { id: A().rid(), text, at: Date.now(), failed: false }; t.out.push(item); ta.value = ''; t.draft = ''; ta.style.height = 'auto'; await sendMsg(t, item); ta.focus();
 };
 async function sendMsg(t, item) {

@@ -17,6 +17,7 @@ import {cs, A, me, toast} from './p5x.js';
 import * as H from './p5h.js';
 import * as CO from './p8c.js';
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos // v4.6.0: the community feed, settings and Discover row
+import * as BU from './bannerui.js'; // v5.7.0 (owner): make a banner from the seed backgrounds
 import * as BLR from '../ui6/blr.js'; // v6 nav: community card badges
 import * as CH6 from '../ui6/chal.js'; // v5.1.0: monthly community challenges
 
@@ -146,7 +147,9 @@ export function discoverHTML() {
 }
 function discoverListHTML() {
   // v5.2.2 (owner: one object, one place): communities I'm in show once, in the Yours row above, not again here.
-  const mineIds = new Set(S().kclubs || []), near = nearClubs().filter(c => !mineIds.has(c.id)); if (!near.length) return nearLoading() ? '<div class="k-skel k-skel--block"></div>' : '';
+  const mineIds = new Set(S().kclubs || []), inAll = nearClubs(), near = inAll.filter(c => !mineIds.has(c.id));
+  // v5.7.0 (seed bug S2): when every community nearby is one you're in, say so instead of an empty Club page.
+  if (!near.length) return nearLoading() ? '<div class="k-skel k-skel--block"></div>' : inAll.length ? `<div class="k-card kc-allmine" role="note">${icon('users', 20)}<p class="k-help">You’re in all ${inAll.length === 1 ? 'the community' : inAll.length + ' communities'} near here. Find them in Your clubs, or widen the distance.</p>${small('Your clubs', 'clseg', { d: { v: 'mine' } })}</div>` : '';
   const ce = cs.center || X.defaultCenter(), ar = nearestArea(ce.lat, ce.lng), kinds = KC.kindsIn(near);
   const pill = (label, k, on, v) => `<button type="button" class="k-chip" ${act(k, { v })} aria-pressed="${on}">${esc(label)}</button>`;
   const chips = `<div class="kc-chips kc-scroll" role="group" aria-label="Filter communities">${ar ? pill('All ' + ar.area[1], 'kcscope', ks.scope === 'city', 'city') + pill('Only ' + ar.area[0], 'kcscope', ks.scope === 'area', 'area') : ''}${kinds.length > 1 ? kinds.map(k => pill(k[1], 'kckind', ks.kind === k[0], k[0])).join('') : ''}</div>`;
@@ -317,7 +320,7 @@ async function deleteClub(id) { const c = ks.byId[id];
 // Account deletion: delete the clubs I own, leave the ones I joined, withdraw my requests.
 export async function purgeMine() {
   // My own club ids are fixed ({me}_1 to _3), so they are always checked, even if my list missed one.
-  const own = Array.from({ length: A().isAdminUser && A().isAdminUser() ? 30 : 3 }, (_, i) => me() + '_' + (i + 1)); // v5.6.2: the owner account may have up to 30
+  const own = Array.from({ length: ownMax() }, (_, i) => me() + '_' + (i + 1)); // v5.6.2: the owner account may have up to 30
   const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || []), ...own])];
   for (const id of ids) {
     try {
@@ -354,7 +357,7 @@ REG.clicks.kcnew = async () => {
   ks.f = blank(); ks.fshow = false; push({ p: 'kcnew' });
 };
 const bad = t => A().hasBadWords(t) || A().badName(t);
-function errs() { const f = ks.f, e = KC.checkForm(f); if (!e.name && bad(f.name)) e.name = KC.nameHelp(A().badName(f.name) && /(kinnfit|kinn ?team|official|admin|moderator|support)/i.test(f.name) ? 'official' : 'words', f.name, f.areaName); if (!e.about && f.about && A().hasBadWords(f.about)) e.about = 'Please keep it friendly.'; if (!e.about && KC.hasPhone(f.about)) e.about = 'Please don’t put a phone number here. Everyone nearby can see this.'; if (A().hasBadWords(f.rules) || KC.hasPhone(f.rules)) e.rules = 'Please keep the rules friendly, with no phone numbers.'; if (!e.place && bad(f.place)) e.place = 'Please describe the place differently.'; return e; }
+function errs() { const f = ks.f, e = KC.checkForm(f); if (!e.name && bad(f.name)) e.name = KC.nameHelp(A().badName(f.name) && /(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/i.test(f.name) ? 'official' : 'words', f.name, f.areaName); if (!e.about && f.about && A().hasBadWords(f.about)) e.about = 'Please keep it friendly.'; if (!e.about && KC.hasPhone(f.about)) e.about = 'Please don’t put a phone number here. Everyone nearby can see this.'; if (A().hasBadWords(f.rules) || KC.hasPhone(f.rules)) e.rules = 'Please keep the rules friendly, with no phone numbers.'; if (!e.place && bad(f.place)) e.place = 'Please describe the place differently.'; return e; }
 const STEP_KEYS = { 1: ['name', 'kind', 'about'], 2: ['area', 'place'], 3: ['mode', 'rules'] };
 const fe = (e, k) => e[k] ? `<span class="k-error" id="kf_${k}-e" role="alert">${icon('alert', 16)}<span>${esc(e[k])}</span></span>` : '';
 const inp = (k, label, o = {}) => `<div class="k-field"><label class="k-label" for="kf_${k}">${esc(label)}</label>${o.area ? `<textarea class="k-input" id="kf_${k}" rows="3" maxlength="${o.max}" data-kcin="kf_${k}" placeholder="${esc(o.ph || '')}">${esc(ks.f[k])}</textarea>` : `<input class="k-input" id="kf_${k}" maxlength="${o.max}" value="${esc(ks.f[k])}" data-kcin="kf_${k}" placeholder="${esc(o.ph || '')}" autocomplete="off"${o.e[k] ? ` aria-invalid="true" aria-describedby="kf_${k}-e"` : ''}>`}${o.help && !o.e[k] ? `<span class="k-help">${esc(o.help)}</span>` : ''}${fe(o.e, k)}</div>`;
@@ -376,7 +379,7 @@ REG.views.kcnew = () => {
   if (n === 3) body = `<fieldset class="k3-fs"><legend class="k-label">Who can join?</legend><div class="k-list">${KC.MODES.map(m => `<label class="k-row kc-radio"><input type="radio" name="kfm" value="${m[0]}" data-kcin="kf_mode"${f.mode === m[0] ? ' checked' : ''}><span class="k-row-main">${esc(m[1])}<small>${esc(m[2])}</small></span></label>`).join('')}</div>${fe(e, 'mode')}</fieldset>
     ${inp('rules', 'House rules', { max: KC.RULES_MAX, area: true, help: 'People read these before they join. One per line.', e })}
     <div class="k-card kc-review"><h3 class="k-group-title">Check your community</h3><p><b>${esc(f.name)}</b> · ${esc(K.kindOf(f.kind)[1])}</p>${f.about ? `<p class="k-help">${esc(f.about)}</p>` : ''}<p class="k-help">${icon('map-pin', 14)} ${esc(f.areaName)} · members see “${esc(f.place)}”</p></div>
-    <p class="k-help">Communities are free and hold up to ${KC.MAX_MEMBERS} people. You can own up to 3. You choose who posts in Settings, and you can remove anyone.</p>${ks.ferr ? banner('error', 'alert', esc(ks.ferr)) : ''}`;
+    <p class="k-help">Communities are free and hold up to ${KC.MAX_MEMBERS} people. You can own up to ${ownMax()}. You choose who posts in Settings, and you can remove anyone.</p>${ks.ferr ? banner('error', 'alert', esc(ks.ferr)) : ''}`;
   return page(['', 'Name your community', 'Where do you meet?', 'Who can join?'][n], `<p class="k-help k5-step">Step ${n} of 3</p>${!online() ? banner('warn', 'wifi-off', 'Needs internet to start a community.') : ''}${body}
     <div class="k4-stack k5-nav">${btn(n === 3 ? (ks.fbusy ? 'Starting…' : 'Start community') : 'Continue', n === 3 ? 'kcpublish' : 'kcnext', { dis: ks.fbusy })}${ghost(n === 1 ? 'Cancel' : 'Back', 'kcprev')}</div>`, { noBack: true, right: ibtn('close', 'Close', 'kcclose') });
 };
@@ -384,11 +387,11 @@ const grab = () => ['name', 'about', 'place', 'rules'].forEach(k => { const el =
 REG.clicks.kcnext = () => { grab(); const e = errs(), bad1 = STEP_KEYS[ks.f.step].filter(k => e[k]); if (bad1.length) { ks.fshow = true; draw(); const el = document.getElementById('kf_' + bad1[0]); if (el) el.focus(); return; } ks.fshow = false; ks.f.step++; draw(); };
 REG.clicks.kcprev = () => { grab(); if (ks.f.step === 1) { REG.clicks.kcclose(); return; } ks.f.step--; ks.fshow = false; draw(); };
 REG.clicks.kcclose = async () => { grab(); const f = ks.f; if (f && (f.name || f.about || f.place) && !(await confirmDialog({ title: 'Discard this community?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; ks.f = null; ks.ferr = ''; pop(); };
-REG.clicks.kccoverpick = () => { grab(); CV.pickCover(A(), d => { if (ks.f) { ks.f.cover = d; draw(); } }); };
+REG.clicks.kccoverpick = () => { grab(); const f = ks.f; if (!f) return; BU.openBanner(A(), { name: f.name, area: f.areaName, kind: f.kind }, d => { if (ks.f) { ks.f.cover = d; draw(); } }); }; // v5.7.0: banner or photo
 REG.clicks.kccoverx = () => { grab(); if (ks.f) { delete ks.f.cover; draw(); } };
 // The owner adds, changes or removes the cover from the community page.
 const saveCover = async (id, v) => { const c = ks.byId[id]; if (!c) return; try { await fb().update(P(id), { cover: v === null ? fb().delField() : v }); if (v === null) delete c.cover; else c.cover = v; draw(); toast(v === null ? 'Cover removed.' : 'Cover updated.'); } catch (e) { toast('Couldn’t save the cover. Try again.'); } };
-REG.clicks.kccoveredit = b => { const id = b.dataset.id; CV.pickCover(A(), d => saveCover(id, d)); };
+REG.clicks.kccoveredit = b => { const id = b.dataset.id, c = ks.byId[id]; if (!c) return; BU.openBanner(A(), { name: c.name, area: c.area, kind: c.kind }, d => saveCover(id, d)); }; // v5.7.0
 REG.clicks.kccoverdel = async b => { const id = b.dataset.id; if (await confirmDialog({ title: 'Remove the cover photo?', body: 'The community shows its icon again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true })) saveCover(id, null); };
 REG.clicks.kcarea = () => { grab(); cs.areaQ = ''; openSheet({ t: 'kcarea' }); };
 REG.sheets.kcarea = () => {
@@ -403,16 +406,17 @@ REG.clicks.kcloc = async () => {
   catch (e) { toast('Location is blocked for KinnFit. Pick an area instead.'); }
   ks.locating = false; draw();
 };
+const ownMax = () => (A().isAdminUser && A().isAdminUser() ? 30 : 3); // v5.6.2: the owner account seeds up to 30 (rules allow it)
 async function freeClubId() {
-  const n = A().isAdminUser && A().isAdminUser() ? 30 : 3; // v5.6.2: the owner account seeds up to 30 (rules allow it)
-  for (let i = 1; i <= n; i++) { const s = String(i), id = me() + '_' + s, c = await fb().get(P(id)).catch(() => undefined); if (c === null) return id; }
-  return '';
+  // v5.7.0: check every slot at once (one by one made the owner's 20th community take seconds); the first free one wins.
+  const ids = Array.from({ length: ownMax() }, (_, i) => me() + '_' + (i + 1)), got = await Promise.all(ids.map(id => fb().get(P(id)).catch(() => undefined)));
+  const i = got.findIndex(c => c === null); return i < 0 ? '' : ids[i];
 }
 REG.clicks.kcpublish = async () => {
   grab(); const e = errs(); if (Object.keys(e).length) { ks.fshow = true; ks.f.step = [1, 2, 3].find(n => STEP_KEYS[n].some(k => e[k])); draw(); return; }
   ks.fbusy = true; ks.ferr = ''; draw();
   try {
-    const id = await freeClubId(); if (!id) { ks.ferr = 'You already own 3 communities. Delete one to start another.'; ks.fbusy = false; draw(); return; }
+    const id = await freeClubId(); if (!id) { ks.ferr = 'You already own ' + ownMax() + ' communities. Delete one to start another.'; ks.fbusy = false; draw(); return; }
     await fb().del(`${P(id)}/members/${me()}`).catch(() => {}); // a leftover from an earlier club in this slot
     // v5.0.2 (owner): names are unique. Check first so the person gets a clear message (the rules refuse it anyway).
     const held = await fb().get(KC.NAMES + '/' + KC.nameKey(ks.f.name)).catch(() => undefined);
@@ -431,7 +435,7 @@ REG.clicks.kcevent = async b => { if (st.sheet) closeSheet(); const c = ks.byId[
   if (!ks.det[c.id]) ks.det[c.id] = await fb().get(`${P(c.id)}/private/detail`).catch(() => null); // from + the meeting point isn't loaded yet
   H.startHosting({ forClub: c.id, club: clubSeed(c) }); };
 // v5.6.0 (owner): a community event starts from the community: its name, kind, area and members-only meeting point.
-const clubSeed = c => { const d = ks.det[c.id] || {}; return { name: c.name, kind: c.kind, lat: c.lat, lng: c.lng, area: c.area ? String(c.area) : '', place: d.place || '', plat: d.plat, plng: d.plng }; };
+const clubSeed = c => { const d = ks.det[c.id] || {}; return { name: c.name, kind: c.kind, lat: c.lat, lng: c.lng, area: c.area ? String(c.area) : '', place: d.place || '', plat: d.plat, plng: d.plng, cover: c.cover || '' }; }; // v5.7.0 (S3): the event starts with the community's banner
 // v5.6.0 (owner): every event belongs to a community. "Host an event" (the + sheet, Your events) asks which one.
 export async function pickHost() {
   if (!online()) { toast('Needs internet to host an event.'); return; }

@@ -147,7 +147,7 @@ REG.views.kcset = t => {
 REG.clicks.kcsetsave = async () => {
   const f = ks.sf, c = f && ks.byId[f.id]; if (!f || f.busy) return;
   const g = (id, k) => { const el = document.getElementById(id); if (el) f[k] = el.value.trim(); }; g('ksrules', 'rules'); g('ksabout', 'about');
-  f.err = A().hasBadWords(f.rules + ' ' + f.about) ? A().BAD_MSG : KC.hasPhone(f.rules + ' ' + f.about) ? 'Please don’t put phone numbers here. Everyone nearby can see this.' : ''; if (f.err) { draw(); return; }
+  f.err = A().hasBadWords(f.rules + ' ' + f.about) ? A().BAD_MSG : KC.hasPhone(f.rules + ' ' + f.about) ? 'Please don’t put phone numbers here. Everyone nearby can see this.' : KC.hasMoney(f.rules + ' ' + f.about) ? KC.MONEY_MSG : ''; if (f.err) { draw(); return; }
   f.busy = true; draw();
   const d = { post: f.post, talk: f.talk, host: f.host, photos: f.photos, links: f.links, slow: f.slow, rules: f.rules, about: f.about };
   try { await fb().update(P(c.id), d); Object.assign(c, d); ks.sf = null; pop(); toast('Saved.'); } catch (e) { f.busy = false; f.err = 'Couldn’t save. Try again.'; draw(); }

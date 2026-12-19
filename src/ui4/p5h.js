@@ -9,6 +9,7 @@ import {AREAS, searchAreas, nearestArea} from './areas.js';
 import {REG, st, U, S, online, first, face, ls, act, btn, ghost, small, ibtn, err, banner, empty, page, sheet, push, pop, popWhile, replace, draw, top, openSheet, closeSheet, closeAll, openReport} from './p4x.js';
 import * as X from './p5x.js';
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
+import * as BU from './bannerui.js'; // v5.7.0 (owner): banner maker
 import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 
 export function setup() { /* views register below at import time */ }
@@ -20,7 +21,7 @@ function blankForm(o) {
   const f = { title: '', kind: 'run', dur: 60, lat: c.lat, lng: c.lng, areaName: near ? 'Near ' + near.area[0] + ', ' + near.area[1] : '', place: '', day: C.dayInput(t.getTime()), time: C.timeInput(t.getTime()), mode: 'open', cap: 10, note: '', publicOk: false, nearMe: false, gps: null };
   // v5.6.0 (owner): an event started inside a community starts from that community's kind, area and members-only meeting point.
   if (o && o.forClub) { f.kc = o.forClub; f.mo = true; } // v5.6.1: a community event, members-only unless the host opens it up
-  if (o && o.club) { const k = o.club; Object.assign(f, { kind: K.KINDS.some(x => x[0] === k.kind) ? k.kind : f.kind, lat: k.plat != null ? k.plat : k.lat != null ? k.lat : f.lat, lng: k.plng != null ? k.plng : k.lng != null ? k.lng : f.lng, areaName: k.area || f.areaName, place: k.place || '' }); }
+  if (o && o.club) { const k = o.club; Object.assign(f, { kind: K.KINDS.some(x => x[0] === k.kind) ? k.kind : f.kind, lat: k.plat != null ? k.plat : k.lat != null ? k.lat : f.lat, lng: k.plng != null ? k.plng : k.lng != null ? k.lng : f.lng, areaName: k.area || f.areaName, place: k.place || '' }); if (typeof k.cover === 'string' && k.cover.slice(0, 11) === 'data:image/') f.cover = k.cover; } // v5.7.0 (S3): the community's banner, changeable
   if (o && o.copyOf) { const { h, d } = o.copyOf; Object.assign(f, { title: h.title, kind: h.kind, dur: h.dur, lat: d.plat, lng: d.plng, areaName: h.area, place: d.place, mode: h.mode, cap: h.cap, note: d.note || '' }); }
   return f;
 }
@@ -84,7 +85,7 @@ REG.views.clh1 = () => {
     <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips">${K.DURS.map(d => `<label class="k-chip${f.dur === d[0] ? ' is-on' : ''}"><input type="radio" name="hfd" value="${d[0]}" data-kcin="hf_dur" class="k-sr"${f.dur === d[0] ? ' checked' : ''}>${esc(d[1])}</label>`).join('')}</div></fieldset>
     ${CV.coverFieldHTML(f.cover, act('clhcover'), act('clhcoverx'))}`, 'Continue', 'clh1go');
 };
-REG.clicks.clhcover = () => { grab(); CV.pickCover(A(), d => { if (cs.hf) { cs.hf.cover = d; draw(); } }); }; // v5.0.2 (owner)
+REG.clicks.clhcover = () => { grab(); const f = cs.hf; if (!f) return; BU.openBanner(A(), { name: f.title || cs.forClubName, area: f.areaName, kind: f.kind, tagline: cs.forClubName && f.title ? cs.forClubName : '' }, d => { if (cs.hf) { cs.hf.cover = d; draw(); } }); }; // v5.0.2 (owner); v5.7.0: banner or photo
 REG.clicks.clhcoverx = () => { grab(); if (cs.hf) { delete cs.hf.cover; draw(); } };
 REG.clicks.clh1go = () => { grab(); cs.hshow = true; const e = errorsOf(cs.hf); if (e.title || e.kind || e.dur) { draw(); const el = document.getElementById('hf_title'); if (el && e.title) el.focus(); return; } cs.hshow = false; push({ p: 'clh2' }); };
 
@@ -160,7 +161,7 @@ REG.views.clreview = t => {
   const f = cs.hf, k = K.kindOf(f.kind), when = whenOf(f), off = !online(), card = (title, step, rows) => `<div class="k-card"><div class="k5-cardhead"><h3 class="k-group-title">${esc(title)}</h3>${small('Edit', 'clhedit', { d: { step } })}</div>${rows}</div>`;
   return page('Review your event', `<p class="k-help k5-step">Step 3 of 3 · Check everything${cs.forClubName ? ' · For <b>' + esc(cs.forClubName) + '</b>' : ''}</p>${off ? banner('warn', 'wifi-off', 'Needs internet to publish.') : ''}${t.full ? banner('warn', 'alert', 'You can host up to ' + K.MAX_HOST + ' upcoming events. Cancel or finish one first.') : ''}${t.err ? err(t.err) : ''}
     ${card('What', 1, `<p><b>${esc(f.title)}</b><br>${esc(k[1])} · ${esc(String(f.dur))} min</p>`)}
-    ${card('Where and when', 2, `<p>${esc(A().planTime(when))}<br>${esc(f.areaName)}</p><p class="k-help">Exact spot (members only): ${esc(f.place)}</p>`)}
+    ${card('Where and when', 2, `<p>${esc(A().planTime(when))}<br>${esc(f.areaName)}</p><p class="k-help">Exact spot (only people who join see it): ${esc(f.place)}</p>`)}
     ${card('Who can join', 3, `${f.kc ? `<p>${f.mo !== false ? 'Members of ' + esc(cs.forClubName || 'the community') + ' only' : 'Members and people nearby'}</p>` : ''}<p>${f.mode === 'ask' ? 'You approve each person' : 'Anyone, instantly'} · up to ${f.cap} people</p>${K.hasPaces(f.kind) && (f.paces || []).length ? `<p class="k-help">Pace groups: ${esc(K.togglePace(f.paces, '').join(' · '))} min/km</p>` : ''}${f.note ? `<p class="k-help">Note (members only): ${esc(f.note)}</p>` : ''}`)}
     <div class="k-card"><h3 class="k-group-title">${icon('eye', 16)} What people see before they join</h3><ul class="k4-list"><li>Name, kind, day and time, length</li><li>${esc(f.areaName)} (a rough area, not a pin)</li><li>How many are going and spots left</li><li>Your first name: <b>${esc(K.first(A().myName()))}</b></li></ul>
       <h3 class="k-group-title">${icon('lock', 16)} Only people who join see</h3><ul class="k4-list"><li>The exact spot and your note</li><li>Who else is going</li></ul></div>

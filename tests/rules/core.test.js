@@ -2488,3 +2488,13 @@ test('v5.6.2: the owner account hosts events without a host slot; others still n
   c.set(doc(a, 'huddles/hx1'), pubClub({ by: 'alice' })); c.set(doc(a, DET('hx1')), privClub());
   await assertFails(c.commit());
 });
+
+// ===== v5.7.0: reserved words in names match whole words only (seed bug S1: "Badminton" contains "admin"). =====
+test('v5.7.0: names may contain admin or support inside a word, never as a word', async () => {
+  for (const [uid, name] of [['n1', 'Badminton'], ['n2', 'Supporters'], ['n3', 'Sadmin']]) {
+    const db = verified(uid); await assertSucceeds(setDoc(doc(db, 'newcomers/' + uid), { name, at: serverTimestamp() }));
+  }
+  for (const [uid, name] of [['n4', 'Admin'], ['n5', 'Club Admins'], ['n6', 'KinnFit Ravi'], ['n7', 'Support Team'], ['n8', 'Official']]) {
+    const db = verified(uid); await assertFails(setDoc(doc(db, 'newcomers/' + uid), { name, at: serverTimestamp() }));
+  }
+});

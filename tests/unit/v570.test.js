@@ -1,0 +1,59 @@
+// v5.7.0 (19 Dec 2026): Club phase 3 and the Bangalore seed findings (docs/audits/BLR-SEED-2026-12-19.md).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as KC from '../../src/ui4/kclub.js';
+import * as B from '../../src/ui4/banner.js';
+const read = f => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const form = name => ({ name, kind: 'sport', mode: 'open', areaName: 'Near Whitefield, Bengaluru', lat: 12.97, lng: 77.75, place: 'Main gate', rules: 'Be kind' });
+
+test('S1: reserved words match whole words only, so Badminton and Supporters are fine', () => {
+  for (const ok of ['Whitefield Badminton League', 'Supporters Run Club', 'Sadmin Park Walkers']) assert.equal(KC.checkForm(form(ok)).name, undefined, ok);
+  for (const no of ['Admin Runners', 'Club Admins', 'KinnFit Runners', 'Official Walkers', 'Moderators Hub', 'Support Squad']) assert.ok(KC.checkForm(form(no)).name, no);
+  assert.match(KC.checkForm(form('Club Admins')).name, /can’t use “Admin”/);
+  const W = '(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))';
+  assert.ok(read('app.js').includes('/' + W + '/.test(l)'), 'app.js badName');
+  assert.ok(read('firestore.rules').includes(".*" + W + ".*"), 'rules okName');
+});
+
+test('C10, S6: money and UPI asks are refused in posts, chat, About and rules; normal words are not', () => {
+  for (const t of ['Pay 500 on GPay to join', 'send money to ravi@ybl', '₹300 per session', 'registration fee is 200', 'pay me first', 'UPI only', 'PhonePe me']) assert.equal(KC.textProblem(t, { links: true }), KC.MONEY_MSG, t);
+  for (const t of ['meet at the entry gate', 'it costs nothing', 'Great run today!', 'Payback time on the hill']) assert.equal(KC.textProblem(t, { links: true }), '', t);
+  assert.equal(KC.checkForm({ ...form('Whitefield Shuttlers'), about: 'Courts booked, split the cost on the day.' }).about, KC.MONEY_MSG);
+  assert.ok(read('ui4/p8c.js').includes('KC.hasMoney(f.rules + \' \' + f.about) ? KC.MONEY_MSG'));
+  assert.ok(read('ui4/p5.js').includes("KC.hasMoney(text) ? KC.MONEY_MSG : ''"), 'event chat');
+});
+
+test('C11: the host line shows a track record from past events, or says it is a new host', () => {
+  const p5x = read('ui4/p5x.js');
+  assert.ok(p5x.includes("['by', '==', uid], ['when', '<', new Date()]") && p5x.includes("h.status !== 'off'"));
+  assert.ok(read('ui4/p5.js').includes("esc(X.recordText(X.recOf(h.by)) || 'Tap for options')"));
+  const idx = JSON.parse(read('../firestore.indexes.json')).indexes.map(i => i.fields.map(f => f.fieldPath + ':' + f.order).join(','));
+  assert.ok(idx.includes('by:ASCENDING,v:ASCENDING,cell:ASCENDING,when:DESCENDING'));
+  assert.ok(read('ui4/p5.js').includes('a UPI PIN or an OTP'));
+});
+
+test('S2-S5, S7: empty Club note, event takes the community banner, wording, owner limit text, parallel slot check', () => {
+  const p8 = read('ui4/p8.js');
+  assert.ok(p8.includes('kc-allmine') && p8.includes("small('Your clubs', 'clseg', { d: { v: 'mine' } })"));
+  assert.ok(p8.includes("cover: c.cover || '' }; };") && read('ui4/p5h.js').includes("f.cover = k.cover;"));
+  assert.ok(read('ui4/p5.js').includes('Exact spot · only for people going') && !read('ui4/p5.js').includes('Exact spot · members only'));
+  assert.ok(read('ui4/p5h.js').includes('Exact spot (only people who join see it)'));
+  assert.ok(p8.includes('You can own up to ${ownMax()}.') && p8.includes('await Promise.all(ids.map('));
+});
+
+test('banner maker: 24 backgrounds, 24 icons, name and area written on it, every cover button opens it', () => {
+  assert.equal(B.PALETTES.length, 24); assert.equal(B.ICONS.length, 24);
+  assert.equal(new Set(B.PALETTES.map(p => p[0])).size, 24);
+  for (const [id] of B.ICONS) assert.ok(B.iconSVG(id).includes('<svg') && B.iconOf(id) === id, id);
+  assert.equal(B.areaTag('Near Koramangala, Bengaluru'), 'KORAMANGALA · BENGALURU');
+  assert.deepEqual(B.wrap('Koramangala Pickleball Club', t => t.length * 40, 600), ['Koramangala', 'Pickleball Club']);
+  assert.deepEqual(B.defaults('Cubbon Sunrise Yoga', 'yoga'), B.defaults('Cubbon Sunrise Yoga', 'yoga'));
+  assert.equal(B.defaults('x', 'gym').icon, 'kettle');
+  for (const [f, k] of [['ui4/p8.js', 'kccoverpick'], ['ui4/p8.js', 'kccoveredit'], ['ui4/p5h.js', 'clhcover'], ['ui4/p5.js', 'clcoveredit']]) {
+    const line = read(f).split('\n').find(l => l.startsWith('REG.clicks.' + k + ' ='));
+    assert.ok(line && line.includes('BU.openBanner('), k);
+  }
+  const ui = read('ui4/bannerui.js'); assert.ok(ui.includes("ghost('Choose a photo instead', 'kbphoto'") && ui.includes('CV.COVER_MAX'));
+  assert.ok(read('sw.js').includes("'ui4/banner.js', 'ui4/bannerui.js'") && read('index.html').includes('"./ui4/bannerui.js":"./ui4/bannerui.js?v='));
+});

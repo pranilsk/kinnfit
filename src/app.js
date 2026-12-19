@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.6.2';
+const VERSION = '5.7.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -366,7 +366,7 @@ function hasBadWords(t){return new RegExp(BAD_SRC,'i').test(plainWords(t));}
 // plainWords keeps the length, so a match in the plain copy masks the same letters in the original.
 function maskBad(t){t=String(t||'');const plain=plainWords(t);if(!new RegExp(BAD_SRC,'i').test(plain))return t;const out=t.split(''),re=new RegExp(BAD_SRC,'gi');let m;while((m=re.exec(plain))){const st=m.index+m[1].length;for(let i=st;i<st+m[2].length;i++)out[i]='•';if(!m[0].length)re.lastIndex++;}return out.join('');}
 const BAD_MSG='That has words that aren’t allowed on KinnFit. Please reword it.';
-function badName(n){const l=String(n||'').toLowerCase();return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|official|admin|moderator|support)/.test(l)||hasBadWords(n);}
+function badName(n){const l=String(n||'').toLowerCase();return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/.test(l)||hasBadWords(n);}
 
 // ---------------- loading ----------------
 // v5.3.0 (audit F1): one load at a time. Two auth events in a row used to run two loads and claim two friend codes at once.

@@ -37,7 +37,7 @@ test('no refused calls: no Discover copy (and no delete before it), no read of a
 });
 test('one object, one place: no second comment count, my communities not again in near-you, one Chat and one Calendar on an event', () => {
   assert.ok(!read('ui4/feed.js').includes("class=\"k-postcount kf-psum-btn\""));
-  assert.ok(read('ui4/p8.js').includes('near = nearClubs().filter(c => !mineIds.has(c.id))'));
+  assert.ok(read('ui4/p8.js').includes('near = inAll.filter(c => !mineIds.has(c.id))'));
   const p5 = read('ui4/p5.js'); assert.ok(!p5.includes("pill('chat', 'Chat', 'clchat'") && !p5.includes("pill('calendar', 'Calendar', 'clcal'"));
 });
 test('privacy page: birthday no longer says off by default; Discover copies stopped', () => {

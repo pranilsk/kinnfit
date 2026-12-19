@@ -1445,3 +1445,19 @@ html.kb-open .k-tabbar,html.kb-open .kf-tabbar{display:none!important}
 .kc-mycards .kf-ccard-txt b{font-size:17px;line-height:22px}
 .kc-mycard-about{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .kc-mycard-ask{color:var(--kf-text)!important;font-weight:600!important}
+/* v5.7.0 (S2): every community nearby is one you're in */
+.kc-allmine{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:12px 0}
+.kc-allmine .k-help{margin:0}
+/* v5.7.0 (owner): Make a banner */
+.kb-wrap{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.kb-prev{display:block;width:100%;aspect-ratio:2/1;border-radius:16px;object-fit:cover;background:var(--k-surface,#1a1a1a)}
+.kb-prev--wait{animation:kbpulse 1.2s ease-in-out infinite alternate}
+@keyframes kbpulse{from{opacity:.5}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.kb-prev--wait{animation:none}}
+.kb-pals{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:4px 0 16px}
+.kb-pal{aspect-ratio:1;min-height:44px;border-radius:12px;border:2px solid transparent;padding:0;cursor:pointer}
+.kb-pal[aria-pressed="true"]{border-color:var(--ink,#fff);box-shadow:0 0 0 2px var(--bg,#000) inset}
+.kb-icons{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:4px 0 20px}
+.kb-ic{aspect-ratio:1;min-height:44px;border-radius:12px;border:2px solid transparent;background:#2a2a2e;display:grid;place-items:center;padding:6px;cursor:pointer}
+.kb-ic img{width:100%;height:100%;object-fit:contain}
+.kb-ic[aria-pressed="true"]{border-color:var(--ink,#fff);background:#3a3a40}
