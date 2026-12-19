@@ -2,6 +2,7 @@
 // ui4/p1.js owns the state (view.su, view.lg, view.rs) and calls these with it. Everything the user types is escaped.
 import {icon} from './icons.js';
 import {kfMark} from './brand.js';
+import {cornerHTML,stateRing,fieldDone} from '../ui6/lap.js';
 import {esc,validDay,ageOn,today} from './core/format.js';
 import {field,withError,stepHeader,banner,btn} from './core/forms.js';
 import {grievanceContact,GRIEVANCE_ACK,GRIEVANCE_RESOLVE} from './safety.js';
@@ -43,6 +44,10 @@ export const lockUnderage=ls=>ls.set(LOCK_KEY,String(Date.now()+24*3600e3));
 export const underageLocked=ls=>{const t=+ls.get(LOCK_KEY)||0;if(t&&t<Date.now()){ls.del(LOCK_KEY);return false;}return t>Date.now();};
 
 const shell=(inner,cls)=>`<div class="k-auth${cls?' '+cls:''}"><a class="k-wordmark" href="./" aria-label="KinnFit home" tabindex="-1">kinnfit</a>${inner}</div>`;
+// The login pages (The Lap): a way back, the ring in the corner, the question, the fields, and the buttons at the bottom.
+const page=(back,ring,inner)=>`<div class="k-auth lap-auth">${ring==null?'':cornerHTML(ring)}<div class="lap-auth-top">${back?`<button type="button" class="k-iconbtn" data-act="k4" data-k4="${back}" aria-label="Back">${icon('back',24)}</button>`:''}</div>${inner}</div>`;
+const part=list=>list.filter(Boolean).length/list.length;
+const isMail=v=>fieldDone({type:'email',value:v});
 const legal=()=>`<p class="k-legalnote"><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="terms">Terms</button><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="privacy">Privacy</button><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="guidelines">Community guidelines</button></p>`;
 const offNote=off=>off?`<p class="k-help" role="status">Needs internet. Your details are still here.</p>`:'';
 
@@ -103,7 +108,7 @@ export function signupHTML(su,off){
 
 // ---- F1-06 Not eligible. Nothing is saved; the form is gone, the date can't be edited back. ----
 export function notEligibleHTML(){
-  return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('shield',32)}</span>
+  return shell(`<section class="k-empty k-state" aria-labelledby="kst">${stateRing('shield')}
     <h1 id="kst">KinnFit is for adults</h1><p>Sorry, you can’t create an account. If you think this is a mistake, contact us.</p>
     <div class="k-dialog-actions" style="width:100%;max-width:320px">${btn('Close','u18close',{cls:'k-btn--ghost'})}</div>${legal()}</section>`);
 }
@@ -111,47 +116,46 @@ export function notEligibleHTML(){
 // ---- F1-07 Verify your email ----
 export function verifyHTML(email,o){
   o=o||{}; const cool=o.cool>0;
-  return shell(`${stepHeader(1,3,'Sign up progress',null)}
-    <section class="k-empty" aria-labelledby="kst" style="padding-top:var(--k-sp-5)"><span class="k-empty-ic" aria-hidden="true">${icon('mail',32)}</span>
-    <h1 id="kst">Check your inbox</h1>
+  return page(null,null,`<section class="lap-mid" aria-labelledby="kst">${stateRing('mail',{dot:true,size:120,ic:36})}
+    <h1 class="k-h1" id="kst">Check your inbox</h1>
     <p>Tap the link we sent to <b>${esc(email)}</b>. Look in Spam or Promotions too.</p>
     <p class="k-help" id="vwait" role="status">Waiting for you to tap the link…</p>
-    ${o.msg?`<div style="width:100%">${banner(o.ok?'ok':'error',o.msg)}</div>`:''}
-    <div class="k-dialog-actions" style="width:100%;max-width:320px">
-      ${btn("I've verified my email",'verified')}
-      <button type="button" class="k-btn k-btn--ghost" id="resendbtn" data-act="k4" data-k4="resend"${cool?' disabled':''}>${cool?'Resend in '+mmss(o.cool):'Resend email'}</button>
-      ${btn('Change email','changeemail',{cls:'k-btn--ghost'})}
-      <button type="button" class="k-linkbtn" data-act="signout">Log out</button></div></section>`);
+    ${o.msg?`<div style="width:100%">${banner(o.ok?'ok':'error',o.msg)}</div>`:''}</section>
+    <div class="lap-foot">${btn("I've verified my email",'verified')}
+      <button type="button" class="k-linkbtn" id="resendbtn" data-act="k4" data-k4="resend"${cool?' disabled':''}>${cool?'Resend in '+mmss(o.cool):'Resend email'}</button>
+      <span class="lap-foot-row"><button type="button" class="k-linkbtn" data-act="k4" data-k4="changeemail">Change email</button><button type="button" class="k-linkbtn" data-act="signout">Log out</button></span></div>`);
 }
 
 // ---- F1-08 Log in ----
 export function loginHTML(lg,off){
   const fails=lg.fails||0;
   const hint=fails>=3?`Wrong tries so far: ${fails}. After a few more, log in pauses for a few minutes. You can reset your password instead.`:'';
-  return shell(`<h1 class="k-h1">Welcome back</h1>
+  return page('towelcome',part([isMail(lg.email),!!lg.pw]),`<h1 class="k-h1">Welcome back</h1>
     ${lg.msg?banner('error',lg.msg):''}
     <form class="k-stack" data-k4form="login" novalidate>
     ${field(withError({id:'li-email',label:'Email',type:'email',value:lg.email,autocomplete:'email',k4in:'lg.email',required:true,inputmode:'email',autocapitalize:'none'},lg.errEmail))}
     ${field(withError({id:'li-pw',label:'Password',type:'password',value:lg.pw,autocomplete:'current-password',k4in:'lg.pw',required:true},lg.errPw))}
+    <button type="button" class="k-linkbtn lap-forgot" data-act="k4" data-k4="toforgot">Forgot password?</button>
     ${hint?`<p class="k-help" role="status">${esc(hint)}</p>`:''}
     ${offNote(off)}
-    <button type="submit" class="k-btn k-btn--primary"${off||lg.busy?' disabled':''}>${lg.busy?'Checking…':'Log in'}</button></form>
-    <p class="k-center"><button type="button" class="k-linkbtn" data-act="k4" data-k4="toforgot">Forgot password?</button></p>
-    <p class="k-center">New to KinnFit? <button type="button" class="k-linkbtn" data-act="k4" data-k4="tosignup">Create an account</button></p>${legal()}`);
+    <div class="lap-foot"><button type="submit" class="k-btn k-btn--primary"${off||lg.busy?' disabled':''}${lg.busy?' aria-busy="true"':''}>${lg.busy?'Checking…':'Log in'}</button>
+    <button type="button" class="k-linkbtn" data-act="k4" data-k4="tosignup">Create an account</button></div></form>`);
 }
 
 // ---- F1-09 Reset password (neutral message: never says whether an account exists) ----
 export function resetHTML(rs,off){
   const cool=rs.cool>0;
-  return shell(`<h1 class="k-h1">Reset your password</h1>
-    ${rs.sent?banner('ok','If an account exists for that email, a reset link is on its way. Check Spam too.'):''}
+  if(rs.sent&&!rs.err) return page('toauth',null,`<section class="lap-mid" aria-labelledby="kst">${stateRing('check',{done:true,size:120,ic:40})}<h1 class="k-h1" id="kst">Check your inbox</h1>
+    <p role="status">If an account exists for that email, a reset link is on its way. Look in Spam too.</p>${rs.msg?banner('error',rs.msg):''}</section>
+    <form data-k4form="reset" novalidate><input type="hidden" id="rs-email" data-k4in="rs.email" value="${esc(rs.email)}"><div class="lap-foot"><button type="button" class="k-btn k-btn--primary" data-act="k4" data-k4="toauth">Back to log in</button>
+    <button type="submit" class="k-linkbtn" id="rsbtn"${off||cool||rs.busy?' disabled':''}>${cool?'Send again in '+mmss(rs.cool):'Send again'}</button></div></form>`);
+  return page('toauth',part([isMail(rs.email)]),`<h1 class="k-h1">Reset your password</h1>
     ${rs.msg?banner('error',rs.msg):''}
     <form class="k-stack" data-k4form="reset" novalidate>
-    <p class="k-help">Enter your email and we’ll send a link to set a new password.</p>
+    <p class="k-help">We’ll send a link to set a new one.</p>
     ${field(withError({id:'rs-email',label:'Email',type:'email',value:rs.email,autocomplete:'email',k4in:'rs.email',required:true,inputmode:'email',autocapitalize:'none'},rs.err))}
     ${offNote(off)}
-    <button type="submit" class="k-btn k-btn--primary" id="rsbtn"${off||cool||rs.busy?' disabled':''}>${cool?'Send again in '+mmss(rs.cool):rs.sent?'Send again':'Send reset link'}</button></form>
-    <p class="k-center"><button type="button" class="k-linkbtn" data-act="k4" data-k4="toauth">Back to log in</button></p>`);
+    <div class="lap-foot"><button type="submit" class="k-btn k-btn--primary" id="rsbtn"${off||cool||rs.busy?' disabled':''}${rs.busy?' aria-busy="true"':''}>${cool?'Send again in '+mmss(rs.cool):'Send reset link'}</button></div></form>`);
 }
 
 // ---- F1-10 Account unavailable (LC-20). Suspended, or a deletion that did not finish. ----
@@ -159,7 +163,7 @@ export function unavailableHTML(o){
   o=o||{}; const g=grievanceContact(o.email), mail=g.email||g.fallback; // the Grievance Officer address while it is set, else the app's contact address
   if(o.deleting){
     const susp=!!o.susp; // v4.0.0-alpha.8: a suspended person can still delete their account (they keep the right to leave)
-    return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('alert',32)}</span>
+    return shell(`<section class="k-empty k-state" aria-labelledby="kst">${stateRing('alert')}
       <h1 id="kst">${susp?'Delete your account':'Deleting your account isn’t finished'}</h1><p>${susp?'Enter your password to delete your account and everything in it. This can’t be undone.':'Some of your data is still waiting to be deleted. Enter your password to finish. This can’t be undone.'}</p>
       <form class="k-stack" data-k4form="finishdel" style="width:100%;max-width:320px" novalidate>
       ${field(withError({id:'fd-pw',label:'Password',type:'password',autocomplete:'current-password',required:true,k4in:'fd.pw'},o.err))}
@@ -167,7 +171,7 @@ export function unavailableHTML(o){
       ${susp?'<button type="button" class="k-btn k-btn--ghost" data-act="suspdelcancel">Cancel</button>':'<button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button>'}</form></section>`);
   }
   const mailto=mail?'mailto:'+esc(mail)+'?subject='+encodeURIComponent('Suspended account'):'';
-  return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('shield',32)}</span>
+  return shell(`<section class="k-empty k-state" aria-labelledby="kst">${stateRing('shield')}
     <h1 id="kst">${o.ban?'This account is banned':'This account is suspended'}</h1>
     <p>${o.ban?'Two of its posts were removed for breaking our Community guidelines, so it can no longer use KinnFit.':'It broke our Community guidelines.'} If you think this is a mistake, email our Grievance Officer${mail?` at <a class="k-link" href="${mailto}">${esc(mail)}</a>`:' (see our Privacy Policy for the address)'}. We reply within ${GRIEVANCE_ACK} and resolve complaints within ${GRIEVANCE_RESOLVE}.</p>
     <div class="k-dialog-actions" style="width:100%;max-width:320px">${mail?`<a class="k-btn k-btn--primary" href="${mailto}">Contact us</a>`:''}${o.signedIn?'<button type="button" class="k-btn k-btn--ghost" data-act="suspexport">Download my data</button><button type="button" class="k-btn k-btn--ghost" data-act="suspdelete">Delete my account</button>':''}<button type="button" class="k-btn k-btn--ghost" data-act="signout">Log out</button></div>
@@ -193,7 +197,7 @@ export function reconsentHTML(o){
 
 // ---- Take a break: shown at login when the account is still on a break (US-066 AC3) ----
 export function breakEndHTML(){
-  return shell(`<section class="k-empty k-state" aria-labelledby="kst"><span class="k-empty-ic" aria-hidden="true">${icon('moon',32)}</span>
+  return shell(`<section class="k-empty k-state" aria-labelledby="kst">${stateRing('moon')}
     <h1 id="kst">End your break?</h1><p>Your profile is hidden and your reminders are paused. End your break to show up for your crew again.</p>
     <div class="k-dialog-actions" style="width:100%;max-width:320px">${btn('End my break','breakend')}${btn('Stay on break','breakstay',{cls:'k-btn--ghost'})}</div></section>`);
 }

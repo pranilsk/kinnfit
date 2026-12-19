@@ -25,6 +25,7 @@ import {initPreview as v6Preview} from './ui6/flags.js';
 import * as BLR from './ui6/blr.js'; // v6 nav: Bengaluru hooks (Kin cards, Club › Pods, Create tiles); empty while their switches are off
 import * as NAV from './ui6/nav.js'; // v6 nav: Kin Crew | Communities, solo Kin, Crew page extras, scan a code
 import * as CH6 from './ui6/chal.js'; // v5.1.0: monthly community challenges
+import * as LAP from './ui6/lap.js'; // The Lap: rings that close, the opening, banners that grow, the streak celebration
 import * as NP from './ui6/newp.js'; // v5.1.0: new people, and which notices ring the phone
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
@@ -1602,7 +1603,7 @@ function starterEndCard(L){
 // Speed 2.2: drawing never saves. After each redraw (outside drawing) the app checks the starter challenge and XP once.
 function starterCheck(){const L=starterLive(); if(!L||!L.all||L.ch.done) return; L.ch.done=today();saveUser({challenge:L.ch});postEvent('starter','starter','finished the starter challenge 🎉');setTimeout(()=>{toast('🎉 Starter challenge complete! You’ve used everything KinnFit does.');confetti();},300);}
 let afterT=0;
-function afterDraw(){ afterT=0; if(view.screen!=='app'||!S.profile) return; try{starterCheck();}catch(e){console.warn('starter',e);} try{P6.syncXp();}catch(e){console.warn('xp',e);} }
+function afterDraw(){ afterT=0; if(view.screen!=='app'||!S.profile) return; try{starterCheck();}catch(e){console.warn('starter',e);} try{P6.syncXp();}catch(e){console.warn('xp',e);} P6.checkBigDay(); }
 function starterCard(){
   const L=starterLive(); if(!L) return '';
   if(L.all&&L.ch.done!==today()&&L.ch.done) return '';
@@ -2334,7 +2335,7 @@ async function acceptPartner(r){
 // ---------------- render ----------------
 function captureInputs(root){const st={};root.querySelectorAll('input[id],textarea[id],select[id]').forEach(el=>{if(el.type==='checkbox')st[el.id]={c:el.checked};else st[el.id]={v:el.value};});const a=document.activeElement;return {st, focus:a&&root.contains(a)?a.id:null, sel:a&&a.selectionStart!=null?[a.selectionStart,a.selectionEnd]:null};}
 function restoreInputs(root,snap){Object.keys(snap.st).forEach(id=>{const el=root.querySelector('#'+CSS.escape(id));if(!el)return;if('c' in snap.st[id])el.checked=snap.st[id].c;else if(id!=='search')el.value=snap.st[id].v;});if(snap.focus){const el=root.querySelector('#'+CSS.escape(snap.focus));if(el){el.focus();if(snap.sel&&el.setSelectionRange)try{el.setSelectionRange(snap.sel[0],snap.sel[1]);}catch(e){}}}}
-function hideSplash(){const sp=document.getElementById('splash');if(!sp||sp.dataset.out)return;sp.dataset.out='1';try{ls.set('kinn-opens',String((+(ls.get('kinn-opens')||0))+1));}catch(e){}const wait=Math.max(0,800-performance.now());/* v5.0: the lap takes 760 ms; then a 200 ms exit */setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),220);},wait);}
+function hideSplash(){const sp=document.getElementById('splash');if(!sp||sp.dataset.out)return;sp.dataset.out='1';try{ls.set('kinn-opens',String((+(ls.get('kinn-opens')||0))+1));}catch(e){}const wait=Math.max(0,800-performance.now());/* The Lap: 800 ms, then the logo flies to its place, or a 200 ms fade where there is none */setTimeout(()=>{if(LAP.landSplash(sp))return;sp.classList.add('out');setTimeout(()=>sp.remove(),220);},wait);}
 // Back button / swipe-back: close the open layer instead of dropping out of the app; press back twice to leave.
 let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
@@ -2614,7 +2615,7 @@ async function onActClick(e){
   // TS-01: report comments, posts/stories and friend profiles too.
 }
 // v4.3.1: a tap whose work is still running after a moment shows it is busy (ui4/core/tap.js).
-TAP.initTap(document,window);
+TAP.initTap(document,window); LAP.install();
 // v4.5.0 (owner): the app stays upright even with auto-rotate on. Installed apps on Android can be locked; elsewhere the
 // lock is refused and style.css shows a "turn your phone upright" card when the phone is sideways.
 try{if(isStandalone()&&screen.orientation&&screen.orientation.lock)screen.orientation.lock('portrait').catch(()=>{});}catch(e){}

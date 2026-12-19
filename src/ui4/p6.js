@@ -6,6 +6,7 @@ import {confirmDialog} from './core/dialog.js';
 import * as G from './progress.js';
 import * as K2 from './kf.js';
 import {subTabsHTML} from './shell.js';
+import * as LAP from '../ui6/lap.js';
 import * as RP from './report.js';
 import * as CH from './challenges.js';
 import * as AL from './alerts.js';
@@ -52,11 +53,20 @@ export function streakMilestoneCard() {
   try {
     if (!S().olderDone) return '';
     const info = X.passInfo(), m = G.streakMilestone(info, A().activeOn(today()), ls.get('kinn-streak-seen-' + me()));
-    if (!m) return '';
+    if (!m || ls.get('kinn-streak-big-' + me()) === today()) return ''; // the full-screen celebration already played today
     let days = ''; for (let i = 6; i >= 0; i--) { const k = addDays(today(), -i), d = new Date(k + 'T12:00:00'); days += K2.kfStreakDay({ day: WDN[d.getDay()], label: short(k), active: true }); }
     return `<section class="kf-card kf-tint--peach kf-streakcard" aria-labelledby="k6stk">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LOGGING STREAK</p><h2 class="t-title2" id="k6stk">${m.n} days in a row!</h2><p class="t-callout">${m.isBest ? 'That’s your best streak yet.' : 'Your best is ' + m.best + ' days.'} Every day you log keeps it going.</p><div class="kf-streakc" aria-label="Last 7 days, all logged">${days}</div><div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" data-act="k3" data-k3="log" data-q="win">Share with my crew</button><button type="button" class="kf-btn kf-btn--gray kf-btn--medium kf-press" ${act('streakok', { n: m.n })}>Keep going</button></div></section>`;
   } catch (e) { return ''; }
 }
+// The Lap: on day 7, 30, 100 and 365 the streak fills the screen, once that day. Share opens the same "share a win" form as before.
+export function checkBigDay() {
+  try {
+    if (!S().olderDone || st.sheet || st.stack.length || document.querySelector('#layer>*,#k3layer>*,#chatlayer>*,#storylayer>*,#runlayer>*')) return;
+    const key = 'kinn-streak-big-' + me(), n = LAP.bigDay(X.passInfo().streak, A().activeOn(today()), ls.get(key), today());
+    if (n && LAP.party(n, shareWin)) { ls.set(key, today()); A().announce(n + ' days in a row.'); }
+  } catch (e) { /* never block a screen */ }
+}
+function shareWin() { const b = document.createElement('button'); b.hidden = true; Object.assign(b.dataset, { act: 'k3', k3: 'log', q: 'win' }); document.body.appendChild(b); b.click(); b.remove(); }
 // ---------------- levels and XP (v2 E4, spec 51) ----------------
 // XP is worked out from the logs on this phone; the best total is kept on your own profile so levels never go down.
 function myXp() {

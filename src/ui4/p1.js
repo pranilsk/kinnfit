@@ -449,6 +449,7 @@ export async function click(name,b,e){
     case 'wnext': v.welcome=Math.min(2,(v.welcome||0)+1); return A.render();
     case 'wback': v.welcome=Math.max(0,(v.welcome||0)-1); return A.render();
     case 'wgo': A.ls.set('kinn-welcomed','1'); v.authMode=d.mode; v.authMsg=''; v.focusH1=true; return A.render();
+    case 'towelcome': v.showWelcome=true; return A.render(); // The Lap: the arrow on Log in
     case 'toauth': v.authMode='signin'; v.suspended=false; v.focusH1=true; return A.render();
     case 'tosignup': v.authMode='signup'; v.focusH1=true; return A.render();
     case 'toforgot': v.authMode='forgot'; v.focusH1=true; return A.render();

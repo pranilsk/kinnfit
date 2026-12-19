@@ -14,7 +14,7 @@ const MODS = [
   'ui4/crew.js', 'ui4/qr.js', 'ui4/p3.js', 'ui4/p3f.js', 'ui4/p3w.js', 'ui4/p3r.js', 'ui4/log.js', 'ui4/kit.js',
   'ui4/core/pages.js', 'ui4/core/tap.js', 'ui4/core/ctx.js', 'ui4/feed.js', 'ui4/discover.js', 'ui4/story.js', 'ui4/auth.js', 'ui4/setup.js', 'ui4/settings.js', 'ui4/account.js',
   'ui4/identity.js', 'ui4/legal.js', 'ui4/art.js', 'ui4/kf.js', 'ui4/motion.js', 'ui4/brand.js', 'ui4/trackday.js',
-  'ui6/blr.js', 'ui6/chal.js', 'ui6/core.js', 'ui6/flags.js', 'ui6/nav.js', 'ui6/newp.js', 'ui6/org.js', 'ui6/share.js', 'ui6/start.js'];
+  'ui6/blr.js', 'ui6/chal.js', 'ui6/core.js', 'ui6/flags.js', 'ui6/lap.js', 'ui6/nav.js', 'ui6/newp.js', 'ui6/org.js', 'ui6/share.js', 'ui6/start.js'];
 const SHELL = [
   './', 'index.html', 'style.css?v=5.9.0', 'mono.css?v=5.9.0', 'lap.css?v=5.9.0', 'app.js?v=5.9.0', 'config.js?v=5.9.0',
   'fonts/anek-latin.woff2', 'img/welcome-hero.jpg', 'manifest.webmanifest', 'icon-192.png',
