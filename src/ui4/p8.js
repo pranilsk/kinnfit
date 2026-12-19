@@ -114,6 +114,7 @@ export function mapCardHTML(c) {
     <button type="button" class="kf-kmap-x kf-press" ${act('clkselx')} aria-label="Close">${icon('close', 18)}</button></div>`;
 }
 export const nearClubs = () => ks.near.filter(visible).sort((a, b) => a.km - b.km);
+export const nearErr = () => (ks.loading ? '' : ks.err); // v5.8.0: a failed load is not "No communities"
 export const nearLoading = () => ks.loading && !ks.near.length;
 // v5.0.2 (owner): search communities by name, anywhere (the name index), plus the ones nearby.
 ks.q = ks.q || ''; ks.qres = ks.qres || [];
@@ -161,6 +162,13 @@ function discoverListHTML() {
   const all = KC.filterNear(near, ks).filter(c => (!fk.length || fk.includes(c.kind)) && (c.km == null || c.km <= fkm)), l = all.slice(0, ks.all ? 60 : 6);
   const more = !ks.all && all.length > l.length ? `<button type="button" class="kl-seeall" ${act('kcall')}>See all ${all.length} communities</button>` : '';
   return `<section class="kl-sec" aria-labelledby="kcnearh"><div class="kl-head"><h2 id="kcnearh">Communities near you</h2><span>${all.length}</span></div>${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : '<p class="k-help">None match these filters. Change them in Filters.</p>'}${more}</section>`;
+}
+// v5.8.0 (owner): the communities you host, for the Communities side of your profile: covers two in a row.
+export const mineIds = () => [...new Set([...(S().kclubs || []), ...(S().kasks || [])])].filter(id => ks.byId[id] === undefined || visible(ks.byId[id]));
+export function hostedHTML() {
+  const ids = S().kclubs || [], l = ids.map(id => ks.byId[id]).filter(c => visible(c) && c.by === me()), wait = online() && ids.some(id => ks.byId[id] === undefined);
+  if (!l.length) return wait ? '<div class="k-skel k-skel--block"></div>' : `<div class="kf-empty-posts"><p>${online() ? 'Communities you host show here.' : 'Connect to see the communities you host.'}</p>${online() ? btn('Start a community', 'kcnew', { icon: 'plus' }) : ''}</div>`;
+  return `<h2 class="k-sr">${l.length} ${l.length === 1 ? 'community' : 'communities'} you host</h2><ul class="kf-hosted" role="list">${l.map(c => { const k = K.kindOf(c.kind); return `<li><button type="button" class="kf-hostcard kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}">${CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-hostpic') : `<span class="kf-hostpic" aria-hidden="true">${i3d(K.kindArt(k[0])[0], 48)}</span>`}<span class="kf-hosttxt"><b>${esc(c.name)}</b><small>${esc(k[1])} · ${c.n || 0} ${c.n === 1 ? 'member' : 'members'}</small></span></button></li>`; }).join('')}</ul>`;
 }
 export function mineHTML() {
   const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || [])])], l = ids.map(id => ks.byId[id]).filter(visible);
@@ -354,7 +362,7 @@ export async function exportLines() {
 }
 
 // ---------------- start a club (spec 38): basics, meeting point, who can join ----------------
-const blank = () => { const c = cs.center || X.defaultCenter(), a = nearestArea(c.lat, c.lng); return { step: 1, name: '', kind: 'run', about: '', mode: 'open', rules: KC.DEFAULT_RULES, lat: c.lat, lng: c.lng, areaName: a ? 'Near ' + a.area[0] + ', ' + a.area[1] : '', place: '' }; };
+const blank = () => { return { step: 1, name: '', kind: 'run', about: '', mode: 'open', rules: KC.DEFAULT_RULES, lat: null, lng: null, areaName: '', place: '' }; }; // v5.8.0 (owner): no location is filled in for you
 REG.clicks.kcnew = async () => {
   if (!online()) { toast('Needs internet to start a community.'); return; }
   ks.f = blank(); ks.fshow = false; push({ p: 'kcnew' });
@@ -377,7 +385,7 @@ REG.views.kcnew = () => {
     ${CV.coverFieldHTML(f.cover, act('kccoverpick'), act('kccoverx'))}`;
   if (n === 2) body = `<div class="k-banner" role="note">${icon('info', 20)}<span class="k-banner-main"><span>Pick a public place like a park gate, gym or cafe. Never a home.</span></span></div>
     <div class="k4-actions">${small('Pick an area', 'kcarea', { icon: 'search' })}${small(ks.locating ? 'Finding you…' : 'Use my location', 'kcloc', { icon: 'map-pin', dis: ks.locating })}</div>
-    <p class="k5-chip" role="status">${icon('eye', 16)} ${esc(f.areaName ? 'Others see: ' + f.areaName : 'Pick an area')}</p>${fe(e, 'area')}
+    <p class="k5-chip" role="status">${icon('eye', 16)} ${esc(f.areaName ? 'Others see: ' + f.areaName : 'No location yet. Pick an area or use your location.')}</p>${fe(e, 'area')}
     ${inp('place', 'Where do you meet?', { max: 80, ph: 'Cubbon Park, Bal Bhavan gate', help: 'Only members see this.', e })}`;
   if (n === 3) body = `<fieldset class="k3-fs"><legend class="k-label">Who can join?</legend><div class="k-list">${KC.MODES.map(m => `<label class="k-row kc-radio"><input type="radio" name="kfm" value="${m[0]}" data-kcin="kf_mode"${f.mode === m[0] ? ' checked' : ''}><span class="k-row-main">${esc(m[1])}<small>${esc(m[2])}</small></span></label>`).join('')}</div>${fe(e, 'mode')}</fieldset>
     ${inp('rules', 'House rules', { max: KC.RULES_MAX, area: true, help: 'People read these before they join. One per line.', e })}
@@ -390,11 +398,11 @@ const grab = () => ['name', 'about', 'place', 'rules'].forEach(k => { const el =
 REG.clicks.kcnext = () => { grab(); const e = errs(), bad1 = STEP_KEYS[ks.f.step].filter(k => e[k]); if (bad1.length) { ks.fshow = true; draw(); const el = document.getElementById('kf_' + bad1[0]); if (el) el.focus(); return; } ks.fshow = false; ks.f.step++; draw(); };
 REG.clicks.kcprev = () => { grab(); if (ks.f.step === 1) { REG.clicks.kcclose(); return; } ks.f.step--; ks.fshow = false; draw(); };
 REG.clicks.kcclose = async () => { grab(); const f = ks.f; if (f && (f.name || f.about || f.place) && !(await confirmDialog({ title: 'Discard this community?', body: 'What you filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return; ks.f = null; ks.ferr = ''; pop(); };
-REG.clicks.kccoverpick = () => { grab(); const f = ks.f; if (!f) return; BU.openBanner(A(), { name: f.name, area: f.areaName, kind: f.kind }, d => { if (ks.f) { ks.f.cover = d; draw(); } }); }; // v5.7.0: banner or photo
+REG.clicks.kccoverpick = () => { grab(); const f = ks.f; if (!f) return; BU.openBanner(A(), { name: f.name, suggest: f.areaName, kind: f.kind }, d => { if (ks.f) { ks.f.cover = d; draw(); } }); }; // v5.7.0: banner or photo
 REG.clicks.kccoverx = () => { grab(); if (ks.f) { delete ks.f.cover; draw(); } };
 // The owner adds, changes or removes the cover from the community page.
 const saveCover = async (id, v) => { const c = ks.byId[id]; if (!c) return; try { await fb().update(P(id), { cover: v === null ? fb().delField() : v }); if (v === null) delete c.cover; else c.cover = v; draw(); toast(v === null ? 'Cover removed.' : 'Cover updated.'); } catch (e) { toast('Couldn’t save the cover. Try again.'); } };
-REG.clicks.kccoveredit = b => { const id = b.dataset.id, c = ks.byId[id]; if (!c) return; BU.openBanner(A(), { name: c.name, area: c.area, kind: c.kind }, d => saveCover(id, d)); }; // v5.7.0
+REG.clicks.kccoveredit = b => { const id = b.dataset.id, c = ks.byId[id]; if (!c) return; BU.openBanner(A(), { name: c.name, suggest: c.area, kind: c.kind }, d => saveCover(id, d)); }; // v5.7.0
 REG.clicks.kccoverdel = async b => { const id = b.dataset.id; if (await confirmDialog({ title: 'Remove the cover photo?', body: 'The community shows its icon again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true })) saveCover(id, null); };
 REG.clicks.kcarea = () => { grab(); cs.areaQ = ''; openSheet({ t: 'kcarea' }); };
 REG.sheets.kcarea = () => {

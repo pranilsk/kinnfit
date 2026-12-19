@@ -77,13 +77,14 @@ export function back() {
   if (!f) return false;
   if (f.sheet) { f.sheet = null; draw(); return true; }
   if (f.page === 'search') { f.page = 'diary'; f.q = ''; draw(); return true; }
+  if (f.page === 'meal') { leaveMeal(); return true; }
   close(); return true;
 }
 export function draw() {
   if (!f) return;
   rollDay();
   let pg = '', sh = null;
-  switch (f.page) { case 'diary': pg = diaryPage(); break; case 'search': pg = searchPage(); break; case 'water': pg = waterPage(); break; case 'sleep': pg = sleepPage(); break; case 'weight': pg = weightPage(); break; }
+  switch (f.page) { case 'diary': pg = diaryPage(); break; case 'search': pg = searchPage(); break; case 'meal': pg = mealPage(); break; case 'water': pg = waterPage(); break; case 'sleep': pg = sleepPage(); break; case 'weight': pg = weightPage(); break; }
   if (f.sheet) sh = sheetHTML(f.sheet);
   PG.show(pg, sh, { esc: back });
 }
@@ -103,7 +104,7 @@ const hero = k => {
   const head = t && t.p ? `${fmt(Math.round(d.p))} of ${fmt(t.p)} g protein` : `${fmt(d.kcal)} kcal`;
   const row = (l, v) => `<span class="kf-fring-row"><span>${l}</span><b class="num">${v}</b></span>`;
   return `<button type="button" class="kf-fring kf-press" ${K.act('f.nut')} aria-label="${esc(head)}. Nutrition breakdown">
-    <svg class="kf-fring-svg" width="80" height="80" viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--kf-surface-3)" stroke-width="6"/><circle cx="40" cy="40" r="34" fill="none" stroke="var(--kf-text)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(1)}" transform="rotate(-90 40 40)"/></svg>
+    <svg class="kf-fring-svg" width="80" height="80" viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--kf-surface-3)" stroke-width="6"/><circle cx="40" cy="40" r="34" fill="none" stroke="var(--kf-sage)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(1)}" transform="rotate(-90 40 40)"/></svg>
     <span class="kf-fring-txt"><b>${esc(head)}</b>${row('Calories', fmt(d.kcal) + (t ? ' / ' + fmt(t.kHi) : ''))}${row('Carbs', r1(d.c) + ' g')}${row('Fat', r1(d.f) + ' g')}${done ? `<span class="kf-fring-done">${icon('check', 14)} Day complete</span>` : ''}</span></button>`;
 };
 function entryRow(e, k, locked) {
@@ -115,9 +116,11 @@ function mealCard(slot, k) {
   const es = entriesOf(k).filter(e => e.slot === slot), locked = !editable(k);
   const kc = es.reduce((a, e) => a + (foodOf(e.food) ? foodOf(e.food).kcal * e.qty : 0), 0);
   const prev = entriesOf(addDays(k, -1)).filter(e => e.slot === slot && foodOf(e.food));
-  return `<section class="kf-meal" aria-labelledby="k3m-${slot}"><div class="kcr-sechead"><h2 id="k3m-${slot}">${slot}</h2>${kc ? `<span class="kf-meal-kc">${fmt(kc)} kcal</span>` : ''}</div>
-    ${es.length ? `<div class="kcr-list">${es.map(e => entryRow(e, k, locked)).join('')}</div>` : ''}
-    ${locked ? (es.length ? '' : '<p class="k-help">Nothing logged.</p>') : `<div class="kf-meal-add">${K.btn('Add ' + slot.toLowerCase(), 'f.add', { cls: 'kf-pill kf-pill--soft', d: { slot }, icon: 'plus', label: 'Add food to ' + slot })}${!es.length && prev.length ? K.btn('Same as ' + dayLbl(addDays(k, -1)).toLowerCase(), 'f.sameprev', { cls: 'kf-btn-text', d: { slot } }) : ''}</div>`}</section>`;
+  // v5.8.0 (owner): each meal is a full-width glass card: its total on the left, a round + on the right.
+  const pr = es.reduce((a, e) => a + (foodOf(e.food) ? foodOf(e.food).p * e.qty : 0), 0);
+  const sum = es.length ? `${fmt(kc)} kcal · ${r1(pr)} g protein` : locked ? 'Nothing logged' : 'Nothing added yet';
+  return `<section class="kf-meal" aria-labelledby="k3h-${slot}"><div class="kf-meal-head"><span class="kf-meal-ttl"><h2 id="k3h-${slot}">${slot}</h2><small>${sum}</small></span>${locked ? '' : `<button type="button" class="kf-meal-plus kf-press" ${K.act('f.add', { slot })} aria-label="Add food to ${slot}">${icon('plus', 20)}</button>`}</div>
+    ${es.length ? `<div class="kcr-list">${es.map(e => entryRow(e, k, locked)).join('')}</div>` : !locked && prev.length ? `<div class="kf-meal-add">${K.btn('Same as ' + dayLbl(addDays(k, -1)).toLowerCase(), 'f.sameprev', { cls: 'kf-btn-text', d: { slot }, icon: 'copy' })}</div>` : ''}</section>`;
 }
 function diaryPage() {
   const k = f.day, st = dayState(k), t = today();
@@ -125,7 +128,7 @@ function diaryPage() {
     : st === 'planned' ? K.banner('', 'calendar', `Planning <b>${esc(dayShort(k))}</b>. Meals you add here are saved to that day.`, K.small('Back to today', 'f.today'))
     : K.banner('warn', 'lock', `${esc(dayShort(k))} is more than ${L.FOOD_BACK_DAYS} days ago, so it is view only.`, K.small('Back to today', 'f.today'));
   const off = online() ? '' : K.banner('warn', 'wifi-off', 'You are offline. Logs are saved on this phone and sync when you are back online.');
-  const search = editable(k) ? `<button type="button" class="kf-searchbtn kf-press" ${K.act('f.add', { slot: slotNow() })}>${icon('search', 18)}<span>Search food</span></button>` : '';
+  const search = editable(k) ? `<button type="button" class="kf-searchbtn kf-press" ${K.act('f.find', { slot: slotNow() })}>${icon('search', 18)}<span>Search food</span></button>` : '';
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>${off}${weekStrip(k, t)}${state}${hero(k)}${search}
     ${SLOTS_ORDER().map(s => mealCard(s, k)).join('')}
     ${editable(k) ? `<div class="kf-meal-foot"><button type="button" class="kf-btn-text kf-press" ${K.act('f.copy')}>${icon('copy', 18)}<span>Copy a meal or day</span></button></div>` : ''}
@@ -133,6 +136,56 @@ function diaryPage() {
   return K.page('Food', body, { back: 'close', backIcon: 'close', backLabel: 'Close food', right: K.iconBtn('calendar', 'Pick a date', 'f.cal') });
 }
 const SLOTS_ORDER = () => L.SLOTS;
+
+// ---------------- a whole meal at once (v5.8.0, owner) ----------------
+// Add breakfast opens four dish boxes, one under another, like sets in a workout. Each box searches the food list; a picked
+// dish shows its amount with − and +. Add another dish makes a new box. One button saves them all.
+export const MEAL_BOXES = 4, MEAL_MAX = 10;
+export const dishRow = () => ({ q: '', food: '', qty: 1 });
+export const pickedDishes = rows => (rows || []).filter(r => r.food);
+export const nextBox = (rows, from) => { const n = rows.length; for (let j = 1; j <= n; j++) { const i = (from + j) % n; if (!rows[i].food) return i; } return -1; };
+function openMeal(slot) { f.slot = slot; f.page = 'meal'; f.q = ''; f.meal = { rows: Array.from({ length: MEAL_BOXES }, dishRow), at: 0, err: '' }; draw(); focusDish(); }
+function focusDish() { const i = f && f.meal ? document.getElementById('k3m-' + f.meal.at) : null; if (i) { try { i.focus({ preventScroll: true }); i.scrollIntoView({ block: 'nearest' }); } catch (e) { i.focus(); } } }
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('focusin', e => { const id = (e.target && e.target.id) || ''; if (!f || f.page !== 'meal' || f.sheet || id.indexOf('k3m-') !== 0) return; const i = +id.slice(4); if (f.meal.at !== i) { f.meal.at = i; draw(); } });
+function setDish(i, id) {
+  const m = f.meal, r = m && m.rows[i], fd = foodOf(id); if (!r || !fd) return;
+  r.food = id; r.q = ''; r.qty = lastQty(id) || 1; m.err = ''; m.at = nextBox(m.rows, i); draw(); focusDish();
+  A().announce(fd.name + ' added to the list');
+}
+function dishHits(i) {
+  const m = f.meal, r = m.rows[i], q = r.q.trim();
+  const list = q ? L.searchFoods(allFoods(), q, 'all', {}).slice(0, 6) : recentIds().map(foodOf).filter(Boolean).slice(0, 4);
+  if (!list.length) return q ? `<p class="k-help kf-dish-none">No match for “${esc(q.length > 24 ? q.slice(0, 22) + '…' : q)}”.</p>${K.small('Add it yourself', 'f.custom', { icon: 'plus', d: { name: q } })}` : '<p class="k-help kf-dish-none">Type a dish, for example roti, dal or idli.</p>';
+  return `${q ? '' : '<p class="k-help kf-dish-none">Recent</p>'}${list.map(fd => `<button type="button" class="kf-dish-hit kf-press" ${K.act('f.mpick', { i, id: fd.id })} aria-label="${esc('Pick ' + fd.name + ', ' + fd.serving + ', ' + fmt(fd.kcal) + ' kilocalories')}"><span><b>${esc(fd.name)}</b><small>${esc(fd.serving)} · ${r1(fd.p)} g protein</small></span><em class="num">${fmt(fd.kcal)} kcal</em></button>`).join('')}`;
+}
+function dishBox(r, i) {
+  const m = f.meal, fd = r.food ? foodOf(r.food) : null;
+  if (fd) return `<div class="kf-dish is-set" data-key="d:${i}"><span class="kf-dish-n" aria-hidden="true">${i + 1}</span><span class="kf-dish-txt"><b>${esc(fd.name)}</b><small>${esc(fd.serving)} · ${fmt(fd.kcal * r.qty)} kcal</small></span>
+    <span class="kf-dish-q" role="group" aria-label="Servings of ${esc(fd.name)}"><button type="button" class="kf-press" ${K.act('f.mqty', { i, v: -0.5 })} aria-label="Less"${r.qty <= 0.5 ? ' disabled' : ''}>${icon('minus', 16)}</button><b class="num" aria-live="polite">${r.qty}</b><button type="button" class="kf-press" ${K.act('f.mqty', { i, v: 0.5 })} aria-label="More">${icon('plus', 16)}</button></span>
+    <button type="button" class="kf-dish-x kf-press" ${K.act('f.mclear', { i })} aria-label="Remove ${esc(fd.name)}">${icon('close', 16)}</button></div>`;
+  return `<div class="kf-dish${m.at === i ? ' is-on' : ''}" data-key="d:${i}"><div class="kf-dish-in"><span class="kf-dish-n" aria-hidden="true">${i + 1}</span><label class="k-sr" for="k3m-${i}">Dish ${i + 1}</label><input class="k-input" id="k3m-${i}" type="search" inputmode="search" placeholder="Search a dish" value="${esc(r.q)}" autocomplete="off" enterkeyhint="search"></div>
+    ${m.at === i ? `<div class="kf-dish-hits" id="k3mr-${i}" role="region" aria-label="Matches for dish ${i + 1}">${dishHits(i)}</div>` : ''}</div>`;
+}
+function mealPage() {
+  const m = f.meal, l = pickedDishes(m.rows), kc = l.reduce((a, r) => a + foodOf(r.food).kcal * r.qty, 0), p = l.reduce((a, r) => a + foodOf(r.food).p * r.qty, 0), slot = f.slot.toLowerCase();
+  const body = `<div class="kf-dishes">${m.rows.map(dishBox).join('')}</div>${m.rows.length < MEAL_MAX ? `<button type="button" class="kf-dish-more kf-press" ${K.act('f.mmore')}>${icon('plus', 18)}<span>Add another dish</span></button>` : ''}`;
+  const foot = `${m.err ? K.err(m.err) : ''}${l.length ? `<p class="kf-dish-sum" role="status"><span>${fmt(kc)} kcal</span><span>${r1(p)} g protein</span></p>` : ''}${K.btn(l.length ? `Add ${l.length} ${l.length === 1 ? 'dish' : 'dishes'} to ${slot}` : 'Pick a dish to add', 'f.msave', { dis: !l.length })}`;
+  return K.page(f.slot, body, { back: 'back', foot, right: `<span id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</span>` });
+}
+function saveMeal() {
+  const m = f.meal, k = f.day; if (!m) return; const l = pickedDishes(m.rows); if (!l.length) return;
+  if (!editable(k)) { m.err = 'That day can’t be changed.'; draw(); return; }
+  const left = m.rows.findIndex(r => !r.food && r.q.trim());
+  if (left >= 0) { m.at = left; m.err = `Pick a match for “${m.rows[left].q.trim().slice(0, 24)}”, or clear that box.`; draw(); focusDish(); return; }
+  const now = Date.now(), slot = f.slot, es = l.map((r, i) => ({ id: k + '-' + now + '-' + i, slot, food: r.food, qty: r.qty }));
+  addEntries(k, es); f.meal = null; f.page = 'diary'; draw();
+  A().toastAction(`Added ${es.length} ${es.length === 1 ? 'dish' : 'dishes'} to ${slot.toLowerCase()}, ${dayShort(k)}.`, 'Undo', () => { removeEntries(k, es); if (f) draw(); }, 5000);
+}
+async function leaveMeal() {
+  const n = pickedDishes(f.meal && f.meal.rows).length;
+  if (n && !(await confirmDialog({ title: `Leave without adding ${n === 1 ? 'this dish' : 'these dishes'}?`, body: `You picked ${n} ${n === 1 ? 'dish' : 'dishes'} for ${f.slot.toLowerCase()}. Nothing is saved yet.`, confirmLabel: 'Leave', cancelLabel: 'Keep adding', danger: true }))) return;
+  if (!f) return; f.meal = null; f.page = 'diary'; draw();
+}
 
 // ---------------- search (F3-03) ----------------
 function resultsHTML() {
@@ -162,6 +215,7 @@ function searchPage() {
 export function onInput(e) {
   if (!f) return false;
   const t = e.target;
+  if (t.id.indexOf('k3m-') === 0 && f.meal) { const i = +t.id.slice(4), r = f.meal.rows[i]; if (r) { r.q = t.value; f.meal.at = i; if (f.meal.err) { f.meal.err = ''; draw(); } PG.patch('k3mr-' + i, dishHits(i)); } return true; }
   if (t.id === 'k3q') { f.q = t.value; PG.patch('k3res', resultsHTML()); return true; }
   if (t.id === 'k3qty' && f.sheet && f.sheet.type === 'portion') { const v = num(t.value); if (v > 0) { f.sheet.qty = v; PG.patch('k3prev', previewHTML(f.sheet)); updateAddLabel(); } return true; }
   return false;
@@ -461,6 +515,7 @@ function saveCustom(form) {
   S().custom.push(fd);
   if (ed) { const hid = Object.assign({}, ed, { hidden: true }); S().custom = S().custom.map(x => x === ed ? hid : x); A().saveUser({ custom: A().fb.arrDel(ed) }).then(() => A().saveUser({ custom: A().fb.arrAdd(hid, fd) })); f.sheet = null; draw(); A().toast('Updated ' + fd.name + '.'); return; }
   A().saveUser({ custom: A().fb.arrAdd(fd) });
+  if (f.page === 'meal' && f.meal) { f.sheet = null; setDish(f.meal.at < 0 ? 0 : f.meal.at, fd.id); return; }
   openPortion(fd.id);
 }
 function deleteDish(id) {
@@ -506,7 +561,13 @@ export function click(name, b) {
     case 'cal': { const dt = new Date(f.day + 'T00:00'); f.sheet = { type: 'cal', y: dt.getFullYear(), m: dt.getMonth() }; draw(); return; }
     case 'calnav': if (sh) { const dt = new Date(sh.y, sh.m + (+d.v), 1); sh.y = dt.getFullYear(); sh.m = dt.getMonth(); draw(); } return;
     case 'calpick': setDay(d.day); return;
-    case 'add': f.slot = d.slot; f.page = 'search'; f.q = ''; f.tab = 'all'; draw(); focusSearch(); return;
+    case 'add': openMeal(d.slot); return;
+    case 'mpick': setDish(+d.i, d.id); return;
+    case 'mqty': { const r = f.meal && f.meal.rows[+d.i]; if (r && r.food) { r.qty = r2(Math.max(0.5, Math.min(50, r.qty + (+d.v)))); draw(); } return; }
+    case 'mclear': { const m = f.meal; if (m && m.rows[+d.i]) { m.rows[+d.i] = dishRow(); m.at = +d.i; m.err = ''; draw(); focusDish(); } return; }
+    case 'mmore': { const m = f.meal; if (m && m.rows.length < MEAL_MAX) { m.rows.push(dishRow()); m.at = m.rows.length - 1; draw(); focusDish(); } return; }
+    case 'msave': saveMeal(); return;
+    case 'find': f.slot = d.slot; f.page = 'search'; f.q = ''; f.tab = 'all'; draw(); focusSearch(); return;
     case 'tab': f.tab = d.v; draw(); return;
     case 'qclear': { const i = document.getElementById('k3q'); if (f.q || (i && i.value)) { f.q = ''; if (i) { i.value = ''; i.focus(); } PG.patch('k3res', resultsHTML()); } else back(); return; }
     case 'pick': openPortion(d.id); return;

@@ -1,3 +1,6 @@
+UPDATING TO v5.8.0 (19 Dec 2026) - Track colour, whole-meal food log, profile sides, smoother map
+Rules publish: no. Push Worker deploy: no. Deploy the site only.
+
 UPDATING TO v5.7.0 (19 Dec 2026) - Club phase 3, banner maker, Bangalore seed fixes
 Rules publish: YES (whole-word name check, comment reply threads, community join codes) and a new Firestore index (host track record); the deploy workflow publishes both. The index takes a few minutes to build; until then the host line shows "Tap for options". Push Worker deploy: no.
 

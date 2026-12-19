@@ -28,7 +28,7 @@ export function ringWords(done, total) {
 export function goalsRingHTML(done, total, tip) {
   const p = total ? Math.max(0, Math.min(1, done / total)) : 0, r = 40, c = 2 * Math.PI * r;
   return `<section class="kf-ringcard" aria-label="Goals today: ${done} of ${total} done">
-    <span class="kf-ring" aria-hidden="true"><svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--kf-line)" stroke-width="6"/><circle class="kf-ring-fill" cx="48" cy="48" r="${r}" fill="none" stroke="var(--kf-text)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p)).toFixed(1)}" transform="rotate(-90 48 48)" style="--kf-ring-c:${c.toFixed(1)}"/></svg><b>${done}/${total}</b></span>
+    <span class="kf-ring" aria-hidden="true"><svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--kf-line)" stroke-width="6"/><circle class="kf-ring-fill" cx="48" cy="48" r="${r}" fill="none" stroke="var(--kf-sage)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p)).toFixed(1)}" transform="rotate(-90 48 48)" style="--kf-ring-c:${c.toFixed(1)}"/></svg><b>${done}/${total}</b></span>
     <span class="kf-ringcard-text"><span class="kf-ringcard-title">${esc(ringWords(done, total))}</span>${tip ? `<span class="kf-ringcard-tip">${esc(tip)}</span>` : ''}</span></section>`;
 }
 

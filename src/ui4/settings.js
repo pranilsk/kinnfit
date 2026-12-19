@@ -26,6 +26,7 @@ function home(c){
       +setRow('legacy','flag','Goals and targets','Plan, calories and protein','',' data-sec="plan"')
       +setRow('legacy','scale','Body and BMI','','',' data-sec="body"'))
     +setGroup('People',
+      setRow('me','share','Share my profile','Send your @username to a friend','','').replace('data-act="k4" data-k4="me"','data-act="shareuser"')+
       setRow('go','ban','Privacy and safety',priv,'',' data-sec="privacy"')
       +setRow('k2','users','Close friends','',String(c.closeN||0),' data-k2="closeopen"'))
     +setGroup('App',

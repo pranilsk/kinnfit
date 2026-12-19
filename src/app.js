@@ -15,6 +15,7 @@ import * as P3 from './ui4/p3.js';
 import * as P4 from './ui4/p4.js';
 import * as CR4 from './ui4/crew.js';
 import * as P5 from './ui4/p5.js';
+import * as P8 from './ui4/p8.js';
 import * as TD from './ui4/trackday.js';
 import * as P6 from './ui4/p6.js';
 import * as P7 from './ui4/p7.js';
@@ -35,7 +36,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.7.0';
+const VERSION = '5.8.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -889,14 +890,16 @@ function vMe(){
   const level=P6.myLevel();
   const myEv=social.myEv||{}, priv=(S.wins||[]).filter(w=>!myEv['win-'+w.id]).slice().reverse().map(w=>{const sm=winSummary(w);return {val:sm.stat||w.title||'Win',sub:'Only you',label:sm.text||'Win'};});
   const posts=P2.myPostsHTML(evs,[],U.uid,priv);
+  // v5.8.0 (owner): photo on the left with the name and numbers beside it, the bio below, then two sides: Posts and Communities.
+  const pt=view.profTab==='clubs'?'clubs':'posts', ptab=(id,ic,l)=>`<button type="button" role="tab" aria-selected="${pt===id}" class="kf-proftab kf-press" data-act="proftab" data-v="${id}">${K_ICON(ic,20)}<span>${l}</span></button>`;
   return `<header class="kf-tabhead kf-profhead" data-page="profile">${KF.kfIconBtn({icon:'edit',label:'Edit profile',act:'data-act="sheet" data-sheet="profile"',className:'kf-tabhead-chats'})}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>
-  <section class="kf-prof" aria-label="Your profile">
+  <section class="kf-prof kf-prof--row" aria-label="Your profile">
     <button type="button" data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="kf-profav kf-press">${av(U.uid,myName(),88)}</button>
-    <h2 class="kf-profname">${esc(p.name||'You')}</h2>${S.bio||S.link?`<div class="kf-profbio">${bioLinkHTML(S.bio,S.link)}</div>`:''}
-    ${P2.profileStatsHTML(P2.myPostCount(evs),P2.crewCount(social.friends,S.blocked),activity().streak||0,level)}
-    <div class="kf-profact"><button type="button" class="kf-pill kf-press kf-btn-text" data-act="shareuser">${K_ICON('share',16)}<span>Share</span></button></div>
+    <div class="kf-profside"><h2 class="kf-profname">${esc(p.name||'You')}</h2>${P2.profileStatsHTML(P2.myPostCount(evs),P2.crewCount(social.friends,S.blocked),activity().streak||0,level)}</div>
+    ${S.bio||S.link?`<div class="kf-profbio">${bioLinkHTML(S.bio,S.link)}</div>`:''}
   </section>
-  ${posts||`<div class="kf-empty-posts"><p>Your posts show here, newest first.</p><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="quick">Share something</button></div>`}`;
+  <div class="kf-proftabs" role="tablist" aria-label="Your profile">${ptab('posts','image','Posts')}${ptab('clubs','users','Communities')}</div>
+  ${pt==='clubs'?P8.hostedHTML():posts||`<div class="kf-empty-posts"><p>Your posts show here, newest first.</p><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="quick">Share something</button></div>`}`;
 }
 // A reel-ratio (9:16) achievement card: your photo if there is one, otherwise a tinted card.
 function achReelCard(w){
@@ -1707,8 +1710,10 @@ async function mapStyle(){
 window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;if(r&&r.name==='AbortError')e.preventDefault();});
 async function makeMap(container,center,zoom){
   const ml=await loadMapLib(); const style=await mapStyle();
-  return new ml.Map({container,style,center:[center.lng,center.lat],zoom:zoom||11.5,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:false,cooperativeGestures:false});
+  return new ml.Map({container,style,center:[center.lng,center.lat],zoom:zoom||11.5,attributionControl:{compact:true},pixelRatio:Math.min(2,window.devicePixelRatio||1),fadeDuration:150,dragRotate:false,pitchWithRotate:false,touchPitch:false,cooperativeGestures:false});
 }
+// v5.8.0: fetch the map library and style ahead of time, so the map opens at once.
+const warmMap=()=>Promise.all([loadMapLib(),mapStyle()]);
 // Open a huddle from an invite notification — fetch it if it isn't in the loaded set.
 // Client-side nudge ~2 hours before a huddle you've joined (once per huddle, per device).
 // ----- host form -----
@@ -2480,6 +2485,7 @@ async function onActClick(e){
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){if(liveFlow()){toast('Finish your run, workout or message first, then reload.');return;}location.reload();return;}
   if(a==='tab'){if(b.closest('.kf-create')){view.sheet=null;renderLayer();}const v6from=K.activeTabId(view); if(b.dataset.tab==='chats'&&view.tab==='chats'&&P4.crewOpen()){P4.closeCrew();render();window.scrollTo(0,0);return;} /* v5.4: the Chats tab goes back to your chats */ if(NAV.tabTap(b,view,v6from,pageOpen())) return; /* v6 nav: the active tab scrolls to top */ if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();NAV.restoreScroll(v6from,K.activeTabId(view)); /* v6 nav: each tab keeps its scroll (was scrollTo 0,0) */announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
+  if(a==='proftab'){view.profTab=b.dataset.v==='clubs'?'clubs':'posts';if(view.profTab==='clubs')P8.loadMine();render();return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}
@@ -2543,7 +2549,7 @@ async function onActClick(e){
   if(a==='privacy'){S.private=S.private!==true;saveUser({private:S.private});lastPub='';publish();if(S.private)P2.unpublishAllDiscover().then(ok=>{if(!ok)toast('Some of your Discover posts are still up. KinnFit removes them next time you’re online.');});renderLayer();render();toast(S.private?'Private — only your crew can see your achievements and posts.':'Public — anyone on KinnFit can see your achievements and posts.');return;}
   if(a==='setopen'){if(view.sheet&&view.sheet.type==='settings'){view.sheet.sec=b.dataset.sec;renderLayer();}return;}
   if(a==='setback'){if(view.sheet&&view.sheet.type==='settings'){view.sheet={type:'settings4',sec:'home',st:{},stack:[]};renderLayer();}return;}
-  if(a==='shareuser'){const handle='@'+(S.username||''),url=location.origin+location.pathname,text='Add me on KinnFit: '+handle;try{if(navigator.share){await navigator.share({text:text+' '+url});}else{await navigator.clipboard.writeText(handle);toast('Copied '+handle);}}catch(e){}return;}
+  if(a==='shareuser'){const handle='@'+(S.username||''),url=location.origin+location.pathname,text='Add me on KinnFit: '+handle;try{if(navigator.share){await navigator.share({text:text+' '+url});}else{await navigator.clipboard.writeText(text+' '+url);toast('Copied. Paste it in a message.');}}catch(e){if(!(e&&e.name==='AbortError'))toast('Your username is '+handle+'. Share it with a friend.');}return;}
   if(a==='pace'){S.profile.pace=b.dataset.v;saveUser({profile:{pace:S.profile.pace}});render();const T=targets();toast('Plan updated: '+fmt(T.kLo)+'–'+fmt(T.kHi)+' kcal a day.');return;}
   if(a==='undo'){const f=undoFn;undoFn=null;toast('');if(f)f();return;}
   if(a==='calprev'){view.calOff=(view.calOff||0)-1;render();return;}
@@ -2820,7 +2826,7 @@ P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,a
 P4.init({tabHead,clubHead,fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
   myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),clubLeft:id=>{}});
-P5.init({isAdminUser,tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,isDark,getPos,
+P5.init({isAdminUser,tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,warmMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
 P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,

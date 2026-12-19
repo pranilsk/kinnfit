@@ -17,11 +17,12 @@ const bad = t => A().hasBadWords(t) || A().badName(t);
 const DAYS60 = 60 * K.DAY;
 const pad = n => String(n).padStart(2, '0');
 function blankForm(o) {
-  const c = cs.center || X.defaultCenter(), near = nearestArea(c.lat, c.lng), now = Date.now(), t = new Date(now + K.DAY); t.setHours(7, 0, 0, 0);
-  const f = { title: '', kind: 'run', dur: 60, lat: c.lat, lng: c.lng, areaName: near ? 'Near ' + near.area[0] + ', ' + near.area[1] : '', place: '', day: C.dayInput(t.getTime()), time: C.timeInput(t.getTime()), mode: 'open', cap: 10, note: '', publicOk: false, nearMe: false, gps: null };
-  // v5.6.0 (owner): an event started inside a community starts from that community's kind, area and members-only meeting point.
+  const c = cs.center || X.defaultCenter(), now = Date.now(), t = new Date(now + K.DAY); t.setHours(7, 0, 0, 0);
+  const f = { title: '', kind: 'run', dur: 60, lat: c.lat, lng: c.lng, areaName: '', place: '', day: C.dayInput(t.getTime()), time: C.timeInput(t.getTime()), mode: 'open', cap: 10, note: '', publicOk: false, nearMe: false, gps: null };
+  // v5.6.0 (owner): an event started inside a community starts from that community's kind.
+  // v5.8.0 (owner): not from its location. Events can be anywhere, so the host picks; the community's usual spot is one tap away.
   if (o && o.forClub) { f.kc = o.forClub; f.mo = true; } // v5.6.1: a community event, members-only unless the host opens it up
-  if (o && o.club) { const k = o.club; Object.assign(f, { kind: K.KINDS.some(x => x[0] === k.kind) ? k.kind : f.kind, lat: k.plat != null ? k.plat : k.lat != null ? k.lat : f.lat, lng: k.plng != null ? k.plng : k.lng != null ? k.lng : f.lng, areaName: k.area || f.areaName, place: k.place || '' }); if (typeof k.cover === 'string' && k.cover.slice(0, 11) === 'data:image/') f.cover = k.cover; } // v5.7.0 (S3): the community's banner, changeable
+  if (o && o.club) { const k = o.club; if (K.KINDS.some(x => x[0] === k.kind)) f.kind = k.kind; f.spot = { lat: k.plat != null ? k.plat : k.lat, lng: k.plng != null ? k.plng : k.lng, areaName: k.area || '', place: k.place || '' }; if (typeof k.cover === 'string' && k.cover.slice(0, 11) === 'data:image/') f.cover = k.cover; } // v5.7.0 (S3): the community's banner, changeable
   if (o && o.copyOf) { const { h, d } = o.copyOf; Object.assign(f, { title: h.title, kind: h.kind, dur: h.dur, lat: d.plat, lng: d.plng, areaName: h.area, place: d.place, mode: h.mode, cap: h.cap, note: d.note || '' }); }
   return f;
 }
@@ -85,18 +86,20 @@ REG.views.clh1 = () => {
     <fieldset class="k3-fs"><legend class="k-label">How long?</legend><div class="k-chips">${K.DURS.map(d => `<label class="k-chip${f.dur === d[0] ? ' is-on' : ''}"><input type="radio" name="hfd" value="${d[0]}" data-kcin="hf_dur" class="k-sr"${f.dur === d[0] ? ' checked' : ''}>${esc(d[1])}</label>`).join('')}</div></fieldset>
     ${CV.coverFieldHTML(f.cover, act('clhcover'), act('clhcoverx'))}`, 'Continue', 'clh1go');
 };
-REG.clicks.clhcover = () => { grab(); const f = cs.hf; if (!f) return; BU.openBanner(A(), { name: f.title || cs.forClubName, area: f.areaName, kind: f.kind, tagline: cs.forClubName && f.title ? cs.forClubName : '' }, d => { if (cs.hf) { cs.hf.cover = d; draw(); } }); }; // v5.0.2 (owner); v5.7.0: banner or photo
+REG.clicks.clhcover = () => { grab(); const f = cs.hf; if (!f) return; BU.openBanner(A(), { name: f.title || cs.forClubName, suggest: f.areaName || (f.spot && f.spot.areaName) || '', kind: f.kind, tagline: cs.forClubName && f.title ? cs.forClubName : '' }, d => { if (cs.hf) { cs.hf.cover = d; draw(); } }); }; // v5.0.2 (owner); v5.7.0: banner or photo
 REG.clicks.clhcoverx = () => { grab(); if (cs.hf) { delete cs.hf.cover; draw(); } };
 REG.clicks.clh1go = () => { grab(); cs.hshow = true; const e = errorsOf(cs.hf); if (e.title || e.kind || e.dur) { draw(); const el = document.getElementById('hf_title'); if (el && e.title) el.focus(); return; } cs.hshow = false; push({ p: 'clh2' }); };
 
 // ---------------- step 2: where and when (F9-09) ----------------
 const gpsNear = f => f.gps && K.meters(f.gps.lat, f.gps.lng, f.lat, f.lng) < 150;
-function previewText(f) { return K.previewChip(f); }
+function previewText(f) { return f.areaName ? K.previewChip(f) : 'No location yet. Pick an area, or drag the map to the spot.'; }
+const hasSpot = f => !!(f && f.spot && f.spot.areaName && Number.isFinite(f.spot.lat) && Number.isFinite(f.spot.lng));
+REG.clicks.clhspot = () => { grab(); const f = cs.hf; if (!hasSpot(f)) return; Object.assign(f, f.spot, { nearMe: false, gps: null, publicOk: false }); cs.hdirty = true; if (cs.hmap) { try { cs.hmap.jumpTo({ center: [f.lng, f.lat], zoom: 15.5 }); } catch (e) { /* ignore */ } } draw(); };
 REG.views.clh2 = () => {
   const f = cs.hf, e = cs.hshow ? errorsOf(f) : {}, near = !!gpsNear(f), now = Date.now();
   const min = C.dayInput(now), max = C.dayInput(now + DAYS60);
   return frame(2, 'Where and when?', `<div class="k-banner" role="note">${icon('info', 20)}<span class="k-banner-main"><span>Pick a public place like a park gate, gym or cafe. Never a home.</span></span></div>
-    <div class="k4-actions">${small('Pick an area', 'clharea', { icon: 'search' })}${small(cs.hlocating ? 'Finding you…' : 'Use my location', 'clhloc', { icon: 'map-pin', dis: cs.hlocating })}</div>${cs.hdenied ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area or move the pin instead.') : ''}
+    <div class="k4-actions">${small('Pick an area', 'clharea', { icon: 'search' })}${small(cs.hlocating ? 'Finding you…' : 'Use my location', 'clhloc', { icon: 'map-pin', dis: cs.hlocating })}${hasSpot(f) && !(f.lat === f.spot.lat && f.lng === f.spot.lng && f.areaName) ? small('Community’s usual spot', 'clhspot', { icon: 'users' }) : ''}</div>${cs.hdenied ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area or move the pin instead.') : ''}
     ${cs.hpinFail ? banner('warn', 'alert', 'The map didn’t load. Pick an area and say where exactly below.') : `<div class="k5-pinwrap"><div class="k5-hpin" id="k5hpin" data-own="1" tabindex="0" role="application" aria-label="Meeting point map. The pin is at the centre. Use arrow keys, or the buttons below, to move the map under the pin."><span class="k-help k5-maploading">Loading the map…</span></div><span class="k5-cross" aria-hidden="true">${icon('map-pin', 36)}</span>
       <div class="k5-mapctl">${ibtn('plus', 'Zoom in', 'clhzoom', { v: 1 })}${ibtn('minus', 'Zoom out', 'clhzoom', { v: -1 })}</div></div>
       <div class="k5-dpad" role="group" aria-label="Move the pin">${ibtn('chevron', 'Move pin north', 'clhpan', { x: 0, y: 1 })}<span><button type="button" class="k-iconbtn k5-w" ${act('clhpan', { x: -1, y: 0 })} aria-label="Move pin west">${icon('back', 24)}</button><button type="button" class="k-iconbtn" ${act('clhpan', { x: 0, y: -1 })} aria-label="Move pin south">${icon('chevron', 24)}</button><button type="button" class="k-iconbtn" ${act('clhpan', { x: 1, y: 0 })} aria-label="Move pin east">${icon('chevron', 24)}</button></span></div>`}
@@ -130,12 +133,12 @@ function pinAfter() {
   const inner = document.createElement('div'); inner.className = 'k5-mapinner'; box.innerHTML = ''; box.appendChild(inner); cs.hmapEl = inner;
   A().makeMap(inner, { lat: f.lat, lng: f.lng }, 15.5).then(m => {
     if (cs.hmapEl !== inner) { m.remove(); return; } cs.hmap = m; try { m.touchZoomRotate.disableRotation(); } catch (e) { /* ignore */ }
-    m.on('moveend', () => { const c = m.getCenter(), g = cs.hf; if (!g) return; g.lat = c.lat; g.lng = c.lng; const a = nearestArea(g.lat, g.lng); g.areaName = a ? 'Near ' + a.area[0] + ', ' + a.area[1] : g.areaName; const chip = document.getElementById('k5chip'); if (chip && chip.lastChild) chip.lastChild.textContent = ' ' + previewText(g); if (!!gpsNear(g) !== !!document.getElementById('hf_pub')) { grab(); draw(); } });
+    m.on('moveend', ev => { const c = m.getCenter(), g = cs.hf; if (!g) return; if (!g.areaName && !(ev && (ev.originalEvent || ev.kfPan))) return; /* v5.8.0: the map settling by itself never picks a place */ g.lat = c.lat; g.lng = c.lng; const a = nearestArea(g.lat, g.lng); g.areaName = a ? 'Near ' + a.area[0] + ', ' + a.area[1] : g.areaName; const chip = document.getElementById('k5chip'); if (chip && chip.lastChild) chip.lastChild.textContent = ' ' + previewText(g); if (!!gpsNear(g) !== !!document.getElementById('hf_pub')) { grab(); draw(); } });
     m.on('error', e => { if (/style|Failed to fetch/i.test(String(e && e.error && e.error.message || ''))) { cs.hpinFail = true; destroyPin(); draw(); } });
   }).catch(() => { cs.hpinFail = true; destroyPin(); draw(); });
 }
 REG.clicks.clhzoom = b => { if (cs.hmap) { try { b.dataset.v > 0 ? cs.hmap.zoomIn() : cs.hmap.zoomOut(); } catch (e) { /* ignore */ } } };
-REG.clicks.clhpan = b => { const m = cs.hmap; if (!m) return; const c = m.getCenter(), z = m.getZoom(), step = 0.0005 * Math.pow(2, 16 - Math.min(16, z)); try { m.setCenter([c.lng + (+b.dataset.x) * step, c.lat + (+b.dataset.y) * step]); } catch (e) { /* ignore */ } };
+REG.clicks.clhpan = b => { const m = cs.hmap; if (!m) return; const c = m.getCenter(), z = m.getZoom(), step = 0.0005 * Math.pow(2, 16 - Math.min(16, z)); try { m.setCenter([c.lng + (+b.dataset.x) * step, c.lat + (+b.dataset.y) * step], { kfPan: true }); } catch (e) { /* ignore */ } };
 
 // ---------------- step 3: who can join (F9-10) ----------------
 REG.views.clh3 = () => {
