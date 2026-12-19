@@ -967,7 +967,7 @@ const RING_HALF=[0,17,21,25,29];
 export function streakRingHTML(photo,days){
   const n=Math.max(0,Math.floor(Number(days)||0)), h=n?RING_HALF[Math.min(4,String(n).length)]:0, y=(52+Math.sqrt(51*51-h*h)).toFixed(2);
   const ring=n?`<defs><linearGradient id="kfring" x1="0" y1="0" x2="0" y2="104" gradientUnits="userSpaceOnUse"><stop offset=".15" stop-color="#34363B"/><stop offset="1" stop-color="#EDEEEF"/></linearGradient></defs><path d="M${52-h} ${y}A51 51 0 1 1 ${52+h} ${y}" stroke="url(#kfring)"/>`:'<circle cx="52" cy="52" r="51" stroke="#34363B"/>';
-  return `<svg class="kf-ring" viewBox="0 0 104 104" aria-hidden="true">${ring}</svg><span class="kf-ringpic">${photo}</span>${n?`<span class="kf-ringmark" aria-hidden="true"><svg viewBox="5 5 14 16.5" width="12" height="14"><path d="M12 21C8.1 21 5.5 18.4 5.5 14.8C5.5 11.2 8.5 9.2 9.5 5.5C12.2 7.1 12.9 9.8 12.5 11.5C13.5 11.1 14.3 10 14.5 8.7C16.2 10.3 18.5 12.3 18.5 14.8C18.5 18.4 15.9 21 12 21Z"/></svg><b class="num">${n}</b></span>`:''}`;
+  return `<svg class="kf-photoring" viewBox="0 0 104 104" aria-hidden="true">${ring}</svg><span class="kf-ringpic">${photo}</span>${n?`<span class="kf-ringmark" aria-hidden="true"><svg viewBox="5 5 14 16.5" width="12" height="14"><path d="M12 21C8.1 21 5.5 18.4 5.5 14.8C5.5 11.2 8.5 9.2 9.5 5.5C12.2 7.1 12.9 9.8 12.5 11.5C13.5 11.1 14.3 10 14.5 8.7C16.2 10.3 18.5 12.3 18.5 14.8C18.5 18.4 15.9 21 12 21Z"/></svg><b class="num">${n}</b></span>`:''}`;
 }
 export const photoLabel=days=>'Change your photo'+(days>0?`. ${days} day streak`:'');
 // 1,240 and 12.5K: three numbers always fit beside the photo.

@@ -1602,7 +1602,7 @@ body:has(.kf-prof--row){margin:0}
 .kf-profhead .kf-iconbtn{width:44px!important;height:44px!important;min-width:44px!important}
 .kf-prof.kf-prof--row{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;justify-items:start;gap:0 24px!important;margin:8px 0!important;padding:0!important;border-bottom:0!important;text-align:left}
 .kf-prof--row .kf-profav{position:relative;width:104px!important;height:104px!important;min-width:104px}
-.kf-ring{position:absolute;inset:0;width:104px;height:104px;fill:none;stroke-width:2;stroke-linecap:round}
+.kf-photoring{position:absolute;inset:0;width:104px;height:104px;fill:none;stroke-width:2;stroke-linecap:round}
 .kf-ringpic{position:absolute;inset:8px;border-radius:50%;overflow:hidden}
 .kf-prof--row .kf-profav .av,.kf-prof--row .kf-profav img{width:88px!important;height:88px!important;font-size:32px!important}
 .kf-ringmark{position:absolute;left:0;right:0;top:96px;height:16px;display:flex;align-items:center;justify-content:center;gap:3px;color:var(--kf-text)}

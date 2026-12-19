@@ -2,6 +2,10 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.8.2 - Track ring back in its card (19 Dec 2026; branch fix/track-ring)
+- Fixed: in 5.8.1 the goal ring on Track > Today sat on top of the page title. The new profile photo ring had reused its style name (`.kf-ring`); the photo ring is now `.kf-photoring`.
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.8.1 - Undo closes fast, redesigned profile (19 Dec 2026; branch fix/undo-and-profile-numbers)
 Owner's voice request.
 - Undo: lasts 2 seconds everywhere (it was 4 to 8, and paused while touched). Touching anywhere else closes it, and any other short message, at once. Someone who reaches the button by keyboard gets 5 seconds. The message rises in place; it used to slide in from the right edge with Undo off screen.
