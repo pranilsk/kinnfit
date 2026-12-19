@@ -15,8 +15,9 @@ Owner's requests: "start phase 3", fix what the Bangalore seed found (docs/audit
 - Club page: the distance slider is gone from the page (owner). Filters is now a tidy list: Distance, Activity and When rows show the current choice; tap one to open it (Distance opens the slider). One open at a time.
 - Comments: Reply now starts a thread under that comment. Replies stay hidden behind "View N replies" until tapped; replying opens the thread and shows "Replying to Name" with a cancel. Comments gain an optional `re` field (rules).
 - Map (owner): the map button opens the map full screen, like a maps app. Glass buttons float over it (back to the list with the area name, list, my area, zoom), and a glass panel at the bottom holds search, Filters and the nearby communities. Tap or drag its handle for small, half or full; tap a community to fly to it and see its card. The tab bar hides while the map is open.
+- Invite (owner): an Invite button on every community page. Anyone in it can share or copy a link that opens the community. The owner also gets a 6-character join code (no 0, O, 1 or I) that friends type in Club search, and can still invite friends directly with a notice. New `kcodes` collection (rules).
 - Not done: a new-account hosting limit. The rules can't see how old an account is (no creation date in sign-in tokens, no server), so it needs a backend.
-Rules publish: YES (names whole-word, comment replies) and indexes (host record). Push Worker deploy: no.
+Rules publish: YES (names whole-word, comment replies, join codes) and indexes (host record). Push Worker deploy: no.
 
 ## 5.6.2 - Owner account can seed a city (19 Dec 2026; branch feature/owner-community-seed)
 Owner's request: create 20 to 30 Bangalore communities from the owner account. The rules allowed 3 communities and 3 upcoming events per account.

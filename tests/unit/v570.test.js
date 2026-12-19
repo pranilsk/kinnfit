@@ -93,3 +93,16 @@ test('owner: the map opens full screen with glass controls and a bottom panel th
   assert.ok(css.includes('@media (prefers-reduced-motion:reduce){.kfm,.kfm-body{animation:none}'));
   assert.ok(read('ui4/p8.js').includes('export const searchBodyHTML'));
 });
+
+test('owner: invite to a community from its page by link, join code or a direct invite', () => {
+  for (let i = 0; i < 200; i++) { const c = KC.makeCode(); assert.match(c, KC.CODE_RE); assert.ok(!/[01OI]/.test(c)); }
+  assert.equal(KC.makeCode(() => 0), 'AAAAAA'); assert.equal(KC.makeCode(() => 0.9999), '999999');
+  assert.equal(KC.codeOf(' kf7q2m '), 'KF7Q2M'); assert.equal(KC.codeOf('KF7-Q2M'), 'KF7Q2M'); assert.equal(KC.codeOf('Run club'), ''); assert.equal(KC.codeOf('KF0Q2M'), '');
+  assert.equal(KC.inviteLink('https://kinnfit.com', 'abc_3'), 'https://kinnfit.com/?go=club:abc_3');
+  const p8 = read('ui4/p8.js');
+  assert.ok(p8.includes("pill('share', 'Invite', 'kcinvite', 'kf-btn-text')"), 'Invite on the community page');
+  assert.ok(p8.includes("small('Copy link', 'kcinvcopy'") && p8.includes("small('Copy code', 'kccodecopy'") && p8.includes('Invite friends directly'));
+  assert.ok(p8.includes("await fb().set('kcodes/' + t, { cid: c.id, by: me(), at: fb().now() });"));
+  assert.ok(p8.includes("const code = KC.codeOf(ks.q);") && p8.includes("await fb().get('kcodes/' + code)"), 'a code typed in search finds the community');
+  assert.ok(read('app.js').includes("else if(k==='club'&&ok(p[1])){ P5.openKClub(p[1]); }"), 'the link opens the community');
+});

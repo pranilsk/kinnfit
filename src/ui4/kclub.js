@@ -125,6 +125,11 @@ export const kindLabel = k => (KINDS.find(x => x[0] === k) || KINDS[KINDS.length
 export const ms_ = ms;
 
 // ===== v4.6.0: Communities (docs/adr/0007-communities.md) =====
+// v5.7.0 (owner): invite by link or by a short join code. Codes skip 0/O and 1/I so they read aloud cleanly.
+export const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
+export function makeCode(rand) { const r = rand || Math.random; let s = ''; for (let i = 0; i < 6; i++) s += CODE_ABC[Math.floor(r() * CODE_ABC.length) % CODE_ABC.length]; return s; }
+export const codeOf = q => { const t = String(q || '').trim().toUpperCase().replace(/[\s-]/g, ''); return CODE_RE.test(t) ? t : ''; };
+export const inviteLink = (origin, id) => String(origin || 'https://kinnfit.com') + '/?go=club:' + encodeURIComponent(id);
 export const MAX_MEMBERS = 200, RULES_MAX = 600, POST_MAX = 1000, FEED_PAGE = 20, WAIT_MS = 30000;
 export const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', mentor: 'Mentor' };
 export const roleLabel = r => ROLE_LABEL[r] || '';

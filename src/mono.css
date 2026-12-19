@@ -1519,3 +1519,10 @@ body.kfm-on #tabs,body.kfm-on .k-tabbar{display:none!important}
 .kfm .kf-kmap{position:static;margin:0}
 @media (prefers-reduced-motion:reduce){.kfm,.kfm-body{animation:none}.kfm-sheet,.kfm-side{transition:none}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.kfm-chip,.kfm-gbtn,.kfm-side,.kfm-sheet{background:rgba(28,29,34,.94)}}
+/* v5.7.0 (owner): Invite sheet: link, join code, friends */
+.kc-inv{display:flex;flex-direction:column;gap:8px;padding:4px 0 16px;border-bottom:1px solid var(--kf-line,rgba(255,255,255,.08));margin-bottom:12px}
+.kc-inv:last-child{border-bottom:0;margin-bottom:0}
+.kc-inv .k-group-title{display:flex;align-items:center;gap:6px;margin:0}
+.kc-inv .k-help{margin:0}
+.kc-invlink{padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.06);font:500 14px/20px var(--kf-font-body);overflow-wrap:anywhere}
+.kc-code{margin:4px 0;font:800 34px/40px var(--kf-font-body);letter-spacing:.22em;text-align:center;padding:10px 0;border-radius:16px;background:rgba(255,255,255,.06)}

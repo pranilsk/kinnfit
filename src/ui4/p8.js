@@ -124,7 +124,9 @@ async function runSearch() {
   const [a, b] = await Promise.all([fb().list(KC.NAMES, { idFrom: key, idTo: key + '\uf8ff', limit: 20 }).catch(() => []),
     w.length >= 2 ? fb().list(KC.NAMES, { where: [['w', 'array-contains', w]], limit: 20 }).catch(() => []) : []]);
   if (ks.q.trim().toLowerCase() !== q) return; // the person kept typing
-  const ids = KC.searchMerge(q, a.concat(b), nearClubs());
+  let ids = KC.searchMerge(q, a.concat(b), nearClubs());
+  const code = KC.codeOf(ks.q); // v5.7.0 (owner): a join code typed in search finds its community first
+  if (code) { try { const k = await fb().get('kcodes/' + code); if (k && k.cid && ks.q.trim().toLowerCase() === q) ids = [k.cid].concat(ids.filter(x => x !== k.cid)); } catch (e) { /* no such code */ } }
   await Promise.all(ids.filter(id => ks.byId[id] === undefined).map(id => fb().get(P(id)).then(c => keep(id, c), () => null)));
   ks.qres = ids.filter(id => visible(ks.byId[id])); ks.qbusy = false; X.redraw();
 }
@@ -217,7 +219,7 @@ REG.views.kclub = t => {
   if (isIn) { // v4.6.0: a community you are in opens on its feed
     const tab = t.tab || 'feed', seg = `<div class="k-seg" role="tablist" aria-label="Community">${[['feed', 'Feed'], ['events', up.length ? 'Events · ' + up.length : 'Events'], ['about', 'About']].map(x => `<button type="button" role="tab" aria-selected="${tab === x[0]}" ${act('kctab', { v: x[0] })}>${x[1]}</button>`).join('')}</div>`;
     const pill = (ic, l, k, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(k, { id: c.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
-    const quick = `<div class="kf-profact kf-cact">${pill('check', own ? 'Yours' : 'Joined', 'kcmore', 'kf-pill--soft')}${canHost(c) ? pill('calendar', 'Event', 'kcevent', 'kf-btn-text') : ''}${pill('chat', 'Chat', 'kcchat', 'kf-btn-text')}${pill('users', 'Members', 'kcmembers', 'kf-btn-text')}</div>`; // v5.6.0 (owner): hosts (owner too) add an event from any tab
+    const quick = `<div class="kf-profact kf-cact">${pill('check', own ? 'Yours' : 'Joined', 'kcmore', 'kf-pill--soft')}${canHost(c) ? pill('calendar', 'Event', 'kcevent', 'kf-btn-text') : ''}${pill('chat', 'Chat', 'kcchat', 'kf-btn-text')}${pill('users', 'Members', 'kcmembers', 'kf-btn-text')}${pill('share', 'Invite', 'kcinvite', 'kf-btn-text')}</div>`; // v5.7.0 (owner): Invite on the page itself; v5.6.0 (owner): hosts (owner too) add an event from any tab
     const nextUp = up[0] ? `<button type="button" class="k-card kc-next kf-press" ${act('clopen', { id: up[0].id })}>${icon('calendar', 22)}<span class="kc-next-txt"><small>Next up</small><b>${esc(up[0].title)}</b><small>${esc(A().planTime(KC.ms_(up[0].when)))}</small></span>${icon('chevron', 20)}</button>` : ''; // v5.6.1: the next event leads the feed
     const body = tab === 'feed' ? nextUp + CH6.clubHTML(c, mod) + CO.feedHTML(c) : tab === 'events' ? evs : `${about}${rules}${spot}${facts}${ownerBar}${inner}`;
     const waiting = own && asks && tab !== 'about' ? banner('', 'users', `<b>${asks} ${asks === 1 ? 'person wants' : 'people want'}</b> to join.`, small('See requests', 'kcreqs', { d: { id: c.id } })) : '';
@@ -531,11 +533,35 @@ REG.clicks.kcremove = async b => {
   try { await CH6.dropScores(c.id, u); await fb().batch(KC.removeOps(c.id, u, fb())); ks.mems[c.id] = (ks.mems[c.id] || []).filter(m => m.id !== u); c.n = Math.max(1, c.n - 1); toast(n + ' was removed.'); } catch (e) { toast('Couldn’t remove. Try again.'); }
   draw();
 };
-REG.clicks.kcinvite = async b => { const c = ks.byId[b.dataset.id]; if (!c) return; openSheet({ t: 'kcinvite', id: c.id, sent: [] }); if (!ks.mems[c.id]) { await loadMems(c); draw(); } };
-REG.sheets.kcinvite = s => {
-  const c = ks.byId[s.id]; if (!c) return ''; const inIds = (ks.mems[c.id] || []).map(m => m.id), fr = A().friendRows().filter(x => !blocked().includes(x.id) && !inIds.includes(x.id)), sent = s.sent || [];
-  return sheet('Invite friends', fr.length ? `<div class="k-list">${fr.map(x => `<div class="k-row k-row--static">${face(x.id, 40, x.p.name)}<span class="k-row-main">${esc(x.p.name)}</span>${small(sent.includes(x.id) ? 'Invited' : 'Invite', 'kcinv', { d: { id: c.id, uid: x.id }, dis: sent.includes(x.id) || !online() })}</div>`).join('')}</div><p class="k-help">They get a notice and can join straight away. Only friends can be invited.</p>` : empty('users', 'No friends to invite', 'Add friends from Crew, then invite them.'));
+// v5.7.0 (owner): Invite, from the community page. Everyone in it can share a link; the owner also gets a short join code
+// (friends type it in Club search) and can invite friends directly (they get a notice).
+REG.clicks.kcinvite = async b => {
+  const c = ks.byId[b.dataset.id]; if (!c) return; const own = c.by === me();
+  openSheet({ t: 'kcinvite', id: c.id, sent: [], code: '', cbusy: own });
+  if (own) loadInviteCode(c);
+  if (own && !ks.mems[c.id]) { await loadMems(c); draw(); }
 };
+async function loadInviteCode(c) {
+  const s = () => (st.sheet && st.sheet.t === 'kcinvite' && st.sheet.id === c.id ? st.sheet : null);
+  let code = '';
+  try { const hit = (await fb().list('kcodes', { where: [['by', '==', me()]], limit: 30 })).find(r => r.cid === c.id && KC.CODE_RE.test(r.id)); code = hit ? hit.id : ''; } catch (e) { /* none yet */ }
+  if (!code && online()) for (let n = 0; n < 4 && !code; n++) { const t = KC.makeCode(); try { await fb().set('kcodes/' + t, { cid: c.id, by: me(), at: fb().now() }); code = t; } catch (e) { /* taken: try another */ } }
+  const sh = s(); if (sh) { sh.code = code; sh.cbusy = false; draw(); }
+}
+REG.sheets.kcinvite = s => {
+  const c = ks.byId[s.id]; if (!c) return ''; const own = c.by === me(), link = KC.inviteLink(location.origin, c.id);
+  const share = `<section class="kc-inv" aria-labelledby="kcinvl"><h3 class="k-group-title" id="kcinvl">${icon('link', 16)} Share a link</h3><p class="k-help">Anyone with the link sees ${esc(c.name)} and can ${c.mode === 'open' ? 'join' : c.mode === 'ask' ? 'ask to join' : 'ask you for an invite'}.</p>
+    <div class="kc-invlink"><span>${esc(link.replace(/^https?:\/\//, ''))}</span></div>
+    <div class="k4-actions">${typeof navigator !== 'undefined' && navigator.share ? small('Share', 'kcinvshare', { icon: 'share', d: { id: c.id } }) : ''}${small('Copy link', 'kcinvcopy', { icon: 'copy', d: { id: c.id } })}</div></section>`;
+  if (!own) return sheet('Invite to ' + c.name, share + `<p class="k-help">Only the owner can invite friends directly or make a join code.</p>`);
+  const code = `<section class="kc-inv" aria-labelledby="kcinvc"><h3 class="k-group-title" id="kcinvc">${icon('key', 16)} Join code</h3>${s.cbusy ? '<div class="k-skel k-skel--line"></div>' : s.code ? `<p class="kc-code" aria-label="Join code ${esc(s.code.split('').join(' '))}">${esc(s.code)}</p><p class="k-help">Friends type this code in Club search to find ${esc(c.name)}.</p><div class="k4-actions">${small('Copy code', 'kccodecopy', { icon: 'copy', d: { id: c.id } })}</div>` : `<p class="k-help">${online() ? 'Couldn’t make a code. Try again.' : 'Needs internet to make a code.'}</p>`}</section>`;
+  const inIds = (ks.mems[c.id] || []).map(m => m.id), fr = A().friendRows().filter(x => !blocked().includes(x.id) && !inIds.includes(x.id)), sent = s.sent || [];
+  const friends = `<section class="kc-inv" aria-labelledby="kcinvf"><h3 class="k-group-title" id="kcinvf">${icon('users', 16)} Invite friends directly</h3>${fr.length ? `<div class="k-list">${fr.map(x => `<div class="k-row k-row--static">${face(x.id, 40, x.p.name)}<span class="k-row-main">${esc(x.p.name)}</span>${small(sent.includes(x.id) ? 'Invited' : 'Invite', 'kcinv', { d: { id: c.id, uid: x.id }, dis: sent.includes(x.id) || !online() })}</div>`).join('')}</div><p class="k-help">They get a notice and can join straight away.</p>` : '<p class="k-help">No friends left to invite. Share the link or code instead.</p>'}</section>`;
+  return sheet('Invite to ' + c.name, share + code + friends);
+};
+REG.clicks.kcinvcopy = async b => { const c = ks.byId[b.dataset.id]; if (c) toast(await copyText(KC.inviteLink(location.origin, c.id)) ? 'Link copied.' : 'Couldn’t copy.'); };
+REG.clicks.kcinvshare = async b => { const c = ks.byId[b.dataset.id]; if (!c) return; try { await navigator.share({ title: c.name + ' on KinnFit', text: 'Join ' + c.name + ' on KinnFit', url: KC.inviteLink(location.origin, c.id) }); } catch (e) { /* closed */ } };
+REG.clicks.kccodecopy = async () => { const s = st.sheet; if (s && s.code) toast(await copyText(s.code) ? 'Code copied.' : 'Couldn’t copy.'); };
 REG.clicks.kcinv = async b => {
   const s = st.sheet, c = ks.byId[b.dataset.id], u = b.dataset.uid; if (!s || !c) return;
   try {

@@ -2510,3 +2510,23 @@ test('v5.7.0: a comment may name the comment it replies to; nothing else new', a
   await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c5'), c({ re: 5 })));
   await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c6'), c({ re: 'c1', to: 'bob' })));
 });
+
+test('v5.7.0: join codes: the owner makes a short code for their own community; anyone signed in looks one up', async () => {
+  await seed('clubs/alice_1', { by: 'alice', name: 'Lake Runners', status: 'on' });
+  await seed('clubs/bob_1', { by: 'bob', name: 'Bob Club', status: 'on' });
+  const al = verified('alice'), bob = verified('bob');
+  const k = (o = {}) => ({ cid: 'alice_1', by: 'alice', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(al, 'kcodes/KF7Q2M'), k()));
+  await assertSucceeds(getDoc(doc(bob, 'kcodes/KF7Q2M')));
+  await assertFails(setDoc(doc(al, 'kcodes/KF7Q2M'), k()), 'a code is never overwritten');
+  await assertFails(setDoc(doc(bob, 'kcodes/BOBAAA'), k({ by: 'bob' })), 'not your community');
+  await assertFails(setDoc(doc(al, 'kcodes/ALICE2'), k({ cid: 'bob_1' })), 'not your community');
+  await assertFails(setDoc(doc(al, 'kcodes/ALIC32'), k({ cid: 'alice_2' })), 'no such community');
+  await assertFails(setDoc(doc(al, 'kcodes/ab12cd'), k()), 'codes are 6 capitals/digits');
+  await assertFails(setDoc(doc(al, 'kcodes/KF0O1I'), k()), 'no 0, O, 1 or I');
+  await assertFails(setDoc(doc(al, 'kcodes/KF7Q2N'), k({ x: 1 })));
+  await assertSucceeds(getDocs(query(collection(al, 'kcodes'), where('by', '==', 'alice'), limit(30))));
+  await assertFails(getDocs(query(collection(bob, 'kcodes'), limit(30))), 'no listing other people’s codes');
+  await assertFails(deleteDoc(doc(bob, 'kcodes/KF7Q2M')));
+  await assertSucceeds(deleteDoc(doc(al, 'kcodes/KF7Q2M')));
+});
