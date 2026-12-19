@@ -2,6 +2,14 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.5.1 - Top-left buttons per tab, Your clubs cards (19 Dec 2026; branch feature/headers-your-clubs)
+Owner's request: the Chats icon showed on every tab; it now lives on Kin only, and each tab gets its own top-left button.
+- Kin: Chats icon top left (unchanged).
+- Club: top left is "Your clubs". It opens your joined clubs as large picture cards (cover, name, kind, area, members, about), scrollable; tap it again to go back. The header search icon is gone; the search box is always shown, with a short "Search" placeholder, and its x now empties the box too.
+- Track: a calendar icon top left opens History (Progress). It no longer also sits on the right.
+- Profile: top left is now Edit profile; the separate Edit profile pill is removed (Share stays).
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.5.0 - Profile in the tab bar, Chats top left (19 Dec 2026; branch feature/profile-tab)
 Owner's request: your photo showed at the top of pages and felt repeated; Profile now lives in the tab bar instead.
 - Tab bar: Kin, Club, +, Track, Profile. Profile is where Chats was.

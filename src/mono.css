@@ -1430,3 +1430,11 @@ html.kb-open .k-tabbar,html.kb-open .kf-tabbar{display:none!important}
 /* ===== v5.5 (owner, 19 Dec): Chats top left on every tab root (where your photo was); Profile is a tab ===== */
 .kf-tabhead .kf-tabhead-chats{order:-1;flex:none;position:relative}
 .kf-tabhead[data-page="chats"] .kf-tabhead-chats{display:none}
+/* v5.5.1 (owner): Your clubs, full-width picture cards */
+.kc-mycards{display:flex;flex-direction:column;gap:12px;margin:0;padding:0}
+.kc-mycards .kf-ccard{width:100%}
+.kc-mycards .kf-ccard-art{height:160px}
+.kc-mycards .kf-ccard-txt{padding:12px 14px 14px;gap:4px}
+.kc-mycards .kf-ccard-txt b{font-size:17px;line-height:22px}
+.kc-mycard-about{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.kc-mycard-ask{color:var(--kf-text)!important;font-weight:600!important}

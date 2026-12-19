@@ -186,8 +186,8 @@ test('Settings (Figma 10.3): search box, You / People / App groups, version line
 test('Communities (Figma 6.3) and chat (Figma 9.2): area pill, Filters, map button, Yours tiles; dark bubbles and a + in the composer', () => {
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), m = read('ui4/p4m.js'), css = read('mono.css');
   assert.ok(p5.includes("icon('map-pin', 18)") && p5.includes('<span>Filters</span>') && p5.includes("aria-label=\"${cs.mode === 'map' ? 'Show the list' : 'Show the map'}\""));
-  assert.ok(p5.includes("'This week near you'") && p5.includes('aria-label="Search communities"') && p5.includes("class=\"kl-area kf-press\" ${act('clarea')}")) // v5.0.2 (owner): the header search finds communities; the area pill picks the area;
-  assert.ok(p8.includes('<h2 id="kcrings">Yours</h2>'));
+  assert.ok(p5.includes("'This week near you'") && p5.includes('${P8.searchBoxHTML()}${areaI}') && p5.includes("kl-areabtn\" ${act('clarea')}")) // v5.0.2 (owner): the header search finds communities; the area pill picks the area;
+  assert.ok(p8.includes('<h2 id="kcmineh">Your clubs</h2>') && read('ui4/p5.js').includes('aria-label="Your clubs"'), 'v5.5.1 (owner): Yours moved to the Your clubs button, top left');
   assert.ok(m.includes("aria-label=\"Send a photo\">${icon('plus', 24)}"));
   assert.match(css, /\.k4-bub,\.k4-bub\.mine\{[^}]*background:var\(--kf-surface-2\)!important/);
 });

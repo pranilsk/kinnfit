@@ -35,7 +35,7 @@ test('Chats: a "Your crew" button opens the same crew list; back and the Chats t
 
 test('v5.4.1: friend requests count on Chats, not Club (v5.5: on the top-left Chats icon)', () => {
   const app = read('app.js'), p4 = read('ui4/p4.js');
-  assert.ok(app.includes('K.tabBarHTML(view,{club:0})') && app.includes('K.headerIconsHTML(view,unreadNotifs(),meInfo(),unreadCount()+social.reqIn.length)'));
+  assert.ok(app.includes('K.tabBarHTML(view,{club:0})') && app.includes('K.headerIconsHTML(view,unreadNotifs(),meInfo(),unreadCount()+social.reqIn.length,left)'));
   assert.ok(p4.includes("inn ? inn + (inn === 1 ? ' request' : ' requests') : ''"), 'the Your crew row says requests, not "new"');
   assert.ok(read('ui4/p2.js').includes("cards=A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:'all'});"), 'Kin cards drawn once');
 });

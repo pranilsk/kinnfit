@@ -23,8 +23,8 @@ test('header: Chats top left with messages + requests badge, the bell top right,
   assert.ok(css.includes('.kf-tabhead .kf-tabhead-chats{order:-1;') && css.includes('.kf-tabhead[data-page="chats"] .kf-tabhead-chats{display:none}'), 'left side; hidden on Chats itself');
 });
 
-test('Profile is a tab root: Chats icon where Back was; the TAB_OF map knows Profile', () => {
+test('Profile is a tab root: Edit profile where Back was (v5.5.1); the TAB_OF map knows Profile', () => {
   const app = read('app.js');
-  assert.ok(app.includes('<header class="kf-tabhead kf-profhead" data-page="profile">${K.chatsBtnHTML(view,unreadCount()+social.reqIn.length)}'));
+  assert.ok(app.includes(`<header class="kf-tabhead kf-profhead" data-page="profile">\${KF.kfIconBtn({icon:'edit',label:'Edit profile',act:'data-act="sheet" data-sheet="profile"',className:'kf-tabhead-chats'})}`));
   assert.ok(read('ui6/nav.js').includes("progress: 'track', me: 'me' };"));
 });

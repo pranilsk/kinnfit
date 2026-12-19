@@ -145,7 +145,7 @@ test('communities: unique name key, search merge, post-like cards with ⋯, cove
   const p8 = read('ui4/p8.js');
   assert.ok(p8.includes('<article class="kf-cpost">') && p8.includes("act('kcmore', { id: c.id })} aria-label=\"More options for"), 'card with ⋯');
   assert.ok(p8.includes("${c.mode === 'ask' ? 'Ask to join' : 'Join community'}"), '⋯ offers Join');
-  assert.ok(p8.includes('placeholder="Search communities"'));
+  assert.ok(p8.includes('placeholder="Search"') && p8.includes('for="kcq">Search communities</label>'), 'v5.5.1: short placeholder; the label still says what it searches');
   assert.ok(p8.includes("if (held && held.cid !== id) { ks.f.nameTaken = ks.f.name;"), 'taken names are refused before writing');
   const CV = await import('../../src/ui4/cover.js');
   assert.ok(CV.isCover('data:image/jpeg;base64,AAAA')); assert.ok(!CV.isCover('https://x/y.jpg')); assert.ok(!CV.isCover('data:image/jpeg;base64,' + 'A'.repeat(90000)));
@@ -173,7 +173,7 @@ test('photos: full quality first, the everyday size after 24 hours; rules allow 
 
 test('Club top is small: Club title, slim switch, one bar with search and icons, no chip row; profile circle only on Kin (owner)', () => {
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), css = read('mono.css'), app = read('app.js');
-  assert.ok(p5.includes('${P8.searchOpen() ? P8.searchBoxHTML() : area}') && p5.includes('aria-label="Search communities"'), 'one search: the header icon opens it in the bar');
+  assert.ok(p5.includes('${P8.searchBoxHTML()}${areaI}${filtI}${view}') && !p5.includes('aria-label="Search communities"'), 'v5.5.1 (owner): one search, the box in the bar; no header search icon');
   assert.ok(p8.includes('REG.clicks.kcsearch = () =>') && p8.includes('ks.sopen = true; X.redraw();'), 'the Club tab itself redraws');
   assert.ok(css.slice(css.indexOf('/* ===== v6 · nav ===== */')).includes('[data-tab="alerts"]{display:inline-flex!important;order:2}'), 'v6: the bell on every tab root');
   assert.ok(app.includes("function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML("), 'Club stays the title; the switch is the row below');

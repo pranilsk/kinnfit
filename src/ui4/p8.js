@@ -128,11 +128,11 @@ async function runSearch() {
   ks.qres = ids.filter(id => visible(ks.byId[id])); ks.qbusy = false; X.redraw();
 }
 REG.inputs.kcq = v => { ks.q = v; clearTimeout(ks.qt); ks.qt = setTimeout(runSearch, 300); const el = document.getElementById('kcq'); X.redraw(); const n = document.getElementById('kcq'); if (n && el !== n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
-REG.clicks.kcqx = () => { ks.q = ''; ks.qres = []; ks.sopen = false; X.redraw(); };
+REG.clicks.kcqx = () => { ks.q = ''; ks.qres = []; ks.sopen = false; const el = document.getElementById('kcq'); if (el) el.value = ''; X.redraw(); }; // v5.5.1: the box stays, so empty it too
 export const searchOpen = () => !!(ks.sopen || ks.q);
 REG.clicks.kcsearch = () => { if (searchOpen()) { REG.clicks.kcqx(); return; } ks.sopen = true; X.redraw(); const el = document.getElementById('kcq'); if (el) el.focus(); };
 function searchHTML() {
-  const box = `<div class="kf-csearch" role="search">${icon('search', 18)}<label class="k-sr" for="kcq">Search communities</label><input class="k-input" id="kcq" type="search" data-kcin="kcq" value="${esc(ks.q)}" placeholder="Search communities" autocomplete="off" enterkeyhint="search" maxlength="40"><button type="button" class="kf-csearch-x" ${act('kcqx')} aria-label="Close search">${icon('close', 18)}</button></div>`;
+  const box = `<div class="kf-csearch" role="search">${icon('search', 18)}<label class="k-sr" for="kcq">Search communities</label><input class="k-input" id="kcq" type="search" data-kcin="kcq" value="${esc(ks.q)}" placeholder="Search" autocomplete="off" enterkeyhint="search" maxlength="40">${ks.q ? `<button type="button" class="kf-csearch-x" ${act('kcqx')} aria-label="Clear search">${icon('close', 18)}</button>` : ''}</div>`; // v5.5.1: the box stays; × only clears typed words
   if (ks.q.trim().length < 2) return { box, body: '' };
   const l = ks.qres.map(id => ks.byId[id]).filter(visible);
   const body = `<section class="kl-sec" aria-labelledby="kcqh" aria-live="polite"><div class="kl-head"><h2 id="kcqh">Communities</h2><span>${l.length}</span></div>${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : ks.qbusy ? '<div class="k-skel k-skel--block"></div>' : `<p class="k-help">No community called “${esc(ks.q.trim())}” yet. Start one with that name.</p>`}</section>`;
@@ -159,7 +159,11 @@ function discoverListHTML() {
 export function mineHTML() {
   const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || [])])], l = ids.map(id => ks.byId[id]).filter(visible);
   if (!ids.length) return '';
-  return `<section class="kl-sec" aria-labelledby="kcmineh"><div class="kl-head"><h2 id="kcmineh">Your communities</h2></div>${l.length ? `<div class="kl-list">${l.map(clubRowHTML).join('')}</div>` : '<div class="k-skel k-skel--block"></div>'}</section>`;
+  // v5.5.1 (owner): Your clubs as full picture cards (cover or art, name, kind, area, members), one under another.
+  const card = c => { const k = K.kindOf(c.kind), a = K.kindArt(k[0]), asked = !(S().kclubs || []).includes(c.id);
+    const meta = [k[1], c.area ? String(c.area) : '', (c.n || 0) + ' ' + (c.n === 1 ? 'member' : 'members')].filter(Boolean).join(' · ');
+    return `<li class="kf-ccard kc-mycard"><button type="button" class="kf-ccard-btn kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}">${CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-ccard-art has-cover') : `<span class="kf-ccard-art" aria-hidden="true">${i3d(a[0], 56)}</span>`}<span class="kf-ccard-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${asked ? '<small class="kc-mycard-ask">Request sent</small>' : ''}${c.about ? `<small class="kc-mycard-about">${esc(String(c.about).slice(0, 120))}</small>` : ''}</span></button></li>`; };
+  return `<section class="kl-sec" aria-labelledby="kcmineh"><div class="kl-head"><h2 id="kcmineh">Your clubs</h2><span>${l.length}</span></div>${l.length ? `<ul class="kc-mycards" role="list">${l.map(card).join('')}</ul>` : '<div class="k-skel k-skel--block"></div>'}</section>`;
 }
 REG.clicks.kcall = () => { ks.all = true; redraw(); };
 REG.clicks.kcscope = b => { ks.scope = b.dataset.v; redraw(); };
