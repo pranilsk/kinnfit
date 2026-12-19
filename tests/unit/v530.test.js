@@ -132,7 +132,7 @@ test('F1: About you asks for the birthday when the sign-up record never saved, w
   const h = ST.aboutHTML({ err: {}, act: '', needDob: true }, null);
   assert.ok(h.includes('id="st-dob"') && h.includes('type="date"') && h.includes('data-stin="sdob"') && h.includes('adults 18 and over'));
   assert.ok(!ST.aboutHTML({ err: {}, act: '' }, null).includes('id="st-dob"'), 'not asked when it is known');
-  assert.ok(st.includes("s.needDob = !(S.pendingDob || A.ls.get('kinn-dob'));"));
+  assert.ok(st.includes("s.needDob = !(S.pendingDob || A.ls.get('kinn-dob-' + A.getU().uid));"), 'v5.3.1: the saved birthday is per account');
   assert.ok(st.includes("if (b.minor || AUTH.underageLocked(A.ls)) {"), 'under 18 (or locked) is refused');
   assert.ok(st.includes("await f.set('users/' + uid, S.hasUserDoc ? {dob, adult: true} : {termsVersion: A.TERMS_VERSION, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now()}, true);"), 'missing record written whole; an existing one keeps its terms acceptance and join date');
 });

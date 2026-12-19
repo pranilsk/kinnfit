@@ -243,7 +243,8 @@ async function finish() {
   const sum = L.workoutSummary(sets, exOf, id => A().exHistory(id).filter(h => h.date < w.day));
   const meta = { id: w.id, name: w.name.slice(0, 30), s: w.startedAt, e: w.endedAt, n: sets.length, v: sum.volume }; if (w.tplId) meta.t = w.tplId;
   // v5.3.0 (audit F12): the summary compares with the last time you did this workout.
-  let prev = null; try { const wm = S().wmeta || {}, nmL = w.name.toLowerCase(); Object.keys(wm).filter(d => d < w.day).sort().reverse().some(d => (prev = (wm[d] || []).filter(m => String(m.name || '').toLowerCase() === nmL).pop() || null)); } catch (e) { prev = null; }
+  // v5.3.1: a routine is matched by its id, so renaming it (or another workout with the same name) does not pick the wrong one.
+  let prev = null; try { const wm = S().wmeta || {}, nmL = w.name.toLowerCase(), tid = w.tplId || '', same = m => tid && m.t ? m.t === tid : String(m.name || '').toLowerCase() === nmL; Object.keys(wm).filter(d => d < w.day).sort().reverse().some(d => (prev = (wm[d] || []).filter(same).pop() || null)); } catch (e) { prev = null; }
   const day = w.day; S().wmeta = S().wmeta || {}; S().wmeta[day] = (S().wmeta[day] || []).concat([meta]);
   A().dayWrite(day, { wk: A().fb.arrAdd(meta) });
   g = { page: 'summary', sheet: null, sum, w: Object.assign({}, w), meta, prev };

@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.3.0';
+const VERSION = '5.3.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -383,7 +383,7 @@ async function loadAllNow(forUid){
     let u=u0;
     // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
     let saved=!!u0; // v5.3.0 (security review): the account record exists (or was just recreated), so a friend code can be claimed
-    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob'); if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
+    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob-'+U.uid); ls.del('kinn'+'-dob'); /* v5.3.1: the old one-for-every-account key is never read again */ if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
     if(gone())return;
     S=emptyState(); S.hasUserDoc=saved;
     applyUserDoc(u);
@@ -1022,7 +1022,7 @@ function sheetHTML(){
     inner=`<h2>${s.type==='onboard'?'Let’s set your targets':'Edit profile'}</h2><span class="sub">${s.type==='profile'?'Only your name, bio and link are shared. Your body details stay private.':'Only your first name is shared with friends.'}</span>
       <form id="pform" class="stack">
       <label class="label" for="pn">First name</label><input class="input" id="pn" value="${esc(p.name)}" maxlength="40" required>${s.type==='profile'?`<label class="label" for="pbio">Bio (optional)</label><textarea class="input k-biofield" id="pbio" maxlength="150" rows="2" placeholder="For example: Morning runner, learning to lift" aria-describedby="pbioh">${esc(S.bio||'')}</textarea><label class="label" for="plink">Link (optional)</label><input class="input" id="plink" type="text" inputmode="url" maxlength="100" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yoursite.com" value="${esc(S.link||'')}" aria-describedby="pbioh"><span class="small-note" id="pbioh">Anyone who opens your profile can see your bio and link.</span>`:''}
-      <div class="grid2"><div><label class="label" for="pdob">Date of birth</label><input class="input" id="pdob" type="date" value="${p.dob||S.pendingDob||ls.get('kinn-dob')||''}" min="1925-01-01" required></div>
+      <div class="grid2"><div><label class="label" for="pdob">Date of birth</label><input class="input" id="pdob" type="date" value="${esc(p.dob||S.pendingDob||ls.get('kinn-dob-'+U.uid)||'')}" min="1925-01-01" required></div>
       <div><label class="label" for="ps">Sex (for the formula)</label><select class="input" id="ps"><option value="m" ${p.sex==='m'?'selected':''}>Male</option><option value="f" ${p.sex==='f'?'selected':''}>Female</option></select></div></div>
       ${heightField({id:'ph',value:p.height,inputCls:'input',labelCls:'label'})}<div><label class="label" for="pw">Weight (kg)</label><input class="input" id="pw" inputmode="decimal" value="${p.weight}" required></div>
       <label class="label" for="pact">How active are you?</label><select class="input" id="pact">${ACTIVITY.map((a,i)=>`<option value="${i}" ${p.activity==i?'selected':''}>${a[0]}</option>`).join('')}</select>
@@ -1059,6 +1059,14 @@ let layerOpener=null;
 // What makes a sheet "the same sheet": its kind plus the post or person it is about.
 let lastLayer='';
 function layerKey(){const s=view.sheet;if(s)return [s.type,s.uid||'',s.id||'',s.chat||'',s.step||'',s.page||''].join('|');return view.hmenu?'hmenu':view.fmenu?'fmenu':'';}
+// v5.3.1 (audit F4/F22 follow-up): the closed sheet is kept for 150 ms in an inert, unclickable copy of the layer and faded
+// out. Its ids are removed so nothing finds it. Under reduced motion this is the only motion a sheet has: a short fade.
+function fadeOut(node){
+  try{if(!node||typeof node.animate!=='function'||document.hidden)return;node.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));node.removeAttribute('id');
+    const g=document.createElement('div');g.className='kf-ghost';g.setAttribute('aria-hidden','true');g.inert=true;g.appendChild(node);document.body.appendChild(g);
+    const done=()=>{try{g.remove();}catch(e){}};setTimeout(done,400); /* code review: set first, so an old browser without .finished still cleans up */ const an=node.animate([{opacity:1},{opacity:0}],{duration:150,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});if(an&&an.finished)an.finished.then(done,done);
+  }catch(e){}
+}
 function renderLayer(){
   if(tmr&&!(view.sheet&&view.sheet.type==='timer')) stopTmr(); // v4.4.0 (audit client 18): closing the timer any way (Escape, Back, scrim) stops it
 
@@ -1067,7 +1075,9 @@ function renderLayer(){
   // Speed 1.2 (was v4.2.5 for posts and comments only): an open sheet whose kind did not change is updated in place, so
   // typing, scroll and photos stay. A new sheet, a different kind, another post, or the photo crop is drawn fresh.
   const html=sheetHTML(), key=layerKey();
+  const leaving=had&&!html?L.firstElementChild:null; // v5.3.1: a closing sheet fades out (150 ms, quicker than it came in) instead of vanishing
   if(had&&html&&key&&key===lastLayer&&view.sheet&&view.sheet.type!=='avcrop'){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
+  if(leaving) fadeOut(leaving);
   lastLayer=html?key:'';;
   bindLayerForms();
   // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
@@ -1672,7 +1682,10 @@ async function mapStyle(){
   const st=await (await fetch(url)).json();
   const P=dark?{bg:'#0D111B',water:'#1B2040',park:'#15241B',build:'#191921',road:'#2A2A38',minor:'#20202B',casing:'#0D111B',text:'#A3A3B8',halo:'#0D111B',rail:'#2C2C3A',border:'#3B3B4E'}
               :{bg:'#F3F6FB',water:'#D6DBF6',park:'#E2ECC6',build:'#ECE5D8',road:'#FFFFFF',minor:'#FCFAF5',casing:'#E3DBCC',text:'#6E6A7C',halo:'#F3F6FB',rail:'#DCD4C4',border:'#C8C0DA'};
-  (st.layers||[]).forEach(l=>{const id=l.id||'',p=l.paint=l.paint||{};
+  // v5.3.1 (audit F9): roads with no ref and places with no rank made MapLibre warn "Expected number, found null".
+  // A missing number now fails the comparison quietly, which is what MapLibre did anyway.
+  const NUL={'<':1e9,'<=':1e9,'>':-1e9,'>=':-1e9}, quiet=(e,d=0)=>!Array.isArray(e)||d>32?e:(Object.prototype.hasOwnProperty.call(NUL,e[0])&&Array.isArray(e[1])&&e[1][0]==='get')?[e[0],['number',e[1],NUL[e[0]]]].concat(e.slice(2).map(x=>quiet(x,d+1))):e.map(x=>quiet(x,d+1));
+  (st.layers||[]).forEach(l=>{const id=l.id||'',p=l.paint=l.paint||{}; if(Array.isArray(l.filter)) l.filter=quiet(l.filter);
     if(l.type==='background') p['background-color']=P.bg;
     else if(l.type==='fill'){ if(/water/.test(id)) p['fill-color']=P.water; else if(/park|grass|wood|forest|green|landcover|pitch|cemetery|golf/.test(id)) p['fill-color']=P.park; else if(/building/.test(id)){p['fill-color']=P.build;delete p['fill-outline-color'];} else p['fill-color']=P.bg; }
     else if(l.type==='line'){ if(/water|river|stream|canal/.test(id)) p['line-color']=P.water; else if(/casing/.test(id)) p['line-color']=P.casing; else if(/rail|transit/.test(id)) p['line-color']=P.rail; else if(/boundary|admin/.test(id)) p['line-color']=P.border; else if(/motorway|trunk|primary|secondary|major/.test(id)) p['line-color']=P.road; else p['line-color']=P.minor; }
@@ -2437,7 +2450,7 @@ function bindLayerForms(){
     if(!err&&lk===null){$('#perr').textContent='Enter a web link that starts with https://, for example https://yoursite.com.';$('#plink').focus();return;}
     if(err){$('#perr').textContent=err;return;}
     if($('#pbio')){S.bio=cleanBio($('#pbio').value);S.link=lk;saveUser({bio:S.bio,link:S.link});}
-    const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob'); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
+    const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob-'+U.uid); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
   const bgf=$('#bgform'); if(bgf&&!bgf._kb){bgf._kb=1;bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
   const fbf=$('#fbform'); if(fbf&&!fbf._kb){fbf._kb=1;fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;
     const fk='kinn-fb-'+today(),fn=+(ls.get(fk)||0);if(fn>=5){toast('Thanks! You’ve sent 5 today. Send more tomorrow.');return;}

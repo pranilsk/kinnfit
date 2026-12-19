@@ -21,11 +21,22 @@ export function applyKb(root, s) {
   else ['--vvh', '--vvt', '--kbh'].forEach(p => root.style.removeProperty(p));
 }
 
+// v5.3.1 (iPhone chat): with a full-screen page or sheet open (chat, comments), iOS also scrolls the document behind it to
+// show the text box. That scroll is not in visualViewport.offsetTop, and while the keyboard is up iOS moves fixed layers
+// with it, so the chat rose ~80 px: header gone, a gap between the box and the keyboard. The document behind a full-screen
+// layer has nothing to show, so it is put back where it was before the keyboard opened. Pages without a layer keep iOS's scroll.
+export const LAYER = '.k-page, .k-sheet, .kf-sheet, .sheet-back, .k-cmtback, .k-dialog, .k-sv, #chatlayer > *'; // every overlay that holds a text box
+export function holdDoc(win, open, lastY) {
+  if (!open) return win.scrollY;
+  if (win.scrollY !== lastY && win.document.querySelector(LAYER)) win.scrollTo(win.scrollX || 0, lastY);
+  return lastY;
+}
+
 export function watchKeyboard(win) {
   const vv = win && win.visualViewport; if (!vv) return () => {};
-  const root = win.document.documentElement; let raf = 0;
-  const run = () => { raf = 0; applyKb(root, kbFrom(win.innerHeight, vv)); };
+  const root = win.document.documentElement; let raf = 0, lastY = win.scrollY || 0;
+  const run = () => { raf = 0; const s = kbFrom(win.innerHeight, vv); lastY = holdDoc(win, s.open, lastY); applyKb(root, kbFrom(win.innerHeight, vv)); };
   const on = () => { if (!raf) raf = win.requestAnimationFrame(run); };
-  vv.addEventListener('resize', on); vv.addEventListener('scroll', on); run();
-  return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on); };
+  vv.addEventListener('resize', on); vv.addEventListener('scroll', on); win.addEventListener('scroll', on, { passive: true }); run();
+  return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on); win.removeEventListener('scroll', on); };
 }

@@ -83,7 +83,7 @@ REG.views.safety = () => {
   const g = SF.grievanceContact(A().supportEmail());
   const contact = !g.email
     ? '<p class="k-help">Email us using the address in the Privacy Policy.</p>'
-    : `<p><a class="k-link" href="mailto:${esc(g.email)}?subject=${encodeURIComponent('Grievance (KinnFit v' + A().VERSION + ')')}">${esc(g.email)}</a></p>`;
+    : `<p><a class="k-link k-link--row" href="mailto:${esc(g.email)}?subject=${encodeURIComponent('Grievance (KinnFit v' + A().VERSION + ')')}">${esc(g.email)}</a></p>`;
   return page('Safety centre', `<div class="k4-body k7-body">
     <p class="k7-lead">You can report anything that feels wrong. Reports are private, and the person is never told it was you.</p>
     <section class="k-card k7-emerg" aria-labelledby="k7h1"><h2 id="k7h1">If someone is in danger</h2>

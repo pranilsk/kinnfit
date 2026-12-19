@@ -333,8 +333,8 @@ async function submitSignup(){
     const u = await fb.signUp(s.email, s.pw, s.name);
     let inv = null; try { inv = sessionStorage.getItem('kinn-add') || A.ls.get('kinn-add'); } catch (x) { /* none */ }
     const doc = signupDoc(fb, A.TERMS_VERSION, r.dob, s.uname, inv);
-    A.ls.set('kinn-dob', r.dob); A.ls.set('kinn-want-uname-' + u.uid, s.uname);
-    try { await Promise.race([fb.set('users/' + u.uid, doc, true), new Promise(res => setTimeout(res, 8000))]); } catch (x) { /* boot recreates it from kinn-dob */ }
+    A.ls.set('kinn-dob-' + u.uid, r.dob); /* v5.3.1: per account, so another account on this phone never gets it */ A.ls.set('kinn-want-uname-' + u.uid, s.uname);
+    try { await Promise.race([fb.set('users/' + u.uid, doc, true), new Promise(res => setTimeout(res, 8000))]); } catch (x) { /* boot recreates it from kinn-dob-<uid> */ }
     const v = view(); v.su = null; A.ls.del('kinn-prefill-email'); v.authMsg = ''; v.resendUntil = Date.now() + 60000; v.verifyEmail = s.email; v.showWelcome = undefined;
     if (v.screen === 'verify') A.render();
   } catch (err) {
@@ -360,7 +360,7 @@ export function prepSetup(s){
   if (s.step === 'about' && S.profile && S.username) s.step = 'join';
   if (s.act == null) s.act = '';
   // v5.3.0 (audit F1): the sign-up record never saved and this phone has no birthday: ask for it on About you.
-  s.needDob = !(S.pendingDob || A.ls.get('kinn-dob'));
+  s.needDob = !(S.pendingDob || A.ls.get('kinn-dob-' + A.getU().uid));
   s.j = null; s.c = null; s.seed = Math.floor(Math.random() * 1e6);
   const want = A.ls.get('kinn-want-uname-' + U.uid);
   if (want && !usernameProblem(want)) s.uname = want;
@@ -401,7 +401,7 @@ export function pendingFor(uid){ try { const s = JSON.parse(A.ls.get('kinn-setup
 // The draft profile → targets (app.js targets() reads S.profile, so it is swapped in for one call).
 function draftTargets(s){
   if (!bodyReady(s)) return null;
-  const S = A.getS(), keep = S.profile, dob = S.pendingDob || A.ls.get('kinn-dob') || '';
+  const S = A.getS(), keep = S.profile, dob = S.pendingDob || A.ls.get('kinn-dob-' + A.getU().uid) || '';
   S.profile = {name: A.myName(), dob, age: dob ? ageOn(dob) : 30, sex: s.sex, height: num(s.h), weight: num(s.w), activity: parseInt(s.act, 10), goal: s.goal, targetWeight: null, pace: null};
   try { return A.targets(); } catch (e) { return null; } finally { S.profile = keep; }
 }
@@ -428,7 +428,7 @@ async function saveAbout(){
   const s = view().setup, S = A.getS(); if (s.busy) return;
   s.err = checkBody({goal: s.goal, sex: s.sex, h: s.h, w: s.w, act: s.act, tw: ''}, A.bmiOf, A.minHealthyKg);
   if (!s.goal) s.err.goal = 'Pick your main goal.';
-  let dob = S.pendingDob || A.ls.get('kinn-dob') || '';
+  let dob = S.pendingDob || A.ls.get('kinn-dob-' + A.getU().uid) || '';
   if (!dob && s.needDob) { // v5.3.0 (audit F1): same 18+ check as sign-up
     const b = checkBirthday(s.dob);
     if (b.minor || AUTH.underageLocked(A.ls)) { if (b.minor) AUTH.lockUnderage(A.ls); s.err.dob = 'KinnFit is for adults 18 and over.'; } else if (!b.ok) s.err.dob = b.err; else dob = b.dob;
@@ -436,12 +436,13 @@ async function saveAbout(){
   if (Object.keys(s.err).length) { A.render(); return; }
   if (!online()) { s.err = {net: 'Needs internet to save. Your answers are still here.'}; A.render(); return; }
   s.busy = true; A.render();
+  const me0 = A.getU().uid; // code review: read before the awaits below, in case of a sign-out meanwhile
   if (s.needDob || !S.hasUserDoc) { // the account record the sign-up should have made (or boot's recovery write failed), now with the birthday (same fields as boot's recovery)
     const f = A.fb, uid = A.getU().uid;
     // security review: an existing record keeps its terms acceptance and join date; only a missing one is written whole.
     try { await f.set('users/' + uid, S.hasUserDoc ? {dob, adult: true} : {termsVersion: A.TERMS_VERSION, termsAcceptedAt: f.now(), adult: true, dob, createdAt: f.now()}, true); }
     catch (x) { s.busy = false; s.err = {net: 'Couldn’t save. Check your connection and try again.'}; A.render(); return; }
-    S.pendingDob = dob; S.hasUserDoc = true; s.needDob = false; A.ls.set('kinn-dob', dob);
+    S.pendingDob = dob; S.hasUserDoc = true; s.needDob = false; A.ls.set('kinn-dob-' + uid, dob);
   }
   if (!S.username) {
     const ok = s.uname ? await (claiming || claimSoon(s)) : false;
@@ -450,7 +451,7 @@ async function saveAbout(){
   const p = {name: A.myName(), dob, age: ageOn(dob), sex: s.sex, height: num(s.h), weight: num(s.w), activity: parseInt(s.act, 10), goal: s.goal, targetWeight: null, pace: null};
   // Same writes as the old setup: the profile, the starter challenge off until chosen, today's weight, then the public card.
   S.profile = p; S.challenge = {v: 2, hidden: true};
-  A.saveUser({profile: p, challenge: S.challenge}); S.weights[today()] = p.weight; A.dayWrite(today(), {weight: p.weight}); A.ls.del('kinn-dob');
+  A.saveUser({profile: p, challenge: S.challenge}); S.weights[today()] = p.weight; A.dayWrite(today(), {weight: p.weight}); A.ls.del('kinn-dob-' + me0);
   A.forcePublish(); tellJoined(p.name); setFindMe(true, p.name); s.busy = false; setStep('join'); // v5.2.1 (owner): no tick; everyone is announced and suggested (off in Settings)
 }
 async function saveUname(){

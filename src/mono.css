@@ -971,7 +971,7 @@ html:root:root{--kf-pop-glass:rgba(26,27,31,.84);--kf-pop-rim:inset 0 1px 0 rgba
 /* v5.3.0 (audit F3): still glass (owner), but .84 so feed text no longer reads through the buttons; solid when the phone asks for less transparency. */
 @media (prefers-reduced-transparency:reduce){.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.k-dialog,.kf-menu,.k-menu{background:var(--kf-surface,#1a1b1f)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 .k-dialog{border:0!important;border-radius:26px!important}
-.sheet-back:not(.is-story),.k-scrim,.kf-scrim{background:rgba(0,0,0,.38)!important}
+.sheet-back:not(.is-story),.k-scrim,.kf-scrim{background:rgba(0,0,0,.5)!important;animation-duration:300ms} /* v5.3.1 (audit, Create motion): spec scrim, 50% over 300 ms (was 38% over 200 ms) */
 .kf-sheet .k-list,.k-sheet .k-list,.sheet:not(.sheet--story) .k-list,.kf-sheet .k-card,.k-sheet .k-card,.sheet:not(.sheet--story) .k-card,.k-dialog .k-card{background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.08)!important}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.k-dialog,.kf-menu,.k-menu{background:var(--kf-surface-1)!important}}
 
@@ -1398,3 +1398,31 @@ a.k-link,.k5-tips a,.k-help a,.k-banner a{padding:8px 0} /* code review: stays i
 .k-btn--small{position:relative}
 .k-btn--small::after{content:'';position:absolute;inset:-5px -2px}
 .k4-reqbtns{gap:12px}
+/* ===== v5.3.1 (audit F13-F16, re-measured): the v5.3.0 rings left 28-32 px controls at 40-42 px, and the switch
+   buttons and chip rails clipped them. Every small control now has an invisible ring of exactly 44 px each way
+   (top/left % are of the control's own size), never smaller than the control itself. Same look. ===== */
+.kf-seg-btn{overflow:visible}
+.k-chips{padding-block:7px;margin-block:-7px;row-gap:12px} /* wrapped chips: 32 + 12 = one 44 px ring per row */
+.kc-rings{padding-block:6px!important;margin-block:-6px!important}
+:where(.kl-area,.kc-ringbtn,.kf-pill,.kf-cheer,.kf-cmtpill,.v6-kpost-from,.kf-link,.kf-btn-text,.k-chip,.k-btn--small,.kf-seg-btn,.k-seg>button){position:relative}
+:is(.kf-iconbtn,.kl-area,.kc-ringbtn,.kf-pill,.kf-cheer,.kf-cmtpill,.v6-kpost-from,.kf-link,.kf-btn-text,.k-chip,.k-btn--small,.kf-btn--small,.kf-seg-btn,.k-seg>button,.kf-psugg-x)::after{content:'';position:absolute;top:min(-2px,calc(50% - 22px))!important;bottom:min(-2px,calc(50% - 22px))!important;left:min(-2px,calc(50% - 22px))!important;right:min(-2px,calc(50% - 22px))!important}
+.kl-bar .kf-iconbtn+.kf-iconbtn{margin-left:2px} /* two 34 px icons 8 px apart left 42 px each */
+.k-story-plus{z-index:2}
+.k-story-plus::after{inset:-13px!important}
+.k-chips .k-chip{z-index:1} /* the next card or row painted over the lower half of their ring */
+.kf-ghost{position:relative;z-index:75;pointer-events:none} /* v5.3.1: a closing sheet fading out; never takes taps; under toasts (80) */
+.kf-ghost *{pointer-events:none!important}
+.kf-ghost,.kf-ghost *{animation:none!important} /* code review: back in the page, the sheet would replay its slide-up and look like it reopened */
+/* v5.3.1 (audit F19, re-measured): a link that stands on its own line is a full 44 px row; steppers get the 44 px ring. */
+a.k-link.k-link--row{display:flex;align-items:center;min-height:44px;padding:0!important;overflow-wrap:anywhere}
+.stepper button{position:relative}
+.stepper button::after{content:'';position:absolute;inset:-5px}
+/* ===== v5.3.1 (iPhone keyboard, all text boxes): every overlay with a text box sits inside the part of the screen the
+   keyboard leaves, like chats already did. --vvt/--vvh/--kbh come from ui4/core/keyboard.js. The floating tab bar hides
+   while typing (iOS left it floating mid-screen). ===== */
+html.kb-open .sheet-back:not(.is-story){top:var(--vvt,0px)!important;bottom:auto!important;height:var(--vvh,100dvh)!important}
+html.kb-open .sheet-back:not(.is-story)>.sheet{max-height:calc(var(--vvh,100dvh) - 16px)!important;overflow:auto}
+html.kb-open .kf-sheet{bottom:var(--kbh,0px)!important;max-height:calc(var(--vvh,100dvh) - 24px)!important}
+html.kb-open .k-dialog{top:calc(var(--vvt,0px) + var(--vvh,100dvh) / 2)!important;max-height:calc(var(--vvh,100dvh) - 24px);overflow:auto}
+html.kb-open .k-sv{top:var(--vvt,0px)!important;bottom:auto!important;height:var(--vvh,100dvh)!important}
+html.kb-open .k-tabbar,html.kb-open .kf-tabbar{display:none!important}

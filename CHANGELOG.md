@@ -2,6 +2,22 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.3.1 - The rest of the experience audit (19 Dec 2026; branch release/v5.3.1)
+Every screen was measured again on the 5.3.0 build. What was still open:
+- Tap areas really reach 44 px now. In 5.3.0 the Crew/Communities and Today/Progress switches, chat and Inbox filter chips, Club's Filters and Map buttons, community rings, Add to your story, suggestion Add and Don't suggest, Cheer, Comment, Going?, Edit profile and the Activity minutes buttons still stopped at 18-42 px (their own box or the row they sit in cut the bigger area off). Same look.
+- Email links on Help and the Safety centre are full-height rows.
+- Community and event chats show "Sending" or "Sends when you're back online" under a message that hasn't reached the server yet (1-to-1 chats already did).
+- The Club map no longer logs "Expected value to be of type number" warnings.
+- Sheets and menus fade out over 150 ms when they close, instead of vanishing (also with reduced motion, where it is the only motion). The dimmed background behind them is the spec 50%, fading in over 300 ms.
+- The workout summary compares with the last time you did the same routine, even if you renamed it.
+- The birthday typed during sign-up is kept per account, so a second account on the same phone can never pick it up.
+- Your very first cheer gets a short thank-you.
+- iPhone: with the keyboard open, a chat (or comments) no longer slides up under the status bar with a gap above the keyboard. iOS was also scrolling the screen behind the chat; that screen is now held still while the keyboard is up.
+- iPhone keyboard, every text box: sheets, pop-ups, comments, story replies and the post editor now sit in the space above the keyboard the same way chats do, and the bottom bar hides while you type.
+- Security check: no text box can inject SQL. The app's data is in Firestore, which takes no SQL; the push Worker's reminder table (D1) uses fixed statements with bound values only (now tested).
+- Kept as the owner decided: Club shows Communities before Crew; one dark theme.
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.3.0 - Fixes from the full experience audit (19 Dec 2026; branch release/v5.3.0)
 - Fixed (blocker): an account whose sign-up record never saved, on a phone with no saved birthday, ended on "Something went wrong" and could not get out. Setup now asks for the birthday on About you (same 18+ check), saves the account record, and claims the friend code only after that. Startup also runs once instead of twice.
 - Making someone a community admin, mentor or ordinary member now asks first.
