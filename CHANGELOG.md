@@ -14,6 +14,7 @@ Owner's requests: "start phase 3", fix what the Bangalore seed found (docs/audit
 - "Exact spot · only for people going" replaces "members only" on events (S4); the owner's limit text says 30 (S5); finding a free community slot checks all slots at once (S7).
 - Club page: the distance slider is gone from the page (owner). Filters is now a tidy list: Distance, Activity and When rows show the current choice; tap one to open it (Distance opens the slider). One open at a time.
 - Comments: Reply now starts a thread under that comment. Replies stay hidden behind "View N replies" until tapped; replying opens the thread and shows "Replying to Name" with a cancel. Comments gain an optional `re` field (rules).
+- Map (owner): the map button opens the map full screen, like a maps app. Glass buttons float over it (back to the list with the area name, list, my area, zoom), and a glass panel at the bottom holds search, Filters and the nearby communities. Tap or drag its handle for small, half or full; tap a community to fly to it and see its card. The tab bar hides while the map is open.
 - Not done: a new-account hosting limit. The rules can't see how old an account is (no creation date in sign-in tokens, no server), so it needs a backend.
 Rules publish: YES (names whole-word, comment replies) and indexes (host record). Push Worker deploy: no.
 

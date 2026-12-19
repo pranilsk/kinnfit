@@ -141,6 +141,7 @@ function searchHTML() {
 }
 // v5.0.2 (owner): the search box sits in the Club tab's top bar (p5.js), so the top stays small.
 export const searchBoxHTML = () => searchHTML().box;
+export const searchBodyHTML = () => searchHTML().body; // v5.7.0: results inside the full-screen map's panel
 export function discoverHTML() {
   const sr = searchHTML(); if (sr.body) return sr.body;
   return discoverListHTML();

@@ -133,6 +133,7 @@ function discoverBody() {
   if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for communities and events. Yours are still saved.');
   else if (cs.loading && !cs.rows.length) body = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
   else if (cs.err && !cs.rows.length && !clubs.length) body = empty('alert', 'Couldn’t load communities', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
+  else if (cs.mode === 'map' && !cs.mapFail) return fullMapHTML(list); // v5.7.0 (owner): the map opens full screen
   else if (cs.mode === 'map') body = mapBody(list) + (list.length ? '' : clubs.length ? P8.discoverHTML() : emptyNear(f.maxKm)); // v4.2.2 (B4): the area map shows even with no events; v5.0.5: communities show under it, not 'No communities'
   else if (!list.length && !clubs.length && !P8.nearLoading()) body = emptyNear(f.maxKm);
   else {
@@ -147,6 +148,47 @@ function discoverBody() {
   const filtI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-filterbtn" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 20)}</button>`;
   return `<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchBoxHTML()}${areaI}${filtI}${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
     <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Always free. No phone numbers.</p>`;
+}
+// v5.7.0 (owner): the map opens full screen, like a maps app. Glass buttons float over it (back to the list, my area, zoom)
+// and a glass panel sits at the bottom: search and filters, then the communities nearby. Tap or drag its handle to show more.
+const SHEET = ['peek', 'half', 'full'];
+cs.sheetPos = cs.sheetPos || 'peek';
+const mapClubs = () => { const f = cs.f; return P8.nearClubs().filter(k => (!f.kinds.length || f.kinds.includes(k.kind)) && (k.km == null || k.km <= f.maxKm)); };
+function pinArt(k) { const src = CV.coverSrc(k.cover); return `<span class="kfm-pic" aria-hidden="true">${src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(k.kind)[2], 20)}</span>`; }
+function fullMapHTML(list) {
+  const c = cs.center || {}, f = cs.f, clubs = mapClubs(), pos = cs.sheetPos;
+  const selC = cs.ksel ? clubs.find(k => k.id === cs.ksel) : null;
+  const sel = !selC && cs.sel && cs.byId[cs.sel] && list.includes(cs.byId[cs.sel]) ? cs.byId[cs.sel] : null;
+  const area = c.gps ? 'Near me' : String(c.label || 'Pick an area').split(',')[0];
+  const found = P8.searchBodyHTML();
+  const rows = clubs.length ? `<div class="kfm-list">${clubs.map(k => `<button type="button" class="kfm-row kf-press" ${act('clkpick', { id: k.id })}>${pinArt(k)}<span class="kcr-pt"><b>${esc(k.name)}</b><small>${esc([K.kindOf(k.kind)[1], k.km != null ? K.kmAbout(k.km) : '', k.n ? k.n + (k.n === 1 ? ' member' : ' members') : ''].filter(Boolean).join(' · '))}</small></span><span class="kfm-chev" aria-hidden="true">${icon('chevron', 18)}</span></button>`).join('')}</div>`
+    : `<p class="k-help">No communities within ${f.maxKm} km. ${K.widerKm(f.maxKm) ? 'Widen the distance in Filters, or start one.' : 'Start one.'}</p><div class="k4-stack">${btn('Start a community', 'kcnew', { icon: 'plus' })}</div>`;
+  const body = selC ? P8.mapCardHTML(selC) : sel ? cardHTML(sel) : found || `<div class="kfm-head"><h2 id="kfmh">${clubs.length ? clubs.length + (clubs.length === 1 ? ' community' : ' communities') : 'Communities'} within ${f.maxKm} km</h2><span>${esc(area)}</span></div>${pos === 'peek' ? '' : rows}`;
+  const glass = (ic, label, k, d) => `<button type="button" class="kfm-gbtn kf-press" ${act(k, d)} aria-label="${esc(label)}">${icon(ic, 22)}</button>`;
+  return `<div class="kfm" data-pos="${pos}">
+    <div class="k5-map kfm-map" id="k5map" data-own="1" tabindex="0" role="application" aria-label="Map of communities and events near ${esc(area)}. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
+    <div class="kfm-top"><button type="button" class="kfm-chip kf-press" ${act('clmode', { v: 'list' })} aria-label="Close the map and show the list">${icon('back', 20)}<span>${esc(area)}</span></button></div>
+    <div class="kfm-side" role="group" aria-label="Map controls">${glass('list', 'Show the list', 'clmode', { v: 'list' })}${glass('target', 'Go to the search area', 'clrecenter')}<span class="kfm-sep" aria-hidden="true"></span>${glass('plus', 'Zoom in', 'clzoom', { v: 1 })}${glass('minus', 'Zoom out', 'clzoom', { v: -1 })}</div>
+    <section class="kfm-sheet" aria-labelledby="kfmh kfmsr">
+      <button type="button" class="kfm-grab" ${act('clmsheet')} aria-label="${pos === 'full' ? 'Show less' : 'Show more'}" aria-expanded="${pos !== 'peek'}"><span aria-hidden="true"></span></button>
+      <h2 class="k-sr" id="kfmsr">Search the map</h2>
+      <div class="kfm-bar">${P8.searchBoxHTML()}<button type="button" class="kfm-gbtn kfm-gbtn--sm kf-press" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 20)}</button></div>
+      <div class="kfm-body">${body}</div>
+    </section></div>`;
+}
+REG.clicks.clmsheet = () => { cs.sheetPos = SHEET[(SHEET.indexOf(cs.sheetPos) + 1) % SHEET.length]; redraw(); };
+REG.clicks.clkpick = b => { const k = P8.nearClubs().find(x => x.id === b.dataset.id); cs.ksel = b.dataset.id; if (cs.sheetPos === 'full') cs.sheetPos = 'half'; redraw();
+  if (cs.map && k && Number.isFinite(k.lat)) { try { if (reduced()) cs.map.jumpTo({ center: [k.lng, k.lat] }); else cs.map.flyTo({ center: [k.lng, k.lat], duration: 600 }); } catch (e) { /* not ready */ } } };
+// Drag the handle: up shows more, down shows less (a tap still steps through peek, half and full).
+const wiredGrab = new WeakSet(); let skipTapUntil = 0; // module state: the page is redrawn in place, so data-* marks would be wiped
+function wireSheetDrag() {
+  const g = document.querySelector('.kfm-grab'); if (!g || wiredGrab.has(g)) return; wiredGrab.add(g);
+  let y0 = null, moved = false;
+  g.addEventListener('pointerdown', e => { y0 = e.clientY; moved = false; });
+  g.addEventListener('pointermove', e => { if (y0 != null && Math.abs(e.clientY - y0) > 12) moved = true; });
+  g.addEventListener('pointerup', e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (!moved) return;
+    const i = SHEET.indexOf(cs.sheetPos), n = Math.max(0, Math.min(2, i + (dy < 0 ? 1 : -1))); cs.sheetPos = SHEET[n]; skipTapUntil = Date.now() + 500; redraw(); });
+  g.addEventListener('click', e => { if (Date.now() < skipTapUntil) { skipTapUntil = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }
 function mapBody(list) {
   const sel = cs.byId[cs.sel] && list.includes(cs.byId[cs.sel]) ? cs.byId[cs.sel] : list[0], i = list.indexOf(sel);
@@ -237,6 +279,8 @@ function selectClub(id, fly) {
 }
 export function onRender() {
   const v = A().view, on = v.screen === 'app' && v.tab === 'people' && v.clubSeg !== 'crew' && cs.seg === 'discover' && cs.mode === 'map', box = document.getElementById('k5map');
+  document.body.classList.toggle('kfm-on', !!(on && box && box.classList.contains('kfm-map'))); // v5.7.0: full-screen map hides the tab bar
+  if (on && box) wireSheetDrag();
   if (!on || !box) { if (cs.map && !(on && !box)) destroyMap(); return; }
   if (cs.map && cs.mapEl) { if (box.firstChild !== cs.mapEl || box.childNodes.length !== 1) { box.innerHTML = ''; box.appendChild(cs.mapEl); } try { cs.map.resize(); } catch (e) { /* ignore */ } drawCircles(); return; }
   if (cs.mapEl || cs.mapFail) return;

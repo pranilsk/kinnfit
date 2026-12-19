@@ -1481,3 +1481,41 @@ html.kb-open .k-tabbar,html.kb-open .kf-tabbar{display:none!important}
 .k-cmtreplies .k-cmt{margin-bottom:8px}
 .k-rebar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px 8px;font:400 13px/18px var(--kf-font-body);color:var(--kf-text-2)}
 .k-rebar b{color:var(--kf-text);font-weight:600}
+/* v5.7.0 (owner): full-screen map with floating glass controls and a glass bottom panel */
+body.kfm-on #tabs,body.kfm-on .k-tabbar{display:none!important}
+.kfm{position:fixed;inset:0;z-index:40;background:#0b0c0f;animation:kfmIn .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes kfmIn{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+.kfm .kfm-map{position:absolute;inset:0;height:auto;min-height:0;border-radius:0;border:0}
+.kfm-glass,.kfm-chip,.kfm-gbtn,.kfm-side,.kfm-sheet{background:rgba(28,29,34,.58);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12);color:#fff}
+.kfm-top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);left:12px;right:76px;display:flex;z-index:3}
+.kfm-chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:0 16px 0 10px;border-radius:999px;font:600 15px/20px var(--kf-font-body);cursor:pointer}
+.kfm-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kfm-side{position:absolute;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;align-items:center;padding:4px;border-radius:26px;z-index:3;transition:top .35s cubic-bezier(.2,.8,.2,1)}
+.kfm-side .kfm-gbtn{background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.kfm-sep{width:24px;height:1px;background:rgba(255,255,255,.18);margin:2px 0}
+.kfm-gbtn{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:999px;cursor:pointer}
+.kfm-gbtn--sm{flex:0 0 auto;width:48px;height:48px}
+.kfm-sheet{position:absolute;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:4;display:flex;flex-direction:column;border-radius:28px;padding:0 14px 14px;max-height:calc(100dvh - env(safe-area-inset-top,0px) - 72px);transition:height .38s cubic-bezier(.2,.8,.2,1);overflow:hidden}
+.kfm[data-pos="peek"] .kfm-sheet{height:auto}
+.kfm[data-pos="half"] .kfm-sheet{height:52dvh}
+.kfm[data-pos="full"] .kfm-sheet{height:calc(100dvh - env(safe-area-inset-top,0px) - 72px)}
+.kfm-grab{display:flex;justify-content:center;align-items:center;width:100%;min-height:28px;padding:8px 0 6px;border:0;background:none;cursor:grab;touch-action:none}
+.kfm-grab span{width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.4)}
+.kfm-bar{display:flex;align-items:center;gap:10px}
+.kfm-bar .kf-csearch{flex:1;min-width:0;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.12)}
+.kfm-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:12px;animation:kfmUp .3s ease}
+@keyframes kfmUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.kfm-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:2px 2px 8px}
+.kfm-head h2{margin:0;font:700 17px/22px var(--kf-font-body)}
+.kfm-head span{font:400 13px/18px var(--kf-font-body);color:rgba(255,255,255,.65);white-space:nowrap}
+.kfm-list{display:flex;flex-direction:column}
+.kfm-row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 2px;border:0;border-top:1px solid rgba(255,255,255,.08);background:none;color:#fff;text-align:left;cursor:pointer}
+.kfm-row .kcr-pt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.kfm-row b{font:600 15px/20px var(--kf-font-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kfm-row small{font:400 13px/18px var(--kf-font-body);color:rgba(255,255,255,.65)}
+.kfm-pic{flex:0 0 auto;display:grid;place-items:center;width:44px;height:44px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.12)}
+.kfm-pic img{width:100%;height:100%;object-fit:cover}
+.kfm-chev{opacity:.5}
+.kfm .kf-kmap{position:static;margin:0}
+@media (prefers-reduced-motion:reduce){.kfm,.kfm-body{animation:none}.kfm-sheet,.kfm-side{transition:none}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.kfm-chip,.kfm-gbtn,.kfm-side,.kfm-sheet{background:rgba(28,29,34,.94)}}

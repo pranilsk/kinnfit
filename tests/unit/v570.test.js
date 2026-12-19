@@ -82,3 +82,14 @@ test('owner: replies sit in a closed thread under their comment; tapping opens i
   const p2 = read('ui4/p2.js');
   assert.ok(p2.includes("const top=d.re||d.cid; k.reTo={id:top,name:d.name||''}") && p2.includes('re?{re}:{})}'));
 });
+
+test('owner: the map opens full screen with glass controls and a bottom panel that slides up', () => {
+  const p5 = read('ui4/p5.js'), css = read('mono.css');
+  assert.ok(p5.includes("else if (cs.mode === 'map' && !cs.mapFail) return fullMapHTML(list);"), 'map mode is the full-screen view; a failed map still falls back');
+  assert.ok(p5.includes("const SHEET = ['peek', 'half', 'full'];") && p5.includes('REG.clicks.clmsheet') && p5.includes('function wireSheetDrag()'));
+  assert.ok(p5.includes("act('clmode', { v: 'list' })") && p5.includes("glass('target', 'Go to the search area', 'clrecenter')"));
+  assert.ok(p5.includes("REG.clicks.clkpick") && p5.includes("P8.searchBoxHTML()}<button type=\"button\" class=\"kfm-gbtn kfm-gbtn--sm"));
+  assert.ok(css.includes('.kfm{position:fixed;inset:0;') && css.includes('backdrop-filter:blur(22px)') && css.includes('body.kfm-on #tabs'));
+  assert.ok(css.includes('@media (prefers-reduced-motion:reduce){.kfm,.kfm-body{animation:none}'));
+  assert.ok(read('ui4/p8.js').includes('export const searchBodyHTML'));
+});
