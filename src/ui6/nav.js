@@ -22,7 +22,7 @@ const DAY = 864e5;
 
 // ---------------- tabs: tap the active tab = scroll to top; each tab keeps its own scroll ----------------
 // Route (data-tab) → tab id. Inbox and Profile are not tabs.
-export const TAB_OF = { home: 'kin', kin: 'kin', people: 'club', friends: 'club', clubs: 'club', pods: 'club', track: 'track', today: 'track', progress: 'track', chats: 'chats' };
+export const TAB_OF = { home: 'kin', kin: 'kin', people: 'club', friends: 'club', clubs: 'club', pods: 'club', track: 'track', today: 'track', progress: 'track', me: 'me' };
 const scrollAt = {};
 const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
 // Returns true when the tap was handled here (the active tab in the tab bar: scroll to top, no redraw).

@@ -2,6 +2,13 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.5.0 - Profile in the tab bar, Chats top left (19 Dec 2026; branch feature/profile-tab)
+Owner's request: your photo showed at the top of pages and felt repeated; Profile now lives in the tab bar instead.
+- Tab bar: Kin, Club, +, Track, Profile. Profile is where Chats was.
+- Chats moved to the top-left icon on Kin, Club, Track and Profile (where your photo was), with one badge for unread messages and friend requests. The bell stays top right.
+- Profile's top-left Back button is now the Chats icon (Profile is a tab, so there is nothing to go back to).
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.4.1 - Check after v5.4.0 (19 Dec 2026; branch release/v5.4.1)
 - Friend requests now count on the Chats tab badge instead of Club, since they live in Chats › Your crew. The Your crew row says "3 requests" instead of "3 new".
 - Kin draws its Bengaluru cards once (they are off today, so nothing visible changes).

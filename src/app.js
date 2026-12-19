@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.4.1';
+const VERSION = '5.5.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -780,7 +780,7 @@ function syncPill(){const el=document.querySelector('.syncpill'),t=syncText();if
 function onSaving(n){const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)===(n>0)||view.screen!=='app')return;if(!online){render();return;}syncPill();}
 // v2 reskin (C1): every tab root gets the tab header: eyebrow + Large Title, bell (Inbox) and avatar (Profile).
 function meInfo(){return {uid:U&&U.uid,name:myName(),photo:S.photo||null};}
-function headIcons(){return K.headerIconsHTML(view,unreadNotifs(),meInfo());}
+function headIcons(){return K.headerIconsHTML(view,unreadNotifs(),meInfo(),unreadCount()+social.reqIn.length);} // v5.5: Chats top left
 function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t==='track'?'track':t==='chats'?'chats':'profile';}
 // Tab header for the ui4 tab roots (Club, Chats). extra = icon buttons placed before the bell.
 function tabHead(title,eyebrow,extra){return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title,actionsHTML:headIcons().replace('<div class="kf-tabhead-act">','<div class="kf-tabhead-act">'+(extra||''))});}
@@ -887,7 +887,7 @@ function vMe(){
   const level=P6.myLevel();
   const myEv=social.myEv||{}, priv=(S.wins||[]).filter(w=>!myEv['win-'+w.id]).slice().reverse().map(w=>{const sm=winSummary(w);return {val:sm.stat||w.title||'Win',sub:'Only you',label:sm.text||'Win'};});
   const posts=P2.myPostsHTML(evs,[],U.uid,priv);
-  return `<header class="kf-tabhead kf-profhead" data-page="profile">${KF.kfIconBtn({icon:'back',label:'Back',act:'data-act="tab" data-tab="home"'})}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>
+  return `<header class="kf-tabhead kf-profhead" data-page="profile">${K.chatsBtnHTML(view,unreadCount()+social.reqIn.length)}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>
   <section class="kf-prof" aria-label="Your profile">
     <button type="button" data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="kf-profav kf-press">${av(U.uid,myName(),88)}</button>
     <h2 class="kf-profname">${esc(p.name||'You')}</h2>${S.bio||S.link?`<div class="kf-profbio">${bioLinkHTML(S.bio,S.link)}</div>`:''}
@@ -2365,7 +2365,7 @@ function renderNow(){
     const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
     setHTML(app,bn&&gate==null?bn+html:html);
     tabs.parentElement.hidden=gate!=null;
-    setHTML(tabs,K.tabBarHTML(view,{club:0,chats:unreadCount()+social.reqIn.length})); // v5.4: friend requests live in Chats › Your crew
+    setHTML(tabs,K.tabBarHTML(view,{club:0})); // v5.5: the Chats badge (messages + friend requests) is on the top-left Chats icon
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
     try{P5.onRender();}catch(e){console.warn('p5',e);}
   } else {

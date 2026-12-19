@@ -58,12 +58,12 @@ test('field: visible label, unit read out, error wired to the input', () => {
   assert.match(K.kfSearch({ placeholder: 'Search clubs' }), /type="search" enterkeyhint="search"[^>]*aria-label="Search clubs"/);
 });
 
-test('tab bar: Kin, Club, plus, Track, Chats; active tab marked; badges capped at 9+', () => {
-  const t = K.kfTabBar('track', { badges: { chats: 14, club: 2 } });
-  assert.deepEqual(K.TABS.map(x => x[0]), ['kin', 'club', 'plus', 'track', 'chats']);
+test('tab bar: Kin, Club, plus, Track, Profile (v5.5); active tab marked; badges capped at 9+', () => {
+  const t = K.kfTabBar('track', { badges: { me: 14, club: 2 } });
+  assert.deepEqual(K.TABS.map(x => x[0]), ['kin', 'club', 'plus', 'track', 'me']);
   assert.match(t, /kf-tab--track kf-press" aria-current="page"/);
   assert.equal((t.match(/aria-current/g) || []).length, 1);
-  assert.ok(t.includes('>9+<') && t.includes('aria-label="Chats, more than 9 new"'));
+  assert.ok(t.includes('>9+<') && t.includes('aria-label="Profile, more than 9 new"'));
   assert.ok(t.includes('aria-label="Club, 2 new"'));
   assert.match(t, /class="kf-tab-plus kf-press" aria-label="Create" data-act="quick"/);
   assert.ok(!t.includes('kf-tab--profile'), 'never a 6th tab');
@@ -151,14 +151,16 @@ test('shell: tabs map to the existing routes and the right tab is active', () =>
   assert.equal(SH.activeTabId({ tab: 'home' }), 'kin');
   assert.equal(SH.activeTabId({ tab: 'people', clubSeg: 'crew' }), 'club');
   assert.equal(SH.activeTabId({ tab: 'track' }), 'track');
-  assert.equal(SH.activeTabId({ tab: 'chats' }), 'chats');
+  assert.equal(SH.activeTabId({ tab: 'chats' }), '', 'v5.5: Chats is the header icon');
   assert.equal(SH.activeTabId({ tab: 'alerts' }), '');
-  assert.equal(SH.activeTabId({ tab: 'me' }), '');
+  assert.equal(SH.activeTabId({ tab: 'me' }), 'me', 'v5.5: Profile is a tab');
   const bar = SH.tabBarHTML({ tab: 'track' }, { club: 2, chats: 12 });
-  for (const r of ['data-tab="home"', 'data-tab="people"', 'data-tab="track"', 'data-tab="chats"', 'data-act="quick"']) assert.ok(bar.includes(r), r);
+  for (const r of ['data-tab="home"', 'data-tab="people"', 'data-tab="track"', 'data-tab="me"', 'data-act="quick"']) assert.ok(bar.includes(r), r);
+  assert.ok(!bar.includes('data-tab="chats"'), 'v5.5: no Chats tab');
   assert.ok(!bar.startsWith('<nav'), 'inner markup only: the nav lives in index.html');
   assert.ok(/kf-tab--track"? aria-current="page"|kf-tab--track kf-press" aria-current="page"/.test(bar), 'Track is current');
-  assert.ok(bar.includes('9+') && bar.includes('Chats, more than 9 new'), 'badge caps at 9+');
+  const head = SH.headerIconsHTML({ tab: 'track' }, 0, {}, 12);
+  assert.ok(head.includes('>12<') && head.includes('Chats, more than 9 new') && head.includes('kf-tabhead-chats') && !head.includes('data-tab="me"'), 'v5.5: Chats icon top left with its badge; no photo in the header');
 });
 // v6 nav (CORE-03): one sheet of 44 px circles in Share · Log · Together (was four groups of tiles incl. Track and Win).
 test('shell: Create sheet (v6 CORE-03) keeps every log route, in Share · Log · Together circles', () => {
