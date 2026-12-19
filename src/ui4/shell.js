@@ -14,24 +14,29 @@ export function activeTabId(view){
   if(t==='home') return 'kin';
   if(t==='people'||t==='friends'||t==='clubs') return 'club';
   if(t==='track'||t==='today'||t==='progress') return 'track';
-  if(t==='chats') return 'chats';
+  if(t==='me') return 'me'; // v5.5: Profile is a tab; Chats lives in the header
   return '';
 }
 // The app route each tab opens.
-export const TAB_ROUTE={kin:'home',club:'people',track:'track',chats:'chats'};
+export const TAB_ROUTE={kin:'home',club:'people',track:'track',me:'me'};
 const cnt=n=>n>9?'9+':String(n);
 // Inner markup of the #tabs nav (the nav element itself is in index.html). badges = {club, chats}.
 export function tabBarHTML(view,badges){
   const b=badges||{};
-  return kfTabBar(activeTabId(view),{badges:{club:b.club|0,chats:b.chats|0},act:id=>`data-act="tab" data-tab="${TAB_ROUTE[id]}"`,
+  return kfTabBar(activeTabId(view),{badges:{club:b.club|0},act:id=>`data-act="tab" data-tab="${TAB_ROUTE[id]}"`,
     plusAct:'data-act="quick" aria-haspopup="dialog"'}).replace(/^<nav[^>]*>/,'').replace(/<\/nav>$/,'');
 }
 // Header actions on every tab root: your photo (Profile) and the bell (Inbox, with badge).
 // v6 nav: photo first (it sits left, 44 px), the bell last (right, 44 px), on Kin, Club, Track and Chats alike (spec navigation).
 // me = {uid, name, photo}.
-export function headerIconsHTML(view,alertN,me){
-  const m=me||{}, n=alertN|0;
-  return `<div class="kf-tabhead-act"><button type="button" class="kf-tabhead-me kf-press" data-act="tab" data-tab="me" aria-label="Profile"${view.tab==='me'?' aria-current="page"':''}>${kfAvatar({name:m.name,uid:m.uid,photo:m.photo,size:'s',decorative:true})}</button>${kfIconBtn({icon:'bell',label:n?`Inbox, ${cnt(n)} new`:'Inbox',act:`data-act="tab" data-tab="alerts"${view.tab==='alerts'?' aria-current="page"':''}`,badge:n,className:'kf-tabhead-bell'})}</div>`;
+// v5.5 (owner, 19 Dec): Chats (with unread messages and friend requests) sits top left instead of your photo; Profile is a tab.
+export function chatsBtnHTML(view,chatN){
+  const c=chatN|0;
+  return kfIconBtn({icon:'chats',label:c?`Chats, ${c>9?'more than 9':c} new`:'Chats',act:`data-act="tab" data-tab="chats"${view.tab==='chats'?' aria-current="page"':''}`,badge:c,className:'kf-tabhead-chats'});
+}
+export function headerIconsHTML(view,alertN,me,chatN){
+  const n=alertN|0;
+  return `<div class="kf-tabhead-act">${chatsBtnHTML(view,chatN)}${kfIconBtn({icon:'bell',label:n?`Inbox, ${cnt(n)} new`:'Inbox',act:`data-act="tab" data-tab="alerts"${view.tab==='alerts'?' aria-current="page"':''}`,badge:n,className:'kf-tabhead-bell'})}</div>`;
 }
 // Tab root header. page: kin | club | track | chats | profile. eyebrow: date or area. actionsHTML replaces the bell + avatar.
 export function tabHeadHTML(o){

@@ -116,7 +116,7 @@ export function kfNav(o = {}) {
 }
 
 // 11. Tab bar: floating pill, Kin · Club · (+) · Track · Chats. badges: {club, chats}. act(id) returns the attribute string.
-export const TABS = [['kin', 'Kin', 'kin'], ['club', 'Club', 'club'], ['plus', 'Create', 'plus'], ['track', 'Track', 'track'], ['chats', 'Chats', 'chats']];
+export const TABS = [['kin', 'Kin', 'kin'], ['club', 'Club', 'club'], ['plus', 'Create', 'plus'], ['track', 'Track', 'track'], ['me', 'Profile', 'user']]; // v5.5 (owner): Profile replaces Chats; Chats is the top-left icon
 export function kfTabBar(active, o = {}) {
   const b = o.badges || {};
   const act = o.act || (id => `data-act="tab" data-tab="${id}"`);

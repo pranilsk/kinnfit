@@ -1426,3 +1426,7 @@ html.kb-open .kf-sheet{bottom:var(--kbh,0px)!important;max-height:calc(var(--vvh
 html.kb-open .k-dialog{top:calc(var(--vvt,0px) + var(--vvh,100dvh) / 2)!important;max-height:calc(var(--vvh,100dvh) - 24px);overflow:auto}
 html.kb-open .k-sv{top:var(--vvt,0px)!important;bottom:auto!important;height:var(--vvh,100dvh)!important}
 html.kb-open .k-tabbar,html.kb-open .kf-tabbar{display:none!important}
+
+/* ===== v5.5 (owner, 19 Dec): Chats top left on every tab root (where your photo was); Profile is a tab ===== */
+.kf-tabhead .kf-tabhead-chats{order:-1;flex:none;position:relative}
+.kf-tabhead[data-page="chats"] .kf-tabhead-chats{display:none}
