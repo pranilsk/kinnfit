@@ -17,6 +17,14 @@ Format:
 
 ## Open
 
+### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)
+Owner's request: camera, location, notifications and any other permission are asked once, during sign-up, and no screen asks later.
+- Web limits: a PWA can only request a permission when the person taps something, and iOS Safari forgets camera permission between sessions. So the plan: one sign-up step that asks for all of them in a row, then the app never shows its own permission screens. A system prompt may still appear later on the web, in the store apps (App Store and Play Store) it won't.
+- Needs: the store app plan, privacy text (why each permission), and a test on a real iPhone and Android phone.
+
+### TODO-002: GPS runs stop when the app is closed (owner, 19 Dec 2026; wait for the store apps)
+Users report a run shows 0 m when they lock the phone or close the app during the run: a web app can't track location in the background. Owner decision: no stopgap; fix it with background location in the App Store and Play Store apps.
+
 ### BUG-042: A feed post hidden after 3 reports can still be read through the database by those who could see it (v4.5.0 review, medium)
 The app hides it everywhere, but the events read rule does not check `hide` (a rule that did would break the feed queries). Its friends, or anyone for a public account, could read its words and photo with their own code. Fix: move hidden posts' photo and text aside (as Discover does) with a restore path for Keep, or add `hide` to the feed queries and the rule together.
 
