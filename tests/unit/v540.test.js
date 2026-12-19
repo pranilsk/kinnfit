@@ -32,3 +32,10 @@ test('Chats: a "Your crew" button opens the same crew list; back and the Chats t
   assert.ok(app.includes("else if(t==='friends'){view.tab='chats';P4.openCrew();}"), 'old links to Crew open it in Chats');
   assert.ok(app.includes("if(b.dataset.tab==='chats'&&view.tab==='chats'&&P4.crewOpen()){P4.closeCrew();render();"));
 });
+
+test('v5.4.1: friend requests count on the Chats tab, not Club (they live in Chats › Your crew)', () => {
+  const app = read('app.js'), p4 = read('ui4/p4.js');
+  assert.ok(app.includes('K.tabBarHTML(view,{club:0,chats:unreadCount()+social.reqIn.length})'));
+  assert.ok(p4.includes("inn ? inn + (inn === 1 ? ' request' : ' requests') : ''"), 'the Your crew row says requests, not "new"');
+  assert.ok(read('ui4/p2.js').includes("cards=A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:'all'});"), 'Kin cards drawn once');
+});

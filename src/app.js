@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.4.0';
+const VERSION = '5.4.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -2365,7 +2365,7 @@ function renderNow(){
     const bn=(!online&&view.tab!=='home'?ST.offlineBanner():'')+(view.updateReady&&!view.updateLater&&!liveFlow()?ST.updateBanner():'');
     setHTML(app,bn&&gate==null?bn+html:html);
     tabs.parentElement.hidden=gate!=null;
-    setHTML(tabs,K.tabBarHTML(view,{club:social.reqIn.length,chats:unreadCount()}));
+    setHTML(tabs,K.tabBarHTML(view,{club:0,chats:unreadCount()+social.reqIn.length})); // v5.4: friend requests live in Chats › Your crew
     try{P4.onRender();setTimeout(P4.maybeLanding,0);}catch(e){console.warn('p4',e);}
     try{P5.onRender();}catch(e){console.warn('p5',e);}
   } else {

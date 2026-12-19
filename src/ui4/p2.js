@@ -218,7 +218,7 @@ export function homeHTML(){
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
   let body='';
   // v5.4 (owner, 19 Dec): no Crew | Communities switch. Kin is one feed: friends and your communities, newest first.
-  const seg='', cards=A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:'crew'})+A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:'communities'}); // v6 nav: Bengaluru cards (empty while off)
+  const seg='', cards=A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:'all'}); // v6 nav: Bengaluru cards (empty while off)
   // v5.0 Monochrome (Figma 3.2): Discover keeps the stories row above the Crew / Discover switch.
   const bar=F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n)=>A.av(id,n,58)});
   // v6 nav (KIN-02): Discover left Kin; Communities is the feed of your communities (never empty: ones to join when you have none).

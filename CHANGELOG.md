@@ -2,6 +2,11 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.4.1 - Check after v5.4.0 (19 Dec 2026; branch release/v5.4.1)
+- Friend requests now count on the Chats tab badge instead of Club, since they live in Chats › Your crew. The Your crew row says "3 requests" instead of "3 new".
+- Kin draws its Bengaluru cards once (they are off today, so nothing visible changes).
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.4.0 - No more Crew | Communities switch (19 Dec 2026; branch release/v5.4.0)
 Owner's request: move things, change nothing about how they look.
 - Kin: one feed. Your friends' posts and your communities' posts are mixed, newest first, with your communities' challenges and this week's events on top. No Crew | Communities switch.
