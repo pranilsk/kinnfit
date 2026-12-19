@@ -17,7 +17,7 @@ export function init(api){ A=api; try{ window.addEventListener('pagehide',flushP
 const view=()=>A.view, U=()=>A.getU(), S=()=>A.getS(), SO=()=>A.getSocial(), online=()=>A.online();
 // v4.5.0: posts I reported (kept on this phone; the post itself never says who reported it).
 export const flagged=()=>{ try{ return new Set(JSON.parse(A.ls.get('kinn-flagged-'+U().uid))||[]); }catch(e){ return new Set(); } };
-const K=()=>view().k2||(view().k2={filter:'all',more:20,hide:new Set(),cHide:new Set(),cShow:new Set(),cOpen:null,draft:'',err:'',pending:{}});
+const K=()=>view().k2||(view().k2={filter:'all',more:20,hide:new Set(),cHide:new Set(),cShow:new Set(),cOpen:null,draft:'',err:'',pending:{},reTo:null,threads:new Set()}); // v5.7.0: reTo = the comment being answered; threads = open reply threads
 const nm=uid=>uid===U().uid?A.myName():((SO().pubs[uid]||{}).name||'A friend');
 const face=(uid,name,big)=>A.av(uid,name||nm(uid),big?58:40);
 const first=n=>String(n||'').split(' ')[0];
@@ -320,7 +320,7 @@ function detailHTML(s,sheetOnly){
   const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
   const mine=s.uid===U().uid;
   return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];},owner:mine,
-    cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft});
+    cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft,reTo:k.reTo,threads:k.threads||(k.threads=new Set())});
 }
 export async function postComment(form){
   const u=U(), uid=form.dataset.uid, id=form.dataset.id, k=K();
@@ -333,10 +333,11 @@ export async function postComment(form){
   const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), path=`public/${uid}/events/${id}/comments/${cid}`;
   const stranger=uid!==u.uid&&!(SO().friends||[]).includes(uid); // v5.0.4: a public account's post, from Discover
   // v4.2.5: the comment shows at once ("Sending…") and the box clears; the server write used to take 2 to 4 seconds first.
-  const key=uid+'/'+id, mineC={id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true};
-  {const c0=A.cmtCache(); if(!Array.isArray(c0[key])) c0[key]=[]; c0[key].push(mineC);} /* comments still loading: show it on its own */ k.draft=''; k.err=''; A.renderLayer(); scrollCommentsEnd();
+  const re=k.reTo&&k.reTo.id?String(k.reTo.id).slice(0,40):''; // v5.7.0: a reply belongs to its comment's thread
+  const key=uid+'/'+id, mineC=Object.assign({id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true},re?{re}:{});
+  {const c0=A.cmtCache(); if(!Array.isArray(c0[key])) c0[key]=[]; c0[key].push(mineC);} /* comments still loading: show it on its own */ k.reTo=null; k.draft=''; k.err=''; A.renderLayer(); if(!re) scrollCommentsEnd();
   try{
-    await A.fb.batch([{op:'set',path,data:{from:u.uid,name:first(A.myName()),text,at:A.fb.now()}},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]
+    await A.fb.batch([{op:'set',path,data:Object.assign({from:u.uid,name:first(A.myName()),text,at:A.fb.now()},re?{re}:{})},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]
       .concat(stranger?[{op:'set',path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}}]:[]));
     k.lastC=Date.now(); mineC.pending=false; if(stranger) strangerAt[key]=Date.now();
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
@@ -815,7 +816,10 @@ export async function click(name,b,e){
     case 'nudgesend': nudgeSend(); return;
     // comments
     case 'cmtmore': k.cOpen=k.cOpen===d.cid?null:d.cid; A.renderLayer(); return;
-    case 'cmtreply': { const i=document.getElementById('k2cin'); if(i){ const at=d.name?d.name+' ':''; if(!i.value.startsWith(at)) i.value=at+i.value; i.focus(); i.setSelectionRange(i.value.length,i.value.length);} return; }
+    // v5.7.0 (owner): Reply answers in that comment's thread (replies to a reply join the same thread); the thread opens.
+    case 'cmtreply': { const i=document.getElementById('k2cin'); if(i) k.draft=i.value; const top=d.re||d.cid; k.reTo={id:top,name:d.name||''}; (k.threads||(k.threads=new Set())).add(top); A.renderLayer(); focusComposer(); return; }
+    case 'cmtrecancel': { const i=document.getElementById('k2cin'); if(i) k.draft=i.value; k.reTo=null; A.renderLayer(); focusComposer(); return; }
+    case 'cmtthread': { const t=k.threads||(k.threads=new Set()); if(t.has(d.cid)) t.delete(d.cid); else t.add(d.cid); A.renderLayer(); return; }
     case 'cmtshow': k.cShow.add(d.cid); A.renderLayer(); return;
     case 'cmthide': k.cHide.add(d.cid); k.cShow.delete(d.cid); k.cOpen=null; A.renderLayer(); A.toast('Comment hidden.'); return;
     case 'cmtdel': if(onPost(sh)) deleteComment(sh.uid,sh.id,d.cid); return;

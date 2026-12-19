@@ -2488,3 +2488,45 @@ test('v5.6.2: the owner account hosts events without a host slot; others still n
   c.set(doc(a, 'huddles/hx1'), pubClub({ by: 'alice' })); c.set(doc(a, DET('hx1')), privClub());
   await assertFails(c.commit());
 });
+
+// ===== v5.7.0: reserved words in names match whole words only (seed bug S1: "Badminton" contains "admin"). =====
+test('v5.7.0: names may contain admin or support inside a word, never as a word', async () => {
+  for (const [uid, name] of [['n1', 'Badminton'], ['n2', 'Supporters'], ['n3', 'Sadmin']]) {
+    const db = verified(uid); await assertSucceeds(setDoc(doc(db, 'newcomers/' + uid), { name, at: serverTimestamp() }));
+  }
+  for (const [uid, name] of [['n4', 'Admin'], ['n5', 'Club Admins'], ['n6', 'KinnFit Ravi'], ['n7', 'Support Team'], ['n8', 'Official']]) {
+    const db = verified(uid); await assertFails(setDoc(doc(db, 'newcomers/' + uid), { name, at: serverTimestamp() }));
+  }
+});
+
+test('v5.7.0: a comment may name the comment it replies to; nothing else new', async () => {
+  const al = verified('alice');
+  await assertSucceeds(setDoc(doc(al, 'public/alice/events/e1'), { t: 'run', at: serverTimestamp(), aud: 'crew' }).catch(() => {}));
+  const c = (o = {}) => ({ from: 'alice', name: 'Alice', text: 'Nice run', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(al, 'public/alice/events/e1/comments/c1'), c()));
+  await assertSucceeds(setDoc(doc(al, 'public/alice/events/e1/comments/c2'), c({ re: 'c1' })));
+  await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c3'), c({ re: '' })));
+  await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c4'), c({ re: 'x'.repeat(41) })));
+  await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c5'), c({ re: 5 })));
+  await assertFails(setDoc(doc(al, 'public/alice/events/e1/comments/c6'), c({ re: 'c1', to: 'bob' })));
+});
+
+test('v5.7.0: join codes: the owner makes a short code for their own community; anyone signed in looks one up', async () => {
+  await seed('clubs/alice_1', { by: 'alice', name: 'Lake Runners', status: 'on' });
+  await seed('clubs/bob_1', { by: 'bob', name: 'Bob Club', status: 'on' });
+  const al = verified('alice'), bob = verified('bob');
+  const k = (o = {}) => ({ cid: 'alice_1', by: 'alice', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(al, 'kcodes/KF7Q2M'), k()));
+  await assertSucceeds(getDoc(doc(bob, 'kcodes/KF7Q2M')));
+  await assertFails(setDoc(doc(al, 'kcodes/KF7Q2M'), k()), 'a code is never overwritten');
+  await assertFails(setDoc(doc(bob, 'kcodes/BOBAAA'), k({ by: 'bob' })), 'not your community');
+  await assertFails(setDoc(doc(al, 'kcodes/ALICE2'), k({ cid: 'bob_1' })), 'not your community');
+  await assertFails(setDoc(doc(al, 'kcodes/ALIC32'), k({ cid: 'alice_2' })), 'no such community');
+  await assertFails(setDoc(doc(al, 'kcodes/ab12cd'), k()), 'codes are 6 capitals/digits');
+  await assertFails(setDoc(doc(al, 'kcodes/KF0O1I'), k()), 'no 0, O, 1 or I');
+  await assertFails(setDoc(doc(al, 'kcodes/KF7Q2N'), k({ x: 1 })));
+  await assertSucceeds(getDocs(query(collection(al, 'kcodes'), where('by', '==', 'alice'), limit(30))));
+  await assertFails(getDocs(query(collection(bob, 'kcodes'), limit(30))), 'no listing other people’s codes');
+  await assertFails(deleteDoc(doc(bob, 'kcodes/KF7Q2M')));
+  await assertSucceeds(deleteDoc(doc(al, 'kcodes/KF7Q2M')));
+});

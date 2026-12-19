@@ -10,7 +10,7 @@ export const isCover = v => typeof v === 'string' && v.slice(0, 11) === 'data:im
 export function coverFieldHTML(cur, pickAct, removeAct) {
   if (isCover(cur)) return `<div class="k-field kf-coverfield"><span class="k-label">Cover photo</span><img class="kf-coverprev" src="${pic(cur)}" alt="Cover photo preview">
     <div class="k4-actions"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${pickAct}>${icon('image', 18)}Change</button><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${removeAct}>${icon('close', 18)}Remove</button></div></div>`;
-  return `<div class="k-field kf-coverfield"><span class="k-label">Cover photo (optional)</span><button type="button" class="kf-coveradd kf-press" ${pickAct}>${icon('image', 24)}<span>Add a cover photo</span><small>A wide picture of your spot or group. Shown at the top.</small></button></div>`;
+  return `<div class="k-field kf-coverfield"><span class="k-label">Cover photo (optional)</span><button type="button" class="kf-coveradd kf-press" ${pickAct}>${icon('image', 24)}<span>Add a cover</span><small>Make a banner in one tap, or choose a photo.</small></button></div>`;
 }
 // The band at the top of a community or event page: the cover, or the kind's icon. The owner gets small glass buttons.
 export function heroHTML(cover, iconName, ownAct, alt, removeAct) {

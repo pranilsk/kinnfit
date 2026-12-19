@@ -14,6 +14,8 @@ import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 import * as H from './p5h.js';
 import * as P8 from './p8.js'; // v2 E5: persistent clubs
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
+import * as KC from './kclub.js'; // v5.7.0: phone and money checks for event chat
+import * as BU from './bannerui.js'; // v5.7.0 (owner): banner maker
 import {i3d, kinni} from './art.js';
 
 export function init(api) { X.X5.A = api; H.setup(); }
@@ -90,35 +92,35 @@ function filterSummary(f) {
 REG.clicks.clfilters = () => openSheet({ t: 'clfilters' });
 // v5.0.2 (owner): the host adds, changes or removes the event's cover photo from the event page.
 const saveEvCover = async (id, v) => { const h = (cs.byId || {})[id]; try { await A().fb.update('huddles/' + id, { cover: v === null ? A().fb.delField() : v }); if (h) { if (v === null) delete h.cover; else h.cover = v; } redraw(); toast(v === null ? 'Cover removed.' : 'Cover updated.'); } catch (e) { toast('Couldn’t save the cover. Try again.'); } };
-REG.clicks.clcoveredit = b => { const id = b.dataset.id; CV.pickCover(A(), d => saveEvCover(id, d)); };
+REG.clicks.clcoveredit = b => { const id = b.dataset.id, h = cs.byId[id]; if (!h) return; BU.openBanner(A(), { name: h.title, area: h.area, kind: h.kind }, d => saveEvCover(id, d)); }; // v5.7.0: banner or photo
 REG.clicks.clcoverdel = async b => { const id = b.dataset.id; if (await confirmDialog({ title: 'Remove the cover photo?', body: 'The event shows its icon again.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true })) saveEvCover(id, null); };
+// v5.7.0 (owner): Filters is a tidy list. Distance, Activity and When are rows showing the current choice; tap one to open its options.
+cs.fopen = cs.fopen || '';
+const fRow = (k, title, val, inner) => { const open = cs.fopen === k; return `<div class="kl-frow${open ? ' is-open' : ''}"><button type="button" class="kl-fhead kf-press" ${act('clfopen', { v: k })} aria-expanded="${open}" aria-controls="klf-${k}"><span class="kcr-pt"><b>${esc(title)}</b><small>${esc(val)}</small></span><span class="kl-fchev" aria-hidden="true">${icon('chevron', 20)}</span></button>${open ? `<div class="kl-fbody" id="klf-${k}">${inner}</div>` : ''}</div>`; };
+const distSlider = (km, k) => { const i = Math.max(0, K.DISTANCES.indexOf(km)); return `<div class="kl-dist"><div class="kl-dist-top"><label for="kldist">Distance</label><b id="kldistv">Within ${km} km</b></div>
+    <input id="kldist" type="range" min="0" max="${K.DISTANCES.length - 1}" step="1" value="${i}" data-kcin="${k}" aria-valuetext="Within ${km} km">
+    <div class="kl-dist-scale" aria-hidden="true">${K.DISTANCES.map(d => '<span>' + d + ' km</span>').join('')}</div></div>`; };
+REG.clicks.clfopen = b => { cs.fopen = cs.fopen === b.dataset.v ? '' : b.dataset.v; redraw(); };
+REG.inputs.clfdist = (v, e) => { const km = K.DISTANCES[+v] || K.DISTANCES[0], lab = document.getElementById('kldistv'); if (lab) lab.textContent = 'Within ' + km + ' km'; if (e && e.type === 'change') { cs.f.maxKm = km; redraw(); } };
 REG.sheets.clfilters = () => {
   const f = cs.f;
   // v5.0 Monochrome (Figma 6.5): Show on top; Area row, distance, Activity, When, then Reset.
   const c = cs.center || {}, n = X.discoverRows().length + P8.nearClubs().length;
   return sheet('Filters', `<button type="button" class="kcr-row kf-press kl-farea" ${act('clarea')} aria-haspopup="dialog"><span class="kf-well" aria-hidden="true">${icon('map-pin', 20)}</span><span class="kcr-pt"><b>${esc(c.gps ? 'Near me' : String(c.label || 'Pick an area').split(',')[0])}</b><small>Within ${f.maxKm} km</small></span><span class="kcr-chev" aria-hidden="true">${icon('chevron', 20)}</span></button>
-    <h3 class="kl-fh">Distance</h3><div class="k-chips kl-wrap" role="group" aria-label="Distance">${K.DISTANCES.map(d => chip('Within ' + d + ' km', 'cldist', f.maxKm === d, { v: d })).join('')}</div>
-    <h3 class="kl-fh">Activity</h3><div class="k-chips kl-wrap" role="group" aria-label="Activity">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>
-    <h3 class="kl-fh">When</h3><div class="k-chips kl-wrap" role="group" aria-label="When">${K.WHENS.map(w => chip(w[1], 'clwhen', f.when === w[0], { v: w[0] })).join('')}</div>
+    <div class="kl-flist">${fRow('dist', 'Distance', 'Within ' + f.maxKm + ' km', distSlider(f.maxKm, 'clfdist'))}
+    ${fRow('kind', 'Activity', f.kinds.length ? f.kinds.map(x => K.kindOf(x)[1]).join(', ') : 'All activities', `<div class="k-chips kl-wrap" role="group" aria-label="Activity">${chip('All', 'clkind', !f.kinds.length, { v: '' })}${K.KINDS.map(k => chip(k[1], 'clkind', f.kinds.includes(k[0]), { v: k[0] })).join('')}</div>`)}
+    ${fRow('when', 'When', (K.WHENS.find(w => w[0] === f.when) || [])[1] || 'Any time', `<div class="k-chips kl-wrap" role="group" aria-label="When">${K.WHENS.map(w => chip(w[1], 'clwhen', f.when === w[0], { v: w[0] })).join('')}</div>`)}</div>
     <button type="button" class="kf-btn-text kl-freset" ${act('clfreset')}>Reset</button>`, '', `<button type="button" class="kf-nppost kf-press" ${act('sheetclose')}>Show ${n}</button>`);
 };
-REG.clicks.clfreset = () => { cs.f.kinds = []; cs.f.when = 'week'; cs.f.maxKm = 10; redraw();
+REG.clicks.clfreset = () => { cs.f.kinds = []; cs.f.when = 'week'; cs.f.maxKm = 10; cs.fopen = ''; redraw();
 };
-// Empty state (Figma 64): distance slider, Kinni, one line, Widen + Create a club.
+// Empty state (Figma 64): Kinni, one line, Widen + Start a community. v5.7.0 (owner): the distance slider lives in Filters only.
 function emptyNear(km) {
-  const i = Math.max(0, K.DISTANCES.indexOf(km)), w = K.widerKm(km);
-  return `<div class="kl-dist"><div class="kl-dist-top"><label for="kldist">Distance</label><b id="kldistv">Within ${km} km</b></div>
-    <input id="kldist" type="range" min="0" max="${K.DISTANCES.length - 1}" step="1" value="${i}" data-kcin="cldistr" aria-valuetext="Within ${km} km">
-    <div class="kl-dist-scale" aria-hidden="true">${K.DISTANCES.map(d => '<span>' + d + ' km</span>').join('')}</div></div>
-    <div class="kl-empty">${kinni('curious', { size: 120 })}<h2>No communities within ${km} km</h2><p>${w ? 'Widen the search, or start one. Your crew will follow.' : 'Start one. Your crew will follow.'}</p>
+  const w = K.widerKm(km);
+  return `<div class="kl-empty">${kinni('curious', { size: 120 })}<h2>No communities within ${km} km</h2><p>${w ? 'Widen the search, or start one. Your crew will follow.' : 'Start one. Your crew will follow.'}</p>
     <div class="kl-empty-btns">${w ? ghost('Widen to ' + w + ' km', 'clwiden') : ''}${btn('Start a community', 'kcnew')}</div>
     </div>`; // v5.6.0 (owner): no stand-alone events; host from inside a community
 }
-REG.inputs.cldistr = (v, e) => {
-  const km = K.DISTANCES[+v] || K.DISTANCES[0];
-  const lab = document.getElementById('kldistv'); if (lab) lab.textContent = 'Within ' + km + ' km';
-  if (e && e.type === 'change') { cs.f.maxKm = km; redraw(); }
-};
 function discoverBody() {
   const c = cs.center, list = X.discoverRows(), f = cs.f, clubs = P8.nearClubs();
   // v5.0 Monochrome (Figma 6.3): area pill, Filters, and a round map button on one line.
@@ -131,6 +133,7 @@ function discoverBody() {
   if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for communities and events. Yours are still saved.');
   else if (cs.loading && !cs.rows.length) body = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
   else if (cs.err && !cs.rows.length && !clubs.length) body = empty('alert', 'Couldn’t load communities', cs.err, `<div class="k4-stack">${btn('Try again', 'clretry', { icon: 'refresh' })}</div>`);
+  else if (cs.mode === 'map' && !cs.mapFail) return fullMapHTML(list); // v5.7.0 (owner): the map opens full screen
   else if (cs.mode === 'map') body = mapBody(list) + (list.length ? '' : clubs.length ? P8.discoverHTML() : emptyNear(f.maxKm)); // v4.2.2 (B4): the area map shows even with no events; v5.0.5: communities show under it, not 'No communities'
   else if (!list.length && !clubs.length && !P8.nearLoading()) body = emptyNear(f.maxKm);
   else {
@@ -145,6 +148,47 @@ function discoverBody() {
   const filtI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-filterbtn" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 20)}</button>`;
   return `<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchBoxHTML()}${areaI}${filtI}${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
     <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Always free. No phone numbers.</p>`;
+}
+// v5.7.0 (owner): the map opens full screen, like a maps app. Glass buttons float over it (back to the list, my area, zoom)
+// and a glass panel sits at the bottom: search and filters, then the communities nearby. Tap or drag its handle to show more.
+const SHEET = ['peek', 'half', 'full'];
+cs.sheetPos = cs.sheetPos || 'peek';
+const mapClubs = () => { const f = cs.f; return P8.nearClubs().filter(k => (!f.kinds.length || f.kinds.includes(k.kind)) && (k.km == null || k.km <= f.maxKm)); };
+function pinArt(k) { const src = CV.coverSrc(k.cover); return `<span class="kfm-pic" aria-hidden="true">${src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(k.kind)[2], 20)}</span>`; }
+function fullMapHTML(list) {
+  const c = cs.center || {}, f = cs.f, clubs = mapClubs(), pos = cs.sheetPos;
+  const selC = cs.ksel ? clubs.find(k => k.id === cs.ksel) : null;
+  const sel = !selC && cs.sel && cs.byId[cs.sel] && list.includes(cs.byId[cs.sel]) ? cs.byId[cs.sel] : null;
+  const area = c.gps ? 'Near me' : String(c.label || 'Pick an area').split(',')[0];
+  const found = P8.searchBodyHTML();
+  const rows = clubs.length ? `<div class="kfm-list">${clubs.map(k => `<button type="button" class="kfm-row kf-press" ${act('clkpick', { id: k.id })}>${pinArt(k)}<span class="kcr-pt"><b>${esc(k.name)}</b><small>${esc([K.kindOf(k.kind)[1], k.km != null ? K.kmAbout(k.km) : '', k.n ? k.n + (k.n === 1 ? ' member' : ' members') : ''].filter(Boolean).join(' · '))}</small></span><span class="kfm-chev" aria-hidden="true">${icon('chevron', 18)}</span></button>`).join('')}</div>`
+    : `<p class="k-help">No communities within ${f.maxKm} km. ${K.widerKm(f.maxKm) ? 'Widen the distance in Filters, or start one.' : 'Start one.'}</p><div class="k4-stack">${btn('Start a community', 'kcnew', { icon: 'plus' })}</div>`;
+  const body = selC ? P8.mapCardHTML(selC) : sel ? cardHTML(sel) : found || `<div class="kfm-head"><h2 id="kfmh">${clubs.length ? clubs.length + (clubs.length === 1 ? ' community' : ' communities') : 'Communities'} within ${f.maxKm} km</h2><span>${esc(area)}</span></div>${pos === 'peek' ? '' : rows}`;
+  const glass = (ic, label, k, d) => `<button type="button" class="kfm-gbtn kf-press" ${act(k, d)} aria-label="${esc(label)}">${icon(ic, 22)}</button>`;
+  return `<div class="kfm" data-pos="${pos}">
+    <div class="k5-map kfm-map" id="k5map" data-own="1" tabindex="0" role="application" aria-label="Map of communities and events near ${esc(area)}. Circles show approximate areas, not exact spots. Use arrow keys to move and plus or minus to zoom."><span class="k-help k5-maploading">Loading the map…</span></div>
+    <div class="kfm-top"><button type="button" class="kfm-chip kf-press" ${act('clmode', { v: 'list' })} aria-label="Close the map and show the list">${icon('back', 20)}<span>${esc(area)}</span></button></div>
+    <div class="kfm-side" role="group" aria-label="Map controls">${glass('list', 'Show the list', 'clmode', { v: 'list' })}${glass('target', 'Go to the search area', 'clrecenter')}<span class="kfm-sep" aria-hidden="true"></span>${glass('plus', 'Zoom in', 'clzoom', { v: 1 })}${glass('minus', 'Zoom out', 'clzoom', { v: -1 })}</div>
+    <section class="kfm-sheet" aria-labelledby="kfmh kfmsr">
+      <button type="button" class="kfm-grab" ${act('clmsheet')} aria-label="${pos === 'full' ? 'Show less' : 'Show more'}" aria-expanded="${pos !== 'peek'}"><span aria-hidden="true"></span></button>
+      <h2 class="k-sr" id="kfmsr">Search the map</h2>
+      <div class="kfm-bar">${P8.searchBoxHTML()}<button type="button" class="kfm-gbtn kfm-gbtn--sm kf-press" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 20)}</button></div>
+      <div class="kfm-body">${body}</div>
+    </section></div>`;
+}
+REG.clicks.clmsheet = () => { cs.sheetPos = SHEET[(SHEET.indexOf(cs.sheetPos) + 1) % SHEET.length]; redraw(); };
+REG.clicks.clkpick = b => { const k = P8.nearClubs().find(x => x.id === b.dataset.id); cs.ksel = b.dataset.id; if (cs.sheetPos === 'full') cs.sheetPos = 'half'; redraw();
+  if (cs.map && k && Number.isFinite(k.lat)) { try { if (reduced()) cs.map.jumpTo({ center: [k.lng, k.lat] }); else cs.map.flyTo({ center: [k.lng, k.lat], duration: 600 }); } catch (e) { /* not ready */ } } };
+// Drag the handle: up shows more, down shows less (a tap still steps through peek, half and full).
+const wiredGrab = new WeakSet(); let skipTapUntil = 0; // module state: the page is redrawn in place, so data-* marks would be wiped
+function wireSheetDrag() {
+  const g = document.querySelector('.kfm-grab'); if (!g || wiredGrab.has(g)) return; wiredGrab.add(g);
+  let y0 = null, moved = false;
+  g.addEventListener('pointerdown', e => { y0 = e.clientY; moved = false; });
+  g.addEventListener('pointermove', e => { if (y0 != null && Math.abs(e.clientY - y0) > 12) moved = true; });
+  g.addEventListener('pointerup', e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (!moved) return;
+    const i = SHEET.indexOf(cs.sheetPos), n = Math.max(0, Math.min(2, i + (dy < 0 ? 1 : -1))); cs.sheetPos = SHEET[n]; skipTapUntil = Date.now() + 500; redraw(); });
+  g.addEventListener('click', e => { if (Date.now() < skipTapUntil) { skipTapUntil = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }
 function mapBody(list) {
   const sel = cs.byId[cs.sel] && list.includes(cs.byId[cs.sel]) ? cs.byId[cs.sel] : list[0], i = list.indexOf(sel);
@@ -235,6 +279,8 @@ function selectClub(id, fly) {
 }
 export function onRender() {
   const v = A().view, on = v.screen === 'app' && v.tab === 'people' && v.clubSeg !== 'crew' && cs.seg === 'discover' && cs.mode === 'map', box = document.getElementById('k5map');
+  document.body.classList.toggle('kfm-on', !!(on && box && box.classList.contains('kfm-map'))); // v5.7.0: full-screen map hides the tab bar
+  if (on && box) wireSheetDrag();
   if (!on || !box) { if (cs.map && !(on && !box)) destroyMap(); return; }
   if (cs.map && cs.mapEl) { if (box.firstChild !== cs.mapEl || box.childNodes.length !== 1) { box.innerHTML = ''; box.appendChild(cs.mapEl); } try { cs.map.resize(); } catch (e) { /* ignore */ } drawCircles(); return; }
   if (cs.mapEl || cs.mapFail) return;
@@ -300,7 +346,8 @@ REG.views.club = t => {
     <div class="k-row k-row--static">${icon('users', 22)}<span class="k-row-main">${K.countOf(h)} of ${K.capOf(h)} going<small>${left ? left + (left === 1 ? ' spot' : ' spots') + ' left' : 'Full'}${K.waitOf(h) ? ' · ' + K.waitOf(h) + ' waiting' : ''}</small></span></div>
     ${(h.paces || []).length ? `<div class="k-row k-row--static">${icon('run', 22)}<span class="k-row-main">Pace groups<small>${esc(h.paces.join(' · '))} min/km. You pick one after you join.</small></span></div>` : ''}
     <div class="k-row k-row--static">${icon(h.mode === 'ask' ? 'shield' : 'check', 22)}<span class="k-row-main">${h.mode === 'ask' ? 'Host approves each person' : 'Anyone can join'}<small>Events are always free.</small></span></div></div>`;
-  const hostCard = `<div class="k-list"><button type="button" class="k-row is-link" ${act('clhostcard', { id: h.id })}>${face(h.by, 44, h.byName)}<span class="k-row-main">Hosted by ${esc(K.hostFirst(h))}<small>${host ? 'That’s you' : 'Tap for options'}</small></span><span class="k-row-end">${icon('more', 22)}</span></button></div>`;
+  if (!host && !X.recOf(h.by)) X.loadHostRecord(h.by); // v5.7.0 (C11): fills in the host line when it arrives
+  const hostCard = `<div class="k-list"><button type="button" class="k-row is-link" ${act('clhostcard', { id: h.id })}>${face(h.by, 44, h.byName)}<span class="k-row-main">Hosted by ${esc(K.hostFirst(h))}<small>${host ? 'That’s you' : esc(X.recordText(X.recOf(h.by)) || 'Tap for options')}</small></span><span class="k-row-end">${icon('more', 22)}</span></button></div>`;
   const safe = !member && h.status !== 'off' && s !== 'ended' ? `<button type="button" class="k-row is-link k5-safe" ${act('clsafe', { id: h.id })}>${icon('shield', 22)}<span class="k-row-main">Meet in public places, tell a friend<small>Read the safety tips before you go</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>` : '';
   const kc = P8.communityOf(h.id) || P8.kcById(h.kc), lockMo = !member && !['in', 'asked', 'waitlisted', 'removed', 'ended', 'cancelled'].includes(s) && !X.seesEvent(h); // v5.6.1: members-only
   const lockHTML = lockMo ? banner('', 'lock', `Only members of <b>${esc(kc ? kc.name : 'its community')}</b> can join this event.`, h.kc ? small('See the community', 'kcopen', { d: { id: h.kc } }) : '') : '';
@@ -329,7 +376,7 @@ function hostBar(h) {
 }
 function memberBlock(h, det, s) {
   const host = s === 'host', names = det.names || {}, going = det.going || [];
-  const spot = `<div class="k-card k5-spot"><h3 class="k-group-title">${icon('lock', 16)} Exact spot · members only</h3><p class="k5-place"><b>${esc(det.place)}</b></p>${det.note ? `<p class="k-quote">${esc(det.note)}</p>` : ''}
+  const spot = `<div class="k-card k5-spot"><h3 class="k-group-title">${icon('lock', 16)} Exact spot · only for people going</h3><p class="k5-place"><b>${esc(det.place)}</b></p>${det.note ? `<p class="k-quote">${esc(det.note)}</p>` : ''}
     <div id="k5pin" class="k5-pin" data-own="1" role="img" aria-label="Map preview of the meeting point"></div>
     <div class="k4-actions"><a class="k-btn k-btn--ghost k-btn--small is-auto" href="${esc(K.mapsUrl(det.plat, det.plng))}" target="_blank" rel="noopener noreferrer">${icon('map-pin', 18)}Open in Maps</a>${small('Copy', 'clcopy', { icon: 'copy', d: { id: h.id } })}</div></div>`;
   const when = `<div class="k-list"><div class="k-row k-row--static">${icon('calendar', 22)}<span class="k-row-main">${esc(A().planTime(h.when))}<small>${h.dur} minutes · ${esc(K.areaOf(h))}</small></span>${h.status !== 'off' ? small('Add to calendar', 'clcal', { d: { id: h.id } }) : ''}</div></div>`;
@@ -408,7 +455,7 @@ REG.clicks.clleave = async b => { const h = cs.byId[b.dataset.id]; if (!h) retur
 
 // The safety card (F9-05): once per account, before the first join; re-readable from the Club page.
 REG.views.clsafe = t => {
-  const tips = ['Meet only in busy public places.', 'Tell a friend where you’re going and when.', 'Never pay anyone or share bank details. Events are free.', 'Leave any time. Report or block anyone from the event page.'];
+  const tips = ['Meet only in busy public places.', 'Tell a friend where you’re going and when.', 'Never pay anyone, share bank details, a UPI PIN or an OTP. Events are free.', 'Leave any time. Report or block anyone from the event page.'];
   return page('Before you meet', `<div class="k-block k-block--lav k5-safehero"><span class="k-empty-ic" aria-hidden="true" style="background:var(--k-surface)">${icon('shield', 32)}</span><h2 class="k5-title">Meet safely</h2></div>
     <ol class="k4-list k5-tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}<li>In an emergency in India, call <a href="tel:112"><b>112</b></a>.</li></ol>
     <p class="k-help">Read the <a href="guidelines.html" target="_blank" rel="noopener">community guidelines</a>.</p>
@@ -494,6 +541,8 @@ REG.inputs.clmsgdraft = v => { const t = top(); if (t && t.p === 'clubchat') t.d
 REG.submits.clsend = async () => {
   const t = top(), ta = document.getElementById('kcin'); if (!t || t.p !== 'clubchat' || !ta) return; const text = ta.value.trim().slice(0, 1000), er = document.getElementById('kcerr'); if (!text) return;
   if (A().hasBadWords(text)) { if (er) { er.textContent = A().BAD_MSG; er.hidden = false; } ta.focus(); return; }
+  const why = KC.hasPhone(text) ? 'Please don’t share phone numbers here. Use KinnFit chat.' : KC.hasMoney(text) ? KC.MONEY_MSG : ''; // v5.7.0 (C10): event chat too
+  if (why) { if (er) { er.textContent = why; er.hidden = false; } ta.focus(); return; }
   if (er) er.hidden = true; const item = { id: A().rid(), text, at: Date.now(), failed: false }; t.out.push(item); ta.value = ''; t.draft = ''; ta.style.height = 'auto'; await sendMsg(t, item); ta.focus();
 };
 async function sendMsg(t, item) {

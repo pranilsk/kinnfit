@@ -74,6 +74,21 @@ export async function listInCells(cells, path, q) {
   try { return await fb().list(path, q); }
   catch (e) { if (!/permission/i.test(String(e && (e.code || e.message)))) throw e; cs.cellsKey = ''; cs.cellsWant = ''; await registerCells(cells); return fb().list(path, q); }
 }
+// v5.7.0 (phase 3, C11): a host's track record near here, from their past events (written under the event rules, so it can't
+// be made up): events that went ahead and how many people went. Needs the by+v+cell+when index; until it's built, nothing shows.
+cs.rec = cs.rec || {};
+export const recOf = uid => cs.rec[uid];
+export async function loadHostRecord(uid) {
+  if (!uid || cs.rec[uid] || !online()) return; cs.rec[uid] = { loading: true };
+  try {
+    const c = cs.center || defaultCenter(), cells = K.cellsAround(c.lat, c.lng);
+    const rows = await listInCells(cells, 'huddles', { where: [['cell', 'in', cells], ['v', '==', 2], ['by', '==', uid], ['when', '<', new Date()]], orderBy: ['when', 'desc'], limit: 30 });
+    const ran = rows.filter(h => h.status !== 'off');
+    cs.rec[uid] = { past: ran.length, went: ran.reduce((n, h) => n + Math.max(0, (+h.n || 1) - 1), 0), more: rows.length >= 30 };
+  } catch (e) { cs.rec[uid] = { err: true }; }
+  redraw();
+}
+export const recordText = r => !r || r.loading || r.err ? '' : r.past ? 'Hosted ' + r.past + (r.more ? '+' : '') + ' event' + (r.past === 1 ? '' : 's') + ' near here · ' + r.went + ' went' : 'New host · first event near here';
 export const loadErr = what => online() ? 'Couldn’t load ' + what + '. Try again.' : 'Couldn’t load ' + what + '. Check your connection and try again.';
 export async function loadNearby(force) {
   if (!U()) return;

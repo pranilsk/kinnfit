@@ -2,6 +2,23 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.7.0 - Club phase 3 (scam checks, host track record), banner maker, Bangalore seed fixes (19 Dec 2026; branch feature/club-phase-3)
+Owner's requests: "start phase 3", fix what the Bangalore seed found (docs/audits/BLR-SEED-2026-12-19.md), and keep the seed banners as backgrounds people can pick.
+- Banner maker: every Add cover / Change cover (new community, community page, new event, event page) opens "Make a banner": 24 backgrounds and 24 sport icons, the name and area written on it, or "Choose a photo instead".
+- Money checks (C10): asking for money or UPI (₹ amounts, UPI ids, GPay, PhonePe, Paytm, "pay me", "registration fee") is refused in community posts, community chat, event chat, the community About and house rules. Normal words like "entry gate" still go through.
+- Host track record (C11): the event page shows "Hosted N events near here · M went" from the host's past events, or "New host · first event near here". Needs a new Firestore index (published by the deploy).
+- The safety card before a first join also says never to share a UPI PIN or OTP.
+- Names: reserved words (admin, support, official, moderator) are matched as whole words, so "Badminton" and "Supporters" work (S1).
+- A Club page with only your own communities nearby now says so and links to Your clubs (S2).
+- Events made from a community start with the community's banner (S3).
+- "Exact spot · only for people going" replaces "members only" on events (S4); the owner's limit text says 30 (S5); finding a free community slot checks all slots at once (S7).
+- Club page: the distance slider is gone from the page (owner). Filters is now a tidy list: Distance, Activity and When rows show the current choice; tap one to open it (Distance opens the slider). One open at a time.
+- Comments: Reply now starts a thread under that comment. Replies stay hidden behind "View N replies" until tapped; replying opens the thread and shows "Replying to Name" with a cancel. Comments gain an optional `re` field (rules).
+- Map (owner): the map button opens the map full screen, like a maps app. Glass buttons float over it (back to the list with the area name, list, my area, zoom), and a glass panel at the bottom holds search, Filters and the nearby communities. Tap or drag its handle for small, half or full; tap a community to fly to it and see its card. The tab bar hides while the map is open.
+- Invite (owner): an Invite button on every community page. Anyone in it can share or copy a link that opens the community. The owner also gets a 6-character join code (no 0, O, 1 or I) that friends type in Club search, and can still invite friends directly with a notice. New `kcodes` collection (rules).
+- Not done: a new-account hosting limit. The rules can't see how old an account is (no creation date in sign-in tokens, no server), so it needs a backend.
+Rules publish: YES (names whole-word, comment replies, join codes) and indexes (host record). Push Worker deploy: no.
+
 ## 5.6.2 - Owner account can seed a city (19 Dec 2026; branch feature/owner-community-seed)
 Owner's request: create 20 to 30 Bangalore communities from the owner account. The rules allowed 3 communities and 3 upcoming events per account.
 - Only the KinnFit owner account (the admin email in the rules and config) may own up to 30 communities and host events without the 3-upcoming cap. Everyone else is unchanged.

@@ -1,5 +1,8 @@
 rules_version = '2';
 // KinnFit security rules (v4.6.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v5.7.0: kcodes/{code}: short join codes for a community, made by its owner.
+// v5.7.0: comments may carry 're' (the comment a reply belongs to).
+// v5.7.0: reserved words in names match whole words only (Badminton and Supporters are fine; admin, Admins are not).
 // v5.6.2: the KinnFit owner account (isAdmin) may own up to 30 communities and host events without the 3-slot cap, to seed cities.
 // v5.6.1: community events. An event may name its community (kc) and be members-only (mo, joins and asks need a current member);
 // the owner sets who may add events (host: all / mentors / admins) and such a member adds one of their own; the host of a new
@@ -97,7 +100,7 @@ service cloud.firestore {
     // The owner dashboard. Change this if you log in with a different email.
     function isAdmin() { return verified() && request.auth.token.email == 'khandelwalpranil86@gmail.com'; }
     // Names can't pretend to be the app or its team.
-    function okName(n) { return str(n, 40) && n.size() > 0 && !n.lower().matches('^ *kinn *$') && !n.lower().matches('.*(kinnfit|kinn ?team|official|admin|moderator|support).*'); }
+    function okName(n) { return str(n, 40) && n.size() > 0 && !n.lower().matches('^ *kinn *$') && !n.lower().matches('.*(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$)).*'); }
     // 18+ check on the server (by year of birth).
     // Blocking (TS-06): the block list lives in each person's private users doc. Rules can read it; other people can't.
     function blockList(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.get('blocked', []); }
@@ -444,8 +447,9 @@ service cloud.firestore {
             || (publicCrew(parentAud(), parentHidden()) && getAfter(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me())).data.p == request.time
               && (!exists(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me()))
                 || get(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me())).data.p < request.time - duration.value(30, 's'))))
-            && newData().keys().hasOnly(['from', 'name', 'text', 'at']) && newData().from == me()
+            && newData().keys().hasOnly(['from', 'name', 'text', 'at', 're']) && newData().from == me()
             && okName(newData().name) && newData().text is string && newData().text.size() > 0 && newData().text.size() <= 280
+            && (!('re' in newData()) || (newData().re is string && newData().re.size() > 0 && newData().re.size() <= 40)) // v5.7.0: a reply names its comment
             && newData().at == request.time;
           allow delete: if (signedIn() && (resource.data.from == me() || me() == uid)) || isAdmin();
         }
@@ -1072,6 +1076,17 @@ service cloud.firestore {
       // Let go only once the community is gone or has a different name.
       allow delete: if (verified() && resource.data.by == me()
         && (!existsAfter(/databases/$(database)/documents/clubs/$(resource.data.cid)) || kKey(kClubAfter(resource.data.cid).name) != key)) || isAdmin();
+    }
+    // v5.7.0 (owner): a short join code for a community. It points to one of the owner's own communities;
+    // anyone signed in can look a code up (it only opens the community page; joining follows the community's own rules).
+    match /kcodes/{code} {
+      allow get: if verified();
+      allow list: if verified() && resource.data.by == me() && request.query.limit <= 30;
+      allow create: if verified() && notSusp() && code.matches('^[A-HJ-NP-Z2-9]{6}$')
+        && newData().keys().hasOnly(['cid', 'by', 'at']) && newData().by == me() && newData().at == request.time
+        && newData().cid is string && newData().cid.matches('^' + me() + '_([1-9]|[12][0-9]|30)$')
+        && exists(/databases/$(database)/documents/clubs/$(newData().cid));
+      allow delete: if signedIn() && resource.data.by == me();
     }
     match /clubs/{cid} {
       allow get: if verified();
