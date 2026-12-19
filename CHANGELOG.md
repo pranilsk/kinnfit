@@ -2,6 +2,14 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.6.1 - Club phase 2: members-only events, who can host, member alerts (19 Dec 2026; branch feature/club-phase-2)
+Owner's request: build phase 2 of docs/audits/CLUB-END-TO-END.md.
+- Hosting from a community asks "Who is it for?": Members of <community> only (default) or Members and people nearby. A members-only event is hidden from Discover for everyone else, and its page shows "Only members of <community> can join" with a link to the community. The rules enforce it: only current members can join or ask.
+- Community Settings has "Who can add events": Admins only (default), Mentors and admins, or Everyone. Allowed members get the Event button and add their own event to the community's list.
+- When an event is made in a community, every member gets one notice ("added an event in <community>: <name>, <time>"), which opens the event.
+- A community's Feed starts with a "Next up" card for its next event.
+Rules publish: YES (src/firestore.rules: event kc/mo fields, members-only joins and asks, host setting, member-added events, club_kcev notices). Push Worker deploy: no.
+
 ## 5.6.0 - Events live inside communities (19 Dec 2026; branch feature/club-end-to-end)
 Owner's request: hosting an event outside a community made no sense, and inside a community the option was hidden. Plan and audit: docs/audits/CLUB-END-TO-END.md (phase 1).
 - No more stand-alone events from the Club page: its "Host an event" button and the "Or host a one-off event" link are gone; Start a community stays.

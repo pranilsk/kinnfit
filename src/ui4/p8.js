@@ -213,8 +213,9 @@ REG.views.kclub = t => {
   if (isIn) { // v4.6.0: a community you are in opens on its feed
     const tab = t.tab || 'feed', seg = `<div class="k-seg" role="tablist" aria-label="Community">${[['feed', 'Feed'], ['events', up.length ? 'Events · ' + up.length : 'Events'], ['about', 'About']].map(x => `<button type="button" role="tab" aria-selected="${tab === x[0]}" ${act('kctab', { v: x[0] })}>${x[1]}</button>`).join('')}</div>`;
     const pill = (ic, l, k, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(k, { id: c.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
-    const quick = `<div class="kf-profact kf-cact">${pill('check', own ? 'Yours' : 'Joined', 'kcmore', 'kf-pill--soft')}${mod ? pill('calendar', 'Event', 'kcevent', 'kf-btn-text') : ''}${pill('chat', 'Chat', 'kcchat', 'kf-btn-text')}${pill('users', 'Members', 'kcmembers', 'kf-btn-text')}</div>`; // v5.6.0 (owner): hosts (owner too) add an event from any tab
-    const body = tab === 'feed' ? CH6.clubHTML(c, mod) + CO.feedHTML(c) : tab === 'events' ? evs : `${about}${rules}${spot}${facts}${ownerBar}${inner}`;
+    const quick = `<div class="kf-profact kf-cact">${pill('check', own ? 'Yours' : 'Joined', 'kcmore', 'kf-pill--soft')}${canHost(c) ? pill('calendar', 'Event', 'kcevent', 'kf-btn-text') : ''}${pill('chat', 'Chat', 'kcchat', 'kf-btn-text')}${pill('users', 'Members', 'kcmembers', 'kf-btn-text')}</div>`; // v5.6.0 (owner): hosts (owner too) add an event from any tab
+    const nextUp = up[0] ? `<button type="button" class="k-card kc-next kf-press" ${act('clopen', { id: up[0].id })}>${icon('calendar', 22)}<span class="kc-next-txt"><small>Next up</small><b>${esc(up[0].title)}</b><small>${esc(A().planTime(KC.ms_(up[0].when)))}</small></span>${icon('chevron', 20)}</button>` : ''; // v5.6.1: the next event leads the feed
+    const body = tab === 'feed' ? nextUp + CH6.clubHTML(c, mod) + CO.feedHTML(c) : tab === 'events' ? evs : `${about}${rules}${spot}${facts}${ownerBar}${inner}`;
     const waiting = own && asks && tab !== 'about' ? banner('', 'users', `<b>${asks} ${asks === 1 ? 'person wants' : 'people want'}</b> to join.`, small('See requests', 'kcreqs', { d: { id: c.id } })) : '';
     return page(c.name, `${hero}${waiting}${quick}${seg}${body}`, head);
   }
@@ -422,7 +423,9 @@ REG.clicks.kcpublish = async () => {
 };
 
 // ---------------- events from a club ----------------
-REG.clicks.kcevent = async b => { if (st.sheet) closeSheet(); const c = ks.byId[b.dataset.id]; if (!c || !KC.isMod(CO.roleOf(c))) return;
+// v5.6.1: owners and admins always; members too when the owner allows it (Settings > Who can add events).
+export const canHost = c => !!c && (KC.isMod(CO.roleOf(c)) || ((c.by === me() || (S().kclubs || []).includes(c.id)) && KC.may(KC.settingsOf(c).host, CO.roleOf(c) || 'member')));
+REG.clicks.kcevent = async b => { if (st.sheet) closeSheet(); const c = ks.byId[b.dataset.id]; if (!c || !canHost(c)) return;
   if (!ks.det[c.id]) ks.det[c.id] = await fb().get(`${P(c.id)}/private/detail`).catch(() => null); // from + the meeting point isn't loaded yet
   H.startHosting({ forClub: c.id, club: clubSeed(c) }); };
 // v5.6.0 (owner): a community event starts from the community: its name, kind, area and members-only meeting point.
@@ -433,14 +436,14 @@ export async function pickHost() {
   const ids = S().kclubs || [];
   await loadMine().catch(() => null);
   await Promise.all(ids.filter(id => ks.byId[id] && ks.byId[id].by !== me() && !ks.my[id]).map(id => loadMy(id).catch(() => null)));
-  const can = ids.map(id => ks.byId[id]).filter(c => visible(c) && KC.isMod(CO.roleOf(c)));
+  const can = ids.map(id => ks.byId[id]).filter(c => visible(c) && canHost(c));
   if (can.length === 1) { REG.clicks.kcevent({ dataset: { id: can[0].id } }); return; }
   openSheet({ t: 'kchostpick' });
 }
-export const hostable = () => (S().kclubs || []).map(id => ks.byId[id]).filter(c => visible(c) && KC.isMod(CO.roleOf(c)));
+export const hostable = () => (S().kclubs || []).map(id => ks.byId[id]).filter(c => visible(c) && canHost(c));
 REG.sheets.kchostpick = () => {
   const can = hostable(), inAny = (S().kclubs || []).length > 0;
-  if (!can.length) return sheet('Host an event', `<p class="k-help">${inAny ? 'Events live inside a community. In your communities only the owner and admins add events, so start your own to host.' : 'Events live inside a community, so the people you run with see them. Start one first; it takes three short steps.'}</p>
+  if (!can.length) return sheet('Host an event', `<p class="k-help">${inAny ? 'Events live inside a community. In your communities only the owner and admins add events (owners can change that in Settings), so start your own to host.' : 'Events live inside a community, so the people you run with see them. Start one first; it takes three short steps.'}</p>
     <div class="k4-stack">${btn('Start a community', 'kchostnew', { icon: 'plus' })}${inAny ? '' : ghost('Find communities', 'kchostfind')}</div>`);
   return sheet('Which community is it for?', `<div class="k-list">${can.map(c => `<button type="button" class="k-row is-link" ${act('kcevent', { id: c.id })}>${icon('users', 22)}<span class="k-row-main">${esc(c.name)}<small>${esc(K.kindOf(c.kind)[1])} · ${c.n} ${c.n === 1 ? 'member' : 'members'}</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`).join('')}</div>
     <p class="k-help">Its members see the event first. Want a new group? ${'<button type="button" class="k-linkbtn" ' + act('kchostnew') + '>Start a community</button>'}</p>`);
@@ -448,12 +451,27 @@ REG.sheets.kchostpick = () => {
 REG.clicks.kchostfind = () => { closeSheet(); cs.seg = 'discover'; const t = document.querySelector('#tabs [data-tab="people"]'); if (t) t.click(); else redraw(); };
 REG.clicks.kchostnew = () => { closeSheet(); REG.clicks.kcnew(); };
 // v5.6.0: the community an event belongs to (from the communities I can see), for "Part of …" on the event page.
+export const kcById = id => (id && visible(ks.byId[id]) ? ks.byId[id] : null);
 export const communityOf = eid => { if (!eid) return null; for (const c of Object.values(ks.byId)) if (c && visible(c) && (c.evs || []).some(e => e.id === eid)) return c; return null; };
 // Called by p5h.js after an event made from a club is published: it goes on the club's list.
 export async function linkEvent(cid, ev) {
-  const c = ks.byId[cid] || await getK(cid).catch(() => null); if (!c || !KC.isMod(CO.roleOf(c))) return;
-  const evs = KC.addEvent(c.evs, KC.evOf(ev), Date.now());
-  try { await fb().update(P(cid), { evs }); c.evs = evs; } catch (e) { toast('The event is live, but couldn’t be added to the community.'); }
+  const c = ks.byId[cid] || await getK(cid).catch(() => null); if (!c || !canHost(c)) return;
+  const mod = KC.isMod(CO.roleOf(c)), cur = c.evs || [];
+  if (!mod && cur.length >= KC.MAX_EVS) toast('The event is live, but the community’s list is full. Ask an admin to clear old events.');
+  else {
+    const evs = mod ? KC.addEvent(cur, KC.evOf(ev), Date.now()) : cur.concat([KC.evOf(ev)]); // v5.6.1: the rules let a member only add theirs at the end
+    try { await fb().update(P(cid), { evs }); c.evs = evs; } catch (e) { toast('The event is live, but couldn’t be added to the community.'); }
+  }
+  tellMembers(c, ev).catch(e => console.warn('kc notices', e));
+}
+// v5.6.1: one notice per current member (id kcev_<event>_<me>; the rules allow it for 30 minutes after the event is made).
+// Written straight to each inbox: sendNotif would also save every path on my profile (up to 200 writes).
+async function tellMembers(c, ev) {
+  await loadMems(c);
+  const ids = (ks.mems[c.id] || []).map(m => m.id).filter(u => u && u !== me() && !blocked().includes(u));
+  if (!ids.length) return;
+  const text = `added an event in ${c.name}: ${String(ev.title || '').trim()}, ${A().planTime(KC.ms_(ev.when))}`.slice(0, 140), from = me(), fromName = A().myName().slice(0, 40);
+  for (let i = 0; i < ids.length; i += 20) await Promise.allSettled(ids.slice(i, i + 20).map(u => fb().set(`notifs/${u}/items/kcev_${ev.id}_${from}`, { from, fromName, kind: 'club_kcev', text, ref: 'hud:' + ev.id, at: fb().now() })));
 }
 
 REG.linkKClubEvent = linkEvent;

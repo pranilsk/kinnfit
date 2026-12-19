@@ -158,7 +158,8 @@ export function buildPub(f, o) {
   const lat = round2(f.lat), lng = round2(f.lng);
   return { v: 2, by: o.me, byName: first(o.name), title: String(f.title).trim().slice(0, 60), kind: f.kind, when: new Date(f.when), dur: f.dur, area: f.areaName, lat, lng, cell: cellOf(lat, lng),
     mode: f.mode === 'ask' ? 'ask' : 'open', cap: f.cap, n: 1, wn: 0, status: 'on', edited: false, ...(hasPaces(f.kind) && cleanPaces(f.paces).length ? { paces: cleanPaces(f.paces) } : {}),
-    ...(typeof f.cover === 'string' && f.cover.slice(0, 11) === 'data:image/' && f.cover.length <= 90000 ? { cover: f.cover } : {}) }; // v5.0.2: cover photo
+    ...(typeof f.cover === 'string' && f.cover.slice(0, 11) === 'data:image/' && f.cover.length <= 90000 ? { cover: f.cover } : {}), // v5.0.2: cover photo
+    ...(typeof f.kc === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(f.kc) ? { kc: f.kc, mo: f.mo !== false } : {}) }; // v5.6.1: its community, members-only by default
 }
 export function buildDet(f, o) {
   return { by: o.me, place: String(f.place).trim().slice(0, 80), plat: round5(f.lat), plng: round5(f.lng), note: String(f.note || '').trim().slice(0, 200), going: [o.me], names: { [o.me]: first(o.name) }, nope: [], waitlist: [], wnames: {} };

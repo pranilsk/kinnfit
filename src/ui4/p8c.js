@@ -136,8 +136,8 @@ REG.clicks.kcsett = b => { if (ks.sf) { ks.sf[b.dataset.k] = !ks.sf[b.dataset.k]
 const whoRows = (k, label, cur) => `<h3 class="k-group-title" id="kcw_${k}">${esc(label)}</h3><div class="kc-chips" role="group" aria-labelledby="kcw_${k}">${KC.WHO.map(w => chip(w[1], 'kcsetw', cur === w[0], { k, v: w[0] })).join('')}</div>`;
 REG.views.kcset = t => {
   const c = ks.byId[t.id], f = ks.sf; if (!c || !f) return page('Settings', '');
-  return page('Community settings', `${whoRows('post', 'Who can post in the feed', f.post)}${whoRows('talk', 'Who can write in the chat', f.talk)}
-    <p class="k-help">Make someone a mentor or an admin from the Members list. Admins can also remove posts and messages, pin a post and add events.</p>
+  return page('Community settings', `${whoRows('post', 'Who can post in the feed', f.post)}${whoRows('talk', 'Who can write in the chat', f.talk)}${whoRows('host', 'Who can add events', f.host)}
+    <p class="k-help">Make someone a mentor or an admin from the Members list. Admins can also remove posts and messages and pin a post. Admins can always add events.</p>
     <div class="k-list">${swRow(f.photos, 'kcsett', 'Photos in posts', 'Photos are never allowed in the chat', { k: 'photos' })}${swRow(f.links, 'kcsett', 'Links', 'Off stops spam and group links', { k: 'links' })}${swRow(f.slow, 'kcsett', 'Slow chat', 'One message every 30 seconds per member', { k: 'slow' })}</div>
     <div class="k-list">${navRow('shield', 'Who can join', ({ open: 'Anyone', ask: 'You approve each person', invite: 'Invite only' })[c.mode], 'kcmode', { id: c.id })}</div>
     <div class="k-field"><label class="k-label" for="ksabout">About</label><textarea class="k-input" id="ksabout" rows="3" maxlength="200" data-kcin="ks_about">${esc(f.about)}</textarea></div>
@@ -149,7 +149,7 @@ REG.clicks.kcsetsave = async () => {
   const g = (id, k) => { const el = document.getElementById(id); if (el) f[k] = el.value.trim(); }; g('ksrules', 'rules'); g('ksabout', 'about');
   f.err = A().hasBadWords(f.rules + ' ' + f.about) ? A().BAD_MSG : KC.hasPhone(f.rules + ' ' + f.about) ? 'Please don’t put phone numbers here. Everyone nearby can see this.' : ''; if (f.err) { draw(); return; }
   f.busy = true; draw();
-  const d = { post: f.post, talk: f.talk, photos: f.photos, links: f.links, slow: f.slow, rules: f.rules, about: f.about };
+  const d = { post: f.post, talk: f.talk, host: f.host, photos: f.photos, links: f.links, slow: f.slow, rules: f.rules, about: f.about };
   try { await fb().update(P(c.id), d); Object.assign(c, d); ks.sf = null; pop(); toast('Saved.'); } catch (e) { f.busy = false; f.err = 'Couldn’t save. Try again.'; draw(); }
 };
 export const rulesHTML = c => { const l = KC.settingsOf(c).rules.split('\n').map(x => x.trim()).filter(Boolean); return l.length ? `<section class="k-card kc-rules" aria-labelledby="kcrh"><h3 class="k-group-title" id="kcrh">House rules</h3><ol>${l.map(x => `<li>${esc(A().maskBad(x))}</li>`).join('')}</ol></section>` : ''; };

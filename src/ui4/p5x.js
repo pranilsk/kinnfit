@@ -95,7 +95,9 @@ export async function loadNearby(force) {
 }
 export const hiddenBy = uid => (S().blocked || []).includes(uid);
 export const away = uid => { const p = SO().pubs[uid]; return !!p && p.away === true; };
-export const discoverRows = () => K.filterClubs(cs.rows, cs.f, { me: me(), now: Date.now(), blocked: S().blocked || [], away });
+// v5.6.1: a members-only event shows only to members of its community (and its host).
+export const seesEvent = h => !h || h.mo !== true || h.by === me() || (S().kclubs || []).includes(h.kc);
+export const discoverRows = () => K.filterClubs(cs.rows.filter(seesEvent), cs.f, { me: me(), now: Date.now(), blocked: S().blocked || [], away });
 // All Clubs I know about (mine, asked, waiting) for My Clubs, Chats and Home.
 export async function loadMine(force) {
   if (!U() || cs.mineLoading || !online()) return; if (!force && cs.mineAt && Date.now() - cs.mineAt < 45000) return;

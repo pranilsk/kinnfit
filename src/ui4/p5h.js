@@ -19,6 +19,7 @@ function blankForm(o) {
   const c = cs.center || X.defaultCenter(), near = nearestArea(c.lat, c.lng), now = Date.now(), t = new Date(now + K.DAY); t.setHours(7, 0, 0, 0);
   const f = { title: '', kind: 'run', dur: 60, lat: c.lat, lng: c.lng, areaName: near ? 'Near ' + near.area[0] + ', ' + near.area[1] : '', place: '', day: C.dayInput(t.getTime()), time: C.timeInput(t.getTime()), mode: 'open', cap: 10, note: '', publicOk: false, nearMe: false, gps: null };
   // v5.6.0 (owner): an event started inside a community starts from that community's kind, area and members-only meeting point.
+  if (o && o.forClub) { f.kc = o.forClub; f.mo = true; } // v5.6.1: a community event, members-only unless the host opens it up
   if (o && o.club) { const k = o.club; Object.assign(f, { kind: K.KINDS.some(x => x[0] === k.kind) ? k.kind : f.kind, lat: k.plat != null ? k.plat : k.lat != null ? k.lat : f.lat, lng: k.plng != null ? k.plng : k.lng != null ? k.lng : f.lng, areaName: k.area || f.areaName, place: k.place || '' }); }
   if (o && o.copyOf) { const { h, d } = o.copyOf; Object.assign(f, { title: h.title, kind: h.kind, dur: h.dur, lat: d.plat, lng: d.plng, areaName: h.area, place: d.place, mode: h.mode, cap: h.cap, note: d.note || '' }); }
   return f;
@@ -60,6 +61,7 @@ const fld = (k, id) => (v) => { if (cs.hf) { cs.hf[k] = v; cs.hdirty = true; } }
 REG.inputs.hf_cap = v => { if (cs.hf) { cs.hf.cap = Math.max(0, Math.min(99, parseInt(v, 10) || 0)); cs.hdirty = true; } };
 REG.inputs.hf_kind = v => { if (cs.hf) { cs.hf.kind = v; cs.hdirty = true; draw(); } };
 REG.inputs.hf_dur = v => { if (cs.hf) { cs.hf.dur = +v; cs.hdirty = true; draw(); } };
+REG.inputs.hf_mo = v => { if (cs.hf) { cs.hf.mo = v === 'mo'; cs.hdirty = true; draw(); } };
 REG.inputs.hf_mode = v => { if (cs.hf) { cs.hf.mode = v; cs.hdirty = true; draw(); } };
 REG.inputs.hf_pub = v => { if (cs.hf) { cs.hf.publicOk = !!v; if (cs.herr) delete cs.herr.publicOk; } };
 const grab = () => { ['title', 'place', 'note', 'day', 'time'].forEach(k => { const v = val('hf_' + k); if (v !== undefined && cs.hf) cs.hf[k] = v; }); const c = val('hf_cap'); if (c !== undefined && cs.hf) cs.hf.cap = parseInt(c, 10) || 0; };
@@ -137,7 +139,9 @@ REG.clicks.clhpan = b => { const m = cs.hmap; if (!m) return; const c = m.getCen
 // ---------------- step 3: who can join (F9-10) ----------------
 REG.views.clh3 = () => {
   const f = cs.hf, e = cs.hshow ? errorsOf(f) : {}, opt = (v, label, help) => `<label class="k-opt"><input type="radio" name="hfm" value="${v}" data-kcin="hf_mode"${f.mode === v ? ' checked' : ''}><span class="k-opt-main"><b>${esc(label)}</b><small>${esc(help)}</small></span></label>`;
-  return frame(3, 'Who can join?', `<fieldset class="k3-fs"><legend class="k-label">How do people join?</legend>${opt('open', 'Anyone, instantly', 'People are in as soon as they tap I’m in.')}${opt('ask', 'I approve each person', 'People ask, and you let them in.')}</fieldset>
+  const mo = (v, label, help) => `<label class="k-opt"><input type="radio" name="hfmo" value="${v}" data-kcin="hf_mo"${(f.mo !== false) === (v === 'mo') ? ' checked' : ''}><span class="k-opt-main"><b>${esc(label)}</b><small>${esc(help)}</small></span></label>`;
+  const who = f.kc ? `<fieldset class="k3-fs"><legend class="k-label">Who is it for?</legend>${mo('mo', 'Members of ' + (cs.forClubName || 'the community') + ' only', 'Only members can see it in their list and join.')}${mo('all', 'Members and people nearby', 'It also shows to people near the area, who can join without joining the community.')}</fieldset>` : ''; // v5.6.1
+  return frame(3, 'Who can join?', `${who}<fieldset class="k3-fs"><legend class="k-label">How do people join?</legend>${opt('open', 'Anyone, instantly', 'People are in as soon as they tap I’m in.')}${opt('ask', 'I approve each person', 'People ask, and you let them in.')}</fieldset>
     <div class="k-field"><label class="k-label" for="hf_cap">Max people (2 to 50)</label><div class="k5-step-in"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: -1 })} aria-label="Fewer people">${icon('minus', 20)}</button><input class="k-input k5-capin" id="hf_cap" type="number" inputmode="numeric" min="2" max="50" value="${f.cap}" data-kcin="hf_cap"${e.cap ? ' aria-invalid="true" aria-describedby="hf_cap-e"' : ''}><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: 1 })} aria-label="More people">${icon('plus', 20)}</button></div>${fieldErr(e, 'cap', 'hf_cap')}</div>
     ${K.hasPaces(f.kind) ? pacePicker(f) : ''}
     ${inp('hf_note', 'Note for people who join (optional)', f.note, { area: true, max: 200, ph: 'Bring water. We start at the east gate.', err: e.note, errs: e, errKey: 'note', help: 'Only people who join see this note. Don’t ask for payments.' })}`, 'Review', 'clh3go');
@@ -157,7 +161,7 @@ REG.views.clreview = t => {
   return page('Review your event', `<p class="k-help k5-step">Step 3 of 3 · Check everything${cs.forClubName ? ' · For <b>' + esc(cs.forClubName) + '</b>' : ''}</p>${off ? banner('warn', 'wifi-off', 'Needs internet to publish.') : ''}${t.full ? banner('warn', 'alert', 'You can host up to ' + K.MAX_HOST + ' upcoming events. Cancel or finish one first.') : ''}${t.err ? err(t.err) : ''}
     ${card('What', 1, `<p><b>${esc(f.title)}</b><br>${esc(k[1])} · ${esc(String(f.dur))} min</p>`)}
     ${card('Where and when', 2, `<p>${esc(A().planTime(when))}<br>${esc(f.areaName)}</p><p class="k-help">Exact spot (members only): ${esc(f.place)}</p>`)}
-    ${card('Who can join', 3, `<p>${f.mode === 'ask' ? 'You approve each person' : 'Anyone, instantly'} · up to ${f.cap} people</p>${K.hasPaces(f.kind) && (f.paces || []).length ? `<p class="k-help">Pace groups: ${esc(K.togglePace(f.paces, '').join(' · '))} min/km</p>` : ''}${f.note ? `<p class="k-help">Note (members only): ${esc(f.note)}</p>` : ''}`)}
+    ${card('Who can join', 3, `${f.kc ? `<p>${f.mo !== false ? 'Members of ' + esc(cs.forClubName || 'the community') + ' only' : 'Members and people nearby'}</p>` : ''}<p>${f.mode === 'ask' ? 'You approve each person' : 'Anyone, instantly'} · up to ${f.cap} people</p>${K.hasPaces(f.kind) && (f.paces || []).length ? `<p class="k-help">Pace groups: ${esc(K.togglePace(f.paces, '').join(' · '))} min/km</p>` : ''}${f.note ? `<p class="k-help">Note (members only): ${esc(f.note)}</p>` : ''}`)}
     <div class="k-card"><h3 class="k-group-title">${icon('eye', 16)} What people see before they join</h3><ul class="k4-list"><li>Name, kind, day and time, length</li><li>${esc(f.areaName)} (a rough area, not a pin)</li><li>How many are going and spots left</li><li>Your first name: <b>${esc(K.first(A().myName()))}</b></li></ul>
       <h3 class="k-group-title">${icon('lock', 16)} Only people who join see</h3><ul class="k4-list"><li>The exact spot and your note</li><li>Who else is going</li></ul></div>
     <p class="k-help">You’re promising to host a free, public event. <button type="button" class="k-linkbtn" ${act('clrules')}>Read the host rules</button></p>

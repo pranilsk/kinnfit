@@ -756,6 +756,9 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .kf-ctitle{margin:0;font:700 28px/34px var(--kf-font-body)!important;letter-spacing:-.02em;color:var(--kf-text)}
 .kf-csub{margin:4px 0 0;font:400 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
 .kf-cact{justify-content:flex-start;padding:8px 0 4px}
+/* v5.6.1: Next up event card at the top of a community feed */
+.k-card.kc-next{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;width:100%;text-align:left;margin:4px 0 12px;padding:14px 16px;border:0;color:var(--kf-text);font:inherit;cursor:pointer}
+.kc-next-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.kc-next-txt b{font-size:16px;line-height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kc-next-txt small{color:var(--kf-text-2,#a1a1aa);font-size:13px}
 /* v5.6.0 (owner): the community action row (Yours/Joined, Event, Chat, Members) fits a 360 px phone: equal columns, icon over label */
 .kf-profact.kf-cact{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px}
 .kf-profact.kf-cact .kf-pill{flex-direction:column;justify-content:center;gap:2px;min-height:52px;padding:6px 4px;font-size:12px;line-height:16px;border-radius:14px;min-width:0}

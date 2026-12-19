@@ -2412,3 +2412,58 @@ test('v5.1.0: newcomers: only I announce myself, once, first name only; lists ar
   await assertSucceeds(deleteDoc(doc(bob, 'newcomers/old')));
   await assertSucceeds(deleteDoc(doc(al, 'newcomers/alice')));
 });
+
+// ===== v5.6.1: community events (Club phase 2). kc / mo on the event, who may add events, notices to members. =====
+test('v5.6.1: an event can name its community only if the host is in it; members-only needs a community; neither can change later', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob']);
+  await assertSucceeds(createClub('bob', 'h1', { kc: 'alice_1', mo: true }));
+  await assertFails(createClub('carol', 'h2', { kc: 'alice_1' }));            // not a member
+  await assertFails(createClub('carol', 'h3', { mo: true }));                // members-only with no community
+  await assertFails(createClub('bob', 'h4', { kc: 'bad id!' }));
+  await assertFails(updateDoc(doc(verified('bob'), 'huddles/h1'), { mo: false }));
+  await assertFails(updateDoc(doc(verified('bob'), 'huddles/h1'), { kc: 'alice_2' }));
+});
+
+test('v5.6.1: only current members join or ask for a members-only event; an open community event takes anyone', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob']);
+  await seedClub('m1', { kc: 'alice_1', mo: true });
+  await assertFails(joinBatch('carol', 'm1', ['alice', 'carol'], { alice: 'alice', carol: 'Carol' }, 2));
+  await assertSucceeds(joinBatch('bob', 'm1', ['alice', 'bob'], { alice: 'alice', bob: 'Bob' }, 2));
+  await seedClub('m2', { kc: 'alice_1', mo: false });
+  await assertSucceeds(joinBatch('carol', 'm2', ['alice', 'carol'], { alice: 'alice', carol: 'Carol' }, 2));
+  await seedClub('m3', { kc: 'alice_1', mo: true, mode: 'ask' });
+  await assertFails(setDoc(doc(verified('carol'), 'huddles/m3/asks/carol'), { name: 'Carol', at: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(verified('bob'), 'huddles/m3/asks/bob'), { name: 'Bob', at: serverTimestamp() }));
+});
+
+test('v5.6.1: the owner sets who may add events; an allowed member adds only one event of their own, at the end', async () => {
+  const when = Timestamp.fromMillis(Date.now() + 864e5), old = { id: 'h0', title: 'Old run', when };
+  await seedK('alice_1', { evs: [old] }, ['alice', 'bob']);
+  await assertFails(updateDoc(doc(verified('alice'), 'clubs/alice_1'), { host: 'everyone' }));
+  await assertFails(updateDoc(doc(verified('bob'), 'clubs/alice_1'), { host: 'all' }));      // only the owner
+  await seedClub('hb', { by: 'bob', kc: 'alice_1' }, { by: 'bob', going: ['bob'], names: { bob: 'bob' } });
+  const mine = { id: 'hb', title: 'Bob run', when };
+  await assertFails(updateDoc(doc(verified('bob'), 'clubs/alice_1'), { evs: [old, mine] }));   // host missing = admins only
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'clubs/alice_1'), { host: 'all' }));
+  await assertFails(updateDoc(doc(verified('bob'), 'clubs/alice_1'), { evs: [mine] }));        // drops someone else's event
+  await seedClub('ha', { kc: 'alice_1' });                                                       // alice's event
+  await assertFails(updateDoc(doc(verified('bob'), 'clubs/alice_1'), { evs: [old, { id: 'ha', title: 'x', when }] }));
+  await seedClub('hx', { by: 'bob' }, { by: 'bob', going: ['bob'], names: { bob: 'bob' } });     // bob's, but not this community's
+  await assertFails(updateDoc(doc(verified('bob'), 'clubs/alice_1'), { evs: [old, { id: 'hx', title: 'x', when }] }));
+  await assertFails(updateDoc(doc(verified('carol'), 'clubs/alice_1'), { evs: [old, mine] }));   // not a member
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'clubs/alice_1'), { evs: [old, mine] }));
+});
+
+test('v5.6.1: the host of a new community event tells current members once each, only soon after making it', async () => {
+  await seedK('alice_1', {}, ['alice', 'bob']);
+  await seedClub('n1', { kc: 'alice_1', at: Timestamp.now() });
+  const note = (from, ref = 'hud:n1') => ({ from, fromName: 'Alice', kind: 'club_kcev', text: 'New event in Cubbon Park Runners: Sunday 5k', ref, at: serverTimestamp() });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'notifs/bob/items/kcev_n1_alice'), note('alice')));
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/carol/items/kcev_n1_alice'), note('alice')));   // not a member
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/kcev_other_alice'), note('alice'))); // wrong id
+  await assertFails(setDoc(doc(verified('bob'), 'notifs/carol/items/kcev_n1_bob'), note('bob')));        // not the host
+  await seedClub('n2', { kc: 'alice_1', at: Timestamp.fromMillis(Date.now() - 2 * 3600e3) });
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/kcev_n2_alice'), note('alice', 'hud:n2'))); // too late
+  await seedClub('n3', { at: Timestamp.now() });
+  await assertFails(setDoc(doc(verified('alice'), 'notifs/bob/items/kcev_n3_alice'), note('alice', 'hud:n3'))); // not a community event
+});
