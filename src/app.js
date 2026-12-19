@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.5.0';
+const VERSION = '5.5.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -780,7 +780,9 @@ function syncPill(){const el=document.querySelector('.syncpill'),t=syncText();if
 function onSaving(n){const was=pendingWrites;pendingWrites=n;try{P3.onPending();}catch(e){}if((was>0)===(n>0)||view.screen!=='app')return;if(!online){render();return;}syncPill();}
 // v2 reskin (C1): every tab root gets the tab header: eyebrow + Large Title, bell (Inbox) and avatar (Profile).
 function meInfo(){return {uid:U&&U.uid,name:myName(),photo:S.photo||null};}
-function headIcons(){return K.headerIconsHTML(view,unreadNotifs(),meInfo(),unreadCount()+social.reqIn.length);} // v5.5: Chats top left
+function headIcons(){ // v5.5.1 (owner): top left is Chats on Kin, Your clubs on Club, History (calendar) on Track
+  const left=view.tab==='people'?P5.yourClubsBtnHTML():view.tab==='track'?KF.kfIconBtn({icon:'calendar',label:'History',act:'data-act="youseg" data-seg="progress"',className:'kf-tabhead-chats'}):view.tab==='home'?null:'';
+  return K.headerIconsHTML(view,unreadNotifs(),meInfo(),unreadCount()+social.reqIn.length,left);}
 function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t==='track'?'track':t==='chats'?'chats':'profile';}
 // Tab header for the ui4 tab roots (Club, Chats). extra = icon buttons placed before the bell.
 function tabHead(title,eyebrow,extra){return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title,actionsHTML:headIcons().replace('<div class="kf-tabhead-act">','<div class="kf-tabhead-act">'+(extra||''))});}
@@ -887,12 +889,12 @@ function vMe(){
   const level=P6.myLevel();
   const myEv=social.myEv||{}, priv=(S.wins||[]).filter(w=>!myEv['win-'+w.id]).slice().reverse().map(w=>{const sm=winSummary(w);return {val:sm.stat||w.title||'Win',sub:'Only you',label:sm.text||'Win'};});
   const posts=P2.myPostsHTML(evs,[],U.uid,priv);
-  return `<header class="kf-tabhead kf-profhead" data-page="profile">${K.chatsBtnHTML(view,unreadCount()+social.reqIn.length)}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>
+  return `<header class="kf-tabhead kf-profhead" data-page="profile">${KF.kfIconBtn({icon:'edit',label:'Edit profile',act:'data-act="sheet" data-sheet="profile"',className:'kf-tabhead-chats'})}<h1 class="kf-profhandle" tabindex="-1"><span class="sr">Profile, </span>${esc(S.username||p.name||'You')}</h1>${KF.kfIconBtn({icon:'settings',label:'Settings',act:'data-act="sheet" data-sheet="settings"'})}</header>
   <section class="kf-prof" aria-label="Your profile">
     <button type="button" data-act="sheet" data-sheet="avatar" aria-label="Change your photo" class="kf-profav kf-press">${av(U.uid,myName(),88)}</button>
     <h2 class="kf-profname">${esc(p.name||'You')}</h2>${S.bio||S.link?`<div class="kf-profbio">${bioLinkHTML(S.bio,S.link)}</div>`:''}
     ${P2.profileStatsHTML(P2.myPostCount(evs),P2.crewCount(social.friends,S.blocked),activity().streak||0,level)}
-    <div class="kf-profact"><button type="button" class="kf-pill kf-press kf-pill--soft" data-act="sheet" data-sheet="profile">Edit profile</button><button type="button" class="kf-pill kf-press kf-btn-text" data-act="shareuser">${K_ICON('share',16)}<span>Share</span></button></div>
+    <div class="kf-profact"><button type="button" class="kf-pill kf-press kf-btn-text" data-act="shareuser">${K_ICON('share',16)}<span>Share</span></button></div>
   </section>
   ${posts||`<div class="kf-empty-posts"><p>Your posts show here, newest first.</p><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="quick">Share something</button></div>`}`;
 }
@@ -2170,7 +2172,7 @@ function homeBanners(){ return P7.rulesBanner()+P3.banners()+P4.banners()+P6.ban
 function trackHead(){
   const d=new Date(), dn=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   void dn; // v5.0 (Figma 8.1): your photo, Track, then the calendar (history) and the bell
-  return tabHead('Track','',KF.kfIconBtn({icon:'calendar',label:'History',act:'data-act="youseg" data-seg="progress"'}))+offlineBanner()+K.trackSegHTML(view.trackSeg||'today');
+  return tabHead('Track','')+offlineBanner()+K.trackSegHTML(view.trackSeg||'today');
 }
 function normTab(){
   const t=view.tab;

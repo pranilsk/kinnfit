@@ -34,9 +34,10 @@ export function chatsBtnHTML(view,chatN){
   const c=chatN|0;
   return kfIconBtn({icon:'chats',label:c?`Chats, ${c>9?'more than 9':c} new`:'Chats',act:`data-act="tab" data-tab="chats"${view.tab==='chats'?' aria-current="page"':''}`,badge:c,className:'kf-tabhead-chats'});
 }
-export function headerIconsHTML(view,alertN,me,chatN){
+// v5.5.1 (owner): Chats top left on Kin only. Other tabs pass their own left button (Club: Your clubs, Track: History).
+export function headerIconsHTML(view,alertN,me,chatN,left){
   const n=alertN|0;
-  return `<div class="kf-tabhead-act">${chatsBtnHTML(view,chatN)}${kfIconBtn({icon:'bell',label:n?`Inbox, ${cnt(n)} new`:'Inbox',act:`data-act="tab" data-tab="alerts"${view.tab==='alerts'?' aria-current="page"':''}`,badge:n,className:'kf-tabhead-bell'})}</div>`;
+  return `<div class="kf-tabhead-act">${left!=null?left:chatsBtnHTML(view,chatN)}${kfIconBtn({icon:'bell',label:n?`Inbox, ${cnt(n)} new`:'Inbox',act:`data-act="tab" data-tab="alerts"${view.tab==='alerts'?' aria-current="page"':''}`,badge:n,className:'kf-tabhead-bell'})}</div>`;
 }
 // Tab root header. page: kin | club | track | chats | profile. eyebrow: date or area. actionsHTML replaces the bell + avatar.
 export function tabHeadHTML(o){

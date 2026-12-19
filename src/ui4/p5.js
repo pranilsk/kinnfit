@@ -35,11 +35,13 @@ export const onTab = () => { cs.seg = cs.seg || 'discover'; X.loadNearby(false);
 const kindBlock = h => 'k-block--' + K.kindOf(h.kind)[3];
 
 // ---------------- the Clubs tab ----------------
+// v5.5.1 (owner): top left of Club. Opens Your clubs (big picture cards), tap again to go back.
+export const yourClubsBtnHTML = () => `<button type="button" class="kf-iconbtn kf-press kf-tabhead-chats" aria-label="Your clubs"${cs.seg === 'mine' ? ' aria-current="page"' : ''} ${act('clseg', { v: cs.seg === 'mine' ? 'discover' : 'mine' })}>${icon('club', 24)}</button>`;
 export function clubsPage() {
   if (!cs.center) cs.center = X.defaultCenter();
   // v4.2 (owner, Figma 27/64): no Discover | Mine switch and no header +. Yours opens from one row; hosting sits at the bottom.
   // v5.0.2 (owner): one search: the header's search icon opens community search in the bar below.
-  const head = A().clubHead(`<button type="button" class="kf-iconbtn kf-press" aria-label="Search communities" aria-expanded="${P8.searchOpen()}" ${act('kcsearch')}>${icon('search', 24)}</button>`);
+  const head = A().clubHead(''); // v5.5.1 (owner): no search icon up top; the search box on the page does it
   const mine = cs.seg === 'mine';
   const back = mine ? `<button type="button" class="kcr-backlink" ${act('clseg', { v: 'discover' })}>${icon('back', 18)}<span>Communities</span></button>` : '';
   return head + `<div class="k4-body kl-body" role="tabpanel">${offlineNote()}${afterBanner()}${back}${mine ? P8.mineHTML() + '<h2 class="kl-h">Your events</h2>' + mineBody() : discoverBody()}</div>`;
@@ -134,14 +136,14 @@ function discoverBody() {
   else {
     const rest = list.slice(1);
     const soon = list[0] && +new Date(list[0].when) - Date.now() < 7 * 864e5;
-    body = P8.ringsHTML(nMine) + (list[0] ? `<h2 class="kl-h">${soon ? 'This week near you' : 'Coming up near you'}</h2>` + featuredHTML(list[0]) : '') + P8.discoverHTML()
+    body = (list[0] ? `<h2 class="kl-h">${soon ? 'This week near you' : 'Coming up near you'}</h2>` + featuredHTML(list[0]) : '') + P8.discoverHTML()
       + (rest.length ? `<section class="kl-sec" aria-labelledby="kleh"><div class="kl-head"><h2 id="kleh">More events</h2><span>${rest.length} more</span></div><div class="kl-list">${rest.map(eventRowHTML).join('')}</div></section>` : '')
       + `<div class="kl-actions">${btn('Start a community', 'kcnew', { icon: 'plus' })}${ghost('Host an event', 'clhost', { icon: 'plus' })}</div>`;
   }
   // v5.0.2 (owner): one slim bar: search communities, then the area, Filters and map as round icons (the top used half the screen).
   const areaI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-areabtn" ${act('clarea')} aria-haspopup="dialog" aria-label="Area: ${esc((c.gps ? 'Near me' : c.label || 'Pick an area') + ', ' + f.maxKm + ' km')}">${icon('map-pin', 20)}</button>`;
   const filtI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-filterbtn" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 20)}</button>`;
-  return `<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchOpen() ? P8.searchBoxHTML() : area}${areaI.replace('kl-areabtn', 'kl-areabtn' + (P8.searchOpen() ? '' : ' k-hide'))}${filtI}${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
+  return `<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchBoxHTML()}${areaI}${filtI}${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
     <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Always free. No phone numbers.</p>`;
 }
 function mapBody(list) {
