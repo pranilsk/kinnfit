@@ -89,7 +89,7 @@ test('the first cheer you ever give says so, once', () => {
 });
 
 test('owner decisions from the audit are kept as they are', () => {
-  assert.ok(read('ui4/shell.js').includes("const opts=[['clubs','Communities']].concat(pods?[['pods','Pods']]:[],[['crew','Crew']]);"), 'F6: Club stays Communities first (owner)');
+  assert.ok(read('ui4/shell.js').includes("const opts=[['clubs','Communities'],['pods','Pods']];"), 'F6: Club stays Communities first (owner; Crew moved to Chats on 19 Dec)');
   assert.ok(read('app.js').includes('/* v5.0 Monochrome: one dark theme */'), 'one dark theme by design');
 });
 

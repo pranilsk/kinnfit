@@ -173,9 +173,9 @@ test('shell: Create sheet (v6 CORE-03) keeps every log route, in Share · Log ·
   assert.equal((SH.logSheetHTML({ online: false }).match(/ disabled /g) || []).length, 2, 'Story and Post need internet');
   assert.ok(SH.logSheetHTML({ workout: true }).includes('>Resume<'), 'a running workout shows Resume');
 });
-test('shell: Club segments route through friends / clubs', () => {
-  const c = SH.clubSegHTML('crew');
-  assert.ok(c.includes('data-tab="friends"') && c.includes('data-tab="clubs"') && /aria-selected="true"[^>]*data-tab="friends"/.test(c));
+test('shell: Club segments route through clubs / pods (v5.4: Crew moved to Chats)', () => {
+  const c = SH.clubSegHTML('pods', true);
+  assert.ok(!c.includes('data-tab="friends"') && c.includes('data-tab="clubs"') && /aria-selected="true"[^>]*data-tab="pods"/.test(c));
 });
 test('offline banner (spec 46): queued count, singular, and no count', () => {
   assert.match(SH.offlineBannerHTML(2), /You’re offline[\s\S]*2 logs will sync when you’re back/);

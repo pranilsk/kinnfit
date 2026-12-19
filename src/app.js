@@ -35,7 +35,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.3.2';
+const VERSION = '5.4.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -786,7 +786,7 @@ function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t
 function tabHead(title,eyebrow,extra){return K.tabHeadHTML({page:pageOf(),eyebrow:eyebrow||'',title,actionsHTML:headIcons().replace('<div class="kf-tabhead-act">','<div class="kf-tabhead-act">'+(extra||''))});}
 // Club eyebrow: your own area (only you see it), else today's date.
 function clubEyebrow(){if(S.homeArea)return S.homeArea;const d=new Date();return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()];}
-function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='crew'?'crew':view.clubSeg==='pods'?'pods':'clubs',BLR.hasPodsTab());} // v6 nav: Communities | Pods | Crew (Pods only when on)
+function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML(view.clubSeg==='pods'?'pods':'clubs',BLR.hasPodsTab());} // v5.4: Communities | Pods, only when Pods is on
 // Phase D (spec 46): offline banner under the tab header, butter tint, with the number of logs Firestore still holds.
 function offlineBanner(){return online?'':K.offlineBannerHTML(pendingWrites);}
 function header(title, sub, eyebrow){
@@ -865,7 +865,7 @@ function macroRow(d,T){
 // Rep records: the most reps you've done at any weight (sets above 12 reps).
 // Crew = the social half of Club: your friends, their activity, who's missing, and add-by-username.
 // Kept for any deep link that still lands on the old "friends" tab — normTab routes it into Club → Crew.
-function vFriends(){ view.tab='people'; view.clubSeg='crew'; return vClub(); }
+function vFriends(){ view.tab='chats'; P4.openCrew(); return P4.crewPage('chats'); } // v5.4: Crew lives in Chats
 function bmiCard(){
   const p=S.profile||{}, w=S.weights[today()]||p.weight, h=(p.height||0)/100;
   if(!w||!h) return '';
@@ -1659,8 +1659,6 @@ async function loadHuddles(force){
 // ---- Club tab (clubs discovery; distance chosen on a styled map, real GPS distances in the list) ----
 function vClub(){
   if(!hud.center) hud.center=hudDefaultCenter();
-  const seg=view.clubSeg==='crew'?'crew':'clubs';
-  if(seg==='crew') return P4.crewPage('',true); // v4.0.0-alpha.5: Crew lives in ui4/p4.js
   if(view.clubSeg==='pods'&&BLR.hasPodsTab()) return clubHead('')+`<div class="k4-body" role="tabpanel">${offlineBanner()}${BLR.podsTabHTML({uid:U&&U.uid,online})}</div>`; // v6 nav: Club › Pods
   return P5.clubsPage(); // v4.0.0-alpha.6: the Clubs tab lives in ui4/p5.js (area-only discovery, My Clubs, hosting)
 }
@@ -2177,7 +2175,7 @@ function trackHead(){
 function normTab(){
   const t=view.tab;
   if(t==='today'||t==='progress'){view.trackSeg=t;view.tab='track';}
-  else if(t==='friends'){view.tab='people';view.clubSeg='crew';}
+  else if(t==='friends'){view.tab='chats';P4.openCrew();} // v5.4 (owner): Crew moved from Club to Chats
   else if(t==='clubs'){view.tab='people';view.clubSeg='clubs';}
   else if(t==='pods'){view.tab='people';view.clubSeg=BLR.hasPodsTab()?'pods':'clubs';} // v6 nav
   else if(t==='kin'){view.tab=view.kinSeg==='chats'?'chats':view.kinSeg==='feed'?'home':'friends';normTab();}
@@ -2187,7 +2185,7 @@ function normTab(){
 // delete, a notification you open, and pull-to-refresh.
 function onTabEnter(){
   if(view.tab==='home'){loadFeed(false);refreshAllPlans(false);refreshPubs(false);loadHuddles(false);}
-  else if(view.tab==='people'&&view.clubSeg==='crew'){refreshPubs(false);loadAreas(false);}
+  else if(view.tab==='chats'&&P4.crewOpen()){refreshPubs(false);loadAreas(false);}
   else if(view.tab==='people'){if(!hud.center)hud.center=hudDefaultCenter();hud.when='all';loadHuddles(true);}
   else if(view.tab==='friends'){refreshPubs(false);loadAreas(false);}
   else if(view.tab==='admin') loadAdmin();
@@ -2377,7 +2375,7 @@ function renderNow(){
   if(view.screen!=='loading') hideSplash();
   restoreInputs(app,snap);
   P1.afterRender();
-  try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='crew'?'crew':view.clubSeg==='pods'?'pods':'clubs')):view.tab):'';}catch(e){}
+  try{app.dataset.tab=view.screen==='app'?(view.tab==='people'?('club-'+(view.clubSeg==='pods'?'pods':'clubs')):view.tab):'';}catch(e){}
   settleHTML(app); settleHTML(tabs);
   if(view.screen==='app') setTimeout(watchSeen,60);
   if(view.screen==='app'&&!afterT) afterT=setTimeout(afterDraw,0);
@@ -2479,7 +2477,7 @@ async function onActClick(e){
   if(a==='suspdelete'){view.suspDel=true;view.fd=null;render();return;}
   if(a==='suspdelcancel'){view.suspDel=false;view.fd=null;render();return;}
   if(a==='reload'){if(liveFlow()){toast('Finish your run, workout or message first, then reload.');return;}location.reload();return;}
-  if(a==='tab'){if(b.closest('.kf-create')){view.sheet=null;renderLayer();}const v6from=K.activeTabId(view); if(NAV.tabTap(b,view,v6from,pageOpen())) return; /* v6 nav: the active tab scrolls to top */ if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();NAV.restoreScroll(v6from,K.activeTabId(view)); /* v6 nav: each tab keeps its scroll (was scrollTo 0,0) */announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
+  if(a==='tab'){if(b.closest('.kf-create')){view.sheet=null;renderLayer();}const v6from=K.activeTabId(view); if(b.dataset.tab==='chats'&&view.tab==='chats'&&P4.crewOpen()){P4.closeCrew();render();window.scrollTo(0,0);return;} /* v5.4: the Chats tab goes back to your chats */ if(NAV.tabTap(b,view,v6from,pageOpen())) return; /* v6 nav: the active tab scrolls to top */ if(b.dataset.tab==='alerts'&&view.tab!=='alerts') view.alertsFrom=view.tab; view.tab=b.dataset.tab;view.confirm=null;view.clubDistOpen=false;normTab();onTabEnter();render();NAV.restoreScroll(v6from,K.activeTabId(view)); /* v6 nav: each tab keeps its scroll (was scrollTo 0,0) */announce(({home:'Home',people:view.clubSeg==='crew'?'Crew':'Clubs',chats:'Chats',alerts:'Notifications',me:'You',track:'You'})[view.tab]||'');return;}
   if(a==='youseg'){const v=b.dataset.seg;view.confirm=null;if(v==='profile'){view.tab='me';}else{view.trackSeg=v;view.tab='track';}onTabEnter();render();window.scrollTo(0,0);return;}
   if(a==='skip'){const m=$('#app');if(m){m.focus();m.scrollIntoView();}return;}
   if(a==='updatelater'){view.updateLater=true;render();return;}

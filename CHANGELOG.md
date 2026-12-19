@@ -2,6 +2,14 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 5.4.0 - No more Crew | Communities switch (19 Dec 2026; branch release/v5.4.0)
+Owner's request: move things, change nothing about how they look.
+- Kin: one feed. Your friends' posts and your communities' posts are mixed, newest first, with your communities' challenges and this week's events on top. No Crew | Communities switch.
+- Club: communities only. The Crew option is gone; the switch shows only when Pods is on (Communities | Pods).
+- Chats: a "Your crew" button at the top opens the same crew list as before (search, requests, friends, add friends). Back, or the Chats tab, returns to your chats. Old links to Crew open it there.
+- Backlog: ask for every permission once at sign-up, and GPS runs in the background, both after the redesign and store apps.
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.3.2 - Bugs from the second experience audit (19 Dec 2026; branch release/v5.3.2)
 Only bugs that the coming redesign won't touch; layout, position and design changes wait for it.
 - Streak: one number everywhere. Streaks were counted over the last 180 days only, so a 181-day streak showed 180 on Track and 181 on Profile. Now two years are counted, and Profile and the card friends see use the same streak as Track (rest-day passes included).

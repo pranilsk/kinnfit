@@ -229,7 +229,7 @@ test('Friend profile (4.4) follows Figma and keeps Cheer in the menu', () => {
 
 test('Kin Communities (v6 KIN-02, was Discover): stories on top, flat suggestion rows, community cards with See all', async () => {
   const p2 = read('ui4/p2.js'), c = read('ui4/p8c.js'), D = await import('../../src/ui4/discover.js');
-  assert.ok(p2.includes("if(k.seg==='communities') return `<div class=\"k-home\">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off0}${bar}${seg}${cards}${A.nav.communitiesFeedHTML()}") && !p2.includes("k.seg==='discover'"));
+  assert.ok(p2.includes('const mix=A.nav.communityMix(); body+=mix.head;') && !p2.includes("k.seg==='discover'") && !p2.includes("k.seg==='communities'"), 'v5.4: one Kin feed, no Crew | Communities switch');
   const h = D.suggestRowHTML([{ uid: 'b', via: ['a'] }], { cards: { b: { name: 'Meera Iyer' } }, pubs: { a: { name: 'Asha K' } }, face: () => '<i></i>', online: true });
   assert.ok(h.includes('<h2>People you may know</h2>') && h.includes('class="kf-pill kf-pill--soft kf-press"') && h.includes('<small>Friends with Asha</small>'));
   assert.ok(h.includes('data-k2="suggx"'), 'hiding a suggestion still works');

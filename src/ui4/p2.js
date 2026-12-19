@@ -217,23 +217,23 @@ export function homeHTML(){
   const hasCrew=so.friends.length>0, mineOnly=feed.every(e=>e.uid===u.uid);
   const logged=Object.keys(s.food||{}).some(x=>(s.food[x]||[]).length)||(s.sessions||[]).length>0||(s.acts||[]).length>0;
   let body='';
-  if(!k.seg) k.seg=A.nav.savedKinSeg(A.ls,u.uid); // v6 nav: Kin remembers Crew | Communities
-  const seg=A.nav.kinSegHTML(k.seg), cards=A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:k.seg}); // v6 nav: Bengaluru cards (empty while off)
+  // v5.4 (owner, 19 Dec): no Crew | Communities switch. Kin is one feed: friends and your communities, newest first.
+  const seg='', cards=A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:'crew'})+A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:'communities'}); // v6 nav: Bengaluru cards (empty while off)
   // v5.0 Monochrome (Figma 3.2): Discover keeps the stories row above the Crew / Discover switch.
   const bar=F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n)=>A.av(id,n,58)});
   // v6 nav (KIN-02): Discover left Kin; Communities is the feed of your communities (never empty: ones to join when you have none).
-  const off0=!online()?A.offlineBanner():'';
-  if(k.seg==='communities') return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off0}${bar}${seg}${cards}${A.nav.communitiesFeedHTML()}${A.extraBanners()}</div>`;
   if(!hasCrew) body=A.nav.soloKinHTML({day:dayModel(),people:REG.pymk?REG.pymk():''}); // v6 nav (KIN-03): your day, fill your crew, people you may know, community posts
   else if(k.feedErr) body=F.feedErrorHTML();
   else {
     if(k.feedPart) body+=F.feedErrorHTML('Couldn’t load your crew’s posts.');
-    if(!feed.length||(mineOnly&&!shown.length)) body+=F.quietDayHTML()+(REG.pymk?REG.pymk():'');
+    const mix=A.nav.communityMix(); body+=mix.head;
+    if((!feed.length||(mineOnly&&!shown.length))&&!mix.items.length) body+=F.quietDayHTML()+(REG.pymk?REG.pymk():'');
     else {
       const ctx={myUid:u.uid,online:online(),face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];}};
-      const cardsH=shown.slice(0,k.more).map(e=>F.feedCardHTML(vm(e),ctx)), sug=REG.pymk?REG.pymk():''; // v5.0.5: People you may know after the 2nd post
+      const all=shown.map(e=>({at:e.at||0,html:()=>F.feedCardHTML(vm(e),ctx)})).concat(mix.items.map(x=>({at:x.at,html:()=>x.html}))).sort((a,b)=>b.at-a.at); // v5.4: friends and communities in one feed
+      const cardsH=all.slice(0,k.more).map(x=>x.html()), sug=REG.pymk?REG.pymk():''; // v5.0.5: People you may know after the 2nd post
       body+=`<div class="k-feed">${cardsH.slice(0,2).join('')}</div>${sug}${cardsH.length>2?`<div class="k-feed">${cardsH.slice(2).join('')}</div>`:''}`;
-      body+=shown.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
+      body+=all.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
     }
   }
   let recap=''; const dow=d.getDay();
@@ -787,7 +787,6 @@ export async function click(name,b,e){
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
     case 'audpick': { if(b.getAttribute('aria-disabled')==='true'){A.toast('Add friends to your Close friends list first.');return;} if(sh&&sh.type==='achieve'){A.readWinForm();sh.aud=d.v;A.renderLayer();return;} if(sh&&sh.type==='k2aud'){sh.aud=d.v;A.renderLayer();} return; }
     case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); patchEv(sh.uid,sh.id,{aud:sh.aud}); if(sh.uid===U().uid){ if(sh.aud==='crew'&&ev) await publishDiscover(sh.id,ev); else if(sh.aud!=='crew'){ await unpublishDiscover(sh.id); unpublishCity(sh.id); } } /* v4.5.0: the Discover copy follows the audience */ rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
-    case 'kinseg': k.seg=A.nav.kinSegOf(d.v); A.nav.saveKinSeg(A.ls,U().uid,k.seg); A.render(); try{window.scrollTo(0,0);}catch(e){} A.announce&&A.announce(k.seg==='communities'?'Communities':'Crew'); return; // v6 nav: Crew | Communities, remembered
     case 'cityretry': loadCity(true); A.render(); return;
     case 'dretry': loadDiscover(true); A.render(); return;
     case 'dmenu': view().sheet={type:'k2disc',id:d.id}; A.renderLayer(); return;
