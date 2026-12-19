@@ -29,7 +29,7 @@ export function start() {
   return un;
 }
 export function stop() { st.ginv = []; }
-export function reset() { closeAll(); st.stack = []; st.sheet = null; st.f = {}; st.invs = null; st.lk = { state: 'idle' }; st.seg = 'friends'; st.q = ''; M.reset(); }
+export function reset() { closeAll(); st.stack = []; st.sheet = null; st.f = {}; st.invs = null; st.lk = { state: 'idle' }; st.seg = 'friends'; st.crew = false; st.q = ''; M.reset(); }
 let lastSig = '';
 const sigReset = () => { lastSig = ''; };
 // Called after every app render: redraw an open page only when the data it shows changed.
@@ -39,7 +39,11 @@ export function onRender() {
   if (sig === lastSig) return; lastSig = sig;
   const t = top(); if (t && t.p === 'chat') M.onChats(); else draw();
 }
-export function back() { if (st.sheet) { closeSheet(); return true; } if (isOpen()) { pop(); return true; } return false; }
+export function back() { if (st.sheet) { closeSheet(); return true; } if (isOpen()) { pop(); return true; } if (st.crew && A().view.tab === 'chats') { st.crew = false; A().render(); return true; } return false; }
+// v5.4 (owner, 19 Dec): Crew moved from Club to Chats. Chats shows a "Your crew" row; it opens the same Crew list.
+export const openCrew = () => { st.crew = true; if (st.seg === 'requests' || st.seg === 'chats' || st.seg === 'groups') st.seg = 'friends'; };
+export const crewOpen = () => !!st.crew;
+export const closeCrew = () => { st.crew = false; };
 
 // ---------------- the Crew tab (drawn into the main page) ----------------
 const SEGS = [['friends', 'Friends'], ['requests', 'Requests'], ['chats', 'Chats'], ['groups', 'Groups']];
@@ -58,7 +62,10 @@ export function crewPage(force, club) {
   // v4.2 (owner, Figma 58): on Club · Crew there is no Friends | Requests switch; requests sit inline, "See all" opens the full list.
   if (club) return A().clubHead(`<button type="button" class="kf-iconbtn kf-press" aria-label="My code" ${act('mycode')}>${icon('qr', 24)}</button>`) /* v6 nav: CREW-01 My code circle → CREW-03 */ + `<div class="k4-body kcr-crew">${offlineNote()}${st.seg === 'requests' ? `<button type="button" class="kcr-backlink" ${act('seg', { v: 'friends' })}>${icon('back', 18)}<span>Crew</span></button>` + requestsBody() : crewBody()}</div>`;
   // v5.0 Monochrome (Figma 9.1): Chats has no Chats | Groups switch; Groups is a filter chip and the pencil starts a new message.
-  if (onChats) { if (st.seg === 'groups') { st.seg = 'chats'; st.cf = 'groups'; } return A().tabHead('Chats', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="New message" ${act('newmsg')}>${icon('edit', 24)}</button>`) + `<div class="k4-body kch-list">${offlineNote()}${M.chatsBody()}</div>`; }
+  if (onChats && st.crew) return A().tabHead('Crew', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="My code" ${act('mycode')}>${icon('qr', 24)}</button>`) + `<div class="k4-body kcr-crew"><button type="button" class="kcr-backlink" ${act('crewout')}>${icon('back', 18)}<span>Chats</span></button>${offlineNote()}${st.seg === 'requests' ? requestsBody() : crewBody()}</div>`;
+  if (onChats) { if (st.seg === 'groups') { st.seg = 'chats'; st.cf = 'groups'; } const fr = A().friendRows(), inn = SO().reqIn.filter(r => C.reqInVisible(r, Date.now())).length;
+    const crewRow = `<div class="kcr-list kcr-more">${navRow('users', 'Your crew', fr.length ? fr.length + (fr.length === 1 ? ' friend' : ' friends') : 'Add friends', 'crewin', {}, inn ? inn + ' new' : '')}</div>`;
+    return A().tabHead('Chats', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="New message" ${act('newmsg')}>${icon('edit', 24)}</button>`) + `<div class="k4-body kch-list">${offlineNote()}${crewRow}${M.chatsBody()}</div>`; }
   const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
   // v2 reskin (C1): Crew sits under the Club tab header; on the Chats tab the header reads Chats.
   const add = ibtn('plus', 'Add a friend', 'add');
@@ -169,7 +176,9 @@ REG.clicks.cancelreq = async b => {
 };
 REG.clicks.reqmore = b => openSheet({ t: 'reqmore', uid: b.dataset.uid });
 REG.sheets.reqmore = s => { const r = SO().reqIn.find(x => x.from === s.uid) || {}; return sheet(r.fromName || 'Request', `<div class="k-list">${navRow('user', 'Preview profile', '', 'person', { uid: s.uid })}${navRow('flag', 'Report', '', 'reportperson', { uid: s.uid })}${navRow('ban', 'Block', 'They aren’t told', 'block', { uid: s.uid })}</div>`); };
-REG.clicks.seg = b => { st.seg = b.dataset.v; const ch = st.seg === 'chats' || st.seg === 'groups'; A().view.tab = ch ? 'chats' : 'people'; if (!ch) A().view.clubSeg = 'crew'; A().render(); window.scrollTo(0, 0); A().announce(({ friends: 'Friends', requests: 'Requests', chats: 'Chats', groups: 'Groups' })[st.seg]); };
+REG.clicks.crewin = () => { openCrew(); A().render(); window.scrollTo(0, 0); A().announce('Crew'); };
+REG.clicks.crewout = () => { st.crew = false; A().render(); window.scrollTo(0, 0); A().announce('Chats'); };
+REG.clicks.seg = b => { st.seg = b.dataset.v; const ch = st.seg === 'chats' || st.seg === 'groups'; A().view.tab = 'chats'; st.crew = !ch; A().render(); window.scrollTo(0, 0); A().announce(({ friends: 'Friends', requests: 'Requests', chats: 'Chats', groups: 'Groups' })[st.seg]); };
 
 // ---------------- add a friend (F7-02) and the person preview (F7-03) ----------------
 // v5.0.1: a name typed in Add friends also finds people already in your crew (their names are already yours to see).

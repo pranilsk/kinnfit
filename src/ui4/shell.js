@@ -41,7 +41,9 @@ export function tabHeadHTML(o){
 // Club tab: Communities | Crew, and Communities | Pods | Crew when Pods is on (v6 nav, CORE-02).
 // Routes through the existing friends / clubs tab aliases (normTab sets view.clubSeg); pods → view.clubSeg 'pods'.
 export function clubSegHTML(current,pods){
-  const opts=[['clubs','Communities']].concat(pods?[['pods','Pods']]:[],[['crew','Crew']]);
+  // v5.4 (owner, 19 Dec): Crew moved to Chats; Club is communities only, so the switch shows only when Pods is on.
+  if(!pods) return '';
+  const opts=[['clubs','Communities'],['pods','Pods']];
   return kfSeg({options:opts,selected:current==='pods'&&!pods?'clubs':current,label:'Club',act:v=>`data-act="tab" data-tab="${v==='crew'?'friends':v==='pods'?'pods':'clubs'}"`});
 }
 // Offline banner (spec 46). pending = writes Firestore has queued on this phone.

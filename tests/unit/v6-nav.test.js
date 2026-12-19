@@ -46,20 +46,18 @@ test('tabs: tapping the active tab in the bar scrolls to top without a redraw; o
   delete globalThis.window;
 });
 
-test('Club remembers Communities | Crew (and never lands on Pods while Pods is off)', () => {
-  const store = {}, ls = { get: k => store[k] ?? null, set: (k, v) => { store[k] = v; } };
-  const v = { tab: 'people' }; NAV.rememberClubSeg(v, ls); assert.equal(v.clubSeg, 'clubs');
-  v.clubSeg = 'crew'; NAV.rememberClubSeg(v, ls); assert.equal(store['kinn-clubseg'], 'crew');
-  const fresh = { tab: 'people' }; NAV.rememberClubSeg(fresh, ls); assert.equal(fresh.clubSeg, 'crew', 'opens on the last choice');
+test('Club opens on Communities; an old saved Crew choice lands on Communities (v5.4), never on Pods while Pods is off', () => {
+  const store = { 'kinn-clubseg': 'crew' }, ls = { get: k => store[k] ?? null, set: (k, v) => { store[k] = v; } };
+  const v = { tab: 'people' }; NAV.rememberClubSeg(v, ls); assert.equal(v.clubSeg, 'clubs', 'saved Crew from before v5.4');
+  v.clubSeg = 'crew'; NAV.rememberClubSeg(v, ls); assert.equal(v.clubSeg, 'clubs', 'Crew lives in Chats now');
   const p = { tab: 'people', clubSeg: 'pods' }; NAV.rememberClubSeg(p, ls); assert.equal(p.clubSeg, 'clubs', 'Pods is off by default');
   const other = { tab: 'home' }; NAV.rememberClubSeg(other, ls); assert.equal(other.clubSeg, undefined);
 });
 
-test('CORE-02: Club switch is Communities | Crew, with Pods in the middle only when on', () => {
-  const off = SH.clubSegHTML('crew', false), on = SH.clubSegHTML('pods', true);
-  assert.ok(!off.includes('Pods') && off.includes('data-tab="friends"') && off.includes('data-tab="clubs"'));
-  assert.ok(on.indexOf('Communities') < on.indexOf('Pods') && on.indexOf('Pods') < on.indexOf('Crew') && on.includes('data-tab="pods"'));
-  assert.ok(/aria-selected="true"[^>]*data-tab="clubs"/.test(SH.clubSegHTML('pods', false)), 'Pods asked while off shows Communities');
+test('CORE-02 (v5.4): Club has no switch while Pods is off; Communities | Pods when on; no Crew', () => {
+  const off = SH.clubSegHTML('clubs', false), on = SH.clubSegHTML('pods', true);
+  assert.equal(off, '', 'no one-option switch');
+  assert.ok(on.indexOf('Communities') < on.indexOf('Pods') && !on.includes('Crew') && on.includes('data-tab="pods"'));
   const app = read('app.js');
   assert.ok(app.includes("if(view.clubSeg==='pods'&&BLR.hasPodsTab()) return clubHead('')") && app.includes('BLR.podsTabHTML('));
   assert.ok(read('ui4/p8.js').includes('${BLR.clubBadgesHTML(c)'), 'community cards carry the Bengaluru badges (empty while off)');
@@ -82,16 +80,9 @@ test('CORE-03: + Create is Share · Log · Together circles; logging keeps the P
   assert.ok(read('app.js').includes('K.logSheetHTML(P3.logState(),BLR.createTiles())'));
 });
 
-test('Kin switch is Crew | Communities (no Discover) and is remembered per person', () => {
-  const h = NAV.kinSegHTML('communities');
-  assert.ok(h.includes('>Crew<') && h.includes('>Communities<') && !h.includes('Discover'));
-  assert.ok(/aria-selected="true"[^>]*data-v="communities"/.test(h));
-  assert.equal(NAV.kinSegOf('discover'), 'crew', 'an old saved Discover falls back to Crew');
-  const store = {}, ls = { get: k => store[k] ?? null, set: (k, v) => { store[k] = v; } };
-  assert.equal(NAV.savedKinSeg(ls, 'me'), 'crew');
-  NAV.saveKinSeg(ls, 'me', 'communities'); assert.equal(NAV.savedKinSeg(ls, 'me'), 'communities');
+test('Kin has no switch (v5.4, owner 19 Dec): friends and communities are one feed', () => {
   const p2 = read('ui4/p2.js');
-  assert.ok(p2.includes("case 'kinseg': k.seg=A.nav.kinSegOf(d.v); A.nav.saveKinSeg(A.ls,U().uid,k.seg);"));
+  assert.ok(!p2.includes("case 'kinseg':") && !p2.includes('A.nav.kinSegHTML('), 'no Crew | Communities switch or handler');
   assert.ok(p2.includes('cards=A.blr.kinCardsHTML(') && p2.includes('${seg}${cards}${recap}${body}'), 'Bengaluru Kin cards sit under the switch');
 });
 

@@ -102,8 +102,8 @@ test('People you may know and Say hi are small cards you swipe left and right', 
   assert.doesNotMatch(read('ui4/discover.js'), /suggestRowHTML\(o\.suggest, o\) \+ \(o\.people/, 'Discover shows one row');
 });
 
-test('Club shows Communities first, then Crew; every popup is liquid glass (owner)', () => {
-  assert.ok(read('ui4/shell.js').includes("const opts=[['clubs','Communities']].concat(pods?[['pods','Pods']]:[],[['crew','Crew']]);"), 'v6 CORE-02: Communities | (Pods) | Crew');
+test('Club is communities only (Crew moved to Chats, owner 19 Dec); every popup is liquid glass (owner)', () => {
+  assert.ok(read('ui4/shell.js').includes("const opts=[['clubs','Communities'],['pods','Pods']];") && read('ui4/shell.js').includes("if(!pods) return '';"), 'v5.4: no Crew on Club, no switch while Pods is off');
   const css = read('mono.css');
   assert.ok(css.includes('.kf-sheet,.k-sheet,.sheet:not(.sheet--story),.sheet:has(.kf-nphead),.k-dialog,.kf-menu,.k-menu{background:var(--kf-pop-glass)!important;-webkit-backdrop-filter:blur(36px) saturate(1.7);backdrop-filter:blur(36px) saturate(1.7);'));
   assert.ok(css.lastIndexOf('--kf-pop-glass') > css.lastIndexOf('.kf-sheet,.k-sheet,.sheet{background:var(--kf-surface-1)!important'), 'the glass comes after the old solid sheet rule');
@@ -216,9 +216,9 @@ test('v5.0.3: Discover has one even gap between blocks and no explainer under Ne
 });
 
 // v6 nav (KIN-02): Discover left Kin (spec decision "Community-first"); the Kin switch is Crew | Communities.
-test('v6: Kin has no Discover; Communities is the feed of your communities', () => {
-  const p2 = read('ui4/p2.js'), line = p2.split('\n').find(l => l.includes("if(k.seg==='communities') return"));
-  assert.ok(line && line.includes('${A.nav.communitiesFeedHTML()}') && !line.includes('discoverHTML()'), 'no Discover posts on Kin');
+test("v6: Kin has no Discover; your communities' posts are mixed into the one Kin feed (v5.4)", () => {
+  const p2 = read('ui4/p2.js');
+  assert.ok(p2.includes('mix.items.map(x=>({at:x.at,html:()=>x.html}))') && !p2.includes('${discoverHTML()}'), 'no Discover posts on Kin');
   assert.ok(!p2.includes("if(k.seg==='discover') return"));
 });
 

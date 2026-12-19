@@ -46,8 +46,8 @@ export const scrollFor = id => scrollAt[id] || 0;
 let lastClub = '';
 export function rememberClubSeg(view, ls) {
   if (!view || view.tab !== 'people') return;
-  if (!view.clubSeg) { const v = ls.get('kinn-clubseg'); view.clubSeg = ['clubs', 'crew', 'pods'].includes(v) ? v : 'clubs'; lastClub = view.clubSeg; }
-  if (view.clubSeg === 'pods' && !hasPodsTab()) view.clubSeg = 'clubs';
+  if (!view.clubSeg) { const v = ls.get('kinn-clubseg'); view.clubSeg = ['clubs', 'pods'].includes(v) ? v : 'clubs'; lastClub = view.clubSeg; }
+  if (view.clubSeg === 'crew' || (view.clubSeg === 'pods' && !hasPodsTab())) view.clubSeg = 'clubs'; // v5.4: Crew lives in Chats
   if (view.clubSeg !== lastClub) { lastClub = view.clubSeg; ls.set('kinn-clubseg', view.clubSeg); }
 }
 
@@ -146,6 +146,20 @@ export function communitiesFeedHTML(o) {
   else body = `<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('users', 32)}</span><h2>Quiet in your communities</h2><p>Be the first to share a run, a plan or a photo.</p><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="kc" data-kc="kcopen" data-id="${esc(clubs[0].id)}">Open ${esc(clubs[0].name)}</button></section>`;
   const more = o.compact ? '' : `<button type="button" class="kl-seeall v6-findmore" data-act="tab" data-tab="clubs">Find more communities</button>`;
   return (o.compact ? '' : CH6.kinHTML(clubs)) + ev + (o.compact ? `<h2 class="k-group-title v6-fromc">From your communities</h2>` : '') + body + more;
+}
+
+// v5.4 (owner, 19 Dec): Kin is one feed. Your communities' challenges and this week's events on top, then their posts
+// as {at, html} so Kin can mix them with your friends' posts by time. No communities: nothing (Kin shows friends only).
+export function communityMix() {
+  const ids = S().kclubs || [];
+  if (!ids.length) return { head: '', items: [] };
+  const clubs = myCommunities();
+  if (!clubs.length) return { head: '', items: [] };
+  ensurePosts(clubs);
+  const evs = weekEvents(clubs, Date.now());
+  const ev = evs.length ? `<section class="kcr-sec" aria-label="This week">${head('This week')}<div class="v6-evlist">${evs.map(eventCardHTML).join('')}</div></section>` : '';
+  const posts = communityPosts(clubs, ks.posts, { me: U().uid, blocked: S().blocked || [], flagged: flagged(), max: 20 });
+  return { head: CH6.kinHTML(clubs) + ev, items: posts.map(x => ({ at: ms(x.p.at), html: postOnKinHTML(x.c, x.p) })) };
 }
 
 // ---------------- KIN-03: Kin for someone with no friends yet ----------------

@@ -28,7 +28,7 @@ test('find me: wired into suggestions, sign-up, settings, account deletion, priv
   assert.match(read('app.js'), /fb\.del\('findme\/'\+uid\)/);
   assert.match(read('privacy.html'), /<td>People you may know<\/td>/);
   assert.match(read('firestore.rules'), /match \/findme\/\{uid\}/);
-  assert.match(read('index.html'), /"\.\/ui6\/newp\.js":"\.\/ui6\/newp\.js\?v=5\.3\.2"/);
+  assert.match(read('index.html'), /"\.\/ui6\/newp\.js":"\.\/ui6\/newp\.js\?v=5\.4\.0"/);
 });
 test('v5.2.1: on for everyone unless switched off', () => {
   assert.equal(NP.findOn({}), true); assert.equal(NP.findOn({ flags: { findMe: 'y' } }), true); assert.equal(NP.findOn({ flags: { findMe: 'n' } }), false);
