@@ -146,5 +146,5 @@ export function icon(name, size = 24, opts) {
   const fill = o.filled ? 'currentColor' : 'none';
   const cls = o.className ? ` class="${String(o.className).replace(/[^\w -]/g, '')}"` : '';
   const s = Math.max(8, Math.min(128, +size || 24));
-  return `<svg${cls} width="${s}" height="${s}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+  return `<svg${cls} width="${s}" height="${s}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
 }

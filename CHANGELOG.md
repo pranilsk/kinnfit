@@ -4,6 +4,7 @@ All notable changes to KinnFit. Newest first.
 
 ## 5.9.0 - Every page in the profile's style (branch feature/page-redesign, NOT LIVE: the owner is reviewing it)
 Owner's request: redesign every page the way the profile was redesigned; pictures first, then live.
+- **New look, part 1 of 4 (the basics, "The Lap")**: new font Anek Latin (self-hosted), warm near-black and chalk instead of blue-grey, thicker icons, a colour pair for each person's initials. Tabs show a dot; chips and segments fill in; fields are a line, not a box; new switches, steppers and tick boxes. Shared rules live in the new `lap.css`.
 - Everywhere: one 20 px margin, no boxes round numbers or rows, titles in the middle with plain icons, tabs as text with an underline, pictures edge to edge, more space between sections. Sheets no longer let the page behind show through their words.
 - Kin: smaller story rings, your week as one line with Share, one next event, posts with bare Cheer and comment icons. Share your week leaves weight out unless it is switched on, every time.
 - Chats: Your crew is the first row; filters are text; search opens from its icon; requests have their own page.

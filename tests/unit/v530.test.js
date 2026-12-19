@@ -36,8 +36,8 @@ test('F2: changing a member role asks first', () => {
 
 test('F3: popups stay glass but are .84 opaque, and solid when the phone asks for less transparency', () => {
   const css = read('mono.css');
-  assert.ok(css.includes('html:root:root{--kf-pop-glass:rgba(26,27,31,.84);'));
-  assert.ok(!css.includes('--kf-pop-glass:rgba(26,27,31,.62);'));
+  assert.ok(css.includes('html:root:root{--kf-pop-glass:rgba(22,22,21,.84);'));
+  assert.ok(!css.includes('--kf-pop-glass:rgba(22,22,21,.62);'));
   assert.match(css, /@media \(prefers-reduced-transparency:reduce\)\{\.kf-sheet,\.k-sheet,\.sheet:not\(\.sheet--story\),\.k-dialog,\.kf-menu,\.k-menu\{background:var\(--kf-surface/);
 });
 

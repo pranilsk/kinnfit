@@ -71,8 +71,8 @@ export async function render(o, maxLen) {
   g = x.createLinearGradient(0, 0, 1080, 0); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(0.6, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 1080, 540);
   x.fillStyle = 'rgba(255,255,255,.08)'; x.beginPath(); x.arc(872, 270, 210, 0, Math.PI * 2); x.fill();
   try { const im = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSVG(o.icon, c0))); x.drawImage(im, 712, 105, 320, 320); } catch (e) { /* no icon */ }
-  const font = '"Plus Jakarta Sans", system-ui, sans-serif';
-  try { await document.fonts.load('800 72px "Plus Jakarta Sans"'); } catch (e) { /* system font */ }
+  const font = '"Anek Latin", system-ui, sans-serif';
+  try { await document.fonts.load('800 72px "Anek Latin"'); } catch (e) { /* system font */ }
   x.font = `800 72px ${font}`; let L = wrap(o.name, t => x.measureText(t).width, 600); let fs = 72;
   if (L.length > 2) { fs = 62; x.font = `800 62px ${font}`; L = wrap(o.name, t => x.measureText(t).width, 600); }
   const y0 = L.length > 2 ? 232 : 250, tag = areaTag(o.area);

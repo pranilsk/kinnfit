@@ -16,8 +16,8 @@ const MODS = [
   'ui4/identity.js', 'ui4/legal.js', 'ui4/art.js', 'ui4/kf.js', 'ui4/motion.js', 'ui4/brand.js', 'ui4/trackday.js',
   'ui6/blr.js', 'ui6/chal.js', 'ui6/core.js', 'ui6/flags.js', 'ui6/nav.js', 'ui6/newp.js', 'ui6/org.js', 'ui6/share.js', 'ui6/start.js'];
 const SHELL = [
-  './', 'index.html', 'style.css?v=5.9.0', 'mono.css?v=5.9.0', 'app.js?v=5.9.0', 'config.js?v=5.9.0',
-  'fonts/plus-jakarta-sans-latin.woff2', 'img/welcome-hero.jpg', 'manifest.webmanifest', 'icon-192.png',
+  './', 'index.html', 'style.css?v=5.9.0', 'mono.css?v=5.9.0', 'lap.css?v=5.9.0', 'app.js?v=5.9.0', 'config.js?v=5.9.0',
+  'fonts/anek-latin.woff2', 'img/welcome-hero.jpg', 'manifest.webmanifest', 'icon-192.png',
   'icon-512.png', 'terms.html', 'privacy.html', 'guidelines.html'].concat(MODS.map((f) => f + '?v=' + VERSION.slice('kinnfit-v'.length)));
 // cache:'reload' = always take a fresh copy from the server at install, never one from the browser's own cache.
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))); });

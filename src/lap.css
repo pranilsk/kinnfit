@@ -1,0 +1,126 @@
+/* ===== KinnFit "The Lap" (owner, 20 Dec 2026; design and mock-up in docs/design/lap) =====
+   The look of every shared part: buttons, choices, fields, switches, sheets, tab bar, initials. Loads last, after style.css and
+   mono.css. Colours and the font (Anek Latin) are the tokens at the top of mono.css; page layouts stay in mono.css.
+   Rules: one main button per screen. Tabs change what you see (a dot). Chips and segments set a value (they fill in).
+   html:root:root is there to beat the older per-page !important rules. */
+html:root:root{
+  --lap-press:#2E2D2A; --lap-edge:#716E68; --lap-sage:#8FBF9F; --lap-flame:#F0A35E;
+  --lap-run:cubic-bezier(.6,0,.2,1); --lap-out:cubic-bezier(.2,.8,.2,1);
+  --lap-glass:rgba(16,16,15,.35); --lap-glassf:blur(28px) saturate(1.9) brightness(.45);
+  --kf-pop-glass:rgba(22,22,21,.84);
+}
+
+/* ---------- 1 · Buttons ---------- */
+html:root:root :is(.k-btn,.kf-btn,.kf-pill,.cta){min-height:44px;border-radius:999px!important;font:700 15px/20px var(--kf-font-body)!important;font-stretch:106%!important;letter-spacing:0;transition:transform 180ms var(--lap-out),background-color 180ms}
+html:root:root :is(.k-btn,.kf-btn,.kf-pill,.cta):active{transform:scale(.97);transition-duration:90ms}
+html:root:root :is(.k-btn--primary,.kf-btn--primary,.cta):active{background:#D9D6CF!important}
+/* the main button of a screen */
+html:root:root :is(.k-btn--primary,.cta):not(.is-auto,.k-btn--small,.kf-btn-s){min-height:54px!important;font-size:16px!important}
+html:root:root :is(.k-btn--small,.kf-btn--small,.kf-pill,.kf-btn-s,.kcr-nudgebtn,.kcr-reqbtns .kf-btn-text){min-height:36px!important;padding:0 14px!important;font:700 14px/20px var(--kf-font-body)!important;font-stretch:106%!important}
+html:root:root :is(.k-btn--ghost,.k-btn--secondary,.kf-btn--tinted,.kf-btn--gray,.kf-btn--surface):not(.kf-btn-text):active{background:var(--lap-press)!important}
+html:root:root :is(.k-btn,.kf-btn,.cta):is(:disabled,[aria-disabled="true"]):not(.kf-btn-text){background:var(--kf-surface-3)!important;color:var(--kf-text-3)!important;opacity:1;transform:none}
+html:root:root :is(.k-btn--danger,.kf-btn--danger){box-shadow:none!important}
+html:root:root :is(.k-iconbtn,.kf-iconbtn):active{transform:scale(.92);opacity:.7}
+
+/* small icon-over-word actions on a community: five in a row, so no side padding */
+html:root:root .kf-cact>.kf-pill{padding:4px 0!important;font:600 13px/16px var(--kf-font-body)!important;font-stretch:95%!important}
+html:root:root .kf-cact>.kf-pill>span{overflow:visible;text-overflow:clip}
+
+/* ---------- 2 · Tabs: text with a dot ---------- */
+html:root:root :is(.kx-tabs,.kf-proftabs){box-shadow:none}
+html:root:root :is(.kx-tab,.kx-subtab,.kf-proftab){font:500 16px/22px var(--kf-font-body);color:var(--kf-text-3);transition:color 180ms}
+html:root:root :is(.kx-tab,.kx-subtab,.kf-proftab)[aria-selected="true"]{font-weight:700;color:var(--kf-text)}
+html:root:root :is(.kx-tab,.kx-subtab,.kf-proftab)>span::after{content:'';position:absolute;left:50%;right:auto;bottom:3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--kf-text);transform:scale(0);transition:transform 240ms var(--lap-out)}
+html:root:root :is(.kx-tab,.kx-subtab,.kf-proftab)[aria-selected="true"]>span::after{transform:none}
+html:root:root .kx-subtab>span::after{bottom:1px}
+html:root:root :is(.k-seg,.kf-seg,.seg):has(>[aria-selected]){min-height:44px!important;height:auto!important;padding:0!important;gap:0;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+html:root:root :is(.k-seg,.kf-seg,.seg)>[aria-selected]{position:relative;min-height:44px!important;height:44px!important;padding:0 4px 4px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;font:500 16px/22px var(--kf-font-body)!important;color:var(--kf-text-3)!important;white-space:nowrap}
+html:root:root :is(.k-seg,.kf-seg,.seg)>[aria-selected="true"]{font-weight:700!important;color:var(--kf-text)!important}
+html:root:root :is(.k-seg,.kf-seg,.seg)>[aria-selected="true"]::before{content:'';position:absolute;left:50%;bottom:3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--kf-text)}
+
+/* ---------- 3 · Segments and chips: set a value ---------- */
+html:root:root :is(.k-seg,.kf-seg,.seg):has(>[aria-pressed]){min-height:44px!important;height:auto!important;padding:0!important;gap:0;border:0!important;border-radius:22px!important;background:var(--kf-surface-1)!important;box-shadow:none!important}
+html:root:root :is(.k-sheet,.sheet,.kf-sheet) :is(.k-seg,.kf-seg,.seg):has(>[aria-pressed]){background:rgba(255,255,255,.06)!important}
+html:root:root :is(.k-seg,.kf-seg,.seg)>[aria-pressed]{min-height:44px!important;height:44px!important;padding:0 8px!important;border:0!important;border-radius:22px!important;background:none!important;box-shadow:none!important;font:600 15px/20px var(--kf-font-body)!important;color:var(--kf-text-2)!important;white-space:nowrap}
+html:root:root :is(.k-seg,.kf-seg,.seg)>[aria-pressed="true"]{background:var(--kf-text)!important;color:var(--kf-ink)!important}
+html:root:root :is(.k-chip,.kf-chip){min-height:40px!important;padding:0 16px!important;border:0!important;border-radius:20px!important;background:var(--kf-surface-3)!important;box-shadow:none!important;color:var(--kf-text)!important;font:600 15px/20px var(--kf-font-body)!important;transition:background-color 180ms,color 180ms,transform 180ms var(--lap-out)}
+html:root:root :is(.k-chip,.kf-chip):is([aria-pressed="true"],[aria-checked="true"],.is-on,:has(input:checked)){background:var(--kf-text)!important;color:var(--kf-ink)!important}
+html:root:root :is(.k-chip,.kf-chip):active{transform:scale(.96)}
+
+/* ---------- 4 · Switch, stepper, check ---------- */
+html:root:root .k-switch{width:52px}
+html:root:root .k-switch::before{height:32px;margin-top:-16px;background:none!important;border:1.5px solid var(--lap-edge)!important;transition:background-color 200ms}
+html:root:root .k-switch i{left:8px;width:16px;height:16px;margin-top:-8px;box-shadow:none;transition:transform 200ms var(--lap-out),background-color 200ms}
+html:root:root .k-switch[aria-checked="true"]::before{background:var(--kf-text)!important;border-color:var(--kf-text)!important}
+html:root:root .k-switch[aria-checked="true"] i{left:8px;transform:translateX(20px) scale(1.5)}
+html:root:root .switch{width:52px;height:32px;background:none!important;box-shadow:inset 0 0 0 1.5px var(--lap-edge)}
+html:root:root .switch span{top:8px;left:8px;width:16px;height:16px;transition:transform 200ms var(--lap-out),background-color 200ms}
+html:root:root .switch[aria-checked="true"]{background:var(--kf-text)!important;box-shadow:none}
+html:root:root .switch[aria-checked="true"] span{left:8px;transform:translateX(20px) scale(1.5)}
+html:root:root .kf-toggle{width:52px;height:32px;background:none;box-shadow:inset 0 0 0 1.5px var(--lap-edge)}
+html:root:root .kf-toggle i{top:8px;left:8px;width:16px;height:16px}
+html:root:root .kf-toggle[aria-checked="true"]{background:var(--kf-text);box-shadow:none}
+html:root:root .kf-toggle[aria-checked="true"] i{transform:translateX(20px) scale(1.5)}
+html:root:root .k3-step{width:48px;height:48px;border:0!important;border-radius:50%;background:var(--kf-surface-3)!important}
+html:root:root .k3-big .k3-step{width:64px;height:64px}
+html:root:root .k3-step:active{transform:scale(.92);background:var(--lap-press)!important;opacity:1}
+html:root:root input[type="checkbox"]:not(.k-sr,.st-tick,[role="switch"],.switch input){-webkit-appearance:none;appearance:none;position:relative;flex:none;width:24px;height:24px;border-radius:7px;box-shadow:inset 0 0 0 2px var(--lap-edge);background:none;transition:background-color 160ms}
+html:root:root input[type="checkbox"]:not(.k-sr,.st-tick,[role="switch"],.switch input):checked{background:var(--kf-text);box-shadow:none}
+html:root:root input[type="checkbox"]:not(.k-sr,.st-tick,[role="switch"],.switch input):checked::before{content:'';position:absolute;left:8.5px;top:4px;width:7px;height:12px;border:solid var(--kf-ink);border-width:0 3px 3px 0;border-radius:1px;transform:rotate(45deg)}
+
+/* ---------- 5 · Fields: a line, not a box ---------- */
+html:root:root :is(.k-field .k-input,.k-auth .k-input,#pform .input,.kf-planf .k-input,.kf-field-box){min-height:48px;padding:0!important;border:0!important;border-radius:0!important;background:linear-gradient(var(--kf-text),var(--kf-text)) 0 100%/0 2px no-repeat,linear-gradient(var(--lap-edge),var(--lap-edge)) 0 100%/100% 1.5px no-repeat!important;box-shadow:none!important;font:400 18px/24px var(--kf-font-body)!important;color:var(--kf-text)!important;transition:background-size 200ms var(--lap-out)}
+html:root:root :is(.k-field .k-input:focus,.k-auth .k-input:focus,#pform .input:focus,.kf-planf .k-input:focus,.kf-field-box:focus-within){outline:none;background-size:100% 2px,100% 1.5px!important}
+html:root:root :is(.k-field,.k-auth,.kf-planf) .k-input[aria-invalid="true"],html:root:root .is-error .kf-field-box{background:linear-gradient(var(--kf-danger-mono),var(--kf-danger-mono)) 0 100%/100% 2px no-repeat!important}
+html:root:root :is(.k-field,#pform,.kf-planf) textarea{padding:12px 0!important}
+html:root:root #pform textarea.input{min-height:76px;resize:none}
+html:root:root #pform .small-note{font:400 14px/20px var(--kf-font-body);margin-bottom:8px}
+html:root:root :is(.k-label,.kf-field-label){font:500 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
+html:root:root :is(.k-help,.k-error){font-size:14px;line-height:20px}
+/* even air: 20 px between questions, 24 px above the main button of a form */
+html:root:root .k-stack:has(>.k-field,>.k3-grid2,>fieldset){gap:20px!important}
+html:root:root .k-stack:has(>.k-field,>.k3-grid2,>fieldset)>.k-btn--primary{margin-top:4px}
+html:root:root form.k4-body{gap:20px}
+html:root:root .k3-grid2{gap:20px}
+/* search and message boxes stay soft capsules, so they never look like a form */
+html:root:root :is(.kf-searchfield,.kf-csearch,.kf-fsearch) .k-input,html:root:root :is(.kf-search,.kf-searchbtn){min-height:46px!important;height:46px!important;border:0!important;border-radius:23px!important;background:var(--kf-surface-1)!important;box-shadow:none!important;font-size:16px!important}
+html:root:root :is(.k-sheet,.sheet) :is(.kf-searchfield,.kf-csearch,.kf-fsearch) .k-input{background:rgba(255,255,255,.06)!important}
+html:root:root :is(.kf-searchfield,.kf-csearch,.kf-fsearch) .k-input:focus{outline:none;box-shadow:0 0 0 2px var(--kf-text)!important}
+
+/* ---------- 6 · Sheets, menus, messages ---------- */
+html:root:root :is(.kf-sheet,.k-sheet,.sheet:not(.sheet--story)){border-radius:28px 28px 0 0!important}
+html:root:root .k-dialog{border-radius:28px!important}
+html:root:root :is(.k-grabber,.kf-grabber){width:36px;height:4px;background:var(--lap-edge)}
+html:root:root :is(.kf-toast,.k-toast,.toast){border-radius:24px!important;font:600 15px/20px var(--kf-font-body);background:rgba(34,33,31,.94)!important}
+
+/* ---------- 7 · Tab bar: dark enough to read over any photo ---------- */
+html:root:root .kf-tabbar{height:64px;border-radius:32px;background:var(--lap-glass)!important;-webkit-backdrop-filter:var(--lap-glassf)!important;backdrop-filter:var(--lap-glassf)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 10px 24px rgba(0,0,0,.45)!important}
+html:root:root .kf-tab{color:#D0CDC6}
+html:root:root .kf-tab svg{width:24px;height:24px}
+html:root:root .kf-tab-label{font:600 11px/14px var(--kf-font-body);letter-spacing:0}
+html:root:root .kf-tab[aria-current="page"]{color:var(--kf-text)}
+html:root:root .kf-tab[aria-current="page"] .kf-tab-label::after{box-shadow:0 0 14px 5px rgba(242,240,235,.35)}
+html:root:root .kf-tab-plus{width:48px;height:48px}
+html:root:root .kf-tab-plus:active{transform:scale(.92)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html:root:root .kf-tabbar{background:rgba(22,22,21,.96)!important}}
+@media (prefers-reduced-transparency:reduce){html:root:root .kf-tabbar{background:#161615!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+
+/* ---------- 8 · People bring the colour: each person keeps one pair (ground and letter), 7:1 or better ---------- */
+html:root:root :is(.av,.kf-av){--kf-tint-mint:#0A413E;--kf-tint-peach:#580E28;--kf-tint-lavender:#321768;--kf-tint-butter:#4A3B05;--kf-tint-sky:#123B73;--kf-tint-rose:#621D48;font-weight:800;font-stretch:112%}
+html:root:root .kf-av-i{font-weight:800;font-stretch:112%}
+html:root:root .av[style*="tint-mint"],html:root:root .kf-av.kf-tint--mint{background:#0A413E!important;color:#4FE3CF!important}
+html:root:root .av[style*="tint-peach"],html:root:root .kf-av.kf-tint--peach{background:#580E28!important;color:#FF9DB5!important}
+html:root:root .av[style*="tint-lavender"],html:root:root .kf-av.kf-tint--lavender{background:#321768!important;color:#CBA6FF!important}
+html:root:root .av[style*="tint-butter"],html:root:root .kf-av.kf-tint--butter{background:#4A3B05!important;color:#FFDD55!important}
+html:root:root .av[style*="tint-sky"],html:root:root .kf-av.kf-tint--sky{background:#123B73!important;color:#9ADCFF!important}
+html:root:root .av[style*="tint-rose"],html:root:root .kf-av.kf-tint--rose{background:#621D48!important;color:#FFB3E1!important}
+/* number badges: dark on blue reads, white did not */
+html:root:root :is(.kx-unread,.k-badge,.kf-badge){color:var(--kf-ink)!important}
+
+/* ---------- 9 · Small phones and calm settings ---------- */
+@media (max-width:359px){
+  *{font-stretch:100%!important}
+  html:root:root .kf-tab{width:52px}
+  /* no room for the words here, so the dot sits under the icon */
+  html:root:root .kf-tab[aria-current="page"]::before{content:'';position:absolute;left:50%;bottom:5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
+}
