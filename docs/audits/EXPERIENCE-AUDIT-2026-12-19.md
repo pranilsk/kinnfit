@@ -5,14 +5,16 @@ Screenshots are in `docs/audits/img-2026-12-19/` (file names are given next to e
 
 ---
 
+**Figma, now vs proposed (10 screens side by side):** https://www.figma.com/design/UBrNRxSF3NggnoD9L5uApe
+
 ## 1. Summary: the plan, from a product designer's point of view
 
 **Overall score: 6 / 10.** The app is fast, stable and safe, and the gym logger is genuinely good. It feels cluttered
 and flat for three reasons:
 
-1. **The same thing appears in many places.** I found 24 things that exist two to six times (section 4). Every copy adds
+1. **The same thing appears in many places.** I found 26 things that exist two to six times (section 4). Every copy adds
    one more choice, so the screen feels busy even when each copy is fine on its own.
-2. **The everyday job, logging food, takes too many taps.** Three foods you eat every day take **14 taps** and **4 screen
+2. **The everyday job, logging food, takes too many taps.** Three foods you eat every day take **14 taps** and **9 screen
    changes**. Repeating last week's workout takes **3 taps** to start, and then one tick per set. Food has no "repeat"
    shortcut on its main path, and no one-tap add.
 3. **Nothing rewards you.** The v5 Monochrome look turned every "good" colour into the same white (`--kf-success` and
@@ -41,7 +43,7 @@ fast?" Almost everything passed. So the fixes (v5.3.0 and v5.3.1) were small: si
 They are real fixes, but none of them changes how a flow **feels**. That audit never asked:
 - *How many taps does the most common job take, compared with the best app for that job?* (food: 14 vs about 3 in
   MyFitnessPal "Quick add from recent")
-- *Does this control exist somewhere else too?* It found 2 duplicates. This pass finds 24.
+- *Does this control exist somewhere else too?* It found 2 duplicates. This pass finds 26.
 - *Is there a reason to come back tomorrow, and can you see it?*
 - *Where does the eye land first, and is that the right thing?*
 
