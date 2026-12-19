@@ -266,7 +266,10 @@ export async function react(uid,id,em){
   try{
     await A.fb.update(`public/${uid}/events/${id}`,{['reactions.'+u.uid]:nv});
     if(uid!==u.uid){ if(nv) A.sendNotif(uid,'rx_'+id+'_'+u.uid,{kind:'reaction',emoji:nv,ref:id,text:String(ev.text||'').slice(0,80)}); else A.fb.del(`notifs/${uid}/items/rx_${id}_${u.uid}`).catch(()=>{}); }
+    // v5.3.1 (audit, Kin retention): the very first cheer you give gets a word of thanks, once per account.
+    let firstCheer=false; try{firstCheer=!!nv&&uid!==u.uid&&!((A.getS().stats||{}).reacts>0);}catch(x){} // never lets a thank-you undo the cheer
     if(nv){ A.bumpStat('reacts'); if(uid!==u.uid) A.bumpC('react'); }
+    if(firstCheer) A.toast('First cheer sent. Small cheers keep friends moving.');
   }catch(e){
     if(ev.reactions[u.uid]===nv) ev.reactions[u.uid]=prev; // unless a newer tap has changed it since
     refreshViews(); A.toast('Couldn’t react. Try again.');

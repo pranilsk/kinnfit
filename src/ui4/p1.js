@@ -215,7 +215,7 @@ async function su3(){
       consent:{terms:true,version:A.TERMS_VERSION,at:fb.now(),showBirthday:!!su.bday,publicProfile:!!su.pub,productEmail:!!su.mail},
       shareBday:!!su.bday,private:!su.pub,marketing:!!su.mail};
     let inv=null; try{inv=sessionStorage.getItem('kinn-add')||A.ls.get('kinn-add');}catch(x){} if(inv) doc.inviteCode=String(inv).slice(0,12);
-    A.ls.set('kinn-dob',dob);
+    A.ls.set('kinn-dob-'+u.uid,dob); // v5.3.1: per account, so another account on this phone never gets it
     try{ await withTimeout(fb.set('users/'+u.uid,doc,true),8000); }catch(x){}
     const email=su.email; view().su=null; A.ls.del('kinn-prefill-email'); view().authMsg=''; view().resendUntil=Date.now()+60000; view().verifyEmail=email; if(view().screen==='verify') A.render();
   }catch(err){
@@ -307,7 +307,7 @@ function setStep(step){ const s=view().setup; s.step=step; s.err={}; persistSetu
 function nextStep(){ const steps=SETUP.stepsFor(A.isStandalone()), s=view().setup, i=steps.indexOf(s.step); if(i>=steps.length-1) return finishSetup(); setStep(steps[i+1]); }
 function setBody(){
   const s=view().setup, S=A.getS();
-  const dob=A.getS().pendingDob||A.ls.get('kinn-dob')||'';
+  const dob=A.getS().pendingDob||A.ls.get('kinn-dob-'+A.getU().uid)||'';
   s.err=SETUP.checkBody(s,A.bmiOf,A.minHealthyKg);
   if(!dob) s.err.dob='We need your date of birth. Log out and sign up again, or contact us.';
   if(Object.keys(s.err).length){ A.render(); focusInvalid(); return; }
@@ -327,7 +327,7 @@ async function setCrew(){
   if(!r||r.err){ s.busy=false; s.state=/taken/.test(r&&r.err||'')?'taken':s.state; s.err.save=(r&&r.err)||'Couldn’t save your @username. Try again.'; A.render(); return; }
   // The profile is saved now. The starter challenge stays off until the person chooses it on the next steps.
   const p0=S.profile; S.challenge={v:2,hidden:true};
-  A.saveUser({profile:p0,challenge:S.challenge}); S.weights[today()]=p0.weight; A.dayWrite(today(),{weight:p0.weight}); A.ls.del('kinn-dob');
+  A.saveUser({profile:p0,challenge:S.challenge}); S.weights[today()]=p0.weight; A.dayWrite(today(),{weight:p0.weight}); A.ls.del('kinn-dob-'+A.getU().uid);
   A.forcePublish(); s.busy=false; nextStep();
 }
 function finishSetup(){
