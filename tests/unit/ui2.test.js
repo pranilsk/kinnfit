@@ -33,15 +33,15 @@ test('tokens: theme-color metas and the manifest use the Monochrome ink (v5.0, o
 });
 
 // ---------------- fonts (A2) ----------------
-test('fonts (v5.0): Plus Jakarta Sans is self-hosted; no page loads Google Fonts, and Manrope is gone', () => {
-  assert.ok(existsSync(new URL('fonts/plus-jakarta-sans-latin.woff2', SRC)) && existsSync(new URL('fonts/OFL.txt', SRC)), 'font file and its licence');
+test('fonts (the Lap, owner chose Anek on 20 Dec 2026): Anek Latin is self-hosted; no page loads Google Fonts, and Manrope is gone', () => {
+  assert.ok(existsSync(new URL('fonts/anek-latin.woff2', SRC)) && existsSync(new URL('fonts/OFL.txt', SRC)), 'font file and its licence');
   for (const f of ['index.html', 'privacy.html', 'terms.html', 'guidelines.html']) {
     const s = read(f);
     assert.ok(!/fonts\.googleapis\.com/.test(s), f + ' still loads Google Fonts');
     assert.ok(!/Manrope/.test(s), f + ' still names Manrope');
   }
-  for (const f of ['privacy.html', 'terms.html', 'guidelines.html']) assert.ok(read(f).includes("src:url(fonts/plus-jakarta-sans-latin.woff2)"), f);
-  assert.match(read('mono.css'), /@font-face\{font-family:'Plus Jakarta Sans';[^}]*src:url\(fonts\/plus-jakarta-sans-latin\.woff2\)/);
+  for (const f of ['privacy.html', 'terms.html', 'guidelines.html']) assert.ok(read(f).includes("src:url(fonts/anek-latin.woff2)"), f);
+  assert.match(read('mono.css'), /@font-face\{font-family:'Anek Latin';[^}]*src:url\(fonts\/anek-latin\.woff2\)/);
   assert.match(read('_headers'), /font-src 'self'/);
   for (const f of ['style.css', 'app.js', 'ui4/p3r.js']) assert.ok(!/Manrope/.test(read(f)), f + ' still names Manrope');
   assert.match(css, /--font:var\(--kf-font-body\)/);
@@ -74,7 +74,7 @@ test('kinni (v5.0): six poses, each a line icon in a round well (64 px, never ov
 });
 test('art: the service worker caches the helpers, the Monochrome layer and the font, and no longer the 3D art', () => {
   const sw = read('sw.js');
-  for (const f of ["'ui4/art.js'", "'ui4/brand.js'", "'fonts/plus-jakarta-sans-latin.woff2'"]) assert.ok(sw.includes(f), f);
+  for (const f of ["'ui4/art.js'", "'ui4/brand.js'", "'fonts/anek-latin.woff2'"]) assert.ok(sw.includes(f), f);
   assert.match(sw, /'mono\.css\?v=[\d.]+'/);
   assert.ok(!/assets\/(3d|kinni)\//.test(sw), 'no retired art');
 });

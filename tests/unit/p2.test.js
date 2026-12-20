@@ -39,7 +39,10 @@ test('recap never includes weight unless it was turned on', () => {
   assert.equal(F.buildRecap({ days: 3, mins: 90, weightChange: -0.4 }).weightChange, undefined);
   assert.equal(F.buildRecap({ days: 3, mins: 90, weightChange: -0.4, includeWeight: true }).weightChange, -0.4);
   assert.equal(F.buildRecap({}).empty, true);
-  const html = F.recapCardHTML(F.buildRecap({ days: 3, mins: 90, weightChange: -0.4 }), { hasWeight: true, weightOn: false });
+  // v5.9.0: the line on Kin never mentions weight; the share step leaves it out until you switch it on
+  const r = { days: 3, mins: 90, weightChange: -0.4 };
+  assert.ok(!F.weekLineHTML(r, []).includes('0.4') && !F.weekShareText(r, false).includes('0.4') && F.weekShareText(r, true).includes('weight -0.4 kg'));
+  const html = F.weekShareHTML(r, { hasWeight: true, weightOn: false });
   assert.ok(!html.includes('-0.4'));
   assert.ok(html.includes('role="switch"') && html.includes('aria-checked="false"'));
 });
@@ -75,7 +78,7 @@ test('post footer (v5.0 Figma 3.1): Cheer · N pill, comments pill, "Cheered by 
   const o = { myUid: 'me', online: true, face: () => '', when: () => 'now' };
   const ev = { uid: 'u1', id: 'e1', name: 'Bob', at: 1, nc: 5, photo: 'data:image/jpeg;base64,x', text: 'Shared a moment 📸', reactions: { a: '🔥', b: '👏' } };
   const h = F.feedCardHTML(ev, o);
-  assert.ok(h.includes('>Cheer · 2<'));
+  assert.ok(h.includes('aria-label="Cheer, 2"') && h.includes('<span aria-hidden="true">2</span>'));
   // v4.2.6: on a feed card the count opens the comments sheet; inside the post page it stays on the post.
   // v5.2.2 (owner: one object, one place): the count is only on the pill, never again as a "5 comments" line.
   assert.match(h, /kf-cmtpill[^>]*data-k2="cmts"[^>]*aria-label="5 comments"/); assert.ok(!/>5 comments<\/button>/.test(h));

@@ -96,10 +96,10 @@ const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const hhmm = t => { const d = new Date(t); let h = d.getHours(); const m = d.getMinutes(), ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + (m ? ':' + String(m).padStart(2, '0') : '') + ' ' + ap; };
 export function eventCardHTML(x) {
   const d = new Date(x.t);
-  return `<article class="v6-evcard"><button type="button" class="v6-evcard-open kf-press" data-act="kc" data-kc="clopen" data-id="${esc(x.e.id)}" aria-label="${esc(x.e.title)}, ${esc(x.c.name)}, ${DOW[d.getDay()]} ${d.getDate()} at ${hhmm(x.t)}">
-    <span class="v6-evdate" aria-hidden="true"><small>${DOW[d.getDay()]}</small><b>${d.getDate()}</b></span>
-    <span class="v6-evtxt"><b>${esc(x.e.title)}</b><small>${esc(x.c.name)} · ${hhmm(x.t)}</small></span></button>
-    <button type="button" class="kf-pill kf-pill--soft kf-press v6-evgo" data-act="kc" data-kc="clopen" data-id="${esc(x.e.id)}">Going?</button></article>`;
+  const day = DOW[d.getDay()], cap = day[0] + day.slice(1).toLowerCase();
+  return `<article class="kx-event"><button type="button" class="kx-event-open kf-press" data-act="kc" data-kc="clopen" data-id="${esc(x.e.id)}"><span class="kx-date" aria-hidden="true"><b>${d.getDate()}</b><small>${cap}</small></span>
+    <span class="kx-event-t"><b>${esc(x.e.title)}</b><small><span class="sr">${cap} ${d.getDate()}, </span>${esc(x.c.name)} · ${hhmm(x.t)}</small></span></button>
+    <button type="button" class="kx-text is-strong" data-act="kc" data-kc="clopen" data-id="${esc(x.e.id)}" aria-label="Going to ${esc(x.e.title)}?">Going?</button></article>`;
 }
 // A community post on Kin: the community's name on top (opens the community), then the post as on the community page.
 // Claps are routed through v6 so Kin redraws (the community page's own redraw only covers its page).
@@ -156,10 +156,10 @@ export function communityMix() {
   const clubs = myCommunities();
   if (!clubs.length) return { head: '', items: [] };
   ensurePosts(clubs);
-  const evs = weekEvents(clubs, Date.now());
-  const ev = evs.length ? `<section class="kcr-sec" aria-label="This week">${head('This week')}<div class="v6-evlist">${evs.map(eventCardHTML).join('')}</div></section>` : '';
+  const evs = weekEvents(clubs, Date.now()).slice(0, 1), chal = CH6.kinHTML(clubs); // v5.9.0: one thing next. The next event, else the community challenge.
+  const ev = evs.length ? `<section class="kx-nextup" aria-label="Next event">${evs.map(eventCardHTML).join('')}</section>` : chal;
   const posts = communityPosts(clubs, ks.posts, { me: U().uid, blocked: S().blocked || [], flagged: flagged(), max: 20 });
-  return { head: CH6.kinHTML(clubs) + ev, items: posts.map(x => ({ at: ms(x.p.at), html: postOnKinHTML(x.c, x.p) })) };
+  return { head: ev, items: posts.map(x => ({ at: ms(x.p.at), html: postOnKinHTML(x.c, x.p) })) };
 }
 
 // ---------------- KIN-03: Kin for someone with no friends yet ----------------

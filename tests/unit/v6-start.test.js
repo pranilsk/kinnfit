@@ -12,7 +12,7 @@ test('START-01: promise line, two 44 px actions, legal links; invite banner name
   const h = ST.welcomeHTML({});
   assert.ok(h.includes('Track your fitness. Do it with your people.'));
   assert.match(h, /data-v6="start:create"[^>]*>.*Create account/s);
-  assert.match(h, /data-v6="start:signin"[^>]*>.*I have an account/s);
+  assert.match(h, /data-v6="start:signin"[^>]*>.*Log in/s);
   assert.ok(h.includes('data-doc="terms"') && h.includes('data-doc="privacy"') && h.includes('data-doc="guidelines"'));
   assert.ok(!h.includes('st-invite'));
   const inv = ST.welcomeHTML({ invite: true, inviter: 'Rohan' });

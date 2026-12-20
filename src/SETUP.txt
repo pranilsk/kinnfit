@@ -1,3 +1,10 @@
+UPDATING TO v6.0.0 (20 Dec 2026) - The Lap: a new look for the whole app
+Rules publish: no. Push Worker deploy: no. Deploy the site only. Includes v5.9.0 (page redesign) and the v5.8.2 ring fix,
+which never went live on their own. After the deploy, close and reopen the app once to get the new version.
+
+UPDATING TO v5.8.2 (19 Dec 2026) - Track ring back in its card
+Rules publish: no. Push Worker deploy: no. Deploy the site only.
+
 UPDATING TO v5.8.1 (19 Dec 2026) - Undo closes fast, redesigned profile
 Rules publish: no. Push Worker deploy: no. Deploy the site only.
 

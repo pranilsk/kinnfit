@@ -25,6 +25,7 @@ import {initPreview as v6Preview} from './ui6/flags.js';
 import * as BLR from './ui6/blr.js'; // v6 nav: Bengaluru hooks (Kin cards, Club › Pods, Create tiles); empty while their switches are off
 import * as NAV from './ui6/nav.js'; // v6 nav: Kin Crew | Communities, solo Kin, Crew page extras, scan a code
 import * as CH6 from './ui6/chal.js'; // v5.1.0: monthly community challenges
+import * as LAP from './ui6/lap.js'; // The Lap: rings that close, the opening, banners that grow, the streak celebration
 import * as NP from './ui6/newp.js'; // v5.1.0: new people, and which notices ring the phone
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
@@ -36,7 +37,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.8.1';
+const VERSION = '6.0.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -782,7 +783,7 @@ function onSaving(n){const was=pendingWrites;pendingWrites=n;try{P3.onPending();
 // v2 reskin (C1): every tab root gets the tab header: eyebrow + Large Title, bell (Inbox) and avatar (Profile).
 function meInfo(){return {uid:U&&U.uid,name:myName(),photo:S.photo||null};}
 function headIcons(){ // v5.5.1 (owner): top left is Chats on Kin, Your clubs on Club, History (calendar) on Track
-  const left=view.tab==='people'?P5.yourClubsBtnHTML():view.tab==='track'?KF.kfIconBtn({icon:'calendar',label:'History',act:'data-act="youseg" data-seg="progress"',className:'kf-tabhead-chats'}):view.tab==='home'?null:'';
+  const left=view.tab==='people'?P5.clubMapBtnHTML():view.tab==='track'?KF.kfIconBtn({icon:'calendar',label:'History',act:'data-act="youseg" data-seg="progress"',className:'kf-tabhead-chats'}):view.tab==='home'?null:'';
   return K.headerIconsHTML(view,unreadNotifs(),meInfo(),unreadCount()+social.reqIn.length,left);}
 function pageOf(){const t=view.tab;return t==='home'?'kin':t==='people'?'club':t==='track'?'track':t==='chats'?'chats':'profile';}
 // Tab header for the ui4 tab roots (Club, Chats). extra = icon buttons placed before the bell.
@@ -814,18 +815,27 @@ function todayModel(T,d,mins,needP){
   const k=today(), wat=S.water[k]||0, sess=S.sessions.filter(x=>x.date===k&&x.sets&&x.sets.length), acts=S.acts.filter(a=>a.date===k);
   const wmin=sess.reduce((n,x)=>n+x.sets.length*3,0)+acts.reduce((n,a)=>n+(+a.min||0),0);
   const wname=sess.length?(sess[0].name||'Workout'):acts.length?acts[0].kind:'';
+  const toGo=(n,u,w)=>fmt(n)+' '+u+' to go '+w, glasses=8-wat;
   const goals=[
-    {icon:'dumbbell',label:'Workout',value:wname?(wname==='Workout'?'':wname+' · ')+wmin+' min':'Not yet',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
-    {icon:'run',label:'Move',value:fmt(mins)+' / 150 min',done:mins>=150,pct:mins/150,act:'data-act="sheet" data-sheet="activity"',addLabel:'Log activity'},
-    {icon:'water',label:'Water',value:wat+' / 8',done:wat>=8,pct:wat/8,act:'data-act="k3" data-k3="log" data-q="water"',addLabel:'Log water'},
-    {icon:'food',label:'Protein',value:fmt(d.p)+' / '+T.p+' g',done:T.p>0&&d.p>=T.p,pct:T.p?d.p/T.p:0,act:'data-act="k3" data-k3="log" data-q="food"',addLabel:'Log food'}];
+    {icon:'dumbbell',label:'Workout',value:wname?(wname==='Workout'?'':wname+' · ')+wmin+' min':'Not yet',left:'Any workout or activity counts',done:!!(sess.length||acts.length),act:'data-act="k3" data-k3="log" data-q="gym"',addLabel:'Log a workout'},
+    {icon:'water',label:'Water',value:wat+' of 8',left:toGo(glasses,glasses===1?'glass':'glasses','today'),done:wat>=8,pct:wat/8,act:'data-act="k3" data-k3="log" data-q="water"',addLabel:'Log water'},
+    {icon:'food',label:'Protein',value:fmt(d.p)+' of '+T.p+' g',left:toGo(Math.max(1,Math.ceil(needP)),'g','today'),done:T.p>0&&d.p>=T.p,pct:T.p?d.p/T.p:0,act:'data-act="k3" data-k3="log" data-q="food"',addLabel:'Log food'},
+    {icon:'run',label:'Move',sub:'This week',value:fmt(mins)+' of 150 min',left:toGo(Math.max(1,Math.ceil(150-mins)),'min','this week'),done:mins>=150,pct:mins/150,act:'data-act="sheet" data-sheet="activity"',addLabel:'Log activity'}];
   const left=goals.filter(g=>!g.done);
-  const tip=!left.length?'Every goal is done. Rest well.':left.length===1&&left[0].label==='Protein'&&needP>0?`Protein is the last one. ${fmt(needP)} g more closes the day.`:d.kcal===0&&left.length===goals.length?'Nothing logged yet today. Start with what you ate last.':left.map(g=>g.label).join(', ')+' still to go.'; // v5.0.1: never "nothing logged" when a goal is already done
+  const tip=!left.length?'Every goal is done. Rest well.':d.kcal===0&&left.length===goals.length?'Nothing logged yet today. Start with what you ate last.':''; // v5.0.1: never "nothing logged" when a goal is already done
   let next=null;
   try{ const now=Date.now(); const ev=(P5.myClubs()||[]).map(h=>({h,t:+new Date(h.when&&h.when.toMillis?h.when.toMillis():h.when)})).filter(x=>x.t>now&&x.h.status!=='cancelled').sort((a,b)=>a.t-b.t)[0];
     if(ev){ const dt=new Date(ev.t), hh=dt.getHours(), mm=dt.getMinutes(); const time=(hh%12||12)+(mm?':'+String(mm).padStart(2,'0'):'')+(hh<12?' am':' pm');
       next={title:WD[dt.getDay()]+' '+time+' · '+String(ev.h.title||'Event'),sub:[ev.h.place,'you’re going'].filter(Boolean).join(' · '),act:`data-act="kc" data-kc="clopen" data-id="${esc(ev.h.id)}"`}; } }catch(e){ /* clubs not loaded yet */ }
   return {week:TD.weekOf(k,activeOn),goals,tip,next,editAct:'data-act="k4" data-k4="legacy" data-sec="plan"'};
+}
+// v5.9.0: the one big button in Create. The meal for this time of day if it isn't logged yet, else the next open goal.
+function createNext(){
+  const k=today(), slot=slotForNow(), have=new Set((S.food[k]||[]).map(f=>f.slot));
+  if(slot!=='Snack'&&!have.has(slot)) return {icon:'food',label:'Log '+slot.toLowerCase(),q:'food'};
+  if(((S.water||{})[k]||0)<8) return {icon:'water',label:'Log water',q:'water'};
+  if(!movedOn(k)) return {icon:'dumbbell',label:'Log a workout',q:'gym'};
+  return null;
 }
 // ---- Track · Today (v2 reskin) ----
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -975,7 +985,12 @@ function settingsSheet(s){
 // v4.0.0-alpha.7 (F6): trends, streak passes, records and challenges are built in ui4/p6.js. The old 14/30-day charts and the weight card are replaced
 // (weight is logged from the + Log sheet). The birthday goal, wins, calendar and recap cards stay until their own screens are built.
 function vProgress(){
-  return trackHead()+P6.progressHTML()+bgoalCard()+winsCard()+calendarCard()+recapCard(true);
+  // v5.9.0: one calm page. Goals you set once (birthday, achievements) and the report are rows that open on their own.
+  const p=S.profile, nb=p&&p.dob?daysUntil(upcomingBday(p.dob.slice(5))):null, nw=(S.wins||[]).length;
+  const more=[
+    ['Birthday goal',nb==null?'Add your birthday':S.bgoal&&S.bgoal.due>=today()?(nb===0?'Today':nb+(nb===1?' day to go':' days to go')):'Set a goal','data-act="sheet" data-sheet="bday"'],
+    ['Achievements',nw?nw+' saved':'Add your first','data-act="sheet" data-sheet="wins"']];
+  return trackHead()+`<div class="kx-prog">${P6.progressTopHTML()}${recapCard()}${calendarCard()}${P6.prCard()}${P6.progressRowsHTML(more)}</div>`;
 }
 
 // ---------------- sheets ----------------
@@ -1013,7 +1028,7 @@ function sheetHTML(){
   } else if(s.type==='achieve'){
     inner=achieveSheet(s);
   } else if(s.type==='quick'){
-    inner=K.logSheetHTML(P3.logState(),BLR.createTiles()); // v6 nav: + Create circles; Together appends the Bengaluru tiles
+    inner=K.logSheetHTML(Object.assign(P3.logState(),{next:createNext()}),BLR.createTiles()); // v6 nav: + Create circles; Together appends the Bengaluru tiles
   } else if(s.type==='timer'){
     inner=timerSheet();
   } else if(s.type==='challenges'){
@@ -1036,6 +1051,10 @@ function sheetHTML(){
       <label class="label" for="ptw">Target weight in kg (optional)</label><input class="input" id="ptw" inputmode="decimal" placeholder="For example 78" value="${p.targetWeight||''}">
       <p class="formmsg" id="perr" role="alert"></p>
       <button class="cta" type="submit">Save ${ICON.arrow}</button></form>${s.type==='profile'?`<h3 class="sechead k-edpeople">People</h3>${P6.coupleCard()}${P2.closeRow()}`:''}`;
+  } else if(s.type==='bday'){
+    inner=bgoalCard();
+  } else if(s.type==='wins'){
+    inner=winsCard();
   } else if(s.type==='bgoal'){
     inner=bgoalSheet(s);
   } else if(s.type==='feedback'){
@@ -1584,7 +1603,7 @@ function starterEndCard(L){
 // Speed 2.2: drawing never saves. After each redraw (outside drawing) the app checks the starter challenge and XP once.
 function starterCheck(){const L=starterLive(); if(!L||!L.all||L.ch.done) return; L.ch.done=today();saveUser({challenge:L.ch});postEvent('starter','starter','finished the starter challenge 🎉');setTimeout(()=>{toast('🎉 Starter challenge complete! You’ve used everything KinnFit does.');confetti();},300);}
 let afterT=0;
-function afterDraw(){ afterT=0; if(view.screen!=='app'||!S.profile) return; try{starterCheck();}catch(e){console.warn('starter',e);} try{P6.syncXp();}catch(e){console.warn('xp',e);} }
+function afterDraw(){ afterT=0; if(view.screen!=='app'||!S.profile) return; try{starterCheck();}catch(e){console.warn('starter',e);} try{P6.syncXp();}catch(e){console.warn('xp',e);} P6.checkBigDay(); }
 function starterCard(){
   const L=starterLive(); if(!L) return '';
   if(L.all&&L.ch.done!==today()&&L.ch.done) return '';
@@ -1600,19 +1619,18 @@ function starterCard(){
 
 // ---------------- weekly recap ----------------
 function weekStats(end){let mins=0,days=0,sets=0,kcal=0,kd=0;for(let i=0;i<7;i++){const k=addDays(end,-i);if(activeOn(k))days++;const s=S.sessions.find(x=>x.date===k);if(s){sets+=s.sets.length;mins+=s.sets.length*3;}S.acts.filter(a=>a.date===k).forEach(a=>mins+=a.min);const t=dayTotals(k).kcal;if(t>300){kcal+=t;kd++;}}return {mins,days,sets,kcal:kd?kcal/kd:0};}
-function recapCard(always){
-  const dow=new Date().getDay(); if(!always&&dow!==0&&dow!==1) return '';
-  const end=(!always&&dow===1)?addDays(today(),-1):today(), w=weekStats(end), p=weekStats(addDays(end,-7));
-  if(!always&&!w.days) return '';
-  const cmp=(a,b,u)=>b?`<span class="meta" style="color:${a>=b?'var(--good)':'var(--muted)'}">${a>=b?'+':'−'}${fmt(Math.abs(a-b))}${u} vs the week before</span>`:'';
-  const wa=avg7(end), wp=avg7(addDays(end,-7));
-  const rows=[['Active minutes',fmt(w.mins),cmp(w.mins,p.mins,' min')],['Days you logged',w.days+' of 7',cmp(w.days,p.days,'')],['Gym sets',fmt(w.sets),cmp(w.sets,p.sets,'')]];
-  if(w.kcal) rows.push(['Average calories',fmt(w.kcal)+' kcal','']);
-  {let sl=0,sn=0,wt=0,wn=0;for(let i=0;i<7;i++){const k=addDays(end,-i);if((S.sleep||{})[k]!=null){sl+=S.sleep[k];sn++;}if((S.water||{})[k]){wt+=S.water[k];wn++;}}
-   if(sn) rows.push(['Average sleep',r1(sl/sn)+' h','']); if(wn) rows.push(['Average water',r1(wt/wn)+' glasses','']);}
-  if(wa&&wp) rows.push(['Weight, 7-day average',r1(wa)+' kg',`<span class="meta">${kgDiff(wa,wp,'the week before')}</span>`]);
-  return `<section class="card" aria-label="Your week"><div class="row between"><h2 style="font-size:17px">${always?'Your last 7 days':'Your week in KinnFit'}</h2><button class="chip" data-act="sharerecap">Share</button></div>
-    <div class="list">${rows.map(r=>`<div class="item"><div class="grow"><div class="name">${r[0]}</div>${r[2]}</div><span class="num" style="font-weight:800">${r[1]}</span></div>`).join('')}</div></section>`;
+// v5.9.0: Track › Progress, your last 7 days as six plain numbers, each with how it moved against the 7 days before.
+function recapCard(){
+  const end=today(), w=weekStats(end), p=weekStats(addDays(end,-7)), wa=avg7(end), wp=avg7(addDays(end,-7));
+  const cmp=(a,b)=>!b?'':a===b?'same':fmt(Math.abs(a-b))+(a>b?' more':' less');
+  let sl=0,sn=0,wt=0,wn=0;for(let i=0;i<7;i++){const k=addDays(end,-i);if((S.sleep||{})[k]!=null){sl+=S.sleep[k];sn++;}if((S.water||{})[k]){wt+=S.water[k];wn++;}}
+  const c=[[fmt(w.mins),'active min',cmp(w.mins,p.mins)],[w.days+' of 7','days logged',cmp(w.days,p.days)],[fmt(w.sets),'gym sets',cmp(w.sets,p.sets)]];
+  if(sn) c.push([r1(sl/sn)+' h','sleep','average']);
+  if(wn) c.push([r1(wt/wn),'glasses of water','average']);
+  if(wa){const d=wp?r1(wa-wp):null;c.push([r1(wa)+' kg','weight',d==null?'average':Math.abs(d)<0.05?'same':Math.abs(d)+(d>0?' up':' down')]);}
+  if(w.kcal&&c.length<6) c.push([fmt(w.kcal),'kcal a day','average']);
+  return `<section class="kx-sec" aria-label="Last 7 days"><div class="kx-sechead"><h2>Last 7 days</h2><button type="button" class="kx-text is-strong" data-act="sharerecap">Share<span class="sr"> my week</span></button></div>
+    <div class="kx-six">${c.map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span>${x[2]?`<small>${x[2]}</small>`:''}</div>`).join('')}</div></section>`;
 }
 async function shareRecap(){
   const w=weekStats(today()), url=location.origin+location.pathname+'?add='+social.myCode;
@@ -1677,14 +1695,14 @@ function loadMapLib(){
     const s=document.createElement('script');s.src='maplibre-gl-csp.js';s.onload=()=>{try{window.maplibregl.setWorkerUrl('maplibre-gl-csp-worker.js');}catch(e){}res(window.maplibregl);};s.onerror=()=>{mlP=null;rej(new Error('map script'));};document.head.appendChild(s);});
   return mlP;
 }
-function isDark(){const t=document.documentElement.getAttribute('data-theme');return t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);}
+function isDark(){return true;} // The Lap: the app is dark on every phone, so the map is too (it used to follow the phone's setting)
 let styleCache={};
 async function mapStyle(){
   const dark=isDark(); if(styleCache[dark]) return styleCache[dark];
   const url=CFG.mapStyle||'https://tiles.openfreemap.org/styles/positron';
-  if(url==='blank') return styleCache[dark]={version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':dark?'#0D111B':'#F3F6FB'}}]};
+  if(url==='blank') return styleCache[dark]={version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':dark?'#12110F':'#F3F6FB'}}]};
   const st=await (await fetch(url)).json();
-  const P=dark?{bg:'#0D111B',water:'#1B2040',park:'#15241B',build:'#191921',road:'#2A2A38',minor:'#20202B',casing:'#0D111B',text:'#A3A3B8',halo:'#0D111B',rail:'#2C2C3A',border:'#3B3B4E'}
+  const P=dark?{bg:'#12110F',water:'#142433',park:'#17211A',build:'#1B1A17',road:'#34322D',minor:'#25241F',casing:'#12110F',text:'#B5B1A8',halo:'#12110F',rail:'#2C2A26',border:'#4A4740'}
               :{bg:'#F3F6FB',water:'#D6DBF6',park:'#E2ECC6',build:'#ECE5D8',road:'#FFFFFF',minor:'#FCFAF5',casing:'#E3DBCC',text:'#6E6A7C',halo:'#F3F6FB',rail:'#DCD4C4',border:'#C8C0DA'};
   // v5.3.1 (audit F9): roads with no ref and places with no rank made MapLibre warn "Expected number, found null".
   // A missing number now fails the comparison quietly, which is what MapLibre did anyway.
@@ -1769,17 +1787,18 @@ function movedOn(k){return S.sessions.some(s=>s.date===k&&s.sets.length)||S.acts
 function calendarCard(){
   const off=view.calOff||0, base=new Date(); base.setDate(1); base.setMonth(base.getMonth()+off);
   const y=base.getFullYear(), m=base.getMonth(), days=new Date(y,m+1,0).getDate(), first=(new Date(y,m,1).getDay()+6)%7, t=today();
-  let cells='', active=0, moved=0, run=0, best=0;
+  let cells='', active=0, moved=0;
   for(let i=0;i<first;i++) cells+='<span></span>';
   for(let d=1;d<=days;d++){
     const k=dayKey(new Date(y,m,d)), mv=movedOn(k), lg=activeOn(k), fut=k>t;
-    if(lg) active++; if(mv) moved++; if(lg&&!fut){run++;best=Math.max(best,run);}else run=0;
-    cells+=`<span class="cal ${mv?'mv':lg?'lg':''} ${k===t?'today':''} ${fut?'fut':''}" title="${short(k)}${mv?': moved':lg?': logged':''}">${d}</span>`;
+    if(lg) active++; if(mv) moved++;
+    cells+=`<span class="kx-day${mv?' is-moved':lg?' is-logged':''}${k===t?' is-today':''}${fut?' is-future':''}"${k===t?' aria-current="date"':''}>${d}${mv?'<span class="sr"> moved</span>':lg?'<span class="sr"> logged</span>':''}</span>`;
   }
-  return `<section class="card" aria-label="Activity calendar"><div class="row between"><button class="iconbtn" data-act="calprev" aria-label="Previous month">‹</button><h2 style="font-size:17px">${['January','February','March','April','May','June','July','August','September','October','November','December'][m]} ${y}</h2><button class="iconbtn" data-act="calnext" aria-label="Next month" ${off>=0?'disabled style="opacity:.3"':''}>›</button></div>
-    <div class="calgrid">${['M','T','W','T','F','S','S'].map(d=>`<span class="calh">${d}</span>`).join('')}${cells}</div>
-    <div class="row" style="gap:14px;flex-wrap:wrap"><span class="small-note"><span class="cal mv legend"></span> Moved</span><span class="small-note"><span class="cal lg legend"></span> Logged food or weight</span></div>
-    <span class="small-note">${moved} days moved and ${active} days logged this month. Longest chain: ${best} day${best===1?'':'s'}.</span></section>`;
+  const name=['January','February','March','April','May','June','July','August','September','October','November','December'][m]+(y===new Date().getFullYear()?'':' '+y);
+  return `<section class="kx-sec" aria-label="Activity calendar"><div class="kx-sechead kx-calhead"><h2>${name}</h2><span class="kx-calnav"><button type="button" class="kf-iconbtn kf-press" data-act="calprev" aria-label="Previous month">${K_ICON('back',20)}</button><button type="button" class="kf-iconbtn kf-press" data-act="calnext" aria-label="Next month"${off>=0?' disabled':''}>${K_ICON('chevron',20)}</button></span></div>
+    <p class="kx-note">${moved} ${moved===1?'day':'days'} moved, ${active} ${active===1?'day':'days'} logged</p>
+    <div class="kx-cal">${['M','T','W','T','F','S','S'].map(d=>`<small aria-hidden="true">${d}</small>`).join('')}${cells}</div>
+    <p class="kx-note kx-legend" aria-hidden="true"><i class="is-moved"></i>Moved<i class="is-logged"></i>Logged food or weight</p></section>`;
 }
 
 // ---------------- water and sleep ----------------
@@ -1994,9 +2013,11 @@ let tmr=null, tmrIv=null;
 function tmrElapsed(){ if(!tmr) return 0; return tmr.running? tmr.acc+(Date.now()-tmr.startedAt)/1000 : tmr.acc; }
 function tmrRemain(){ return Math.max(0,(tmr.target||0)-tmrElapsed()); }
 function tmrDisp(){ return tmr.mode==='down'?tmrRemain():tmrElapsed(); }
+// The ring: a countdown empties, a stopwatch goes round once a minute.
+function tmrPart(){ return tmr.mode==='down'?(tmr.target?tmrRemain()/tmr.target:0):Math.min(.999,tmrElapsed()%60/60); }
 function tmrFmt(sec){ sec=Math.max(0,Math.round(sec)); const m=Math.floor(sec/60),x=sec%60; return m+':'+String(x).padStart(2,'0'); }
 function openTimer(){ stopTmr(); tmr={mode:'up',running:false,acc:0,startedAt:0,target:60}; view.sheet={type:'timer'}; renderLayer(); }
-function startTmrIv(){ stopTmrIv(); tmrIv=setInterval(()=>{ const el=document.getElementById('tmrtime'); if(el) el.textContent=tmrFmt(tmrDisp()); if(tmr&&tmr.mode==='down'&&tmr.running&&tmrRemain()<=0){ tmr.running=false; tmr.acc=tmr.target; stopTmrIv(); tmrBeep(); if(view.sheet&&view.sheet.type==='timer') renderLayer(); } },200); }
+function startTmrIv(){ stopTmrIv(); tmrIv=setInterval(()=>{ const el=document.getElementById('tmrtime'); if(el) el.textContent=tmrFmt(tmrDisp()); LAP.setRing(document.getElementById('tmrring'),tmrPart()); if(tmr&&tmr.mode==='down'&&tmr.running&&tmrRemain()<=0){ tmr.running=false; tmr.acc=tmr.target; stopTmrIv(); tmrBeep(); if(view.sheet&&view.sheet.type==='timer') renderLayer(); } },200); }
 function stopTmrIv(){ if(tmrIv){clearInterval(tmrIv);tmrIv=null;} }
 function stopTmr(){ stopTmrIv(); if(tmr){tmr.running=false;} }
 function tmrBeep(){ try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){} try{const a=new (window.AudioContext||window.webkitAudioContext)();const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0.001,a.currentTime);g.gain.exponentialRampToValueAtTime(0.4,a.currentTime+0.02);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.6);o.start();o.stop(a.currentTime+0.62);o.onended=()=>{try{a.close();}catch(e){}};}catch(e){} toast('Time’s up ⏱'); } // each beep's audio is closed when it ends
@@ -2004,7 +2025,7 @@ function timerSheet(){
   const fresh=tmrElapsed()===0&&!tmr.running;
   return `<h2>${gi('timer')} Exercise timer</h2>
     <div class="seg" role="tablist" aria-label="Timer mode" style="grid-template-columns:1fr 1fr">${[['up','Stopwatch'],['down','Countdown']].map(m=>`<button role="tab" aria-selected="${tmr.mode===m[0]}" data-act="tmrmode" data-m="${m[0]}">${m[1]}</button>`).join('')}</div>
-    <div class="tmrbig${tmr.mode==='down'&&!tmr.running&&tmrRemain()<=0&&!fresh?' done':''}" id="tmrtime">${tmrFmt(tmrDisp())}</div>
+    <div class="lap-center" id="tmrring">${LAP.ringHTML(212,tmrPart(),{w:10,tone:'sage',cls:tmr.running?'is-live':'',in:`<div class="tmrbig${tmr.mode==='down'&&!tmr.running&&tmrRemain()<=0&&!fresh?' done':''}" id="tmrtime">${tmrFmt(tmrDisp())}</div>`})}</div>
     ${tmr.mode==='down'&&fresh?`<div class="chips" style="justify-content:center">${[20,30,45,60,90,120,180,300].map(x=>`<button class="chip${tmr.target===x?' on':''}" data-act="tmrset" data-s="${x}">${tmrFmt(x)}</button>`).join('')}</div>`:''}
     <div class="row" style="gap:10px"><button class="cta" data-act="tmrtoggle" style="flex:1;justify-content:center">${tmr.running?'Pause':(tmrElapsed()>0&&!(tmr.mode==='down'&&tmrRemain()<=0)?'Resume':'Start')}</button><button class="cta ghost" data-act="tmrreset" style="flex:1;justify-content:center">Reset</button></div>
     <span class="small-note" style="text-align:center">Keep the screen on — the timer runs while this stays open.</span>`;
@@ -2316,7 +2337,7 @@ async function acceptPartner(r){
 // ---------------- render ----------------
 function captureInputs(root){const st={};root.querySelectorAll('input[id],textarea[id],select[id]').forEach(el=>{if(el.type==='checkbox')st[el.id]={c:el.checked};else st[el.id]={v:el.value};});const a=document.activeElement;return {st, focus:a&&root.contains(a)?a.id:null, sel:a&&a.selectionStart!=null?[a.selectionStart,a.selectionEnd]:null};}
 function restoreInputs(root,snap){Object.keys(snap.st).forEach(id=>{const el=root.querySelector('#'+CSS.escape(id));if(!el)return;if('c' in snap.st[id])el.checked=snap.st[id].c;else if(id!=='search')el.value=snap.st[id].v;});if(snap.focus){const el=root.querySelector('#'+CSS.escape(snap.focus));if(el){el.focus();if(snap.sel&&el.setSelectionRange)try{el.setSelectionRange(snap.sel[0],snap.sel[1]);}catch(e){}}}}
-function hideSplash(){const sp=document.getElementById('splash');if(!sp||sp.dataset.out)return;sp.dataset.out='1';try{ls.set('kinn-opens',String((+(ls.get('kinn-opens')||0))+1));}catch(e){}const wait=Math.max(0,800-performance.now());/* v5.0: the lap takes 760 ms; then a 200 ms exit */setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),220);},wait);}
+function hideSplash(){const sp=document.getElementById('splash');if(!sp||sp.dataset.out)return;sp.dataset.out='1';try{ls.set('kinn-opens',String((+(ls.get('kinn-opens')||0))+1));}catch(e){}const wait=Math.max(0,800-performance.now());/* The Lap: 800 ms, then the logo flies to its place, or a 200 ms fade where there is none */setTimeout(()=>{if(LAP.landSplash(sp))return;sp.classList.add('out');setTimeout(()=>sp.remove(),220);},wait);}
 // Back button / swipe-back: close the open layer instead of dropping out of the app; press back twice to leave.
 let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
@@ -2584,7 +2605,7 @@ async function onActClick(e){
     return;}
   if(a==='stseg'){view.stSeg=b.dataset.seg;render();return;}
   if(a==='bgtype'){view.sheet.gtype=b.dataset.v;renderLayer();return;}
-  if(a==='bgdone'){if(S.bgoal){S.bgoal.done=true;saveUser({bgoal:S.bgoal});render();toast('🎉 Goal reached. Proud of you!');confetti();}return;}
+  if(a==='bgdone'){if(S.bgoal){S.bgoal.done=true;saveUser({bgoal:S.bgoal});renderLayer();render();toast('🎉 Goal reached. Proud of you!');confetti();}return;}
   if(a==='sharebday'){S.shareBday=S.shareBday!==true;saveUser({shareBday:S.shareBday});lastPub='';publish();render();toast(S.shareBday?'Friends will see your birthday (day and month).':'Your birthday is hidden from friends.');return;}
   if(a==='bdaywish'){const id=b.dataset.uid,nm=String((social.pubs[id]||{}).name||'').split(' ')[0];view.sheet={type:'shout',uid:id,text:'🎂 Happy birthday'+(nm?', '+nm:'')+'! Have an amazing year',bday:true};renderLayer();return;}
   if(a==='sharerecap'){shareRecap();return;}
@@ -2596,7 +2617,7 @@ async function onActClick(e){
   // TS-01: report comments, posts/stories and friend profiles too.
 }
 // v4.3.1: a tap whose work is still running after a moment shows it is busy (ui4/core/tap.js).
-TAP.initTap(document,window);
+TAP.initTap(document,window); LAP.install();
 // v4.5.0 (owner): the app stays upright even with auto-rotate on. Installed apps on Android can be locked; elsewhere the
 // lock is refused and style.css shows a "turn your phone upright" card when the phone is sideways.
 try{if(isStandalone()&&screen.orientation&&screen.orientation.lock)screen.orientation.lock('portrait').catch(()=>{});}catch(e){}
@@ -2802,7 +2823,7 @@ function applyUpdate(){
   w.postMessage({type:'SKIP_WAITING'});
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
-P2.init({downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
+P2.init({activeOn,downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
   av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,

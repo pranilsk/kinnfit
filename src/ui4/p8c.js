@@ -4,6 +4,7 @@
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {pic} from './core/photo.js';
+import {sayHTML} from './feed.js';
 import {confirmDialog} from './core/dialog.js';
 import * as K from './clubs.js';
 import * as KC from './kclub.js';
@@ -39,6 +40,7 @@ const find = (id, pid) => { const f = ks.posts[id]; return f ? f.list.find(p => 
 export const roleTag = r => KC.roleLabel(r) ? `<span class="k-tag kc-role kc-role--${esc(r)}">${esc(KC.roleLabel(r))}</span>` : '';
 export function postHTML(c, p, o = {}) {
   const mine = p.from === me(), k = KC.postKind(p.kind), up = p.up || [], did = up.includes(me());
+  const say = !p.photo && p.text && p.kind !== 'news' && String(p.text).length <= 140; // The Lap: words alone stand on the writer's colour
   const kind = p.kind === 'post' ? '' : `<span class="k-tag kc-kind kf-tint--${{ win: 'butter', plan: 'sky', news: 'lavender' }[p.kind] || 'gray'}">${icon(k[2], 14)}${esc(k[1])}</span>`;
   return `<article class="k-card k-post kc-post${p.kind === 'news' ? ' is-news' : ''}" data-key="kp:${esc(p.id)}${o.pin ? ':pin' : ''}" aria-label="${esc(mine ? 'Your' : p.name + '’s')} post">
     <header class="k-posthead">${mine ? face(p.from, 40, p.name) : `<button type="button" class="k-facebtn" ${act('kcpmore', { id: c.id, uid: p.from, n: p.name })} aria-label="Options for ${esc(p.name)}">${face(p.from, 40, p.name)}</button>`}
@@ -46,7 +48,7 @@ export function postHTML(c, p, o = {}) {
       ${ibtn('more', 'More options for this post', 'kcpostmore', { id: c.id, pid: p.id })}</header>
     ${p.hide === true ? banner('warn', 'flag', 'Hidden after 3 reports while KinnFit reviews it.' + (mine ? ' Only you and the admins can see it.' : '')) : ''}
     ${p.photo ? `<img class="k-postphoto" src="${pic(p.photo)}" alt="Photo shared by ${esc(p.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">` : ''}
-    ${kind}${p.text ? `<p class="k-posttext kc-text">${esc(mine ? p.text : A().maskBad(p.text))}</p>` : ''}
+    ${kind}${say ? sayHTML(p.from, p.name, mine ? p.text : A().maskBad(p.text)) : p.text ? `<p class="k-posttext kc-text">${esc(mine ? p.text : A().maskBad(p.text))}</p>` : ''}
     <div class="k-postfoot"><button type="button" class="k-react" ${act('kcclap', { id: c.id, pid: p.id })} aria-pressed="${did}" aria-label="${did ? 'Take back your cheer' : 'Cheer'}${up.length ? ', ' + up.length : ''}"${online() && p.hide !== true ? '' : ' disabled'}>${icon('cheer', 18)}${up.length ? `<b>${up.length}</b>` : ''}</button></div></article>`;
 }
 export function feedHTML(c) {

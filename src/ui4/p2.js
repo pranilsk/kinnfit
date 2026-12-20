@@ -3,6 +3,7 @@
 // reach into app.js internals. Clicks use data-act="k2" data-k2="name"; forms use data-k2form="name".
 import * as F from './feed.js';
 import * as SV from './story.js';
+import {tintFor} from './kf.js';
 import * as CT from './city.js'; // v2 E6: Discover city feed
 import {REG} from './p4x.js'; // v4.6.0: the Communities row (p8c.js registers it)
 import * as DS from './discover.js'; // v4.5.0: Discover posts from public accounts and people you may know
@@ -190,24 +191,24 @@ function visibleFeed(){
     &&!(e.hide===true&&e.uid!==me)&&!flagged().has(`public/${e.uid}/events/${e.id}`)); // v4.5.0: hidden after 3 reports, or reported by me
 }
 function weekKey(){ const d=new Date(); const t=new Date(d.getFullYear(),d.getMonth(),d.getDate()); t.setDate(t.getDate()-((t.getDay()+6)%7)); return dayKey(t); }
-function recapData(){
+function recapData(own){
   const s=S(), days=[]; for(let i=0;i<7;i++) days.push(addDays(today(),-i));
   let logged=0,mins=0,sets=0,kcal=0,kd=0;
   days.forEach(k=>{
     const food=(s.food||{})[k]||[], ses=(s.sessions||[]).filter(x=>x.date===k), acts=(s.acts||[]).filter(a=>a.date===k);
-    if(food.length||ses.some(x=>x.sets&&x.sets.length)||acts.length) logged++;
-    ses.forEach(x=>{sets+=(x.sets||[]).length;}); acts.forEach(a=>{mins+=a.min||0;});
+    if(A.activeOn(k)) logged++;
+    ses.forEach(x=>{const n=(x.sets||[]).length; sets+=n; mins+=n*3;}); acts.forEach(a=>{mins+=a.min||0;});
     if(food.length){kcal+=A.dayTotals(k).kcal;kd++;}
   });
   let wc=null; const ws=days.map(k=>[k,(s.weights||{})[k]]).filter(x=>x[1]!=null).reverse();
   if(ws.length>=2) wc=r1(ws[ws.length-1][1]-ws[0][1]);
-  return F.buildRecap({days:logged,mins,sets,kcalAvg:kd?Math.round(kcal/kd):0,includeWeight:s.recapWeight===true,weightChange:wc,streak:A.activity().streak});
+  return F.buildRecap({days:logged,mins,sets,kcalAvg:kd?Math.round(kcal/kd):0,includeWeight:own===true||s.recapWeight===true,weightChange:wc,streak:A.activity().streak});
 }
 export function homeHTML(){
   const u=U(), s=S(), so=SO(), k=K();
   if(!so.feedLoaded){
     if(!online()){ so.feed=readCache(); so.feedLoaded=true; }
-    else { loadFeed(false); return F.skeletonHome(); } // v4.5.0: a redraw while loading must not queue another full load
+    else { loadFeed(false); return F.skeletonHome(F.homeHeaderHTML({bare:true,icons:A.headerIcons()})); } // v4.5.0: a redraw while loading must not queue another full load
   }
   const d=new Date(), g=storyGroups();
   const friends=A.friendRows(), items=friends.filter(x=>g[x.id]).sort((a,b)=>hasUnseen(g[b.id])-hasUnseen(g[a.id]));
@@ -236,12 +237,11 @@ export function homeHTML(){
       body+=all.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
     }
   }
-  let recap=''; const dow=d.getDay();
-  if((dow===0||dow===6||dow===1)&&!A.ls.get('kinn-recap-'+weekKey())){ const r=recapData(); recap=F.recapCardHTML(r,{canShare:!!navigator.share,weightOn:s.recapWeight===true,hasWeight:r.weightChange!=null||Object.keys(s.weights||{}).length>1}); }
+  const recap=F.weekLineHTML(recapData(),Array.from({length:7},(_,i)=>A.activeOn(addDays(today(),i-6)))); // v5.9.0: always there, one line; nothing logged = nothing shown
   const updated=Number(A.ls.get('kinn-feedat-'+u.uid))||0;
   const off=!online()?A.offlineBanner()+F.offlineFeedBanner(updated?A.timeLabel(updated):''):'';
   // v4.2 (owner): no greeting or title on Kin; just the bell and your profile, top right.
-  return `<div class="k-home">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off}
+  return `<div class="k-home kx-kin">${F.homeHeaderHTML({bare:true,icons:A.headerIcons()})}${off}
     ${bar}
     ${seg}${cards}${recap}${body}${A.extraBanners()}</div>`;
 }
@@ -497,8 +497,8 @@ export function myPostsHTML(evs,skipIds,me,priv){
 export function postGridHTML(list,uid,who,tail){
   const tile=e=>{const pic=typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/';
     const f=pic?null:F.tileFacts(e);
-    const inner=pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:f?`<span class="k-ptile-stat">${icon(f.icon,18)}<b>${esc(f.val)}</b><small>${esc(f.sub)}</small></span>`:`<span class="k-ptile-text">“${esc(String(e.text||'').trim().slice(0,80))}”</span>`;
-    return `<button type="button" class="k-ptile kf-press${pic?' has-pic':f?' is-stat':' is-text'}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${inner}</button>`;};
+    const inner=pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:f?`<span class="k-ptile-stat">${icon(f.icon,18)}<b>${esc(f.val)}</b><small>${esc(f.sub)}</small></span>`:`<span class="k-ptile-text">${esc(String(e.text||'').trim().slice(0,80))}</span>`;
+    return `<button type="button" class="k-ptile kf-press${pic?' has-pic':f?' is-stat':' is-text lap-tint--'+tintFor(uid)}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${inner}</button>`;};
   return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}${tail||''}</div>`;
 }
 
@@ -744,6 +744,7 @@ export function sheetHTML(s){
     case 'k2post': return detailHTML(s);
     case 'cmts': if(!s.uid) return ''; return detailHTML(s,true);
     case 'k2menu': return menuHTML(s);
+    case 'k2week': { const r=recapData(true); /* v5.9.0: your own sheet knows the weight change; it is shared only when the switch is on */ return F.weekShareHTML(r,{canShare:!!navigator.share,weightOn:s.weight===true,hasWeight:r.weightChange!=null}); }
     case 'k2aud': return F.changeAudienceHTML(s.aud,{closeCount:closeCount(),friendCount:SO().friends.length});
     case 'k2cap': return F.editCaptionHTML(s);
     case 'reactors': return reactorsSheetHTML(s);
@@ -780,9 +781,9 @@ export async function click(name,b,e){
     case 'compose': A.openPostCam?A.openPostCam('post'):A.openCompose(); return; // v5.0.2: Post opens the camera
     case 'storycam': A.openStoryCam(); return;
     case 'shareme': A.shareMyLink(); return;
-    case 'recapclose': A.ls.set('kinn-recap-'+weekKey(),'1'); A.render(); return;
-    case 'recapweight': { const s=S(); s.recapWeight=s.recapWeight!==true; A.saveUser({recapWeight:s.recapWeight}); A.render(); return; }
-    case 'recapshare': { const r=recapData(); const t='My week on KinnFit: '+r.days+' of 7 days logged, '+fmt(r.mins)+' active minutes.'; try{await navigator.share({text:t});}catch(er){} return; }
+    case 'recapopen': view().sheet={type:'k2week',weight:false}; A.renderLayer(); return;
+    case 'recapweight': if(sh&&sh.type==='k2week'){ sh.weight=!sh.weight; A.renderLayer(); } return;
+    case 'recapshare': { const t=F.weekShareText(recapData(true),!!(sh&&sh.type==='k2week'&&sh.weight)); if(navigator.share){ try{await navigator.share({text:t});}catch(er){ return; } } else { try{await navigator.clipboard.writeText(t); A.toast('Copied. Paste it anywhere.');}catch(er){ A.toast(t); } } view().sheet=null; A.renderLayer(); return; }
     // menu actions
     case 'editcap': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2cap',uid:d.uid,id:d.id,text:String(ev.text||'').slice(0,120),err:''}; A.renderLayer(); return; }
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
@@ -966,8 +967,8 @@ export const crewCount=(friends,blocked)=>(friends||[]).filter(id=>!(blocked||[]
 const RING_HALF=[0,17,21,25,29];
 export function streakRingHTML(photo,days){
   const n=Math.max(0,Math.floor(Number(days)||0)), h=n?RING_HALF[Math.min(4,String(n).length)]:0, y=(52+Math.sqrt(51*51-h*h)).toFixed(2);
-  const ring=n?`<defs><linearGradient id="kfring" x1="0" y1="0" x2="0" y2="104" gradientUnits="userSpaceOnUse"><stop offset=".15" stop-color="#34363B"/><stop offset="1" stop-color="#EDEEEF"/></linearGradient></defs><path d="M${52-h} ${y}A51 51 0 1 1 ${52+h} ${y}" stroke="url(#kfring)"/>`:'<circle cx="52" cy="52" r="51" stroke="#34363B"/>';
-  return `<svg class="kf-ring" viewBox="0 0 104 104" aria-hidden="true">${ring}</svg><span class="kf-ringpic">${photo}</span>${n?`<span class="kf-ringmark" aria-hidden="true"><svg viewBox="5 5 14 16.5" width="12" height="14"><path d="M12 21C8.1 21 5.5 18.4 5.5 14.8C5.5 11.2 8.5 9.2 9.5 5.5C12.2 7.1 12.9 9.8 12.5 11.5C13.5 11.1 14.3 10 14.5 8.7C16.2 10.3 18.5 12.3 18.5 14.8C18.5 18.4 15.9 21 12 21Z"/></svg><b class="num">${n}</b></span>`:''}`;
+  const ring=n?`<defs><linearGradient id="kfring" x1="0" y1="0" x2="0" y2="104" gradientUnits="userSpaceOnUse"><stop offset=".15" stop-color="#3A3835"/><stop offset="1" stop-color="#F2F0EB"/></linearGradient></defs><path d="M${52-h} ${y}A51 51 0 1 1 ${52+h} ${y}" stroke="url(#kfring)"/>`:'<circle cx="52" cy="52" r="51" stroke="#3A3835"/>';
+  return `<svg class="kf-photoring" viewBox="0 0 104 104" aria-hidden="true">${ring}</svg><span class="kf-ringpic">${photo}</span>${n?`<span class="kf-ringmark" aria-hidden="true"><svg viewBox="5 5 14 16.5" width="12" height="14"><path d="M12 21C8.1 21 5.5 18.4 5.5 14.8C5.5 11.2 8.5 9.2 9.5 5.5C12.2 7.1 12.9 9.8 12.5 11.5C13.5 11.1 14.3 10 14.5 8.7C16.2 10.3 18.5 12.3 18.5 14.8C18.5 18.4 15.9 21 12 21Z"/></svg><b class="num">${n}</b></span>`:''}`;
 }
 export const photoLabel=days=>'Change your photo'+(days>0?`. ${days} day streak`:'');
 // 1,240 and 12.5K: three numbers always fit beside the photo.

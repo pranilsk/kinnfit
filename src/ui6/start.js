@@ -13,6 +13,7 @@ import {ls} from '../ui4/core/dom.js';
 import {icon} from '../ui4/icons.js';
 import {i3d} from '../ui4/art.js';
 import {kfMark} from '../ui4/brand.js';
+import {cornerHTML, formProgress} from './lap.js';
 import {kfBtn, kfPill, kfChip, kfSeg, kfAvatar, kfIconBtn} from '../ui4/kf.js';
 import * as AUTH from '../ui4/auth.js';
 import {usernameProblem, slug, checkBody} from '../ui4/setup.js';
@@ -128,15 +129,16 @@ export function welcomeHTML(o){
   o = o || {};
   const inv = o.invite ? `<div class="st-invite" role="status">${kfAvatar({name: o.inviter || '?', size: 's', decorative: true})}<span>${o.inviter ? '<b>' + esc(o.inviter) + '</b> invited you' : 'A friend invited you'}. Make an account to say hi.</span></div>` : '';
   const off = !!o.off;
-  return `<div class="k-auth kf-welcome st-welcome" id="welcome"><img class="kf-welcome-photo" src="img/welcome-hero.jpg" alt="" width="390" height="540" decoding="async" fetchpriority="high">
-    <section class="kf-welcome-body">${kfMark(28)}<h1 tabindex="-1">Track your fitness. Do it with your people.</h1><p>Log in seconds, cheer your crew, join runs and challenges near you or anywhere.</p>
+  return `<div class="k-auth kf-welcome st-welcome" id="welcome"><div class="lap-hero" aria-hidden="true"><img class="kf-welcome-photo" src="img/welcome-hero.jpg" alt="" width="390" height="540" decoding="async" fetchpriority="high"><i class="lap-duo lap-duo--a"></i><i class="lap-duo lap-duo--b"></i><i class="lap-duo lap-duo--c"></i></div>
+    <section class="kf-welcome-body">${kfMark(44)}<h1 tabindex="-1">Track your fitness. Do it with your people.</h1><p>Log in seconds, cheer your crew, join runs near you.</p>
     ${inv}
-    <div class="st-welcome-act">${kfBtn({label: 'Create account', style: 'inverse', act: act('create'), state: off ? 'disabled' : ''})}${kfBtn({label: 'I have an account', style: 'gray', act: act('signin'), state: off ? 'disabled' : ''})}</div>
+    <div class="st-welcome-act">${kfBtn({label: 'Create account', style: 'inverse', act: act('create'), state: off ? 'disabled' : ''})}${kfBtn({label: 'Log in', style: 'gray', act: act('signin'), state: off ? 'disabled' : ''})}</div>
     ${off ? '<p class="st-off" role="status">You’re offline. Connect to sign up or log in.</p>' : ''}
     ${legalRow()}</section></div>`;
 }
 
-// START-02 Create account (one screen)
+// START-02 Create account (one screen). The corner ring counts these six answers.
+const signupFields = su => [{value: su.name}, {value: su.uname}, {type: 'email', value: su.email}, {autocomplete: 'new-password', value: su.pw}, {value: su.dob}, {type: 'checkbox', checked: su.ok}];
 export function signupHTML(su, o){
   o = o || {};
   const e = su.err || {}, off = !!o.off, busy = !!su.busy;
@@ -145,7 +147,7 @@ export function signupHTML(su, o){
   const st = AUTH.pwStrength(su.pw);
   const tick = `<label class="st-consent${e.ok ? ' is-err' : ''}"><input type="checkbox" class="st-tick" id="su-ok" data-stin="ok"${su.ok ? ' checked' : ''}${e.ok ? ' aria-invalid="true" aria-describedby="su-ok-e"' : ''}><span class="st-tick-ui" aria-hidden="true">${icon('check', 20)}</span>
     <span class="st-consent-t">I agree to the ${legalBtn('terms', 'Terms')}, ${legalBtn('privacy', 'Privacy Policy')} and ${legalBtn('guidelines', 'Community guidelines')}, and I’m 18 or older.</span></label>`;
-  return `<div class="k-auth st-screen" id="st-02">${headHTML('Create account', {back: act('back'), step: 1})}
+  return `<div class="k-auth st-screen" id="st-02">${cornerHTML(formProgress(signupFields(su)))}${headHTML('Create account', {back: act('back'), step: 1})}
     ${su.msg ? `<div class="k-banner k-banner--error st-msg" role="alert">${icon('alert', 20)}<span class="k-banner-main"><span>${esc(su.msg)}</span></span></div>` : ''}
     <form class="st-form" data-stform="signup" novalidate>
     ${fieldBox('su-name', 'First name', input({id: 'su-name', key: 'name', value: su.name, ac: 'given-name', max: 40, err: e.name}), errLine('su-name', e.name ? esc(e.name) : ''))}
@@ -175,9 +177,9 @@ export function unameHTML(s){
 
 // START-03 Goal & body. T = targets for the draft (or null while something is missing).
 export function planCardHTML(T, ready){
-  if (!ready || !T) return `<section class="st-plan is-empty" id="st-plan" aria-live="polite"><p class="st-plan-eye">YOUR DAILY PLAN</p><p class="st-plan-wait">Pick your goal, body and how active you are. Your plan shows up here.</p></section>`;
+  if (!ready || !T) return `<section class="st-plan is-empty" id="st-plan" aria-live="polite"><p class="st-plan-eye">Your daily plan</p><p class="st-plan-wait">Pick your goal, body and how active you are. Your plan shows up here.</p></section>`;
   const low = T.under || T.floorBlocks || (T.floor && T.kLo <= Math.round(T.floor / 10) * 10); // at the safe floor (spec: health note for very low targets)
-  return `<section class="st-plan" id="st-plan" aria-live="polite"><p class="st-plan-eye">YOUR DAILY PLAN</p>
+  return `<section class="st-plan" id="st-plan" aria-live="polite"><p class="st-plan-eye">Your daily plan</p>
     <p class="st-plan-kcal"><span data-n="${T.kLo}">${fmt(T.kLo)}</span> – <span data-n="${T.kHi}">${fmt(T.kHi)}</span> kcal</p>
     <p class="st-plan-sub"><span data-n="${T.p}">${fmt(T.p)}</span> g protein · ${WATER_GLASSES} glasses · ${MOVE_MIN} active min a week</p>
     ${low ? `<p class="st-plan-note">${icon('info', 16)}<span>We kept this above a safe minimum. ${legalBtn('terms', 'Not medical advice')}.</span></p>` : ''}

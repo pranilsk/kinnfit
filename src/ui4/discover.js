@@ -7,6 +7,7 @@
 // 3. Reports: the 3rd report hides a post (rules enforce it) until the owner reviews it.
 import {esc} from './core/format.js';
 import {pic} from './core/photo.js';
+import {sayHTML} from './feed.js';
 import {icon} from './icons.js';
 
 export const KINDS = ['win', 'run', 'workout', 'photo'];
@@ -130,12 +131,13 @@ export function postHTML(p, o) {
   const mine = p.by === o.me, review = p.hide === true;
   // v5.0.2 (owner): no Add on the post and no "Public" label. Tapping the photo or the name opens the profile, where you add them.
   const photo = p.photo ? `<img class="k-postphoto" src="${pic(p.photo)}" alt="Photo shared by ${esc(p.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">` : '';
+  const say = !p.photo && p.text && String(p.text).length <= 140; // The Lap: words alone stand on the writer's colour
   return `<article class="k-post kf-post k-dpost" aria-label="${esc(mine ? 'Your' : p.name + '’s')} post">
     <header class="k-posthead"><button type="button" class="k-facebtn" data-act="kc" data-kc="person" data-uid="${esc(p.by)}" aria-label="${esc(p.name)}’s profile">${o.face(p.by, p.name)}</button>
       <span class="k-postwho"><button type="button" class="k-dname" data-act="kc" data-kc="person" data-uid="${esc(p.by)}"><b>${esc(mine ? 'You' : p.name)}</b></button><span class="k-postmeta">${p.city ? icon('pin', 12) + esc(p.city) + ' · ' : ''}${esc(o.when(p.at))}</span></span>
       <button type="button" class="k-iconbtn" data-act="k2" data-k2="dmenu" data-id="${esc(p.id)}" aria-label="More options for this post" aria-haspopup="dialog">${icon('more', 24)}</button></header>
     ${review ? `<p class="k-banner k-banner--warn k-dreview">${icon('flag', 18)}<span>Hidden while it’s being reviewed. Only you can see it.</span></p>` : ''}
-    ${photo}${o.cheer ? o.cheer(p) : ''}${p.text && !/^Shared a moment\b/.test(p.text) ? `<p class="k-posttext"><span class="k-postic" aria-hidden="true">${icon(KIND_IC[p.kind] || 'trophy', 18)}</span><span>${esc(p.text)}</span></p>` : ''}
+    ${photo || (say ? sayHTML(p.by, p.name, p.text) : '')}${o.cheer ? o.cheer(p) : ''}${!say && p.text && !/^Shared a moment\b/.test(p.text) ? `<p class="k-posttext"><span class="k-postic" aria-hidden="true">${icon(KIND_IC[p.kind] || 'trophy', 18)}</span><span>${esc(p.text)}</span></p>` : ''}
     </article>`;
 }
 export function discoverHTML(o) {

@@ -2,6 +2,39 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 6.0.0 - The Lap: a new look for the whole app (20 Dec 2026)
+Owner's request: restyle every screen, then put it live. Ships everything under 5.9.0 below.
+- One idea runs through it: a ring stays open until something is done, then closes. It is the logo, the opening, your goals, food, water, sleep, the timer, challenges and the Join button.
+- Opening: the ring flies from the middle of the screen into the logo. Welcome has moving colours. Log in, sign-up, reset and verify are rebuilt, with a corner ring that fills as you type.
+- Communities and events without a cover get their own colours and activity picture, the same every time. The map is dark on every phone, with coloured pins.
+- Short posts with only words stand on the writer's colour, in the feed, in communities and on profiles.
+- Food has no cards: one protein ring, plain numbers, meals as rows. Water is one big ring with - and +. Sleep is a ring that fills from your times.
+- Movement: a banner grows into its page, a cheer sends out a ring, and a 7, 30, 100 or 365 day streak fills the screen once. Phones set to less motion skip all of it.
+- Tests changed on purpose, because the design they checked was replaced: the water pills, the quote marks on word posts, the picture on Your clubs cards and the "I have an account" button (now "Log in").
+Rules publish: no. Push Worker deploy: no.
+
+## 5.9.0 - Every page in the profile's style (went live as part of 6.0.0)
+Owner's request: redesign every page the way the profile was redesigned; pictures first, then live.
+- **New look, part 1 of 4 (the basics, "The Lap")**: new font Anek Latin (self-hosted), warm near-black and chalk instead of blue-grey, thicker icons, a colour pair for each person's initials. Tabs show a dot; chips and segments fill in; fields are a line, not a box; new switches, steppers and tick boxes. Shared rules live in the new `lap.css`.
+- Everywhere: one 20 px margin, no boxes round numbers or rows, titles in the middle with plain icons, tabs as text with an underline, pictures edge to edge, more space between sections. Sheets no longer let the page behind show through their words.
+- Kin: smaller story rings, your week as one line with Share, one next event, posts with bare Cheer and comment icons. Share your week leaves weight out unless it is switched on, every time.
+- Chats: Your crew is the first row; filters are text; search opens from its icon; requests have their own page.
+- Club: the map is top left; Discover and Yours are tabs; wide banners with what is next and Join.
+- Track: Today is one ring split per goal, with what comes next in words; Progress is streak, one edge-to-edge trend, six numbers, calendar, records, then rows. The monthly report, birthday goal and achievements open on their own.
+- +: Post and Story on top, twelve plain icons, one button for what is likely next.
+- A friend's profile has the same layout as yours, with their streak on the ring.
+- Kin and Track now count active minutes the same way.
+- Fixed: after joining a community straight from a list, the page stopped taking taps (a closed sheet left an empty page over it). The joined community also leaves Discover at once.
+- Fixed: "Ask to join" in a list sends the request (it opened the Join sheet, which the rules refuse).
+- Fixed: the "friend requests" row in Your crew opens the requests again.
+- Fixed: the weight switch in Share your week can be reached again; it starts off every time.
+- Fixed: 90-day and 1-year food sentences say weeks, not days.
+Rules publish: no. Push Worker deploy: no.
+
+## 5.8.2 - Track ring back in its card (19 Dec 2026; branch fix/track-ring)
+- Fixed: in 5.8.1 the goal ring on Track > Today sat on top of the page title. The new profile photo ring had reused its style name (`.kf-ring`); the photo ring is now `.kf-photoring`.
+Rules publish: no. Push Worker deploy: no.
+
 ## 5.8.1 - Undo closes fast, redesigned profile (19 Dec 2026; branch fix/undo-and-profile-numbers)
 Owner's voice request.
 - Undo: lasts 2 seconds everywhere (it was 4 to 8, and paused while touched). Touching anywhere else closes it, and any other short message, at once. Someone who reaches the button by keyboard gets 5 seconds. The message rises in place; it used to slide in from the right edge with Undo off screen.

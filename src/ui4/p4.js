@@ -8,6 +8,7 @@ import * as C from './crew.js';
 import {qrSvg} from './qr.js';
 import * as P2 from './p2.js';
 import * as NAV from '../ui6/nav.js'; // v6 nav: Crew page pieces (CREW-01 search, rows, add more) and Scan a code (CREW-03)
+import {backHeadHTML} from './shell.js';
 import {X, st, REG, U, S, SO, online, nm, first, face, blocked, isFriend, ls, lsJson, act, btn, ghost, small, ibtn, chip, err, banner, empty, field, sw, swRow, navRow, check, page, sheet, offlineNote,
   top, draw, push, replace, pop, closeAll, openSheet, closeSheet, isOpen, sentLog, noteSent, copyText, download, openReport} from './p4x.js';
 import * as M from './p4m.js';
@@ -53,7 +54,7 @@ export const unreadChats = () => M.unreadCount();
 export function crewPage(force, club) {
   // v2 reskin (C5): Club · Crew shows Friends | Requests; the Chats tab shows Chats | Groups. Same bodies and routes.
   const onChats = !club && (force === 'chats' || force === 'groups');
-  if (onChats) { if (st.seg !== 'chats' && st.seg !== 'groups') st.seg = force; }
+  if (onChats) { if (!(st.crew && st.seg === 'requests') && st.seg !== 'chats' && st.seg !== 'groups') st.seg = force; }
   else if (force) st.seg = force;
   else if (club && (st.seg === 'chats' || st.seg === 'groups')) st.seg = 'friends';
   const segs = SEGS.filter(s => (s[0] === 'chats' || s[0] === 'groups') === onChats);
@@ -62,10 +63,13 @@ export function crewPage(force, club) {
   // v4.2 (owner, Figma 58): on Club · Crew there is no Friends | Requests switch; requests sit inline, "See all" opens the full list.
   if (club) return A().clubHead(`<button type="button" class="kf-iconbtn kf-press" aria-label="My code" ${act('mycode')}>${icon('qr', 24)}</button>`) /* v6 nav: CREW-01 My code circle → CREW-03 */ + `<div class="k4-body kcr-crew">${offlineNote()}${st.seg === 'requests' ? `<button type="button" class="kcr-backlink" ${act('seg', { v: 'friends' })}>${icon('back', 18)}<span>Crew</span></button>` + requestsBody() : crewBody()}</div>`;
   // v5.0 Monochrome (Figma 9.1): Chats has no Chats | Groups switch; Groups is a filter chip and the pencil starts a new message.
-  if (onChats && st.crew) return A().tabHead('Crew', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="My code" ${act('mycode')}>${icon('qr', 24)}</button>`) + `<div class="k4-body kcr-crew"><button type="button" class="kcr-backlink" ${act('crewout')}>${icon('back', 18)}<span>Chats</span></button>${offlineNote()}${st.seg === 'requests' ? requestsBody() : crewBody()}</div>`;
+  // v5.9.0: back, title, one action; "Your crew" is the first row, shaped like a chat.
+  const qr = `<button type="button" class="kf-iconbtn kf-press" aria-label="My code" ${act('mycode')}>${icon('qr', 24)}</button>`;
+  if (onChats && st.crew && st.seg === 'requests') return backHeadHTML({ title: 'Requests', backLabel: 'Back to your crew', backAct: act('seg', { v: 'friends' }) }) + `<div class="k4-body kcr-crew">${offlineNote()}${requestsBody()}</div>`;
+  if (onChats && st.crew) return backHeadHTML({ title: 'Your crew', backLabel: 'Back to chats', backAct: act('crewout'), right: qr }) + `<div class="k4-body kcr-crew">${offlineNote()}${crewBody()}</div>`;
   if (onChats) { if (st.seg === 'groups') { st.seg = 'chats'; st.cf = 'groups'; } const fr = A().friendRows(), inn = SO().reqIn.filter(r => C.reqInVisible(r, Date.now())).length;
-    const crewRow = `<div class="kcr-list kcr-more">${navRow('users', 'Your crew', fr.length ? fr.length + (fr.length === 1 ? ' friend' : ' friends') : 'Add friends', 'crewin', {}, inn ? inn + (inn === 1 ? ' request' : ' requests') : '')}</div>`;
-    return A().tabHead('Chats', '', `<button type="button" class="kf-iconbtn kf-press" aria-label="New message" ${act('newmsg')}>${icon('edit', 24)}</button>`) + `<div class="k4-body kch-list">${offlineNote()}${crewRow}${M.chatsBody()}</div>`; }
+    const crewRow = `<button type="button" class="kx-chat kx-crewrow kf-press" ${act('crewin')}><span class="kx-disc" aria-hidden="true">${icon('users', 24)}</span><span class="kx-chat-t"><b>Your crew</b><small>${fr.length ? fr.length + (fr.length === 1 ? ' person' : ' people') : 'Add friends'}</small></span>${inn ? `<span class="kx-newtext">${inn}${inn === 1 ? ' request' : ' requests'}</span>` : ''}</button>`;
+    return backHeadHTML({ title: 'Chats', backLabel: 'Back to Kin', backAct: 'data-act="tab" data-tab="home"', right: `<button type="button" class="kf-iconbtn kf-press" aria-label="New message" ${act('newmsg')}>${icon('edit', 24)}</button>` }) + `<div class="k4-body kch-list kx-chats">${offlineNote()}${M.chatsBody(crewRow)}</div>`; }
   const body = st.seg === 'requests' ? requestsBody() : st.seg === 'chats' ? M.chatsBody() : st.seg === 'groups' ? M.groupsBody() : friendsBody();
   // v2 reskin (C1): Crew sits under the Club tab header; on the Chats tab the header reads Chats.
   const add = ibtn('plus', 'Add a friend', 'add');
@@ -274,10 +278,12 @@ REG.views.friend = t => {
   const pc = P2.profilePostsState(uid), posts = pc && pc.state === 'ok' ? pc.list.filter(e => e.hide !== true).length : '–';
   const streak = A().liveStreak(p) > 1 ? A().liveStreak(p) : 0;
   const col = (v, w) => `<span class="kf-pnum"><b class="num">${esc(String(v))}</b><small>${w}</small></span>`;
-  const nums = away ? `<p class="k-help" role="status">${fn} is taking a break.</p>` : shares ? `<div class="kf-pnums">${col(posts, posts === 1 ? 'post' : 'posts')}${col(streak, 'day streak')}${col(A().liveWeekMin(p), 'min this week')}</div>` : `<div class="kf-pnums">${col(posts, posts === 1 ? 'post' : 'posts')}</div><p class="k-help">${fn} keeps their activity private.</p>`;
+  const nums = away ? `<p class="k-help" role="status">${fn} is taking a break.</p>` : shares ? `<div class="kf-pnums">${col(posts, posts === 1 ? 'post' : 'posts')}${col(A().liveWeekMin(p), 'min this week')}</div>` : `<div class="kf-pnums">${col(posts, posts === 1 ? 'post' : 'posts')}</div><p class="k-help">${fn} keeps their activity private.</p>`;
   const pill = (ic, label, k, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(k, { uid })}>${icon(ic, 16)}<span>${label}</span></button>`;
-  return page(p.username ? '@' + p.username : (p.name || 'Friend'), `<section class="kf-prof kf-fprof" aria-label="${esc(p.name || 'Friend')}">${face(uid, 88, p.name)}<h2 class="kf-profname">${esc(p.name)}${partner}</h2>${bioLinkHTML(p.bio, p.link)}
-      ${nums}
+  return page(p.username ? '@' + p.username : (p.name || 'Friend'), `<section class="kf-prof kf-prof--row kf-fprof" aria-label="${esc(p.name || 'Friend')}"><span class="kf-profav">${P2.streakRingHTML(face(uid, 88, p.name), shares && !away ? streak : 0)}${shares && !away && streak ? `<span class="sr">${streak} day streak</span>` : ''}</span>
+      <div class="kf-profside"><h2 class="kf-profname${String(p.name || '').length > 20 ? ' is-long' : ''}">${esc(p.name)}${partner}</h2>
+      ${nums}</div>
+      ${p.bio || p.link ? `<div class="kf-profbio">${bioLinkHTML(p.bio, p.link)}</div>` : ''}
       <div class="kf-profact">${pill('chat', 'Message', 'dm', 'kf-pill--soft')}${!s.on && !p.noNudge && !away ? pill('nudge', 'Nudge', 'nudge', 'kf-pill--soft') : ''}${pill('check', 'In your crew', 'fmenu', 'kf-btn-text')}</div></section>
     ${P2.profilePostsHTML(uid, p, true)}`,
     { right: ibtn('more', 'More options for ' + (p.name || 'friend'), 'fmenu', { uid }) });

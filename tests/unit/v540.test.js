@@ -26,8 +26,8 @@ test('Club: communities only; no switch while Pods is off; an old Crew choice op
 
 test('Chats: a "Your crew" button opens the same crew list; back and the Chats tab return to chats', () => {
   const p4 = read('ui4/p4.js'), app = read('app.js');
-  assert.ok(p4.includes("navRow('users', 'Your crew',") && p4.includes("'crewin'") && p4.includes('${crewRow}${M.chatsBody()}'));
-  assert.ok(p4.includes("if (onChats && st.crew) return A().tabHead('Crew'") && p4.includes('crewBody()}</div>`;'), 'the same Crew list');
+  assert.ok(p4.includes('<b>Your crew</b>') && p4.includes("act('crewin')") && p4.includes('M.chatsBody(crewRow)'));
+  assert.ok(p4.includes("if (onChats && st.crew) return backHeadHTML({ title: 'Your crew', backLabel: 'Back to chats'") && p4.includes('crewBody()}</div>`;'), 'the same Crew list');
   assert.ok(p4.includes("REG.clicks.crewout = () => { st.crew = false;") && p4.includes("if (st.crew && A().view.tab === 'chats') { st.crew = false;"));
   assert.ok(app.includes("else if(t==='friends'){view.tab='chats';P4.openCrew();}"), 'old links to Crew open it in Chats');
   assert.ok(app.includes("if(b.dataset.tab==='chats'&&view.tab==='chats'&&P4.crewOpen()){P4.closeCrew();render();"));
@@ -36,6 +36,6 @@ test('Chats: a "Your crew" button opens the same crew list; back and the Chats t
 test('v5.4.1: friend requests count on Chats, not Club (v5.5: on the top-left Chats icon)', () => {
   const app = read('app.js'), p4 = read('ui4/p4.js');
   assert.ok(app.includes('K.tabBarHTML(view,{club:0})') && app.includes('K.headerIconsHTML(view,unreadNotifs(),meInfo(),unreadCount()+social.reqIn.length,left)'));
-  assert.ok(p4.includes("inn ? inn + (inn === 1 ? ' request' : ' requests') : ''"), 'the Your crew row says requests, not "new"');
+  assert.ok(p4.includes("${inn}${inn === 1 ? ' request' : ' requests'}"), 'the Your crew row says requests, not "new"');
   assert.ok(read('ui4/p2.js').includes("cards=A.blr.kinCardsHTML({uid:u.uid,online:online(),seg:'all'});"), 'Kin cards drawn once');
 });

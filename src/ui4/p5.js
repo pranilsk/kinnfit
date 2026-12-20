@@ -3,6 +3,7 @@
 import {morph} from './core/morph.js'; // speed 1.3: lists change in place
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
+import {pageTabsHTML, subTabsHTML} from './shell.js';
 import {confirmDialog} from './core/dialog.js';
 import * as C from './crew.js';
 import * as K from './clubs.js';
@@ -14,6 +15,7 @@ import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 import * as H from './p5h.js';
 import * as P8 from './p8.js'; // v2 E5: persistent clubs
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
+import {autoColour} from './banner.js';
 import * as KC from './kclub.js'; // v5.7.0: phone and money checks for event chat
 import * as BU from './bannerui.js'; // v5.7.0 (owner): banner maker
 import {i3d, kinni} from './art.js';
@@ -37,16 +39,16 @@ export const onTab = () => { cs.seg = cs.seg || 'discover'; X.loadNearby(false);
 const kindBlock = h => 'k-block--' + K.kindOf(h.kind)[3];
 
 // ---------------- the Clubs tab ----------------
-// v5.5.1 (owner): top left of Club. Opens Your clubs (big picture cards), tap again to go back.
-export const yourClubsBtnHTML = () => `<button type="button" class="kf-iconbtn kf-press kf-tabhead-chats" aria-label="Your clubs"${cs.seg === 'mine' ? ' aria-current="page"' : ''} ${act('clseg', { v: cs.seg === 'mine' ? 'discover' : 'mine' })}>${icon('club', 24)}</button>`;
+// v5.9.0: top left of Club is the map. Discover and Yours are the page's two tabs.
+export const clubMapBtnHTML = () => { const on = cs.mode === 'map' && cs.seg !== 'mine'; return `<button type="button" class="kf-iconbtn kf-press kf-tabhead-chats" aria-label="${on ? 'Show the list' : 'Show the map'}" ${act('clmode', { v: on ? 'list' : 'map' })}>${icon(on ? 'list' : 'map', 24)}</button>`; };
 export function clubsPage() {
   if (!cs.center) cs.center = X.defaultCenter();
   // v4.2 (owner, Figma 27/64): no Discover | Mine switch and no header +. Yours opens from one row; hosting sits at the bottom.
   // v5.0.2 (owner): one search: the header's search icon opens community search in the bar below.
   const head = A().clubHead(''); // v5.5.1 (owner): no search icon up top; the search box on the page does it
   const mine = cs.seg === 'mine';
-  const back = mine ? `<button type="button" class="kcr-backlink" ${act('clseg', { v: 'discover' })}>${icon('back', 18)}<span>Communities</span></button>` : '';
-  return head + `<div class="k4-body kl-body" role="tabpanel">${offlineNote()}${afterBanner()}${back}${mine ? mineBody() : discoverBody()}</div>`;
+  const tabs = pageTabsHTML({ options: [['discover', 'Discover'], ['mine', 'Yours']], selected: mine ? 'mine' : 'discover', label: 'Club', act: v => act('clseg', { v }) });
+  return head + tabs + `<div class="k4-body kl-body kx-club-page" role="tabpanel" aria-label="${mine ? 'Yours' : 'Discover'}">${offlineNote()}${afterBanner()}${mine ? mineBody() : discoverBody()}</div>`;
 }
 function afterBanner() {
   const l = X.afterList(); if (!l.length) return '';
@@ -75,16 +77,10 @@ function eventTag(h) {
 }
 // One compact row per event, same shape as a club row (Figma 27).
 function eventRowHTML(h) {
-  const k = K.kindOf(h.kind), art = K.kindArt(k[0]), tag = eventTag(h);
-  const meta = [k[1], h.km != null ? K.kmAbout(h.km) : K.areaOf(h), K.countOf(h) + ' going'].join(' · ');
-  return `<button type="button" class="kl-row kf-press" ${act('clopen', { id: h.id })}><span class="kl-tile kf-tint--${art[1]}" aria-hidden="true">${i3d(art[0], 32)}</span>
-    <span class="kl-main"><b>${esc(h.title)}</b><small>${esc(meta)}</small></span><span class="kl-tag kf-tint--${tag[1]}">${esc(tag[0])}</span></button>`;
-}
-// The next event on top as a big card (Figma 27 "THIS SUNDAY · 6 DEC, 6:00 AM").
-function featuredHTML(h) {
-  const k = K.kindOf(h.kind), art = K.kindArt(k[0]);
-  return `<button type="button" class="kl-feat kf-press kf-tint--${art[1]}" ${act('clopen', { id: h.id })}><span class="kl-feat-art" aria-hidden="true">${i3d(art[0], 96)}</span>
-    <span class="kl-feat-body"><span class="kl-eyebrow">${esc(A().planTime(h.when))}</span><b>${esc(h.title)}</b><small>${K.countOf(h)} going · ${esc(K.areaOf(h))}${h.km != null ? ' · ' + esc(K.kmAbout(h.km)) : ''}</small></span></button>`;
+  const s = stateOf(h), d = new Date(msOf(h.when)), tag = ['host', 'in', 'asked', 'waitlisted', 'cancelled', 'ended', 'full', 'started'].includes(s) ? eventTag(h)[0] : '';
+  const meta = [K.shortWhen(+d), h.km != null ? K.kmAbout(h.km) : K.areaOf(h), K.countOf(h) + ' going'].filter(Boolean).join(' · ');
+  return `<article class="kx-event"><button type="button" class="kx-event-open kf-press" ${act('clopen', { id: h.id })}><span class="kx-date" aria-hidden="true"><b>${d.getDate()}</b><small>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]}</small></span>
+    <span class="kx-event-t"><b>${esc(h.title)}</b><small>${esc(meta)}</small></span>${tag ? `<span class="kx-state">${esc(tag)}</span>` : ''}</button></article>`;
 }
 function filterSummary(f) {
   return ['Within ' + f.maxKm + ' km', (K.WHENS.find(w => w[0] === f.when) || [])[1], f.kinds.length ? f.kinds.map(x => K.kindOf(x)[1]).join(', ') : 'All kinds'].filter(Boolean).join(' · ');
@@ -123,12 +119,6 @@ function emptyNear(km) {
 }
 function discoverBody() {
   const c = cs.center, list = X.discoverRows(), f = cs.f, clubs = P8.nearClubs();
-  // v5.0 Monochrome (Figma 6.3): area pill, Filters, and a round map button on one line.
-  const area = `<button type="button" class="kl-area kf-press" ${act('clarea')} aria-haspopup="dialog">${icon('map-pin', 18)}<span>${esc((c.gps ? 'Near me' : c.label || 'Pick an area') + ' · ' + f.maxKm + ' km')}</span></button>`;
-  const view = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-mapbtn" ${act('clmode', { v: cs.mode === 'map' ? 'list' : 'map' })} aria-pressed="${cs.mode === 'map'}" aria-label="${cs.mode === 'map' ? 'Show the list' : 'Show the map'}">${icon(cs.mode === 'map' ? 'list' : 'map', 20)}</button>`;
-  const filt = `<button type="button" class="kl-filter kf-press" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 18)}<span>Filters</span></button>`;
-  const b = K.myBuckets(Object.values(cs.byId).filter(Boolean), X.ctx()), nMine = (S().kclubs || []).length + b.going.length + b.hosting.length;
-  const yours = '';
   let body;
   if (!online() && !cs.rows.length) body = empty('wifi-off', 'Needs internet', 'Connect to look for communities and events. Yours are still saved.');
   else if (cs.loading && !cs.rows.length) body = '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>';
@@ -137,16 +127,15 @@ function discoverBody() {
   else if (cs.mode === 'map') body = mapBody(list) + (list.length ? '' : clubs.length ? P8.discoverHTML() : emptyNear(f.maxKm)); // v4.2.2 (B4): the area map shows even with no events; v5.0.5: communities show under it, not 'No communities'
   else if (!list.length && !clubs.length && !P8.nearLoading()) body = emptyNear(f.maxKm);
   else {
-    const rest = list.slice(1);
     const soon = list[0] && +new Date(list[0].when) - Date.now() < 7 * 864e5;
-    body = (P8.nearErr() && !clubs.length ? banner('warn', 'alert', 'Communities didn’t load.', small('Try again', 'clretry')) : '') + (list[0] ? `<h2 class="kl-h">${soon ? 'This week near you' : 'Coming up near you'}</h2>` + featuredHTML(list[0]) : '') + P8.discoverHTML()
-      + (rest.length ? `<section class="kl-sec" aria-labelledby="kleh"><div class="kl-head"><h2 id="kleh">More events</h2><span>${rest.length} more</span></div><div class="kl-list">${rest.map(eventRowHTML).join('')}</div></section>` : '')
-      + `<div class="kl-actions">${btn('Start a community', 'kcnew', { icon: 'plus' })}</div>`; // v5.6.0 (owner): events are hosted inside a community
+    body = (P8.nearErr() && !clubs.length ? banner('warn', 'alert', 'Communities didn’t load.', small('Try again', 'clretry')) : '') + P8.discoverHTML()
+      + (list.length ? `<section class="kx-sec" aria-labelledby="kleh"><div class="kx-sechead"><h2 id="kleh">${soon ? 'This week near you' : 'Coming up near you'}</h2></div>${list.map(eventRowHTML).join('')}</section>` : '')
+      + `<button type="button" class="kx-row kx-link kx-start kf-press" ${act('kcnew')}><span class="kx-row-ic" aria-hidden="true">${icon('plus', 24)}</span><b>Start a community</b><span class="kx-chev" aria-hidden="true">${icon('chevron', 18)}</span></button>`; // v5.6.0 (owner): events are hosted inside a community
   }
-  // v5.0.2 (owner): one slim bar: search communities, then the area, Filters and map as round icons (the top used half the screen).
-  const areaI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-areabtn" ${act('clarea')} aria-haspopup="dialog" aria-label="Area: ${esc((c.gps ? 'Near me' : c.label || 'Pick an area') + ', ' + f.maxKm + ' km')}">${icon('map-pin', 20)}</button>`;
-  const filtI = `<button type="button" class="kf-iconbtn kf-iconbtn--well kf-press kl-filterbtn" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">${icon('filter', 20)}</button>`;
-  return `<div class="kl-bar kl-bar--mono kl-bar--slim">${P8.searchBoxHTML()}${areaI}${filtI}${view}</div>${yours}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
+  // v5.9.0: search, then where you are looking and Filters as text.
+  const where = c.gps ? 'Near me' : c.label ? 'Near ' + String(c.label).split(',')[0] : 'Pick an area', nF = f.kinds.length;
+  const near = `<div class="kx-near"><button type="button" class="kx-nearbtn kf-press" ${act('clarea')} aria-haspopup="dialog">${icon('map-pin', 18)}<b>${esc(where)}</b><span class="sr">, within ${f.maxKm} km. Change area</span><span class="kx-down" aria-hidden="true">${icon('chevron', 14)}</span></button><button type="button" class="kx-text" ${act('clfilters')} aria-haspopup="dialog" aria-label="Filters: ${esc(filterSummary(f))}">Filters${nF ? ' · ' + nF : ''}</button></div>`;
+  return `${P8.searchBoxHTML()}${near}${cs.mapMsg ? banner('warn', 'alert', esc(cs.mapMsg)) : ''}${cs.locState === 'denied' ? banner('warn', 'map-pin', 'Location is blocked for KinnFit. Pick an area instead.', small('Pick an area', 'clarea')) : ''}${body}
     <p class="k-help k5-foot">${icon('lock', 14)} Exact spot shared after you join. Always free. No phone numbers.</p>`;
 }
 // v5.7.0 (owner): the map opens full screen, like a maps app. Glass buttons float over it (back to the list, my area, zoom)
@@ -154,7 +143,7 @@ function discoverBody() {
 const SHEET = ['peek', 'half', 'full'];
 cs.sheetPos = cs.sheetPos || 'peek';
 const mapClubs = () => { const f = cs.f; return P8.nearClubs().filter(k => (!f.kinds.length || f.kinds.includes(k.kind)) && (k.km == null || k.km <= f.maxKm)); };
-function pinArt(k) { const src = CV.coverSrc(k.cover); return `<span class="kfm-pic" aria-hidden="true">${src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(k.kind)[2], 20)}</span>`; }
+function pinArt(k) { const src = CV.coverSrc(k.cover); return `<span class="kfm-pic"${src ? '' : ` style="background:${autoColour(k.name, k.kind)};color:#fff"`} aria-hidden="true">${src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(k.kind)[2], 20)}</span>`; }
 function fullMapHTML(list) {
   const c = cs.center || {}, f = cs.f, clubs = mapClubs(), pos = cs.sheetPos;
   const selC = cs.ksel ? clubs.find(k => k.id === cs.ksel) : null;
@@ -235,7 +224,7 @@ function mineBody() {
   // v5.8.0 (owner): your communities are the first option, beside your events, so the page is one short list at a time.
   b.clubs = P8.mineIds();
   if (!cs.mpicked && (b.clubs.length || !b[cs.mseg].length)) { const f = tabs.map(x => x[0]).find(k => b[k].length); if (f) cs.mseg = f; } // v5.6.0: a just-hosted event no longer looks gone
-  const seg = `<div class="k-seg k4-seg kl-mineseg" role="tablist" aria-label="Yours">${tabs.map(t => `<button type="button" role="tab" aria-selected="${cs.mseg === t[0]}" ${act('clmseg', { v: t[0] })}>${t[1]}${b[t[0]].length ? ` <span class="k-badge" aria-label="${b[t[0]].length}">${b[t[0]].length}</span>` : ''}</button>`).join('')}</div>`;
+  const seg = subTabsHTML({ options: tabs.map(t => [t[0], t[1], b[t[0]].length]), selected: cs.mseg, label: 'Yours', cls: 'is-bleed', act: v => act('clmseg', { v }) });
   if (cs.mseg === 'clubs') return seg + (P8.mineHTML() || empty('users', 'No communities yet', 'Join one near you, or start your own.', `<div class="k4-stack">${btn('Start a community', 'kcnew', { icon: 'plus' })}${ghost('Find communities', 'clseg', { d: { v: 'discover' } })}</div>`));
   const l = b[cs.mseg], msg = { going: 'No events yet. Find one near you or host your own.', hosting: 'You aren’t hosting an event. Host one and people nearby can join.', requested: 'No requests or waiting lists right now.', past: 'Events you went to or hosted show up here for 90 days.' }[cs.mseg];
   const body = cs.mineLoading && !Object.keys(cs.byId).length ? '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--block"></div>' : l.length ? `<div class="k5-list">${l.map(cardHTML).join('')}</div>` : empty('map-pin', 'Nothing here', msg, `<div class="k4-stack">${cs.mseg === 'hosting' || cs.mseg === 'going' ? btn('Host an event', 'clhost', { icon: 'plus' }) : ''}${cs.mseg === 'going' ? ghost('Find events', 'clseg', { d: { v: 'discover' } }) : ''}</div>`);
@@ -243,7 +232,7 @@ function mineBody() {
 }
 REG.clicks.clseg = b => { cs.seg = b.dataset.v; if (cs.seg === 'discover') { X.loadNearby(false); P8.loadNear(false); } else { X.loadMine(true); P8.loadMine(); } redraw(); A().announce(cs.seg === 'mine' ? 'Mine' : 'Discover'); };
 REG.clicks.clmseg = b => { cs.mseg = b.dataset.v; cs.mpicked = true; redraw(); };
-REG.clicks.clmode = b => { cs.mode = b.dataset.v; cs.mapMsg = ''; if (cs.mode === 'list') destroyMap(); redraw(); };
+REG.clicks.clmode = b => { cs.mode = b.dataset.v; cs.seg = 'discover'; cs.mapMsg = ''; if (cs.mode === 'list') destroyMap(); redraw(); };
 REG.clicks.cldist = b => { cs.f.maxKm = +b.dataset.v; redraw(); };
 REG.clicks.clwhen = b => { cs.f.when = b.dataset.v; redraw(); };
 REG.clicks.clkind = b => { const v = b.dataset.v; if (!v) cs.f.kinds = []; else cs.f.kinds = cs.f.kinds.includes(v) ? cs.f.kinds.filter(x => x !== v) : cs.f.kinds.concat([v]); redraw(); };
@@ -284,7 +273,7 @@ function drawClubPins() {
       mk = cs.kpins[c.id] = new window.maplibregl.Marker({ element: el }).setLngLat([c.lng, c.lat]).addTo(m); }
     const el = mk.getElement(), src = CV.coverSrc(c.cover), sig = (src ? 'p' + src.length : 'i' + c.kind) + (cs.ksel === c.id ? 's' : '');
     if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.classList.toggle('is-sel', cs.ksel === c.id); el.setAttribute('aria-label', c.name + ', community. Show details');
-      el.innerHTML = src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(c.kind)[2], 22); }
+      el.innerHTML = src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(c.kind)[2], 22); el.style.background = src ? '' : autoColour(c.name, c.kind); }
   }
 }
 REG.clicks.clkselx = () => { cs.ksel = ''; redraw(); };
@@ -373,7 +362,7 @@ REG.views.club = t => {
   // v5.0 Monochrome (Figma 7.3): picture band, big title, when · length · kind, then I'm in / Chat / Calendar for members.
   const pill = (ic, l, key, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(key, { id: h.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
   const mact = member && h.status !== 'off' && s !== 'ended' ? `<div class="kf-profact kf-cact">${pill('check', host ? 'Hosting' : 'I’m in', 'clmore', 'kf-pill--soft')}</div>` : ''; // v5.2.2 (owner: one button per action): Event chat and Add to calendar are once each, further down
-  const hero = `${CV.heroHTML(h.cover, k[2], h.by === me() && h.status === 'on' && online() ? act('clcoveredit', { id: h.id }) : '', 'Cover photo of ' + h.title, act('clcoverdel', { id: h.id }))}<div class="kf-chead"><h2 class="kf-ctitle">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><p class="kf-csub">${esc(A().planTime(h.when))} · ${h.dur} min · ${esc(k[1])}${tag && (!member || s === 'cancelled' || s === 'ended') ? ' · ' + esc(tag) : ''}</p></div>${mact}`;
+  const hero = `${CV.heroHTML(h.cover, k[2], h.by === me() && h.status === 'on' && online() ? act('clcoveredit', { id: h.id }) : '', 'Cover photo of ' + h.title, act('clcoverdel', { id: h.id }), { name: h.title, kind: k[0] })}<div class="kf-chead"><h2 class="kf-ctitle">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><p class="kf-csub">${esc(A().planTime(h.when))} · ${h.dur} min · ${esc(k[1])}${tag && (!member || s === 'cancelled' || s === 'ended') ? ' · ' + esc(tag) : ''}</p></div>${mact}`;
   let notes = '';
   if (h.status === 'off') notes += banner('warn', 'alert', `<b>Cancelled by host.</b>${h.cx ? ' ' + esc(K.causeLabel(h.cx)) + '.' : ''}${h.cxm ? ' “' + esc(h.cxm) + '”' : ''}`);
   else if (s === 'ended') notes += banner('', 'check', 'This event has ended.');

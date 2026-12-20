@@ -143,22 +143,22 @@ test('communities: unique name key, search merge, post-like cards with ⋯, cove
   assert.match(KC.checkForm({ name: 'Run/Club', areaName: 'Near HSR Layout, Bengaluru' }).name, /can’t use “\/”[\s\S]*“HSR Layout Morning Runners”/);
   assert.match(KC.checkForm({ name: 'Sunrise Swimmers', nameTaken: 'sunrise swimmers' }).name, /^Another community already has this name\./);
   const p8 = read('ui4/p8.js');
-  assert.ok(p8.includes('<article class="kf-cpost">') && p8.includes("act('kcmore', { id: c.id })} aria-label=\"More options for"), 'card with ⋯');
+  assert.ok(p8.includes('<article class="kx-club">') && p8.includes("act('kcmore', { id: c.id })} aria-label=\"More options for"), 'card with ⋯');
   assert.ok(p8.includes("${c.mode === 'ask' ? 'Ask to join' : 'Join community'}"), '⋯ offers Join');
-  assert.ok(p8.includes('placeholder="Search"') && p8.includes('for="kcq">Search communities</label>'), 'v5.5.1: short placeholder; the label still says what it searches');
+  assert.ok(p8.includes('placeholder="Search communities"') && p8.includes('for="kcq">Search communities</label>'), 'the box says what it searches');
   assert.ok(p8.includes("if (held && held.cid !== id) { ks.f.nameTaken = ks.f.name;"), 'taken names are refused before writing');
   const CV = await import('../../src/ui4/cover.js');
   assert.ok(CV.isCover('data:image/jpeg;base64,AAAA')); assert.ok(!CV.isCover('https://x/y.jpg')); assert.ok(!CV.isCover('data:image/jpeg;base64,' + 'A'.repeat(90000)));
   assert.equal(CV.COVER_RATIO, 2);
   assert.ok(read('ui4/p5h.js').includes("CV.coverFieldHTML(f.cover, act('clhcover'), act('clhcoverx'))"), 'events get a cover too');
   assert.ok(read('ui4/clubs.js').includes('{ cover: f.cover }') && read('ui4/kclub.js').includes('{ cover: f.cover }'));
-  assert.ok(read('mono.css').includes('.kl-list .kf-cpost{width:100vw;margin-left:calc(50% - 50vw)'), 'cards to the screen edges');
+  assert.ok(read('mono.css').includes('.kx-club{position:relative;margin:0 calc(-1*var(--kx-pad)) 32px'), 'cards to the screen edges');
 });
 
 test('photos: full quality first, the everyday size after 24 hours; rules allow big photos only on young posts (owner)', async () => {
   const app = read('app.js'), p2 = read('ui4/p2.js'), rules = read('firestore.rules');
   assert.ok(app.includes('const PHOTO_FULL={max:1920,maxBytes:680000};') && app.includes('const PQ=opt.full?PHOTO_FULL:PHOTO_HQ;'));
-  assert.ok(app.includes('function downsizePhoto(d,o)') && app.includes('P2.init({downsizePhoto,'));
+  assert.ok(app.includes('function downsizePhoto(d,o)') && /P2\.init\(\{[^}]*downsizePhoto,/.test(app));
   assert.ok(p2.includes('bigPhotos(l=>l.filter(x=>x.id!==id).concat([{id,t:Date.now()}]))'), 'a big photo is remembered when posted');
   // v5.2.2: no Discover copies are made any more, so the "Discover gets the everyday size" check went with them
   assert.ok(p2.includes('await A.fb.update(path,{photo:small})'));
@@ -173,7 +173,7 @@ test('photos: full quality first, the everyday size after 24 hours; rules allow 
 
 test('Club top is small: Club title, slim switch, one bar with search and icons, no chip row; profile circle only on Kin (owner)', () => {
   const p5 = read('ui4/p5.js'), p8 = read('ui4/p8.js'), css = read('mono.css'), app = read('app.js');
-  assert.ok(p5.includes('${P8.searchBoxHTML()}${areaI}${filtI}${view}') && !p5.includes('aria-label="Search communities"'), 'v5.5.1 (owner): one search, the box in the bar; no header search icon');
+  assert.ok(p5.includes('${P8.searchBoxHTML()}${near}') && !p5.includes('aria-label="Search communities"'), 'v5.5.1 (owner): one search, the box in the bar; no header search icon');
   assert.ok(p8.includes('REG.clicks.kcsearch = () =>') && p8.includes('ks.sopen = true; X.redraw();'), 'the Club tab itself redraws');
   assert.ok(css.slice(css.indexOf('/* ===== v6 · nav ===== */')).includes('[data-tab="alerts"]{display:inline-flex!important;order:2}'), 'v6: the bell on every tab root');
   assert.ok(app.includes("function clubHead(extra){return tabHead('Club',clubEyebrow(),extra)+K.clubSegHTML("), 'Club stays the title; the switch is the row below');

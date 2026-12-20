@@ -167,13 +167,14 @@ test('shell: Create sheet (v6 CORE-03) keeps every log route, in Share · Log ·
   const s = SH.logSheetHTML({ online: true });
   for (const q of ['food', 'gym', 'weight', 'water', 'sleep', 'run', 'activity']) assert.ok(s.includes(`data-q="${q}"`), q);
   assert.ok(s.includes('data-act="opentimer"') && s.includes('data-act="kc" data-kc="chcreate"') && s.includes('data-act="kc" data-kc="planpick"'));
-  assert.ok(SH.logSheetHTML({ online: false }).includes('Sharing needs internet'), 'sharing needs internet');
+  assert.equal((SH.logSheetHTML({ online: false }).match(/, Needs internet</g) || []).length, 2, 'sharing needs internet');
   assert.ok(SH.logSheetHTML({ run: true }).includes('Back to your run'));
-  for (const g of ['Log', 'Share', 'Together']) assert.ok(new RegExp(`class="kf-cgroup" id="kfcg-[a-z]+">${g}<`).test(s), g);
-  assert.ok(!s.includes('kf-ctile') && !s.includes('>Track<') && (s.match(/class="kf-ccirc /g) || []).length === 14, '14 circles, no tiles');
+  for (const g of ['Log', 'Together']) assert.ok(new RegExp(`class="kx-cgroup" id="kfcg-[a-z]+">${g}<`).test(s), g); // v5.9.0: plain icons; Post and Story are two wide buttons on top
+  assert.ok(s.includes('role="group" aria-label="Share"'));
+  assert.ok(!s.includes('kf-ctile') && !s.includes('>Track<') && (s.match(/class="kx-act /g) || []).length === 12 && (s.match(/class="kx-wide /g) || []).length === 2, '14 choices, no tiles');
   for (const a of ['data-k2="storycam"', 'data-k2="compose"', 'data-act="kc" data-kc="clhost"', 'data-act="kc" data-kc="kcnew"']) assert.ok(s.includes(a), a); // v5.0.1: these are Club (kc) actions; as k3 they did nothing
   assert.equal((SH.logSheetHTML({ online: false }).match(/ disabled /g) || []).length, 2, 'Story and Post need internet');
-  assert.ok(SH.logSheetHTML({ workout: true }).includes('>Resume<'), 'a running workout shows Resume');
+  assert.ok(SH.logSheetHTML({ workout: true }).includes('Resume<'), 'a running workout shows Resume');
 });
 test('shell: Club segments route through clubs / pods (v5.4: Crew moved to Chats)', () => {
   const c = SH.clubSegHTML('pods', true);

@@ -61,6 +61,14 @@ export function wrap(name, measure, maxW) {
 }
 // The icon alone as an SVG picture (the swatch list uses it too).
 export const iconSVG = (id, color, size) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size || 400}" height="${size || 400}" viewBox="0 0 400 400" color="${color || '#000'}">${G[iconOf(id)]}</svg>`;
+// The Lap: a community without a cover gets a banner too: its own colours, rings and sport icon (no words: the name is beside it).
+export function autoHTML(name, kind, cls) {
+  const d = defaults(name, kind), [, , c0, c1] = palOf(d.pal);
+  const rings = [60, 95, 130, 165].map(r => `<circle cx="300" cy="100" r="${r}" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="5"/>`).join('');
+  return `<span class="lap-auto${cls ? ' ' + cls : ''}" style="background:linear-gradient(120deg,${c0},${c1})" aria-hidden="true"><svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" focusable="false" color="${c0}">${rings}<svg x="225" y="25" width="150" height="150" viewBox="0 0 400 400">${G[iconOf(d.icon)]}</svg></svg></span>`;
+}
+// The same colours as a background, for a small round pin.
+export const autoColour = (name, kind) => { const [, , c0, c1] = palOf(defaults(name, kind).pal); return `linear-gradient(135deg,${c0},${c1})`; };
 const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 // Draw the banner and return a JPEG data URL under maxLen characters. o = {name, area, pal, icon, tagline}.
 export async function render(o, maxLen) {
@@ -71,8 +79,8 @@ export async function render(o, maxLen) {
   g = x.createLinearGradient(0, 0, 1080, 0); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(0.6, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 1080, 540);
   x.fillStyle = 'rgba(255,255,255,.08)'; x.beginPath(); x.arc(872, 270, 210, 0, Math.PI * 2); x.fill();
   try { const im = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSVG(o.icon, c0))); x.drawImage(im, 712, 105, 320, 320); } catch (e) { /* no icon */ }
-  const font = '"Plus Jakarta Sans", system-ui, sans-serif';
-  try { await document.fonts.load('800 72px "Plus Jakarta Sans"'); } catch (e) { /* system font */ }
+  const font = '"Anek Latin", system-ui, sans-serif';
+  try { await document.fonts.load('800 72px "Anek Latin"'); } catch (e) { /* system font */ }
   x.font = `800 72px ${font}`; let L = wrap(o.name, t => x.measureText(t).width, 600); let fs = 72;
   if (L.length > 2) { fs = 62; x.font = `800 62px ${font}`; L = wrap(o.name, t => x.measureText(t).width, 600); }
   const y0 = L.length > 2 ? 232 : 250, tag = areaTag(o.area);

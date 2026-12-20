@@ -65,19 +65,19 @@ test('CORE-02 (v5.4): Club has no switch while Pods is off; Communities | Pods w
 
 test('CORE-03: + Create is Share · Log · Together circles; logging keeps the P3 routes; Together appends extra tiles', () => {
   const s = SH.logSheetHTML({ online: true });
-  const order = ['Share', 'Log', 'Together'].map(g => s.indexOf(`>${g}</h3>`));
+  const order = [s.indexOf('aria-label="Share"'), s.indexOf('>Log</h3>'), s.indexOf('>Together</h3>')]; // v5.9.0
   assert.ok(order.every(i => i > 0) && order[0] < order[1] && order[1] < order[2]);
-  const labels = [...s.matchAll(/class="kf-ccirc-l">([^<]+)</g)].map(m => m[1]);
-  assert.deepEqual(labels, ['Post', 'Story', 'Water', 'Food', 'Workout', 'Run', 'Sleep', 'Activity', 'Weight', 'Timer', 'Plan', 'Event', 'Challenge', 'Community']);
+  const labels = [...s.matchAll(/class="kx-act-l">([^<]+)</g)].map(m => m[1]);
+  assert.deepEqual(labels, ['Food', 'Water', 'Workout', 'Run', 'Weight', 'Sleep', 'Activity', 'Timer', 'Plan', 'Event', 'Challenge', 'Community']);
   for (const q of ['water', 'food', 'gym', 'run', 'sleep', 'activity', 'weight']) assert.ok(s.includes(`data-act="k3" data-k3="log" data-q="${q}"`), q);
   assert.ok(s.includes('data-k2="compose"') && s.includes('data-k2="storycam"') && s.includes('data-kc="kcnew"') && s.includes('data-kc="clhost"'));
   const off = SH.logSheetHTML({ online: false });
-  assert.equal((off.match(/class="kf-ccirc kf-press" disabled/g) || []).length, 2, 'Post and Story need internet; logging works offline');
-  assert.ok(SH.logSheetHTML({ workout: true }).includes('>Resume<'), 'live Resume line kept');
+  assert.equal((off.match(/class="kx-wide kf-press" disabled/g) || []).length, 2, 'Post and Story need internet; logging works offline');
+  assert.ok(SH.logSheetHTML({ workout: true }).includes('Resume<'), 'live Resume line kept');
   const more = SH.logSheetHTML({ online: true }, [{ icon: 'shield', label: 'Safe Run', act: 'data-act="v6" data-v6="blr:saferun"' }, { label: '' }]);
   assert.ok(more.indexOf('Safe Run') > more.indexOf('>Community<'), 'appended after Community');
-  assert.equal((more.match(/class="kf-ccirc /g) || []).length, 15, 'empty tiles are skipped');
-  assert.ok(read('app.js').includes('K.logSheetHTML(P3.logState(),BLR.createTiles())'));
+  assert.equal((more.match(/class="kx-act /g) || []).length, 13, 'empty tiles are skipped');
+  assert.ok(read('app.js').includes('K.logSheetHTML(Object.assign(P3.logState(),{next:createNext()}),BLR.createTiles())'));
 });
 
 test('Kin has no switch (v5.4, owner 19 Dec): friends and communities are one feed', () => {

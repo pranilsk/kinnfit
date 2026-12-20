@@ -33,7 +33,7 @@ export function workoutModel(wk, sum, sec, showWeight) {
 export const canSharePhoto = (c, role) => { if (!c) return false; const s = KC.settingsOf(c); return KC.may(s.post, role) && (s.photos || KC.isMod(role)); };
 
 // ---------------- the picture ----------------
-const FONT = '"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif';
+const FONT = '"Anek Latin",system-ui,-apple-system,"Segoe UI",sans-serif';
 const font = (w, px) => `${w} ${px}px ${FONT}`;
 const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image')); i.src = src; });
 function fit(x, text, w, px, max, min) { let p = px; x.font = font(w, p); while (p > min && x.measureText(text).width > max) { p -= 2; x.font = font(w, p); } if (x.measureText(text).width <= max) return text; let t = text; while (t.length > 1 && x.measureText(t + '…').width > max) t = t.slice(0, -1); return t.trim() + '…'; }
@@ -47,17 +47,17 @@ export async function drawCard(m, photo) {
     let g = x.createLinearGradient(0, 0, 0, 260); g.addColorStop(0, 'rgba(8,8,10,.62)'); g.addColorStop(1, 'rgba(8,8,10,0)'); x.fillStyle = g; x.fillRect(0, 0, SIZE, 260);
     g = x.createLinearGradient(0, 520, 0, SIZE); g.addColorStop(0, 'rgba(8,8,10,0)'); g.addColorStop(.55, 'rgba(8,8,10,.72)'); g.addColorStop(1, 'rgba(8,8,10,.9)'); x.fillStyle = g; x.fillRect(0, 520, SIZE, SIZE - 520);
   }
-  x.textBaseline = 'alphabetic'; x.fillStyle = '#EDEEEF'; x.font = font(800, 44); x.fillText('kinnfit', P, 110);
-  x.textAlign = 'right'; x.font = font(600, 32); x.fillStyle = photo ? '#EDEEEF' : '#8E9198'; x.fillText(new Date(m.at || Date.now()).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), SIZE - P, 108); x.textAlign = 'left';
+  x.textBaseline = 'alphabetic'; x.fillStyle = '#F2F0EB'; x.font = font(800, 44); x.fillText('kinnfit', P, 110);
+  x.textAlign = 'right'; x.font = font(600, 32); x.fillStyle = photo ? '#F2F0EB' : '#A9A69F'; x.fillText(new Date(m.at || Date.now()).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), SIZE - P, 108); x.textAlign = 'left';
   if (m.route) { // the shared copy of the route only
     const bw = SIZE - P * 2, bh = photo ? 250 : 470, by = photo ? 470 : 180, pts = String(L.routePath(m.route, bw, bh, 20) || '').trim().split(/\s+/).map(p => p.split(',').map(Number)).filter(p => p.length === 2 && p.every(isFinite));
-    if (pts.length > 1) { x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](P + p[0], by + p[1])); x.lineWidth = 12; x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#EDEEEF'; x.stroke(); }
+    if (pts.length > 1) { x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](P + p[0], by + p[1])); x.lineWidth = 12; x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#F2F0EB'; x.stroke(); }
   }
   const ty = m.route || photo ? 790 : 560;
-  x.fillStyle = '#EDEEEF'; const t = fit(x, m.title, 800, m.route || photo ? 76 : 112, SIZE - P * 2, 48); x.fillText(t, P, ty);
+  x.fillStyle = '#F2F0EB'; const t = fit(x, m.title, 800, m.route || photo ? 76 : 112, SIZE - P * 2, 48); x.fillText(t, P, ty);
   const n = m.stats.length, cw = (SIZE - P * 2) / Math.max(n, 2), sy = 930;
-  x.fillStyle = photo ? 'rgba(237,238,239,.35)' : '#34363B'; x.fillRect(P, 838, SIZE - P * 2, 2);
-  m.stats.forEach((s, i) => { x.fillStyle = '#EDEEEF'; const v = fit(x, s[0], 800, 66, cw - 24, 34); x.fillText(v, P + i * cw, sy); x.fillStyle = photo ? '#D6D8DB' : '#8E9198'; x.font = font(600, 30); x.fillText(s[1], P + i * cw, sy + 50); });
+  x.fillStyle = photo ? 'rgba(237,238,239,.35)' : '#3A3835'; x.fillRect(P, 838, SIZE - P * 2, 2);
+  m.stats.forEach((s, i) => { x.fillStyle = '#F2F0EB'; const v = fit(x, s[0], 800, 66, cw - 24, 34); x.fillText(v, P + i * cw, sy); x.fillStyle = photo ? '#D9D6CF' : '#A9A69F'; x.font = font(600, 30); x.fillText(s[1], P + i * cw, sy + 50); });
   return c;
 }
 export function jpeg(c) {

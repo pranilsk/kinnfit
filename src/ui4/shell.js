@@ -59,7 +59,16 @@ export function offlineBannerHTML(pending){
 }
 // Track segment (v5.0, Figma 8.1): Today | Progress. Food and Gym moved to the Create sheet.
 export function trackSegHTML(current){
-  return kfSeg({options:[['today','Today'],['progress','Progress']],selected:current==='progress'?'progress':'today',label:'Track',act:v=>`data-act="youseg" data-seg="${v}"`});
+  return pageTabsHTML({options:[['today','Today'],['progress','Progress']],selected:current==='progress'?'progress':'today',label:'Track',act:v=>`data-act="youseg" data-seg="${v}"`});
+}
+// v5.9.0: a page's own tabs are text with one underline, on a line that runs edge to edge. pageTabsHTML is for the page;
+// subTabsHTML is for a choice inside it (chat filters, what to chart, the range): the same text, no line.
+const tabBtns=(o,c)=>(o.options||[]).map(([v,l,n])=>`<button type="button" role="tab" class="${c}" aria-selected="${v===o.selected}" ${o.act(v)}><span>${esc(l)}${n?` <small>${n>99?'99+':n}</small>`:''}</span></button>`).join('');
+export function pageTabsHTML(o){return `<div class="kx-tabs" role="tablist" aria-label="${esc(o.label||'')}">${tabBtns(o,'kx-tab')}</div>`;}
+export function subTabsHTML(o){return `<div class="kx-sub${o.cls?' '+o.cls:''}" role="tablist" aria-label="${esc(o.label||'')}">${tabBtns(o,'kx-subtab')}</div>`;}
+// A page with a way back: back on the left, the title in the middle, one action on the right.
+export function backHeadHTML(o){
+  return `<header class="kf-tabhead kx-backhead" data-page="${esc(o.page||'chats')}">${kfIconBtn({icon:'back',label:o.backLabel||'Back',act:o.backAct})}<div class="kf-tabhead-text"><h1 class="t-large" tabindex="-1">${esc(o.title)}</h1></div>${o.right||'<span class="kx-nobtn" aria-hidden="true"></span>'}</header>`;
 }
 // The Create sheet (v6 nav, CORE-03, spec LOG-00 merged in): one sheet of 44 px circles in three groups.
 // SHARE (Post, Story), LOG (Water, Food, Workout, Run, Sleep, Activity, Weight, Timer), TOGETHER (Plan, Event, Challenge,
@@ -67,27 +76,30 @@ export function trackSegHTML(current){
 // Logging circles route to the P3 loggers (data-act="k3" data-k3="log"). + never navigates: closing returns where you were.
 // state = {workout, run, online}: a workout or run in progress shows a Resume line at the top; sharing needs internet.
 export function logSheetHTML(state,extra){
+  // v5.9.0: no title or top ×; plain icons four to a row, one button for what is likely next, × at the bottom.
   const st=state||{}, off=st.online===false;
-  const circ=(ic,label,act,o)=>`<button type="button" class="kf-ccirc kf-press"${o&&o.dis?' disabled':''} ${act}><span class="kf-ccirc-i" aria-hidden="true">${icon(ic,22)}</span><span class="kf-ccirc-l">${esc(label)}</span>${o&&o.sub?`<span class="sr">, ${esc(o.sub)}</span>`:''}</button>`;
+  const item=(ic,label,act,o)=>`<button type="button" class="kx-act kf-press" ${act}>${icon(ic,26)}<span class="kx-act-l">${esc(label)}</span>${o&&o.sub?`<span class="sr">, ${esc(o.sub)}</span>`:''}</button>`;
   const log=q=>`data-act="k3" data-k3="log" data-q="${q}"`;
-  const group=(id,name,circles)=>`<h3 class="kf-cgroup" id="kfcg-${id}">${name}</h3><div class="kf-cgrid kf-cgrid--circ${id==='share'?' kf-cgrid--wide':''}" role="group" aria-labelledby="kfcg-${id}">${circles}</div>`;
+  const group=(id,name,items)=>`<h3 class="kx-cgroup" id="kfcg-${id}">${name}</h3><div class="kx-four" role="group" aria-labelledby="kfcg-${id}">${items}</div>`;
   const live=st.workout?['Workout running','gym','Back to your workout']:st.run?['Run running','run','Back to your run']:null;
-  const more=(Array.isArray(extra)?extra:[]).filter(t=>t&&t.label&&t.act).map(t=>circ(t.icon||'plus',t.label,t.act)).join('');
-  return `<div class="kf-create kf-create--v6"><div class="kf-create-head"><h2 id="logtitle" class="t-title2" tabindex="-1">Create</h2><button type="button" class="kf-iconbtn kf-press kf-create-x" data-act="closesheet" aria-label="Close">${icon('close',22)}</button></div>
-    ${live?`<button type="button" class="kf-create-live kf-press" ${log(live[1])} aria-label="${esc(live[2])}"><i aria-hidden="true"></i><span>${esc(live[0])}</span><b>Resume</b></button>`:''}
-    ${group('share','Share',
-      circ('camera','Post','data-act="k2" data-k2="compose"',{dis:off,sub:off?'Needs internet':''})
-      +circ('fire','Story','data-act="k2" data-k2="storycam"',{dis:off,sub:off?'Needs internet':''}))}
+  const more=(Array.isArray(extra)?extra:[]).filter(t=>t&&t.label&&t.act).map(t=>item(t.icon||'plus',t.label,t.act)).join('');
+  const wide=(ic,label,k2)=>`<button type="button" class="kx-wide kf-press"${off?' disabled':''} data-act="k2" data-k2="${k2}">${icon(ic,24)}<span>${label}</span>${off?'<span class="sr">, Needs internet</span>':''}</button>`;
+  const nx=st.next;
+  return `<div class="kf-create kx-create"><h2 id="logtitle" class="sr" tabindex="-1">Create</h2>
+    <div class="kx-two" role="group" aria-label="Share">${wide('camera','Post','compose')}${wide('fire','Story','storycam')}</div>
     ${off?'<p class="kf-create-off">Sharing needs internet. Logs save on this phone.</p>':''}
     ${group('log','Log',
-      circ('water','Water',log('water'))+circ('food','Food',log('food'))
-      +circ('dumbbell','Workout',log('gym'),{sub:st.workout?'Back to your workout':''})
-      +circ('run','Run',log('run'),{sub:st.run?'Back to your run':''})
-      +circ('moon','Sleep',log('sleep'))+circ('pulse','Activity',log('activity'))
-      +circ('weight','Weight',log('weight'))+circ('timer','Timer','data-act="opentimer"'))}
+      item('food','Food',log('food'))+item('water','Water',log('water'))
+      +item('dumbbell','Workout',log('gym'),{sub:st.workout?'Back to your workout':''})
+      +item('run','Run',log('run'),{sub:st.run?'Back to your run':''})
+      +item('weight','Weight',log('weight'))+item('moon','Sleep',log('sleep'))
+      +item('pulse','Activity',log('activity'))+item('timer','Timer','data-act="opentimer"'))}
     ${group('together','Together',
-      circ('calendar','Plan','data-act="kc" data-kc="planpick"',{sub:'Pick who it’s with, then make a plan'})
-      +circ('pin','Event','data-act="kc" data-kc="clhost"',{sub:'In one of your communities'})
-      +circ('trophy','Challenge','data-act="kc" data-kc="chcreate"',{sub:'Start a new challenge'})
-      +circ('users','Community','data-act="kc" data-kc="kcnew"')+more)}</div>`;
+      item('calendar','Plan','data-act="kc" data-kc="planpick"',{sub:'Pick who it’s with, then make a plan'})
+      +item('pin','Event','data-act="kc" data-kc="clhost"',{sub:'In one of your communities'})
+      +item('trophy','Challenge','data-act="kc" data-kc="chcreate"',{sub:'Start a new challenge'})
+      +item('users','Community','data-act="kc" data-kc="kcnew"')+more)}
+    ${live?`<button type="button" class="kx-next-btn is-live kf-press" ${log(live[1])} aria-label="${esc(live[2])}"><i aria-hidden="true"></i><span>${esc(live[0])} · Resume</span></button>`
+      :nx&&nx.label?`<button type="button" class="kx-next-btn kf-press" ${log(nx.q)}>${icon(nx.icon||'plus',20)}<span>${esc(nx.label)}</span></button>`:''}
+    <button type="button" class="kf-iconbtn kf-press kx-cx" data-act="closesheet" aria-label="Close">${icon('close',24)}</button></div>`;
 }
