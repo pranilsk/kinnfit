@@ -2,6 +2,10 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 6.0.1 - Login ring reaches the screen edge (branch fix/login-ring, not live)
+- Fixed: the ring in the corner of log in, reset and sign-up stopped 20 px before the edge of the screen.
+Rules publish: no. Push Worker deploy: no.
+
 ## 6.0.0 - The Lap: a new look for the whole app (20 Dec 2026)
 Owner's request: restyle every screen, then put it live. Ships everything under 5.9.0 below.
 - One idea runs through it: a ring stays open until something is done, then closes. It is the logo, the opening, your goals, food, water, sleep, the timer, challenges and the Join button.

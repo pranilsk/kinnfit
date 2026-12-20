@@ -60,3 +60,6 @@ test('the new module is kept for offline use, and less motion switches its movem
   for (const c of ['.kf-splash-mark', '.lap-duo', '.lap-dot', '.lap-party', '.lap-ring circle', '.lap-party-n']) assert.ok(calm.includes(c), c);
   assert.ok((read('ui6/lap.js').match(/reduced\(\)/g) || []).length >= 3);
 });
+test('the corner ring on login runs to the edge of the screen, not to the text margin', () => {
+  assert.match(css, /\.lap-auth,html:root:root \.st-screen\{position:relative;overflow:visible;clip-path:inset\(0 -20px\)\}/);
+});
