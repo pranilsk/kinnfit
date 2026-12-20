@@ -14,7 +14,11 @@ Say this to Claude, or type the command:
 | One part of the app | `/qa-team track` (or kin, chats, discover, profile, settings, inbox, create, progress) | 30 min |
 | Everything, before a big release | `/qa-team full` | 2 hours |
 
-You get: how many bugs by severity, which to fix first, the fix for each, and what was not covered. Nothing is fixed until you say so.
+You get: how many bugs by severity, which to fix first, the fix for each, and what was not covered. A test on its own fixes nothing until you say so.
+
+**Before every release it runs by itself.** Claude tests the new version, fixes what is proven, tests again (at most two rounds),
+and only then hands you the release. It will not hand over a version with an open high bug, or a medium one you have not accepted.
+Merging and going live stay your decision. This is a step Claude follows, not a lock on GitHub.
 
 ## How it works
 

@@ -9,6 +9,12 @@ Code lives in the private GitHub repo **pranilsk/kinnfit** (default branch `main
 
 Pre-checks: Verify and Secure exit gates met. If not, stop and say which.
 
+**QA gate (required for every release):** run the `qa-team` skill on the exact code being released: `full` for a minor or major
+version, `changes` for a patch. Fix what it proves, then run it again, at most 2 rounds. Do not hand off the release while:
+- a robot run ended with exit 2 (not everything ran), or
+- a high bug is open, or a medium bug is open that the owner has not accepted by name for this release.
+Put the result in the pull request: run folder name, counts, bugs fixed, bugs accepted, and what was not covered.
+
 1. **Branch:** `git switch -c release/vX.Y.Z` from an up-to-date `main` (`git pull`).
 2. **Pick the version** (semver): patch = fixes, minor = features, major = breaking (for example friend codes reset). Confirm with the user.
 3. **Bump everywhere**, then let the gate prove it:

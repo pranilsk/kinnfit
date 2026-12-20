@@ -24,8 +24,11 @@ Scripts do the testing; agents only read the short result. That is what keeps it
    finding has a number, add it to `tests/robots/known.json` so later runs do not spend tokens on it again.
    Remove the line when the bug is fixed.
 5. **Learn**: add the manager's new prevention rule to `docs/QA-PLAYBOOK.md` (one row). Builders read that file before they build.
-6. **Report** in plain words: counts, the one to fix first, what was not covered. Offer to fix; do not fix unasked.
+6. **Fix or report.** Before a release, or when the user asked to test and fix: fix the proven bugs one at a time with the `fix-bug`
+   skill, each with a test that fails before and passes after, then run the robots again. Otherwise only report and offer to fix.
+   Always ask first when a fix changes the design, deletes data or changes who can see something.
+7. **Tell the user** in plain words: counts, what was fixed, the one to look at first, what was not covered.
 
-Limits: one round of agents, one send-back per finding, no second full run in the same session unless the user asks.
+Limits: one round of agents, one send-back per finding, no second full run in the same session unless the user asks or a release fix needs its re-check (at most 2 rounds).
 When the time limit is reached, stop, write "TIMED OUT: <what>" and report what is done.
 Never test on kinnfit.com or the live database. Real phones, phone notifications and live sign-up emails are always "not covered".
