@@ -132,7 +132,7 @@ function chartSVG(metric, s) {
 function progressChart() {
   const metric = ps.metric, n = ps.range, T = X.targetsOrNull();
   if (n === 365 && !ps.yearDone && !ps.yearLoading && online()) setTimeout(() => X.loadYear(), 0);
-  const s = X.series(metric, n), inRange = G.inRangeDays(s.pts, T), ex = {T, inRange, runs: s.runs};
+  const s = X.series(metric, n), inRange = G.inRangeDays(s.pts, T), ex = {T, inRange, runs: s.runs, weekly: s.weekly};
   s.label = G.summarize(metric, s.pts, n, ex);
   const few = G.fewPoints(s.pts), cards = G.statCards(metric, s.pts, ex);
   const nums = `<div class="kx-nums kx-nums--chart">${cards.map(c => `<div><b>${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('')}</div>`;

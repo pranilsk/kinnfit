@@ -5,6 +5,7 @@ import {X as X4, st, REG, U, S, SO, online, ls, lsJson, push, pop, draw, top, cl
 import * as K from './clubs.js';
 import {AREAS} from './areas.js';
 import {confirmDialog} from './core/dialog.js';
+import * as NP from '../ui6/newp.js'; // v6.1.0: which notices ring a phone
 
 export const X5 = { A: null };
 export const A = () => X5.A;
@@ -175,7 +176,11 @@ export function unwatchClub(t) { t.live = false; (t.un || []).forEach(u => { try
 
 // ---------------- notices ----------------
 export const notify = (uid, kind, h, text) => A().sendNotif(uid, K.noteId(kind, h.id, me()), { kind, text, ref: 'hud:' + h.id });
-async function notifyAll(uids, kind, h, text) { await Promise.allSettled(uids.filter(u => u !== me() && !hiddenBy(u)).map(u => notify(u, kind, h, text))); }
+async function notifyAll(uids, kind, h, text) {
+  const to = uids.filter(u => u !== me() && !hiddenBy(u)); await Promise.allSettled(to.map(u => notify(u, kind, h, text)));
+  ringFor(to, kind, h);
+}
+const ringFor = (uids, kind, h) => NP.ring(uids.map(u => [u, K.noteId(kind, h.id, me())])); // v6.1.0 (BUG-058): the phone rings too
 const opsNote = (uid, kind, h, text) => ({ op: 'set', path: `notifs/${uid}/items/${K.noteId(kind, h.id, me())}`, data: { from: me(), fromName: A().myName().slice(0, 40), kind, text, ref: 'hud:' + h.id, at: fb().now() } });
 const denied = e => e && (e.code === 'permission-denied' || /permission/i.test(String(e.message || '')));
 
@@ -224,7 +229,7 @@ export async function leaveClub(h, quiet) {
           const plan = K.planLeave(det, me()), ops = [{ op: 'update', path: detPath(h.id), data: { going: plan.going, names: plan.names, waitlist: plan.waitlist, wnames: plan.wnames } },
             { op: 'update', path: 'huddles/' + h.id, data: { n: plan.going.length, wn: plan.waitlist.length } }];
           if (plan.promoted) ops.push(opsNote(plan.promoted, 'club_promo', h, K.NOTE.promo(h)));
-          await fb().batch(ops); promoted = plan.promoted; break;
+          await fb().batch(ops); promoted = plan.promoted; if (promoted) ringFor([promoted], 'club_promo', h); break;
         } catch (e) { if (tries) throw e; }
       }
     } else await fb().update('huddles/' + h.id, { going: fb().arrDel(me()), ['names.' + me()]: fb().delField() });
@@ -302,6 +307,7 @@ export async function letIn(h, a) {
 export async function declineAsk(h, a) {
   try { await fb().batch([{ op: 'update', path: detPath(h.id), data: { nope: fb().arrAdd(a.id) } }, { op: 'delete', path: `huddles/${h.id}/asks/${a.id}` }, opsNote(a.id, 'club_declined', h, K.NOTE.declined(h))]); }
   catch (e) { return false; }
+  ringFor([a.id], 'club_declined', h);
   cs.asks[h.id] = (cs.asks[h.id] || []).filter(x => x.id !== a.id); await getDet(h.id); return true;
 }
 export async function removePerson(h, uid) {
@@ -309,6 +315,7 @@ export async function removePerson(h, uid) {
   const plan = K.planRemove(det, uid), ops = [{ op: 'update', path: detPath(h.id), data: plan }, { op: 'update', path: 'huddles/' + h.id, data: { n: plan.going.length } }, opsNote(uid, 'club_removed', h, K.NOTE.removed(h))];
   const promoted = K.planFill(Object.assign({}, det, { going: plan.going }), h.cap);
   try { await fb().batch(ops); } catch (e) { return false; }
+  ringFor([uid], 'club_removed', h);
   await getClub(h.id).catch(() => {}); const d2 = await getDet(h.id);
   if (promoted.length && d2) await promoteFromLine(cs.byId[h.id] || h, d2, promoted);
   return true;
@@ -337,6 +344,7 @@ export async function promoteFromLine(h, det, uids) {
   try {
     await fb().batch([{ op: 'update', path: detPath(h.id), data: plan }, { op: 'update', path: 'huddles/' + h.id, data: { n: plan.going.length, wn: plan.waitlist.length } }, ...uids.slice(0, 5).map(u => opsNote(u, 'club_in', h, K.NOTE.letin(h)))]);
   } catch (e) { return 0; }
+  ringFor(uids.slice(0, 5), 'club_in', h);
   await getClub(h.id).catch(() => {}); await getDet(h.id); return uids.length;
 }
 

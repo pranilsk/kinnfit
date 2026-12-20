@@ -4,6 +4,7 @@
 // Shown in the Inbox; the push Worker sends one phone notification a day at most.
 import {X} from './core.js';
 import {esc} from '../ui4/core/format.js';
+import {keepGet, keepPut} from '../ui4/core/keep.js'; // v6.1.0: not read again on every opening
 
 const A = () => X.A, S = () => A().getS(), U = () => A().getU(), SO = () => A().getSocial();
 export const DAYS = 14, MAX = 5, READ = 12, TTL = 1800000;
@@ -17,6 +18,7 @@ export function pick(rows, o) {
 }
 export const joinedText = (at, now) => { const d = Math.floor((now - at) / DAY); return d < 1 ? 'Joined today' : d === 1 ? 'Joined yesterday' : `Joined ${d} days ago`; };
 
+const shareCards = c => Object.keys(c || {}).forEach(id => { if (c[id] && !SO().pubs[id]) SO().pubs[id] = c[id]; }); // their photo shows too
 const st = { uid: '', at: 0, loading: false, rows: [], cards: {} };
 const seenKey = () => 'kinn-newp-seen-' + U().uid;
 export function load() {
@@ -24,11 +26,12 @@ export function load() {
   if (st.loading || !A().online() || Date.now() - st.at < TTL) return; st.loading = true;
   (async () => {
     try {
+      const k = await keepGet(u.uid, 'newp', TTL); if (k && st.uid === u.uid) { Object.assign(st, { rows: k.v.rows, cards: k.v.cards, at: k.at, loading: false }); shareCards(st.cards); if (list().length) A().render(); return; }
       const rows = await A().fb.list('newcomers', { orderBy: ['at', 'desc'], limit: READ });
       const cards = {}; await Promise.all(rows.filter(r => r.id !== u.uid).map(async r => {
         if (r.at && r.at < Date.now() - (DAYS + 1) * DAY) { A().fb.del('newcomers/' + r.id).catch(() => {}); return; } // past its time: anyone's app clears it
         cards[r.id] = await A().fb.get('public/' + r.id).catch(() => null); if (cards[r.id] && !SO().pubs[r.id]) SO().pubs[r.id] = cards[r.id]; })); // their photo shows too
-      if (st.uid !== u.uid) return; st.rows = rows; st.cards = cards;
+      if (st.uid !== u.uid) return; st.rows = rows; st.cards = cards; keepPut(u.uid, 'newp', { rows, cards });
     } catch (e) { /* tried again after the wait */ }
     if (st.uid !== u.uid) return; st.at = Date.now(); st.loading = false; if (list().length) A().render();
   })();
@@ -51,6 +54,11 @@ export async function announce(name) {
   try { await A().fb.set('newcomers/' + U().uid, { name: n, at: A().fb.now() }); A().pushSend({ t: 'join' }); return true; } catch (e) { console.warn('announce', e); return false; }
 }
 
+// v6.1.0 (BUG-048, 058, 063): event and community notices ring too. The Worker reads each notice back as proof; 12 people a call,
+// and the first 48 of a big community (everyone has it in their Inbox).
+export const RING = ['club_cancel', 'club_time', 'club_promo', 'club_in', 'club_removed', 'club_declined', 'club_kcev', 'club_kcask', 'club_kcok', 'club_kcrole', 'club_kcout'];
+export const ringCalls = l => { const out = [], a = (l || []).slice(0, 48); for (let i = 0; i < a.length; i += 12) out.push({ t: 'note', l: a.slice(i, i + 12) }); return out; };
+export const ring = l => ringCalls(l).forEach(b => A().pushSend(b));
 // Which saved notices also ring the phone, and what the Worker needs to check them. Nothing the app sends is shown as text:
 // the Worker reads the post, event, community or challenge itself.
 export function pushFor(to, d) {
@@ -68,7 +76,7 @@ export function pushFor(to, d) {
 // findme/{uid} = {name, at, r}: a first name, when, and a random number so each phone reads a different 30 people.
 // Written only after the person said yes: the sign-up tick, the one-time question, or Settings > Privacy and safety.
 // Private accounts too (they chose it). Adding them still needs their yes. "No" or deleting the account removes it.
-export const FIND_READ = 30, FIND_MAX = 15, FIND_TTL = 3600e3;
+export const FIND_READ = 30, FIND_MAX = 15, FIND_TTL = 3 * 3600e3;
 // The person's answer, kept in their own settings (flags.findMe): 'y', 'n', or '' when not asked yet.
 export const findAnswer = s => { const v = s && s.flags && s.flags.findMe; return v === 'y' || v === 'n' ? v : ''; };
 // v5.2.1 (owner, 18 Dec 2026: "dont ask for permission, just suggest directly"): on for everyone unless they switched it off.
@@ -86,6 +94,7 @@ function loadFind() {
   if (fs.loading || !A().online() || Date.now() - fs.at < FIND_TTL) return; fs.loading = true;
   (async () => {
     try {
+      const k = await keepGet(u.uid, 'find', FIND_TTL); if (k && fs.uid === u.uid) { Object.assign(fs, { rows: k.v.rows, cards: k.v.cards, at: k.at, loading: false }); shareCards(fs.cards); if (fs.rows.length) (A().renderSoon || A().render)(); return; }
       const x = Math.random();
       let rows = await A().fb.list('findme', { where: [['r', '>=', x]], orderBy: ['r', 'asc'], limit: FIND_READ });
       if (rows.length < FIND_READ) rows = rows.concat(await A().fb.list('findme', { where: [['r', '<', x]], orderBy: ['r', 'asc'], limit: FIND_READ - rows.length }));
@@ -93,7 +102,7 @@ function loadFind() {
       await Promise.all(rows.filter(r => r.id !== u.uid).map(async r => {
         cards[r.id] = so.pubs[r.id] || await A().fb.get('public/' + r.id).catch(() => null);
         if (cards[r.id] && !so.pubs[r.id]) so.pubs[r.id] = cards[r.id]; })); // their photo shows too
-      if (fs.uid !== u.uid) return; fs.rows = rows; fs.cards = cards;
+      if (fs.uid !== u.uid) return; fs.rows = rows; fs.cards = cards; keepPut(u.uid, 'find', { rows, cards });
     } catch (e) { /* tried again after the wait */ }
     if (fs.uid !== u.uid) return; fs.at = Date.now(); fs.loading = false; if (fs.rows.length) (A().renderSoon || A().render)();
   })();

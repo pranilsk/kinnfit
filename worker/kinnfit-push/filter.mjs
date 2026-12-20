@@ -3,6 +3,7 @@
 
 export const GROUP_IDS = ['crew', 'people', 'chats', 'plans', 'partner', 'chal', 'rem', 'safety'];
 export const MAX_ALERTS_BYTES = 8192;   // the app sends well under 3 KB (50 mutes at most)
+export const MAX_CHATS = 40;    // v6.1.0: muted chats (ids up to 60 characters)
 export const MAX_MUTES = 150;   // v4.2.10: was 50; the app now also sends everyone you blocked (src/ui4/alerts.js MAX_PUSH_MUTES)
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -46,7 +47,9 @@ export function sanitizeAlerts(input, nowMs) {
   const q = input.quiet;
   const quiet = q && typeof q === 'object' && HHMM.test(q.from) && HHMM.test(q.to) ? { from: q.from, to: q.to } : null;
   const pause = typeof input.pause === 'number' && Number.isFinite(input.pause) && input.pause > nowMs && input.pause < nowMs + 400 * 86400e3 ? Math.round(input.pause) : 0;
-  return { off, mute, quiet, pause };
+  // v6.1.0 (BUG-057): chats the person muted. Only stored when there are any.
+  const chats = [...new Set((Array.isArray(input.chats) ? input.chats : []).filter((c) => typeof c === 'string' && ID.test(c)))].slice(0, MAX_CHATS);
+  return chats.length ? { off, mute, quiet, pause, chats } : { off, mute, quiet, pause };
 }
 // Minutes east of UTC, as the app sends on /status (same clamp as the reminders table).
 export const clampTz = (v) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(-720, Math.min(840, v)) : null; };
@@ -62,7 +65,7 @@ export function inQuietMin(quiet, localMin) {
 export function localMinute(nowMs, tzMin) { return (((Math.floor(nowMs / 60000) + (tzMin || 0)) % 1440) + 1440) % 1440; }
 const DEFAULT_TZ = 330;   // India, same default the reminder code already uses when it does not know the zone
 
-// o = { alerts (stored record or null), legacyOff (old pushOff list), kind, from (sender uid or ''), nowMs, tzMin? }
+// o = { alerts (stored record or null), legacyOff (old pushOff list), kind, from (sender uid or ''), chat? (chat id), nowMs, tzMin? }
 // Returns { push: boolean, why }. No alerts record and an empty legacy list means: send (this is how cached 3.x apps behave).
 export function shouldPush(o) {
   const a = o.alerts && typeof o.alerts === 'object' ? o.alerts : null;
@@ -70,6 +73,7 @@ export function shouldPush(o) {
   if (!a) return { push: true, why: '' };
   if (a.pause && a.pause > o.nowMs) return { push: false, why: 'paused' };
   if (Array.isArray(a.off) && a.off.includes(groupOfKind(o.kind))) return { push: false, why: 'group' };
+  if (o.chat && Array.isArray(a.chats) && a.chats.includes(o.chat)) return { push: false, why: 'chat' };
   const m = o.from && a.mute && typeof a.mute === 'object' ? a.mute[o.from] : undefined;
   if (m === 0 || (typeof m === 'number' && m > o.nowMs)) return { push: false, why: 'person' };
   const tz = Number.isFinite(o.tzMin) ? o.tzMin : Number.isFinite(a.tz) ? a.tz : DEFAULT_TZ;

@@ -1,3 +1,8 @@
+UPDATING TO v6.1.0 (not live yet) - 24 bug fixes: notifications, fewer reads, small slips
+Rules publish: YES (community notices; a sender reads their own notice back for 3 minutes). The deploy workflow publishes them.
+Push Worker deploy: YES, separately (worker/kinnfit-push/DEPLOY.md). Deploy the site first, then the Worker. Until the Worker is
+deployed the new notices show in the Inbox but do not ring phones, and muted chats still ring.
+
 UPDATING TO v6.0.1 (not live yet) - Login ring reaches the screen edge
 Rules publish: no. Push Worker deploy: no. Deploy the site only.
 

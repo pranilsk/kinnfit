@@ -1,5 +1,7 @@
 rules_version = '2';
 // KinnFit security rules (v4.6.0). Paste into Firebase console > Firestore Database > Rules, then Publish.
+// v6.1.0: community notices (asked to join, approved, new role, removed) tied to the real request, member or removal; a sender may
+// read their own notice back for 3 minutes (the push Worker's proof).
 // v5.7.0: kcodes/{code}: short join codes for a community, made by its owner.
 // v5.7.0: comments may carry 're' (the comment a reply belongs to).
 // v5.7.0: reserved words in names match whole words only (Badminton and Supporters are fine; admin, Admins are not).
@@ -287,6 +289,8 @@ service cloud.firestore {
           : (ch.by == me() && ch.get('ended', false) == true && uid in ch.members);
       }
       allow read: if signedIn() && me() == uid;
+      // v6.1.0: the sender may read their own notice back for 3 minutes. The push Worker uses this as proof before it rings a phone.
+      allow get: if verified() && resource.data.from == me() && resource.data.at > request.time - duration.value(3, 'm');
       // The owner's notice to a reporter (P7): only the owner, only report_update, tied to a report id. The owner may re-send (update) their own notice.
       function ownerNoteOk() {
         return isAdmin() && me() != uid && nid.matches('.*_' + me())
@@ -305,7 +309,25 @@ service cloud.firestore {
           && !blockedEither(uid) && kcNoteRel(get(/databases/$(database)/documents/huddles/$(newData().ref.split(':')[1])).data);
       }
       function kcNoteRel(m) { return m.by == me() && m.status == 'on' && 'kc' in m && m.at > request.time - duration.value(30, 'm') && kCur(m.kc, uid); }
-      allow create: if ((noteOk() || clubNoteOk() || chalNoteOk() || kcNoteOk()) && notSusp()) || ownerNoteOk();
+      // v6.1.0 (BUG-048, BUG-063): a community's owner hears about a request to join; the person hears they are approved, got another role, or were removed.
+      function kcPeopleRel(cid, k) {
+        return k == 'club_kcask' ? (kOf(cid).by == uid && kOf(cid).mode == 'ask' && exists(/databases/$(database)/documents/clubs/$(cid)/asks/$(me())))
+          : (kOf(cid).by == me()
+              && (k == 'club_kcok' ? get(/databases/$(database)/documents/clubs/$(cid)/asks/$(uid)).data.get('ok', false) == true
+                : k == 'club_kcrole' ? kCur(cid, uid)
+                : exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(uid))));
+      }
+      function kcPeopleOk() {
+        return verified() && me() != uid
+          && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'ref', 'at'])
+          && newData().from == me() && okName(newData().fromName) && newData().kind in ['club_kcask', 'club_kcok', 'club_kcrole', 'club_kcout']
+          && str(newData().text, 140) && newData().ref is string && newData().ref.matches('^kclub:[A-Za-z0-9_-]{1,80}$') && newData().at == request.time
+          && nid == newData().kind + '_' + newData().ref.split(':')[1] + '_' + me()
+          && !blockedEither(uid) && kcPeopleRel(newData().ref.split(':')[1], newData().kind);
+      }
+      allow create: if ((noteOk() || clubNoteOk() || chalNoteOk() || kcNoteOk() || kcPeopleOk()) && notSusp()) || ownerNoteOk();
+      // A new role replaces the old notice about it.
+      allow update: if kcPeopleOk() && notSusp() && resource.data.from == me() && newData().kind == 'club_kcrole' && resource.data.kind == 'club_kcrole';
       allow update: if noteOk() && notSusp() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';
       allow update: if ownerNoteOk() && resource.data.from == me();
       // The owner marks a notice read or unread (F11): only the rd flag changes.

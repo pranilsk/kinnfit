@@ -239,13 +239,19 @@ function personCard(uid, pub, o) {
     ${lim ? `<p class="k-help">${esc(first(name))}’s account is private. You’ll see ${esc(first(name))}’s posts once you’re friends.</p>` : ''}
     ${actions}</section>`; // v5.3.0 (audit F11): Report and Block moved to the ⋯ menu in the header
 }
+// v6.1.0 (BUG-049): after Add, the row goes away and the next person slides under the finger, so a double tap asked them too.
+// A tap on the same spot within a second of that redraw is not meant for the new row.
+let lastAdd = null;
+export const strayTap = (last, now, y) => !!last && now - last.at < 1000 && Math.abs(last.y - y) < 30;
+const tapY = b => { try { const r = b.getBoundingClientRect(); return r.top + r.height / 2; } catch (e) { return 0; } };
 REG.clicks.sendreq = async b => {
+  const y = tapY(b); if (strayTap(lastAdd, Date.now(), y) && lastAdd.uid !== b.dataset.uid) return;
   const d = b.dataset; b.disabled = true;
   const res = await sendRequest(d.uid, d.name, d.tok || null);
   if (st.landing) st.landing.done = res;
   toast(SEND_MSG[res] || SEND_MSG.error);
   if (res === 'denied' && st.lk.state === 'found') st.lk = { state: 'notfound', name: st.lk.name };
-  A().render(); draw();
+  A().render(); draw(); lastAdd = { at: Date.now(), y, uid: d.uid };
 };
 REG.clicks.person = async b => {
   const uid = b.dataset.uid; st.sheet = null;

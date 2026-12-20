@@ -11,6 +11,7 @@ import {findPeople} from '../ui6/newp.js'; // v5.2.0: people on the find-me list
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
+import {keepGet,keepPut} from './core/keep.js'; // v6.1.0
 import {pic as photoPic, photoSrc} from './core/photo.js'; // named photoPic here: the post grid already has a local "pic"
 
 let A=null;
@@ -68,17 +69,23 @@ function closePageHTML(){
 // ---------------- feed loading (audience aware) ----------------
 let feedAt=0, idxMissing=false; const closeMemo={};
 const cacheKey=()=>'kinn-feedc-'+U().uid;
+// v6.1.0 (BUG-072): with many friends (over 30), "am I in their close friends" is remembered on this phone for 6 hours, also after
+// closing the app: it was one read per friend on every opening.
+const CLOSE_MANY=30, CLOSE_MS=6*3600e3; let closeMem=null, closeT=null;
+const closeKept=()=>{ const u=U().uid; if(!closeMem||closeMem.u!==u){ let d={}; try{ d=JSON.parse(A.ls.get('kinn-inclose-'+u)||'{}'); }catch(e){ d={}; } closeMem={u,d}; } return closeMem.d; };
+const closeSave=(id,v)=>{ closeKept()[id]={v,at:Date.now()}; const u=U().uid; clearTimeout(closeT); closeT=setTimeout(()=>{ if(U()&&U().uid===u&&closeMem&&closeMem.u===u) A.ls.set('kinn-inclose-'+u,JSON.stringify(closeMem.d)); },800); };
+const closeDrop=id=>{ delete closeMemo[id]; if(closeMem) delete closeMem.d[id]; };
 // v4.5.0 (load test): the memo holds the read while it is in flight, so checks made at the same time share one read.
 async function amInClose(id){
-  const m=closeMemo[id]; if(m&&Date.now()-m.at<30*60000) return m.v;
-  const v=A.fb.get(`public/${id}/close/${U().uid}`).then(d=>!!d,()=>{delete closeMemo[id];return false;}); // a failed read isn't remembered
+  const many=(SO().friends||[]).length>CLOSE_MANY, m=closeMemo[id]||(many?closeKept()[id]:null); if(m&&Date.now()-m.at<(many?CLOSE_MS:30*60000)) return m.v;
+  const v=A.fb.get(`public/${id}/close/${U().uid}`).then(d=>{ if(many) closeSave(id,!!d); return !!d; },()=>{delete closeMemo[id];return false;}); // a failed read isn't remembered
   closeMemo[id]={v,at:Date.now()}; return v;
 }
-async function listEvents(id,aud,cutoff){
+async function listEvents(id,aud,cutoff,max=10){
   const path=`public/${id}/events`;
   if(!aud) return A.fb.list(path,{where:[['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:10});
   if(!idxMissing){
-    try{ return await A.fb.list(path,{where:[['aud','==',aud],['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:10}); }
+    try{ return await A.fb.list(path,{where:[['aud','==',aud],['at','>=',new Date(cutoff)]],orderBy:['at','desc'],limit:max}); }
     catch(e){ if(!(e&&(e.code==='failed-precondition'||/index/i.test(String(e.message))))) throw e; idxMissing=true; }
   }
   // No composite index yet: equality-only query, newest picked on the phone.
@@ -139,13 +146,18 @@ async function loadFeedNow(force){
   // v5.0.1: only after FEED_SHOW_MAX, and with the first photos ready, so a slow friend never leaves the skeleton up for long.
   const t0=Date.now(); let warming=false;
   const early=setInterval(()=>{ if(!mine()){clearInterval(early);return;} if(warming||(hasCrew(so.feed)&&so.feedLoaded)||Date.now()-t0<FEED_SHOW_MAX) return; const rows=merged(); if(hasCrew(rows)){ warming=true; warmPhotos(rows).then(()=>{ if(!mine()||so.feedLoaded) return; so.feed=rows; so.feedLoaded=true; K().feedErr=false; draw(); }); } },700);
-  await Promise.all(ids.map(async id=>{
-    const one=async aud=>{ const rows=await within(listEvents(id,aud,0),FEED_WAIT); if(rows.fromCache&&online()) throw Object.assign(new Error('saved copy'),{rows}); return rows; };
+  // v6.1.0 (BUG-072): with many friends, read the newest 3 of each first, then the full 10 only of those whose older posts
+  // could still belong on the screen (it keeps 60) or in stories (24 h). The result is the same; 300 friends took 3,000 reads.
+  const few=ids.length>21?3:10;
+  const readFriend=async(id,max)=>{
+    const one=async aud=>{ const rows=await within(listEvents(id,aud,0,max),FEED_WAIT); if(rows.fromCache&&online()) throw Object.assign(new Error('saved copy'),{rows}); return rows; };
     const reads=id===me?[one(null)]:[one('crew'),within(amInClose(id),FEED_WAIT).then(y=>y?one('close'):[])];
     const r=await Promise.allSettled(reads), g={rows:[],part:false}; let any=false;
     r.forEach(x=>{ const rows=x.status==='fulfilled'?x.value:(x.reason&&x.reason.rows); if(x.status==='rejected'){ g.part=true; bad++; } if(rows){ any=true; rows.forEach(e=>{if((e.at||0)>0)g.rows.push(Object.assign({uid:id},e));}); } });
-    if(any) got[id]=g;
-  }));
+    if(any){ g.low=Math.max(-1,...r.filter(x=>x.status==='fulfilled'&&x.value.length>=max).map(x=>Math.min(...x.value.map(e=>e.at||0)))); got[id]=g; }
+  };
+  await Promise.all(ids.map(id=>readFriend(id,few)));
+  if(few<10&&mine()){ const top=merged(), cut=Math.min(Date.now()-864e5,top.length>=60?(top[59].at||0):0), more=ids.filter(id=>got[id]&&!got[id].part&&got[id].low>cut); await Promise.all(more.map(id=>readFriend(id,10))); }
   clearInterval(early); if(!mine()) return;
   so.feed=merged(); const k=K(), crew=so.friends.length>0;
   k.feedErr=bad>0&&online()&&!so.feed.length; // v4.5.1: its own flag; k.err is the comment box's, and a comment error used to hide the whole feed
@@ -204,6 +216,12 @@ function recapData(own){
   if(ws.length>=2) wc=r1(ws[ws.length-1][1]-ws[0][1]);
   return F.buildRecap({days:logged,mins,sets,kcalAvg:kd?Math.round(kcal/kd):0,includeWeight:own===true||s.recapWeight===true,weightChange:wc,streak:A.activity().streak});
 }
+// v6.1.0 (BUG-052): with no friends yet, your own posts still show on Kin (the first one seemed to vanish).
+function ownFeedHTML(rows){
+  const me=U().uid, l=(rows||[]).filter(e=>e.uid===me).slice(0,3); if(!l.length) return '';
+  const ctx={myUid:me,online:online(),face:(id,n)=>A.av(id,id===me?A.myName():n,40),when:ago,name:()=>''};
+  return `<div class="k-feed">${l.map(e=>F.feedCardHTML(vm(e),ctx)).join('')}</div>`;
+}
 export function homeHTML(){
   const u=U(), s=S(), so=SO(), k=K();
   if(!so.feedLoaded){
@@ -223,7 +241,7 @@ export function homeHTML(){
   // v5.0 Monochrome (Figma 3.2): Discover keeps the stories row above the Crew / Discover switch.
   const bar=F.storiesBarHTML({eyebrow:'',myUid:u.uid,myName:A.myName(),mine:!!g[u.uid],items:items.map(x=>({uid:x.id,name:x.p.name,unseen:hasUnseen(g[x.id])})),face:(id,n)=>A.av(id,n,58)});
   // v6 nav (KIN-02): Discover left Kin; Communities is the feed of your communities (never empty: ones to join when you have none).
-  if(!hasCrew) body=A.nav.soloKinHTML({day:dayModel(),people:REG.pymk?REG.pymk():''}); // v6 nav (KIN-03): your day, fill your crew, people you may know, community posts
+  if(!hasCrew) body=A.nav.soloKinHTML({day:dayModel(),mine:ownFeedHTML(shown),people:REG.pymk?REG.pymk():''}); // v6 nav (KIN-03): your day, fill your crew, people you may know, community posts
   else if(k.feedErr) body=F.feedErrorHTML();
   else {
     if(k.feedPart) body+=F.feedErrorHTML('Couldn’t load your crew’s posts.');
@@ -320,7 +338,7 @@ function detailHTML(s,sheetOnly){
   const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
   const mine=s.uid===U().uid;
   return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];},owner:mine,
-    cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft,reTo:k.reTo,threads:k.threads||(k.threads=new Set())});
+    cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft,reTo:k.reTo,threads:k.threads||(k.threads=new Set()),more:!!(list&&list.more)});
 }
 export async function postComment(form){
   const u=U(), uid=form.dataset.uid, id=form.dataset.id, k=K();
@@ -580,7 +598,18 @@ async function publishCity(id,evd){
 // ---------------- v4.5.0: Discover ----------------
 // Only an account that is clearly public (private === false) is copied to Discover, and only crew posts that are wins,
 // runs, workouts or photos. The copy goes when the post is deleted, when its audience changes, or when you go private.
-const DST={list:[],loading:false,loaded:false,err:false,at:0,cards:{},cardAt:{},denied:new Set(),orig:{},origAt:{}};
+const DST={list:[],loading:false,loaded:false,err:false,at:0,cards:{},cardAt:{},denied:new Set(),orig:{},origAt:{},kept:''};
+// v6.1.0 (BUG-072): how long a suggested person's card and the Discover list stay good, also after closing the app.
+const CARD_MS=3*3600e3, DISC_MS=20*60000, DISC_OPEN_MS=120000;
+let keepT=null;
+const keepDisc=()=>{ const u=U(); if(!u) return; clearTimeout(keepT); keepT=setTimeout(()=>{ if(!U()||U().uid!==u.uid) return; const cards={}; Object.keys(DST.cardAt).slice(-120).forEach(id=>{ cards[id]=[DST.cardAt[id],DST.cards[id]||null]; });
+  keepPut(u.uid,'cards',{cards,denied:[...DST.denied]}); if(DST.loaded) keepPut(u.uid,'disc',DST.list,DST.at); },1200); };
+async function fromKept(){
+  const u=U(); if(!u||DST.kept===u.uid) return; DST.kept=u.uid;
+  const [d,c]=await Promise.all([keepGet(u.uid,'disc',DISC_MS),keepGet(u.uid,'cards',CARD_MS)]); if(!U()||U().uid!==u.uid) return;
+  if(c&&c.v){ Object.entries(c.v.cards||{}).forEach(([id,x])=>{ if(!DST.cardAt[id]){ DST.cardAt[id]=x[0]; if(x[1]) DST.cards[id]=x[1]; } }); (c.v.denied||[]).forEach(id=>DST.denied.add(id)); }
+  if(d&&!DST.loaded&&Array.isArray(d.v)){ DST.list=d.v; DST.at=d.at; DST.loaded=true; checkAuthors(); }
+}
 // v5.0.4 (owner): cheers and comments on Discover posts live on the author's real post. Load the real posts behind the copies
 // you can see (12 at a time, each at most every 5 minutes), so the cheer bar shows the real count and your own cheer.
 const evIdOf=p=>String(p.id||'').slice(String(p.by||'').length+1);
@@ -609,7 +638,7 @@ export async function unpublishAllDiscover(uid){
   const key='kinn-disc-unpub-'+uid; try{ localStorage.setItem(key,'1'); }catch(e){}
   let done=false;
   try{ for(let i=0;i<25;i++){ const rows=await A.fb.list('discover',{where:[['by','==',uid]],limit:40}); if(!rows.length){ done=true; break; } for(const r of rows) await A.fb.del('discover/'+r.id); } }catch(e){ done=false; }
-  DST.list=DST.list.filter(p=>p.by!==uid);
+  DST.list=DST.list.filter(p=>p.by!==uid); keepDisc();
   if(done){ try{ localStorage.removeItem(key); }catch(e){} }
   return done;
 }
@@ -618,16 +647,18 @@ export function retryUnpublish(){ const u=U(); if(!u||!online()) return; let p=n
 // author an hour; friends' cards are already loaded.
 function checkAuthors(){
   const so=SO(), me=U().uid, seen=new Set();
-  const need=DST.list.map(p=>p.by).filter(b=>b&&b!==me&&!seen.has(b)&&seen.add(b)&&!(so.pubs||{})[b]&&!DST.cards[b]&&!(DST.cardAt[b]>Date.now()-3600e3));
+  const need=DST.list.map(p=>p.by).filter(b=>b&&b!==me&&!seen.has(b)&&seen.add(b)&&!(so.pubs||{})[b]&&!DST.cards[b]&&!(DST.cardAt[b]>Date.now()-CARD_MS));
   if(!need.length) return;
   need.forEach(b=>{DST.cardAt[b]=Date.now();});
-  Promise.all(need.map(b=>A.fb.get('public/'+b).then(p=>{ if(p) DST.cards[b]=p; DST.denied.delete(b); }).catch(e=>{ if(e&&e.code==='permission-denied') DST.denied.add(b); }))).then(()=>(A.renderSoon||A.render)());
+  Promise.all(need.map(b=>A.fb.get('public/'+b).then(p=>{ if(p) DST.cards[b]=p; DST.denied.delete(b); }).catch(e=>{ if(e&&e.code==='permission-denied') DST.denied.add(b); }))).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); });
 }
-async function loadDiscover(force){
+async function loadDiscover(force,age){
   if(!online()||DST.loading) return;
-  if(!force&&DST.loaded&&Date.now()-DST.at<60000) return;
+  if(!force&&DST.loaded&&Date.now()-DST.at<(age||DISC_MS)) return;
   DST.loading=true; DST.err=false;
-  try{ DST.list=await A.fb.list('discover',{orderBy:['at','desc'],limit:DS.LIMIT}); DST.loaded=true; DST.at=Date.now(); checkAuthors(); }
+  await fromKept(); DST.ready=true;
+  if(!force){ if(DST.loaded&&Date.now()-DST.at<(age||DISC_MS)){ DST.loading=false; (A.renderSoon||A.render)(); return; } }
+  try{ DST.list=await A.fb.list('discover',{orderBy:['at','desc'],limit:DS.LIMIT}); DST.loaded=true; DST.at=Date.now(); checkAuthors(); keepDisc(); }
   catch(e){ DST.err=true; }
   DST.loading=false; (A.renderSoon||A.render)();
 }
@@ -640,8 +671,8 @@ function suggestions(){
   const pending=(so.reqOut||[]).map(r=>r.to).concat((so.reqIn||[]).map(r=>r.from));
   const list=DS.suggest(U().uid,so.friends||[],so.pubs||{},{blocked:S().blocked||[],pending,dismissed:dismissed()});
   // Cards for people we have not loaded yet (at most 15 reads, once an hour each). Blocked-by-them cards can't be read: skip.
-  const need=list.filter(s=>!so.pubs[s.uid]&&!DST.cards[s.uid]&&!(DST.cardAt[s.uid]>Date.now()-3600e3));
-  if(need.length&&online()){ need.forEach(s=>{DST.cardAt[s.uid]=Date.now();}); Promise.all(need.map(s=>A.fb.get('public/'+s.uid).then(p=>{if(p)DST.cards[s.uid]=p;}).catch(()=>{}))).then(()=>(A.renderSoon||A.render)()); }
+  const need=list.filter(s=>!so.pubs[s.uid]&&!DST.cards[s.uid]&&!(DST.cardAt[s.uid]>Date.now()-CARD_MS));
+  if(need.length&&online()&&DST.ready){ need.forEach(s=>{DST.cardAt[s.uid]=Date.now();}); Promise.all(need.map(s=>A.fb.get('public/'+s.uid).then(p=>{if(p)DST.cards[s.uid]=p;}).catch(()=>{}))).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); }); }
   return list.filter(s=>so.pubs[s.uid]||DST.cards[s.uid]);
 }
 // v5.0.2 (owner): random public profiles for people with few friends. A new order each time the app opens.
@@ -652,14 +683,16 @@ const SHARED={key:'',at:0,clubs:[]};
 function loadShared(){
   const ids=(S().kclubs||[]).slice(-3), key=U().uid+':'+ids.join(); if(!online()||(SHARED.key===key&&Date.now()-SHARED.at<3600e3)) return;
   if(SHARED.key!==key) SHARED.clubs=[]; SHARED.key=key; SHARED.at=Date.now(); if(!ids.length) return;
-  Promise.all(ids.map(async id=>{ try{ const [c,members]=await Promise.all([A.fb.get('clubs/'+id),A.fb.list('clubs/'+id+'/members',{limit:30})]); return c?{name:c.name,members}:null; }catch(e){ return null; } }))
+  const uid=U().uid;
+  keepGet(uid,'shared',CARD_MS).then(k=>k&&k.v&&k.v.key===key?k.v.clubs:Promise.all(ids.map(async id=>{ try{ const [c,members]=await Promise.all([A.fb.get('clubs/'+id),A.fb.list('clubs/'+id+'/members',{limit:30})]); return c?{name:c.name,members}:null; }catch(e){ return null; } }))
+    .then(l=>{ if(l.length&&l.every(Boolean)) keepPut(uid,'shared',{key,clubs:l}); return l; }))
     .then(l=>{ if(SHARED.key!==key) return; SHARED.clubs=l.filter(Boolean); (A.renderSoon||A.render)(); });
 }
 function sharedList(o){
   loadShared(); const so=SO(), card=u=>(so.pubs||{})[u]||DST.cards[u];
   const list=DS.sharedPeople(SHARED.key.startsWith(U().uid+':')?SHARED.clubs:[],(so.chats||[]).filter(c=>c.type==='group'),o);
-  const need=list.filter(p=>!card(p.uid)&&!(DST.cardAt[p.uid]>Date.now()-3600e3));
-  if(need.length&&online()){ need.forEach(p=>{DST.cardAt[p.uid]=Date.now();}); Promise.all(need.map(p=>A.fb.get('public/'+p.uid).then(c=>{if(c)DST.cards[p.uid]=c;}).catch(()=>{}))).then(()=>(A.renderSoon||A.render)()); }
+  const need=list.filter(p=>!card(p.uid)&&!(DST.cardAt[p.uid]>Date.now()-CARD_MS));
+  if(need.length&&online()&&DST.ready){ need.forEach(p=>{DST.cardAt[p.uid]=Date.now();}); Promise.all(need.map(p=>A.fb.get('public/'+p.uid).then(c=>{if(c)DST.cards[p.uid]=c;}).catch(()=>{}))).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); }); }
   return list.filter(p=>card(p.uid)&&card(p.uid).away!==true);
 }
 export function peopleList(max){
@@ -684,7 +717,7 @@ const pymkGone=()=>{ const so=SO(); return new Set([].concat(so.friends||[],(so.
 function pymkRow(list,o){ const st=pymkDay(), was=JSON.stringify(st.ids), h=DS.suggestRowHTML(list,Object.assign({},o,{seed:daySeed(),session:st,gone:pymkGone()})); if(JSON.stringify(st.ids)!==was) A.ls.set(pymkKey(),JSON.stringify(st)); return h; }
 REG.pymk=()=>{ const so=SO(); return pymkRow(suggestions(),{cards:Object.assign({},DST.cards,so.pubs||{}),pubs:so.pubs||{},face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),online:online(),people:peopleList(8)}); };
 function discoverHTML(){
-  loadDiscover(false);
+  loadDiscover(false,DISC_OPEN_MS);
   const me=U().uid, so=SO();
   const fl=flagged(); const list=DS.visible(DST.list.filter(p=>!fl.has('discover/'+p.id)),{me,blocked:S().blocked||[],hidden:discHidden(),denied:DST.denied,now:Date.now()});
   const cards=Object.assign({},DST.cards,so.pubs||{});
@@ -795,7 +828,7 @@ export async function click(name,b,e){
     case 'suggx': { A.ls.set(suggKey(),JSON.stringify(dismissed().concat([d.uid]).slice(-200))); A.render(); return; }
     case 'dhide': { const id=sh&&sh.id; if(id) A.ls.set(discHidKey(),JSON.stringify(discHidden().concat([id]).slice(-200))); view().sheet=null; A.renderLayer(); A.render(); A.toast('Hidden.'); return; }
     case 'dreport': { const p=sh&&DST.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(p) A.openDiscReport('discover/'+p.id,p.by,p.name+': '+(p.text||'(photo)')); return; }
-    case 'dremove': { const p=sh&&DST.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(!p) return; try{ await A.fb.del('discover/'+p.id); DST.list=DST.list.filter(x=>x.id!==p.id); A.render(); A.toast('Removed from Discover.'); }catch(e){ A.toast('Couldn’t remove it. Try again.'); } return; }
+    case 'dremove': { const p=sh&&DST.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(!p) return; try{ await A.fb.del('discover/'+p.id); DST.list=DST.list.filter(x=>x.id!==p.id); keepDisc(); A.render(); A.toast('Removed from Discover.'); }catch(e){ A.toast('Couldn’t remove it. Try again.'); } return; }
     case 'citymenu': view().sheet={type:'k2city',id:d.id}; A.renderLayer(); return;
     case 'cityhide': { const id=sh&&sh.id; if(id){ A.ls.set('kinn-cityhide-'+U().uid,JSON.stringify(hiddenCity().concat([id]).slice(-200))); } view().sheet=null; A.renderLayer(); A.render(); A.toast('Hidden.'); return; }
     case 'cityreport': { const p=sh&&CS.list.find(x=>x.id===sh.id); view().sheet=null; A.renderLayer(); if(p) A.openCityReport(`city/${CT.cityKey(CS.loaded)}/posts/${p.id}`,p.by,p.name+': '+p.text); return; }
@@ -826,6 +859,7 @@ export async function click(name,b,e){
     case 'cmtdel': if(onPost(sh)) deleteComment(sh.uid,sh.id,d.cid); return;
     case 'cmtreport': if(onPost(sh)) A.openCommentReport(sh.uid,sh.id,d.cid); return;
     case 'cmtblock': A.openBlock(d.uid); return;
+    case 'cmtmore': if(onPost(sh)){b.disabled=true;A.loadComments(sh.uid,sh.id,true);} return; // v6.1.0 (BUG-064)
     case 'cmtretry': if(onPost(sh)){delete A.cmtCache()[sh.uid+'/'+sh.id];A.renderLayer();A.loadComments(sh.uid,sh.id);} return;
     // Close friends
     // v5.0.5: Back returns to where it was opened from (Settings, the post being written, the audience sheet), not to the page behind.

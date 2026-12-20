@@ -1210,7 +1210,8 @@ html:root:root{--kf-pop-glass:rgba(22,22,21,.84);--kf-pop-rim:inset 0 1px 0 rgba
 .v6-daytxt h2{margin:0;font-size:17px}
 .v6-daytxt small{color:var(--kf-text-2);font-size:13px}
 .v6-dayq{grid-template-columns:repeat(4,minmax(0,1fr))}
-.v6-fill{display:flex;flex-direction:column;align-items:flex-start;padding:16px!important}
+.v6-fill{display:flex;flex-direction:column;align-items:center;text-align:center;padding:16px!important}
+.v6-fill .v6-pills{justify-content:center}
 .v6-fill h2{margin:8px 0 2px;font-size:17px}
 .v6-fill p{margin:0;color:var(--kf-text-2);font-size:14px}
 
@@ -1225,7 +1226,7 @@ html:root:root{--kf-pop-glass:rgba(22,22,21,.84);--kf-pop-rim:inset 0 1px 0 rgba
 .v6-ring.is-moved{box-shadow:inset 0 0 0 2px var(--kf-text)}
 .v6-rowbtn{flex:none;width:44px;height:44px;border-radius:50%;background:var(--kf-surface-2,rgba(255,255,255,.06))!important}
 .v6-findall{border-bottom:0!important}
-.v6-addmore{margin:0 16px 4px}
+.v6-addmore{margin:0 0 24px}
 
 /* Scan a code (CREW-03) */
 .v6-scan{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff}
@@ -1616,12 +1617,12 @@ body:has(.kf-prof--row){margin:0}
 .kf-prof--row .kf-profbio{grid-column:1/-1;margin-top:24px;color:var(--kf-icon)}
 .kf-prof--row .k-bio-text{margin:0}
 .kf-prof--row .k-bio-link{color:var(--kf-text);font-weight:600}
-.kf-proftabs{display:grid;grid-template-columns:1fr 1fr;margin:0 -20px!important;box-shadow:inset 0 -1px var(--kf-line)}
+.kf-proftabs{display:grid;grid-template-columns:1fr 1fr;margin:0 calc(-1*var(--kx-pad,20px))!important;box-shadow:inset 0 -1px var(--kf-line)}
 .kf-proftab{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0;border:0;background:none;color:var(--kf-text-2);font:600 14px/20px var(--kf-font-body)}
 .kf-proftab span{position:relative;display:inline-flex;align-items:center;height:48px}
 .kf-proftab[aria-selected="true"]{color:var(--kf-text)}
 .kf-proftab[aria-selected="true"] span::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--kf-text)}
-.kf-proftabs~.k-pgrid{margin:-12px -20px 0!important}
+.kf-proftabs~.k-pgrid{margin:-12px calc(-1*var(--kx-pad,20px)) 0!important}
 .kf-proftabs~.kf-hosted{margin:4px 0 0}
 @media (max-width:359px){.kf-prof.kf-prof--row{column-gap:20px!important}.kf-prof--row .kf-profname.is-long{font-size:16px;line-height:22px}}
 .kf-hosted{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding:0;list-style:none}
@@ -1855,6 +1856,7 @@ html:root .kx-today .kf-wdot.is-today:not(.is-logged) i{background:none}
 
 /* Track · Progress */
 .kx-streak{padding:10px 0 0}
+.kx-streak .k-banner{margin-top:16px}
 .kx-how summary{display:inline-flex;align-items:center;min-height:44px;color:var(--kf-text-2);font:600 14px/20px var(--kf-font-body);cursor:pointer;list-style:none}
 .kx-how summary::-webkit-details-marker{display:none}
 .kx-how .k-help{margin:0 0 8px}
@@ -1949,7 +1951,7 @@ html:root #app :is(.kcr-row,.k6-need){padding-left:var(--kx-pad)!important;paddi
 html:root #app .kcr-list .k-row,html:root #app .v6-crow~.k-row{box-shadow:none!important}
 html:root #app .kcr-row .kf-iconbtn{margin-right:-10px;background:none!important;box-shadow:none!important}
 /* Inbox: All, Requests and Mentions as text */
-html:root .kf-inboxchips{gap:0!important;margin:0 calc(-1*var(--kx-pad)) 8px!important;padding:0 calc(var(--kx-pad) - 12px)!important}
+html:root .kf-inboxchips{gap:8px!important;margin:0 calc(-1*var(--kx-pad)) 8px!important;padding:0 var(--kx-pad)!important}
 html:root .kf-inboxchips .k-chip{min-height:44px;padding:0 12px;border:0;border-radius:0;background:none!important;box-shadow:none!important;color:var(--kf-text-2)!important;font:600 14px/20px var(--kf-font-body)}
 html:root .kf-inboxchips .k-chip[aria-pressed="true"]{color:var(--kf-text)!important;background:linear-gradient(var(--kf-text),var(--kf-text)) 12px calc(100% - 6px)/calc(100% - 24px) 2px no-repeat!important}
 html:root .kf-inboxhead+*{margin-top:0}

@@ -30,6 +30,7 @@ import * as NP from './ui6/newp.js'; // v5.1.0: new people, and which notices ri
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
+import {keepWipe} from './ui4/core/keep.js'; // v6.1.0
 import {isOpen as pageOpen,onClose as onPageClose} from './ui4/core/pages.js';
 import * as TAP from './ui4/core/tap.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
@@ -37,7 +38,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '6.0.1';
+const VERSION = '6.1.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -1198,7 +1199,7 @@ async function signOut(){
   ls.set('kinn-wipe-pending','1'); wipeLocal();
   try{await fb.logOut();}catch(e){}
   try{await fb.clearCache();}catch(e){}
-  wipeLocal(); // anything personal saved during the awaits above goes too
+  wipeLocal(); await Promise.race([keepWipe(),new Promise(r=>setTimeout(r,1500))]); // anything personal saved during the awaits above goes too
   if(fb.isMock){deleting=false;hideBlocker();return;}
   location.reload();
 }
@@ -1226,6 +1227,7 @@ function dropFsCache(pid,st,idb){
   return true;
 }
 function wipeLocal(st,all){
+  if(!st) keepWipe(); // v6.1.0: lists kept to save reads
   st=st||(typeof localStorage!=='undefined'?localStorage:null); if(!st) return;
   try{const ks=[];for(let i=0;i<st.length;i++){const k=st.key(i);if(k&&k.startsWith('kinn-')&&!keepLs(k,all))ks.push(k);}ks.forEach(k=>st.removeItem(k));}catch(e){}
   try{sessionStorage.removeItem('kinn-add');}catch(e){}
@@ -1491,7 +1493,8 @@ function reactSummary(ev){
 }
 // ---- comments on feed posts (public/<owner>/events/<post>/comments). Only the owner and their friends can read or write. ----
 let cmtCache={};
-async function loadComments(uid,id){try{cmtCache[uid+'/'+id]=await fb.list(`public/${uid}/events/${id}/comments`,{orderBy:['at','asc'],limit:100});}catch(e){cmtCache[uid+'/'+id]=null;}if(view.sheet&&(view.sheet.type==='cmts'||view.sheet.type==='k2post'))renderLayer();}
+const cmtLim={}; // v6.1.0 (BUG-064): 100 at a time, with Show more comments
+async function loadComments(uid,id,more){const ck=uid+'/'+id;if(more)cmtLim[ck]=(cmtLim[ck]||100)+100;const lim=cmtLim[ck]||100;try{const rows=await fb.list(`public/${uid}/events/${id}/comments`,{orderBy:['at','asc'],limit:lim});rows.more=rows.length>=lim;cmtCache[ck]=rows;}catch(e){cmtCache[uid+'/'+id]=null;}if(view.sheet&&(view.sheet.type==='cmts'||view.sheet.type==='k2post'))renderLayer();}
 async function postComment(uid,id,text,input){
   text=String(text||'').trim().slice(0,280); if(!text||!U||deleting) return;
   if(hasBadWords(text)){toast(BAD_MSG);return;}
@@ -1524,7 +1527,8 @@ async function deleteComment(uid,id,cid,quiet){
 }
 // Deleting one of your posts also deletes its comments.
 async function delEventWithComments(path){
-  try{const cs=await fb.list(path+'/comments',{limit:100});for(const c of cs)await fb.del(path+'/comments/'+c.id).catch(()=>{});}catch(e){}
+  // v6.1.0 (BUG-064): every comment, not only the first 100. Stops when a round clears nothing (or after 30 rounds).
+  try{for(let n=0;n<30;n++){const cs=await fb.list(path+'/comments',{limit:100});let ok=0;for(const c of cs)await fb.del(path+'/comments/'+c.id).then(()=>{ok++;}).catch(()=>{});if(cs.length<100||!ok)break;}}catch(e){}
   return fb.del(path);
 }
 
@@ -2343,6 +2347,7 @@ let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
+  if(NAV.stopScan()){armBack();return;} // v6.1.0 (BUG-060): Back closes the code scanner and turns the camera off
   // v4.2.4: a post open on top of a full-screen page closes first, the same as Esc.
   if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
   if(P4.isOpen()){P4.back();armBack();return;}
@@ -2474,12 +2479,14 @@ function bindLayerForms(){
   const wtm=$('#wtime'); if(wtm&&!wtm._kb){wtm._kb=1;wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}
   const pf=$('#pform'); if(pf&&!pf._kb){pf._kb=1;pf.addEventListener('submit',e=>{e.preventDefault();
     const dob=$('#pdob').value; const p={name:$('#pn').value.trim().slice(0,40),dob:dob,age:dob&&validDay(dob)?ageOn(dob):NaN,sex:$('#ps').value,height:num($('#ph').value),weight:num($('#pw').value),activity:parseInt($('#pact').value,10),goal:$('#pg').value,targetWeight:num($('#ptw').value)||null,pace:(S.profile&&S.profile.goal===$('#pg').value&&S.profile.pace)||null};
-    const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height, between 120 and 230 cm (4 ft 0 in to 7 ft 6 in). For example 5 ft 9 in or 175 cm.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
+    // v6.1.0 (BUG-050, 051): saving a bio or a name is not a weigh-in, and a goal reached since is not an error.
+    const was=S.profile, wSame=!!was&&p.weight===num($('#pw').defaultValue), gSame=wSame&&was.goal===p.goal&&(was.targetWeight||null)===p.targetWeight&&was.height===p.height;
+    const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height, between 120 and 230 cm (4 ft 0 in to 7 ft 6 in). For example 5 ft 9 in or 175 cm.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(!gSame&&p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(!gSame&&p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(!gSame&&p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(!gSame&&p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
     const lk=$('#plink')?cleanLink($('#plink').value):'';
     if(!err&&lk===null){$('#perr').textContent='Enter a web link that starts with https://, for example https://yoursite.com.';$('#plink').focus();return;}
     if(err){$('#perr').textContent=err;return;}
     if($('#pbio')){S.bio=cleanBio($('#pbio').value);S.link=lk;saveUser({bio:S.bio,link:S.link});}
-    const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob-'+U.uid); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
+    const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} if(!wSame) S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); if(!wSame) dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob-'+U.uid); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
   const bgf=$('#bgform'); if(bgf&&!bgf._kb){bgf._kb=1;bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
   const fbf=$('#fbform'); if(fbf&&!fbf._kb){fbf._kb=1;fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;
     const fk='kinn-fb-'+today(),fn=+(ls.get(fk)||0);if(fn>=5){toast('Thanks! You’ve sent 5 today. Send more tomorrow.');return;}
@@ -2674,8 +2681,9 @@ async function pushSubscribe(){
   // A subscription made with a different key can't be used; replace it.
   if(sub&&sub.options&&sub.options.applicationServerKey){const k=new Uint8Array(sub.options.applicationServerKey),m=pushKey();if(k.length!==m.length||k.some((x,i)=>x!==m[i])){await sub.unsubscribe().catch(()=>{});sub=null;}}
   if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey()});
-  await pushCall('/sub',{sub:sub.toJSON(),off:S.pushOff||[],alerts:P6.pushPayload()}); // v4.0.0-alpha.7: mutes, quiet hours and pause (docs/worker-alerts-patch.md); an older Worker ignores the extra field
+  const res=await pushCall('/sub',{sub:sub.toJSON(),off:S.pushOff||[],alerts:P6.pushPayload()}); // v4.0.0-alpha.7: mutes, quiet hours and pause (docs/worker-alerts-patch.md); an older Worker ignores the extra field
   ls.set('kinn-push',U.uid); ls.set('kinn-push-sync',today());
+  if(res&&res.full) setTimeout(()=>toast('Notifications work on 5 phones or browsers. The one you added first is now off.'),2500); // v6.1.0 (BUG-069)
   pushStatus(true);
 }
 async function enablePush(){

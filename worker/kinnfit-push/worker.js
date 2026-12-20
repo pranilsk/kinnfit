@@ -92,14 +92,23 @@ async function subscribe(env, token, uid, b) {
   const s = b && b.sub;
   if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string') throw httpErr(400, 'bad subscription');
   if (!okPushHost(s.endpoint)) throw httpErr(400, 'unknown push service');
-  const rec = await getRec(env, uid);
-  rec.subs = rec.subs.filter((x) => x.endpoint !== s.endpoint);
-  rec.subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 50) }, at: Date.now() });
+  const rec = await getRec(env, uid), before = JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts]);
+  // v6.1.0 (BUG-061): a phone belongs to the last person who signed in on it. 'e:<hash>' remembers who that is.
+  const ek = 'e:' + await topicOf(s.endpoint), was = await env.SUBS.get(ek);
+  if (was && was !== uid) {
+    const old = await getRec(env, was); old.subs = old.subs.filter((x) => x.endpoint !== s.endpoint);
+    if (old.subs.length) await env.SUBS.put('u:' + was, JSON.stringify(old)); else await env.SUBS.delete('u:' + was);
+  }
+  if (was !== uid) await env.SUBS.put(ek, uid);
+  const had = rec.subs.findIndex((x) => x.endpoint === s.endpoint), full = had < 0 && rec.subs.length >= MAX_DEVICES;
+  if (had >= 0) rec.subs[had] = { ...rec.subs[had], keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 50) } };
+  else rec.subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 50) }, at: Date.now() });
   rec.subs = rec.subs.slice(-MAX_DEVICES);
   if (Array.isArray(b.off)) rec.off = b.off.filter((k) => KINDS.includes(k));
   mergeAlerts(rec, b.alerts, undefined);   // v4 apps send `alerts`; /sub has no time zone, so the one from /status is kept
-  await env.SUBS.put('u:' + uid, JSON.stringify(rec));
-  return { ok: true, devices: rec.subs.length };
+  // v6.1.0: the app checks in once a day. Nothing changed = nothing written (the free plan allows 1,000 writes a day).
+  if (JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts]) !== before) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
+  return { ok: true, devices: rec.subs.length, full };
 }
 // v4: validate the app's `alerts` and keep them in the same KV record as the subscription. Absent field (3.x apps) leaves the stored alerts alone.
 // Returns true when the stored record changed.
@@ -116,6 +125,7 @@ function mergeAlerts(rec, input, tz) {
 }
 async function unsubscribe(env, token, uid, b) {
   const rec = await getRec(env, uid);
+  for (const x of rec.subs) if ((b && b.all) || x.endpoint === (b && b.endpoint)) await env.SUBS.delete('e:' + await topicOf(x.endpoint));
   if (b && b.all) rec.subs = [];
   else rec.subs = rec.subs.filter((x) => x.endpoint !== (b && b.endpoint));
   // {all:true}, or the last phone going: the whole entry goes, alert settings included, and the reminder row with it.
@@ -134,7 +144,7 @@ async function getRec(env, uid) {
   return { subs: [], off: [], alerts: null };
 }
 // v4: one place for "may this person get a phone notification right now". `kind` is the legacy push kind (msg, cmt, req, hud, rem).
-const mayPush = (rec, kind, from, now) => shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind, from, nowMs: now }).push;
+const mayPush = (rec, kind, from, now, chat) => shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind, from, chat, nowMs: now }).push;
 function okPushHost(ep) {
   const h = new URL(ep).hostname;
   return /(^|\.)fcm\.googleapis\.com$|(^|\.)android\.googleapis\.com$|(^|\.)push\.services\.mozilla\.com$|(^|\.)push\.apple\.com$|(^|\.)notify\.windows\.com$/.test(h);
@@ -151,6 +161,7 @@ const cut = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return 
 
 async function send(env, token, me, b) {
   const t = b && b.t;
+  if (t === 'note') return sendNotes(env, token, me, b);
   let to = [], note = null, kind = '', key = '';
   // Save database reads: if we already know who it's for and none of them has notifications on, stop here.
   const known = t === 'msg' && typeof b.chat === 'string' && b.chat.split('_').length === 2 && b.chat.split('_').includes(me) ? [b.chat.split('_').find((u) => u !== me)]
@@ -158,7 +169,7 @@ async function send(env, token, me, b) {
     : ['req', 'acc', 'hok', 'nudge', 'shout', 'inv'].includes(t) ? [b.to] : t === 'rx' ? [b.owner] : null;
   const kindOf = { msg: 'msg', cmt: 'cmt', req: 'req', acc: 'req', hok: 'hud', rx: 'reaction', nudge: 'nudge', shout: 'shoutout', inv: { hud: 'hudinvite', club: 'kcinvite', chal: 'chal_invite' }[b && b.k] }[t];
   if (known) {
-    const live = await Promise.all(known.filter((u) => typeof u === 'string' && ID.test(u) && u !== me).slice(0, 10).map(async (u) => { const r = await getRec(env, u); return r.subs.length && mayPush(r, kindOf, me, Date.now()); }));
+    const live = await Promise.all(known.filter((u) => typeof u === 'string' && ID.test(u) && u !== me).slice(0, 10).map(async (u) => { const r = await getRec(env, u); return r.subs.length && mayPush(r, kindOf, me, Date.now(), t === 'msg' ? b.chat : ''); }));
     if (!live.some(Boolean)) return { ok: true, people: 0, sent: 0, skipped: true };
   }
   if (t === 'msg') {
@@ -167,10 +178,10 @@ async function send(env, token, me, b) {
     if (m.from !== me || !fresh(m.at)) throw httpErr(403, 'not yours or too old');
     const c = await fsGet(token, 'chats/' + b.chat);
     to = (c.members || []).filter((u) => u !== me).slice(0, 30);
-    const who = first((c.names || {})[me]);
+    const who = first((c.names || {})[me]), said = m.text || (m.photo ? 'Sent a photo' : 'New message'); // v6.1.0 (BUG-065)
     note = c.type === 'group'
-      ? { title: cut(c.name || 'Group', 40), body: who + ': ' + cut(m.text, 120), tag: 'chat-' + b.chat, url: '/?go=chat:' + b.chat }
-      : { title: who, body: cut(m.text, 140), tag: 'chat-' + b.chat, url: '/?go=chat:' + b.chat };
+      ? { title: cut(c.name || 'Group', 40), body: who + ': ' + cut(said, 120), tag: 'chat-' + b.chat, url: '/?go=chat:' + b.chat }
+      : { title: who, body: cut(said, 140), tag: 'chat-' + b.chat, url: '/?go=chat:' + b.chat };
     kind = 'msg'; key = 'm/' + b.chat + '/' + b.msg;
   } else if (t === 'cmt') {
     need(b.owner, b.ev, b.c);
@@ -209,7 +220,7 @@ async function send(env, token, me, b) {
     if (!fresh(a.at)) throw httpErr(403, 'too old');
     const h = await fsGet(token, 'huddles/' + b.h);
     to = [h.by];
-    note = { title: 'Request to join ' + cut(h.title, 40), body: first(a.name) + ' wants to join. Tap to say yes or no.', tag: 'hud-' + b.h, url: '/?go=hud:' + b.h };
+    note = { title: 'Request to join ' + cut(h.title, 40), body: first(a.name) + ' wants to join. Tap to say yes or no.', tag: 'hask-' + b.h + '-' + me, url: '/?go=hud:' + b.h };
     kind = 'hud'; key = 'ha/' + b.h + '/' + me;
   } else if (t === 'hmsg') {
     // v4.2.10: a Club chat message (the app sent this type since v4.0 but nothing handled it, so Club chat never pinged phones).
@@ -244,7 +255,7 @@ async function send(env, token, me, b) {
     } else {
       if (h.by === me || !(det.going || []).includes(me)) throw httpErr(403, 'not joined');
       to = [h.by];
-      note = { title: cut(h.title, 40), body: first((det.names || {})[me]) + ' joined your Huddle', tag: 'hud-' + b.h, url: '/?go=hud:' + b.h };
+      note = { title: cut(h.title, 40), body: first((det.names || {})[me]) + ' joined your event', tag: 'hjoin-' + b.h + '-' + me, url: '/?go=hud:' + b.h };
       key = 'hj/' + b.h + '/' + me;
     }
     kind = 'hud';
@@ -288,20 +299,31 @@ async function send(env, token, me, b) {
     to = await fsIds(token, `clubs/${b.c}/members`, 200);
     note = { title: 'New challenge in ' + cut(club.name, 40), body: cut(c.title, 60) + '. Tap to join.', tag: 'cchal-' + b.c, url: '/?go=club:' + b.c };
     kind = 'chal_new'; key = 'cc/' + b.c + '/' + b.ym;
+  } else if (t === 'kpost') {
+    // v6.1.0 (BUG-063): a post by the owner or an admin of a community reaches its members. Ordinary posts and the chat stay in the app.
+    need(b.c, b.p);
+    const p = await fsGet(token, `clubs/${b.c}/posts/${b.p}`);
+    if (p.from !== me || !fresh(p.at)) throw httpErr(403, 'not yours or too old');
+    const club = await fsGet(token, 'clubs/' + b.c), mem = await fsGet(token, `clubs/${b.c}/members/${me}`);
+    if (club.by !== me && mem.role !== 'admin') throw httpErr(403, 'not an admin');
+    to = await fsIds(token, `clubs/${b.c}/members`, 200);
+    note = { title: cut(club.name, 40), body: first(p.name) + ': ' + cut(p.text || 'Shared a photo', 120), tag: 'kpost-' + b.c, url: '/?go=club:' + b.c };
+    kind = 'club_post'; key = 'kp/' + b.p;
   } else throw httpErr(400, 'unknown type');
 
   to = [...new Set(to)].filter((u) => u && u !== me && ID.test(u));
+  const wide = t === 'cchal' || t === 'kpost';
   let sent = 0, gone = 0, phones = 0;
   await Promise.all(to.map(async (u) => {
-    if (t !== 'cchal' && await seen(key + '>' + u)) return;
+    if (!wide && await seen(key + '>' + u)) return;
     const rec = await getRec(env, u);
     if (!rec.subs.length) return;
     // v4: legacy pushOff list, then the alerts record (paused, group switched off, sender muted, recipient's quiet hours). The notice is
     // still in their inbox; only the phone ping is skipped. The reply to the app is the same either way, so a sender cannot tell if they are muted.
-    if (!mayPush(rec, kind, me, Date.now())) return;
+    if (!mayPush(rec, kind, me, Date.now(), t === 'msg' ? b.chat : '')) return;
     // v5.1.0: the free plan allows 50 outgoing calls a request, so a big community's news reaches 40 phones; the rest see it in the app.
-    if (t === 'cchal' && (phones += rec.subs.length) > MAX_PHONES) return;
-    if (t === 'cchal' && await seen(key + '>' + u)) return;
+    if (wide && (phones += rec.subs.length) > MAX_PHONES) return;
+    if (wide && await seen(key + '>' + u)) return;
     const dead = [];
     await Promise.all(rec.subs.map(async (s) => {
       const st = await pushTo(env, s, note, kind === 'msg' ? 'high' : 'normal');
@@ -311,6 +333,40 @@ async function send(env, token, me, b) {
   }));
   console.log('send', JSON.stringify({ t, people: to.length, sent, gone }));
   return { ok: true, people: to.length, sent, gone };
+}
+
+// ---------- saved notices that also ring the phone (v6.1.0, BUG-048, BUG-058, BUG-063) ----------
+// The app saves a notice in someone's inbox; the rules decide who may tell whom. Reading that notice back with the sender's own login
+// (allowed for 3 minutes) is the proof. The words come from here and from the event or community itself, never from the app.
+export const MAX_NOTES = 12; // two calls out per person, and the free plan allows 50 a request
+const clockIn = (ms, tz) => new Date(ms + tz * 60000).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
+export function noteText(kind, who, name, when, tz) {
+  const N = cut(name || 'your event', 50);
+  return { club_cancel: { title: N, body: who + ' cancelled this event.' }, club_time: { title: N, body: 'New time: ' + (when ? clockIn(when, tz) : 'tap to see it') + '. Still going?' },
+    club_promo: { title: 'You’re in!', body: 'A spot opened in ' + N + '.' }, club_in: { title: 'You’re in!', body: 'A spot opened in ' + N + '.' }, club_removed: { title: N, body: 'The host removed you from this event.' }, club_declined: { title: N, body: 'The host couldn’t let you in this time.' },
+    club_kcev: { title: N, body: who + ' added a new event. Tap to see it.' }, club_kcask: { title: N, body: who + ' asked to join. Tap to say yes or no.' }, club_kcok: { title: 'You’re approved!', body: 'Tap to join ' + N + '.' },
+    club_kcrole: { title: N, body: 'Your role changed. Tap to see it.' }, club_kcout: { title: N, body: 'You’re no longer a member.' } }[kind] || null;
+}
+async function sendNotes(env, token, me, b) {
+  const l = (Array.isArray(b.l) ? b.l : []).slice(0, MAX_NOTES).filter((x) => Array.isArray(x) && x.length === 2 && ID.test(x[0]) && typeof x[1] === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(x[1]) && x[0] !== me);
+  const things = new Map(); let who = null, sent = 0, phones = 0;
+  const thing = (p) => { if (!things.has(p)) things.set(p, fsGet(token, p)); return things.get(p); };
+  await Promise.all(l.map(async ([to, id]) => {
+    try {
+      const rec = await getRec(env, to); if (!rec.subs.length) return;
+      const n = await fsGet(token, `notifs/${to}/items/${id}`);
+      if (n.from !== me || !fresh(n.at)) return;
+      const m = /^(hud|kclub):([A-Za-z0-9_-]{1,80})$/.exec(String(n.ref || '')); if (!m || !noteText(n.kind, '', '', 0, 0)) return;
+      if (!mayPush(rec, n.kind, me, Date.now())) return;
+      if ((phones += rec.subs.length) > MAX_PHONES - MAX_NOTES || await seen('n/' + to + '/' + id + (n.kind === 'club_kcask' ? '' : '/' + n.at)) /* asking, cancelling and asking again rings once */) return;
+      const d = await thing((m[1] === 'hud' ? 'huddles/' : 'clubs/') + m[2]);
+      who = who || nameOf(token, me); const nm = first(await who);
+      const tx = noteText(n.kind, nm, d.title || d.name, d.when, tzOf(rec.alerts || {}));
+      const note = { ...tx, tag: n.kind === 'club_kcask' ? 'kcask-' + m[2] + '-' + me : (m[1] === 'hud' ? 'hud-' : 'kc-') + m[2], url: '/?go=' + (m[1] === 'hud' ? 'hud:' : 'club:') + m[2] };
+      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st >= 200 && st < 300) sent++; }
+    } catch (e) { if (!(e && e.status)) console.warn('note', e && e.message); }
+  }));
+  return { ok: true, people: l.length, sent };
 }
 
 const nameOf = async (token, u) => (await fsGet(token, 'public/' + u).catch(() => ({}))).name;

@@ -310,7 +310,7 @@ export const kfBanner = (text, o = {}) => `<div class="${cls('kf-banner', 'kf-ti
 
 // 34. Kinni on its tile; tap makes it hop (B5). One per screen.
 export function kfKinni(o = {}) {
-  const k = kinni(o.pose || 'wave', { size: o.size, alt: o.alt });
+  const k = kinni(o.pose || 'wave', { size: o.size, alt: o.alt, icon: o.icon });
   return o.hop === false ? k : k.replace('class="kinni ', 'class="kinni kf-kinni-tap ');
 }
 

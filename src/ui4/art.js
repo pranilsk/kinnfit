@@ -27,9 +27,11 @@ export function kinni(pose = 'wave', opts = {}) {
   if (!KINNI_POSES[pose]) return '';
   const size = Math.min(88, Math.round(+opts.size) || 64);
   const alt = opts.alt || '';
-  return `<span class="kinni kf-glyph" style="--kinni-size:${size}px;width:${size}px;height:${size}px"${alt ? ` role="img" aria-label="${esc(alt)}"` : ' aria-hidden="true"'}>${icon(KINNI_ICON[pose], Math.round(size * 0.44))}</span>`;
+  return `<span class="kinni kf-glyph" style="--kinni-size:${size}px;width:${size}px;height:${size}px"${alt ? ` role="img" aria-label="${esc(alt)}"` : ' aria-hidden="true"'}>${icon(opts.icon || KINNI_ICON[pose], Math.round(size * 0.44))}</span>`;
 }
 
 // v4.2 (owner): empty screens show a picture. Pick a pose from the empty state's line-icon name.
 const KINNI_FOR = { food: 'fuel', drop: 'fuel', run: 'nudge', dumbbell: 'nudge', walk: 'nudge', clock: 'rest', moon: 'rest', check: 'celebrate', trophy: 'celebrate', star: 'curious', search: 'curious', users: 'wave', chat: 'wave' };
 export const kinniFor = ic => KINNI_FOR[ic] || 'wave';
+// v6.1.0 (BUG-070): an empty screen whose icon has no pose shows its own icon (a scale for weight), not people.
+export const ownIcon = ic => (KINNI_FOR[ic] ? '' : ic);

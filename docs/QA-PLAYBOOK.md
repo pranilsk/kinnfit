@@ -20,6 +20,12 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 | 11 | Text people type | Show it through `esc()`; give long words a way to wrap | Typed code or a 300-letter word can break a page | `npm run qa -- hard` |
 | 12 | A new screen | Build four states: loading, empty, error with Retry, offline | A blank page looks broken | Open it with the connection off |
 | 13 | A live list | Give it a limit or a date filter, and stop it when the screen closes | Every open reads the whole list again; the free plan allows 50,000 reads a day | The reads per visit in `npm run qa -- users 20` must not go up |
+| 14 | A new notice kind | Add it to the rules, `RING` in `newp.js`, `noteText` in the Worker and its switch, then test it with two people | Event news reached the Inbox but no phone (BUG-058) | `npm run qa -- two` and the Worker tests |
+| 15 | A switch that silences something | Send it to the push Worker too, not only to the screen | Muted chats still rang (BUG-057) | Worker test with the switch on |
+| 16 | A value we fill in for the person | Save it only if they used it | Guessed bed times were saved as real (BUG-059) | Change one field and read what was saved |
+| 17 | A camera, microphone or location screen | Turn it off on Back, on close and when the app is hidden | The camera stayed on after Back (BUG-060) | Open it, press Back, look at the phone's camera light |
+| 18 | A notification | Give it its own tag when it is about a different person | A second request replaced the first (BUG-062) | Two people ask for the same thing |
+| 19 | A list with a limit | Show "more", and loop when deleting everything | Comments after 100 were never shown or deleted (BUG-064) | Seed 250 |
 
 ## Decided by the owner (not bugs)
 
@@ -27,6 +33,7 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 - One thing lives in one place; elsewhere only a count or a link to it.
 - Minimal look: no boxes around stats, even gaps. The reaction is called "Cheer".
 - Suggestions show everyone, not only new members.
+- Ordinary community posts and the community chat do not ring phones; posts by the owner or an admin do (6.1.0, to be confirmed).
 
 ## Known false alarms
 
