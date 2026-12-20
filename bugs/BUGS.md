@@ -15,6 +15,68 @@ Format:
 - Status: open | in-progress | fixed (<commit/test name>) | wont-fix (<reason>) | blocked (<question>)
 ```
 
+## v6.0 test with 100 users (20 Dec 2026): open
+Found on a local copy (real app, real rules, made-up people). Each one was repeated. Full report: docs/test-reports/2026-12-20-100-users-v6.md
+
+### BUG-048: Nobody is told about join requests or approvals in "ask to join" communities
+- **Severity:** high
+- **Found by:** 100-user test
+- **Repro:** 1. A asks to join an "ask" community. 2. The owner opens KinnFit and the Inbox. 3. The owner opens the community and approves A. 4. A opens Kin, Inbox and Club.
+- **Expected:** the owner sees the request in the Inbox; A hears they are approved and sees "Join now".
+- **Actual:** the owner's Inbox says "No requests waiting" until they open the community itself. A's Inbox stays empty and the card still says "Requested"; "You're approved. Join now" only shows inside the community page.
+- **Where:** `src/ui4/p8.js` `kcapprove` (no notice), card state on Discover; `src/ui4/p6a.js` reads only requests already loaded.
+- **Status:** open
+
+### BUG-049: Double tap on Add sends a friend request to the next person too
+- **Severity:** medium
+- **Repro:** Kin > People you may know (or Add friends). Tap Add twice, 0.12 to 0.4 seconds apart. 6 of 6 tries.
+- **Expected:** one request. **Actual:** two, to two people: the row moves up and the second tap lands on the next Add.
+- **Where:** `src/ui4/p4.js` `sendreq`. Ignore a second tap for about 0.8 seconds, or keep the row in place as "Requested".
+- **Status:** open
+
+### BUG-050: Saving your bio records a weigh-in and adds a streak day
+- **Severity:** medium
+- **Repro:** on a day with nothing logged, Edit profile, change only the bio, Save.
+- **Expected:** only the bio changes. **Actual:** today gets the old weight as a new weigh-in and the streak went from 4 to 5.
+- **Where:** `src/app.js` profile form submit (`dayWrite(today(),{weight…})`). Write it only when the weight changed.
+- **Status:** open
+
+### BUG-051: Name, bio and link cannot be saved once you reach your goal weight
+- **Severity:** medium
+- **Repro:** goal Lose fat, weight at or below target (or Build muscle, at or above). Edit the bio, Save.
+- **Expected:** the bio saves. **Actual:** "To lose fat, your target should be below your current weight." and nothing saves.
+- **Where:** `src/app.js` profile form checks. Check the goal only when goal, weight or target changed.
+- **Status:** open
+
+### BUG-052: A new user's first post does not show on Kin
+- **Severity:** medium
+- **Repro:** account with no friends. Write a post. "Posted to Crew" shows; Kin still shows only "Fill your crew", also after reopening. The post is on the profile. All 10 new users.
+- **Where:** `src/ui6/nav.js` `soloKinHTML` leaves out your own posts.
+- **Status:** open
+
+### BUG-053: Opening a chat without writing puts an empty chat in the other person's list
+- **Severity:** low
+- **Repro:** New message, pick a friend, go back. The friend's Chats shows you with "No messages yet".
+- **Where:** `src/app.js` `openDM` creates the chat on open. Create it with the first message, or hide empty chats you did not start.
+- **Status:** open
+
+### BUG-054: Progress counts weeks as days on 90 days and 1 year
+- **Severity:** low
+- **Repro:** log food on 4 days, Track > Progress > Calories > 90 days. "Days logged" says 1. Same for Protein and "Days in range".
+- **Where:** `src/ui4/progress.js` `statCards` uses the weekly points.
+- **Status:** open
+
+### BUG-055: "Make a plan" is a dead end until you have a chat
+- **Severity:** low
+- **Repro:** friends but no chats. Create > Plan shows "No chats yet" instead of your friends.
+- **Where:** `src/ui4/p4m.js` `planpick`. List friends too and open the chat for them.
+- **Status:** open
+
+### BUG-056: A removed member still sees the community until they open it
+- **Severity:** low
+- **Repro:** the owner removes a member. Their Kin and Club > Yours still list it; opening it shows "Request to join", which then says "You can't ask to join this community." Access itself is closed at once.
+- **Status:** open
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)
