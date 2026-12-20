@@ -1,0 +1,4 @@
+import { launch, open } from './lib.mjs'; import { T, home } from './acts.mjs';
+const b = await launch(), p = await open(b, 'u043');
+await home(p); await T(p, '[data-tab=chats]'); if (await p.evaluate(() => !!document.querySelector('[data-kc=crewin]'))) await T(p, '[data-kc=crewin]'); await T(p, '[data-kc=add]', 1800);
+console.log(JSON.stringify(await p.evaluate(async () => { const out = []; const x = () => H.btns().find(b => /^Add [A-Z]/.test(H.lab(b))); const r = x().getBoundingClientRect(); const at = () => { const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button'); const q = e && e.getBoundingClientRect(); out.push([Math.round(performance.now()), e && e.outerHTML.slice(0, 260), q && [q.x, q.y, q.width, q.height], [r.x, r.y, r.width, r.height]]); e?.click(); }; at(); await H.wait(250); at(); await H.wait(800); return out; }), null, 1)); await b.close();

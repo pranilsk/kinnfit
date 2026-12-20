@@ -530,7 +530,8 @@ REG.sheets.clinvite = s => {
   const h = cs.byId[s.id]; if (!h) return ''; const fr = A().friendRows().filter(x => !blocked().includes(x.id)), sent = s.sent || [];
   return sheet('Invite friends', fr.length ? `<div class="k-list">${fr.map(x => `<div class="k-row k-row--static">${face(x.id, 40, x.p.name)}<span class="k-row-main">${esc(x.p.name)}</span>${small(sent.includes(x.id) ? 'Invited' : 'Invite', 'clinv', { d: { id: h.id, uid: x.id }, dis: sent.includes(x.id) || !online() })}</div>`).join('')}</div><p class="k-help">They get a notification. The exact spot is only shown after they join.</p>` : empty('users', 'No friends yet', 'Add friends from Crew, then invite them.'));
 };
-REG.clicks.clinv = async b => { const s = st.sheet, h = cs.byId[b.dataset.id]; if (!s || !h) return; try { await A().sendNotifStrict(b.dataset.uid, 'hinv_' + h.id + '_' + me(), { kind: 'hudinvite', text: String(h.title || '').slice(0, 80), ref: 'hud:' + h.id }); s.sent = (s.sent || []).concat([b.dataset.uid]); draw(); } catch (e) { toast('Couldn’t send the invite.'); } };
+REG.clicks.clinv = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+  const s = st.sheet, h = cs.byId[b.dataset.id]; if (!s || !h) return; try { await A().sendNotifStrict(b.dataset.uid, 'hinv_' + h.id + '_' + me(), { kind: 'hudinvite', text: String(h.title || '').slice(0, 80), ref: 'hud:' + h.id }); s.sent = (s.sent || []).concat([b.dataset.uid]); draw(); } catch (e) { toast('Couldn’t send the invite.'); } };
 
 // ---------------- Club chat (F9-07): going members only, closes 24 hours after the Club ----------------
 export const MSG_LIMIT = 60;

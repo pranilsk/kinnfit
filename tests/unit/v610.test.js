@@ -38,6 +38,8 @@ test('BUG-049: a second tap on the same spot right after the list moved is not a
   vm.runInNewContext(code, { REG, Date: { now: () => now }, st: { lk: {} }, toast: () => {}, SEND_MSG: {}, A: () => ({ render: () => {} }), draw: () => {}, sendRequest: async u => { sent.push(u); return 'ok'; } });
   const b = (uid, top, left = 0) => ({ dataset: { uid }, getBoundingClientRect: () => ({ top, left, height: 40, width: 80 }) });
   await REG.clicks.sendreq(b('asha', 200)); now += 250; await REG.clicks.sendreq(b('ben', 200)); assert.deepEqual(sent, ['asha']);
+  { const x = b('eve', 700); const go = REG.clicks.sendreq(x); x.dataset.uid = 'fay'; await go; const k = sent.length; await REG.clicks.sendreq(x); assert.equal(sent.length, k, 'the same button, now for the next person'); sent.pop(); }
+  { const real = sent.length, slow = REG.clicks.sendreq(b('asha', 500)); await REG.clicks.sendreq(b('ben', 500)); await slow; assert.equal(sent.length, real + 1, 'also while the first is being saved'); sent.length = real; }
   await REG.clicks.sendreq(b('cy', 300)); assert.deepEqual(sent, ['asha', 'cy'], 'another row is fine');
   await REG.clicks.sendreq(b('dee', 300, 136)); assert.deepEqual(sent, ['asha', 'cy', 'dee'], 'the next card in a sideways row is fine');
   now += 1500; await REG.clicks.sendreq(b('ben', 200)); assert.deepEqual(sent, ['asha', 'cy', 'dee', 'ben']);
@@ -125,4 +127,8 @@ test('v6.1.0 review: a lost connection never deletes requests or hides people; d
   const p8 = read('ui4/p8.js'), p2 = read('ui4/p2.js');
   assert.ok(p8.includes("getK(id).catch(() => undefined); if (c === undefined) { toast(")); assert.equal((p8.match(/dropNote\(kcNid\('club_kcok', c\.id, c\.by\)\)/g) || []).length, 3);
   assert.ok(p2.includes('else delete DST.cardAt[id]') && p2.includes('Date.now()-x[0]<CARD_MS')); assert.ok(read('app.js').includes('{more:old.more}'));
+});
+
+test('v6.1.0: a button that waits (a question, a save) keeps the person it was pressed for, even if a redraw reuses it', () => {
+  for (const [f, n] of [['p4', 'invdel'], ['p4m', 'makeadmin'], ['p4m', 'handgo'], ['p5', 'clinv'], ['p6', 'chmemremove'], ['p7o', 'ores']]) assert.ok(read(`ui4/${f}.js`).includes(`REG.clicks.${n} = async b => { b = { dataset: { ...b.dataset } };`), n);
 });

@@ -307,7 +307,8 @@ REG.sheets.chmem = s => {
 REG.clicks.chmemreport = b => { const c = X.chalById(b.dataset.id); if (!c) return; closeSheet(); const n = (((ps.scores[c.id] || []).find(x => x.uid === b.dataset.uid) || {}).name) || first(nm(b.dataset.uid)); openReport({title: 'Report ' + n, chat: 'challenge', msg: c.id, about: b.dataset.uid, text: 'Member of the challenge "' + c.title + '": ' + n}); };
 REG.clicks.chmemblock = b => { closeSheet(); if (REG.clicks.block) REG.clicks.block({dataset: {uid: b.dataset.uid}}); };
 REG.clicks.chreport = b => { const c = X.chalById(b.dataset.id); if (c) openReport({title: 'Report challenge', chat: 'challenge', msg: c.id, about: c.by, text: 'Challenge: ' + c.title}); };
-REG.clicks.chmemremove = async b => {
+REG.clicks.chmemremove = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+ 
   const c = X.chalById(b.dataset.id); if (!c) return; closeSheet();
   const n = first(nm(b.dataset.uid)), ok = await confirmDialog({title: 'Remove ' + n + '?', body: n + ' is taken off the leaderboard and cannot be invited or rejoin this challenge. They are not told why.', confirmLabel: 'Remove ' + n, cancelLabel: 'Keep them', danger: true}); if (!ok) return;
   if (await X.removeMember(c, b.dataset.uid)) { redraw(); toast(n + ' was removed.'); }

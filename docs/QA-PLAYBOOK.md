@@ -26,6 +26,7 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 | 17 | A camera, microphone or location screen | Turn it off on Back, on close and when the app is hidden | The camera stayed on after Back (BUG-060) | Open it, press Back, look at the phone's camera light |
 | 18 | A notification | Give it its own tag when it is about a different person | A second request replaced the first (BUG-062) | Two people ask for the same thing |
 | 19 | A list with a limit | Show "more", and loop when deleting everything | Comments after 100 were never shown or deleted (BUG-064) | Seed 250 |
+| 20 | A button handler that waits (`await`) | Copy `b.dataset` first; a redraw reuses the same button for the next row | The double-tap guard on Add read the wrong person (BUG-049) | `npm run qa -- taps` |
 
 ## Decided by the owner (not bugs)
 

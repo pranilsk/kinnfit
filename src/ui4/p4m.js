@@ -375,7 +375,8 @@ REG.submits.ginvsend = async () => {
 };
 REG.clicks.gmember = b => openSheet({ t: 'gmember', uid: b.dataset.uid, id: b.dataset.id });
 REG.sheets.gmember = s => { const c = chatDoc(s.id); return sheet(nm(s.uid), `<div class="k-list">${!C.isAdmin(c, s.uid) ? navRow('shield', 'Make admin', '', 'makeadmin', { uid: s.uid, id: s.id }) : ''}${navRow('user', 'View profile', '', 'person', { uid: s.uid })}<button type="button" class="k-row k-row--danger is-link" ${act('gremove', { uid: s.uid, id: s.id })}>${icon('trash', 22)}<span class="k-row-main">Remove from group</span></button></div>`); };
-REG.clicks.makeadmin = async b => { if (!online()) { toast('Needs internet.'); return; } try { await A().fb.update('chats/' + b.dataset.id, { admins: A().fb.arrAdd(b.dataset.uid) }); toast(first(nm(b.dataset.uid)) + ' is now an admin.'); closeSheet(); } catch (e) { toast('Couldn’t change the role.'); } };
+REG.clicks.makeadmin = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+  if (!online()) { toast('Needs internet.'); return; } try { await A().fb.update('chats/' + b.dataset.id, { admins: A().fb.arrAdd(b.dataset.uid) }); toast(first(nm(b.dataset.uid)) + ' is now an admin.'); closeSheet(); } catch (e) { toast('Couldn’t change the role.'); } };
 REG.clicks.gremove = async b => {
   const id = b.dataset.id, u = b.dataset.uid, c = chatDoc(id); if (!online()) { toast('Needs internet.'); return; }
   const ok = await confirmDialog({ title: 'Remove ' + first(nm(u)) + '?', body: first(nm(u)) + ' will be told they were removed from ' + (c ? c.name : 'the group') + '.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true }); if (!ok) return;
@@ -392,7 +393,8 @@ REG.clicks.gleave = async b => {
   const ok = await confirmDialog({ title: 'Leave ' + c.name + '?', body: 'You’ll need a new invite to come back.', confirmLabel: 'Leave group', cancelLabel: 'Stay', danger: true }); if (ok) await doLeave(c);
 };
 REG.sheets.handover = s => sheet('Choose a new admin', `<p class="k-help">You’re the only admin. Pick someone to take over before you leave.</p><div class="k-list">${s.choices.map(u => `<button type="button" class="k-row is-link" ${act('handgo', { uid: u, id: s.id })}>${face(u, 38)}<span class="k-row-main">${esc(nm(u))}</span></button>`).join('')}</div>`);
-REG.clicks.handgo = async b => {
+REG.clicks.handgo = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+ 
   const c = chatDoc(b.dataset.id); if (!c) return;
   try { await A().fb.update('chats/' + c.id, { admins: A().fb.arrAdd(b.dataset.uid) }); c.admins = (c.admins || []).concat([b.dataset.uid]); closeSheet();
     const ok = await confirmDialog({ title: 'Leave ' + c.name + '?', body: first(nm(b.dataset.uid)) + ' is now an admin. You’ll need a new invite to come back.', confirmLabel: 'Leave group', cancelLabel: 'Stay', danger: true }); if (ok) await doLeave(c); }

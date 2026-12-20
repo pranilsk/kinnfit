@@ -246,7 +246,7 @@ export const strayTap = (last, now, p) => !!last && now - last.at < 1000 && Math
 const tapAt = b => { try { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; } catch (e) { return { x: 0, y: 0 }; } };
 REG.clicks.sendreq = async b => {
   const p = tapAt(b); if (strayTap(lastAdd, Date.now(), p) && lastAdd.uid !== b.dataset.uid) return;
-  const d = b.dataset; b.disabled = true;
+  const d = { ...b.dataset }; /* a copy: a redraw reuses this button for the next person */ b.disabled = true; lastAdd = { at: Date.now(), ...p, uid: d.uid }; // now as well: the list can move before the request is saved
   const res = await sendRequest(d.uid, d.name, d.tok || null);
   if (st.landing) st.landing.done = res;
   toast(SEND_MSG[res] || SEND_MSG.error);
@@ -465,7 +465,8 @@ REG.clicks.invoff = async b => {
   const ok = await confirmDialog({ title: 'Turn off this link?', body: 'People who open it will see “This invite isn’t available.” Requests already sent stay.', confirmLabel: 'Turn off link', cancelLabel: 'Keep it on', danger: true }); if (!ok) return;
   try { await A().fb.update('invites/' + i.id, { on: false }); i.on = false; toast('Link turned off.'); draw(); } catch (e) { toast('Couldn’t turn it off. Try again.'); }
 };
-REG.clicks.invdel = async b => { try { await A().fb.del('invites/' + b.dataset.id); st.invs = (st.invs || []).filter(i => i.id !== b.dataset.id); draw(); } catch (e) { toast('Couldn’t remove it.'); } };
+REG.clicks.invdel = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+  try { await A().fb.del('invites/' + b.dataset.id); st.invs = (st.invs || []).filter(i => i.id !== b.dataset.id); draw(); } catch (e) { toast('Couldn’t remove it.'); } };
 
 // ---------------- opening a link: who invited you (F7-03) ----------------
 // Opening a link never adds anyone. It shows who invited you, and Add sends a normal request that they still have to accept.
