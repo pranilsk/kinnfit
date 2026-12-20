@@ -5,7 +5,7 @@ description: Phase 4 of KinnFit development - implement stories in src/ with the
 
 # Phase 4 - Build
 
-1. Read `project.config.json`, the story and its impact block, and `docs/UX.md`.
+1. Read `project.config.json`, the story and its impact block, `docs/UX.md`, and the rules in `docs/QA-PLAYBOOK.md` (bugs we already made once). Pass the rules that apply to each agent.
 2. Split into tasks, data first:
    - **Data/rules task** (if "Rules publish needed: yes") → `firebase-engineer`. Output: ARCHITECTURE.md data-model entry, rules change, `tests/rules/<collection>.md` cases.
    - **Client task** → `pwa-engineer`. Output: app.js/style.css changes, sw.js SHELL update if new files.

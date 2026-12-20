@@ -25,6 +25,8 @@ quality gates pass.
 `product-manager` → `ux-designer` → `architect` → `frontend-developer` / `backend-developer`
 → `qa-engineer` → `code-reviewer` + `security-engineer` → `devops-engineer` → `tech-writer`.
 `bug-fixer` runs inside the fix loop. Use the `orchestrate-feature` skill to run the whole chain.
+The QA team (`qa-manager`, `qa-ux-media`, `qa-api-data`, `qa-load-obs`, `qa-runner`) runs through the `qa-team` skill; see
+`docs/QA-TEAM.md`. Builders read `docs/QA-PLAYBOOK.md` first. Robots: `npm run qa`.
 
 ## Working rules (every role)
 
