@@ -417,6 +417,7 @@ test('v6.1.0 BUG-058/048: a saved notice rings the phone only for its sender, on
   n('a_al'); n('old_al', { at: new Date(Date.now() - 3600e3) }); n('b_al', { from: 'zed' }); n('c_al', { kind: 'nonsense' }); n('d_al', { kind: 'club_kcok', ref: 'kclub:al_1' });
   const ring = async (id, u = 'al') => { await call('/send', { t: 'note', l: [['bob', id]] }, u); return pushes.length; };
   assert.equal(await ring('a_al'), 1); assert.equal(await ring('a_al'), 1, 'once');
+  n('a_al', { at: new Date(Date.now() + 5) }); assert.equal(await ring('a_al'), 1, 'deleted and sent again');
   assert.equal(await ring('old_al'), 1, 'too old'); assert.equal(await ring('b_al'), 1, 'someone else’s'); assert.equal(await ring('c_al'), 1, 'unknown kind');
   assert.equal(await ring('d_al'), 2);
   await call('/sub', { sub: await phone('n1'), off: [], alerts: { ...AL0, off: ['plans'] } }, 'bob'); pushes.length = 0;
@@ -451,4 +452,15 @@ test('v6.1.0 BUG-063: a post by the owner or an admin reaches members; an ordina
     assert.equal((await call('/send', { t: 'kpost', c: 'al_1', p: 'p2' }, 'm1')).status, 403); assert.equal(pushes.length, 0);
     assert.equal((await call('/send', { t: 'kpost', c: 'al_1', p: 'p1' }, 'al')).status, 200); assert.equal(pushes.length, 2);
   } finally { globalThis.fetch = old; }
+});
+test('v6.1.0: a full request stays under the free plan’s 50 outgoing calls', async () => {
+  reset(); let n = 0; const f0 = globalThis.fetch, c0 = globalThis.caches; const un = [];
+  globalThis.fetch = async (...a) => { n++; return String(a[0]).includes('/members?') ? Response.json({ documents: un.map((u) => ({ name: 'x/' + u, fields: {} })) }) : f0(...a); }; globalThis.caches = { default: { match: async () => { n++; }, put: async () => { n++; } } };
+  try {
+    const all = Array.from({ length: 45 }, (_, i) => 'm' + i); un.push(...all); put('public/own', { name: 'Own' }); put('clubs/own_1', { by: 'own', name: 'Joggers' });
+    for (const u of all) { await call('/sub', { sub: await phone('ph' + u), off: [], alerts: AL0 }, u); put(`clubs/own_1/members/${u}`, { role: 'member' }); put(`notifs/${u}/items/q_own`, { from: 'own', kind: 'club_kcev', ref: 'kclub:own_1', at: new Date() }); }
+    put('clubs/own_1/members/own', { role: 'owner' }); put('clubs/own_1/posts/p1', { from: 'own', name: 'Own', text: 'hi', at: new Date() }); pushes.length = 0;
+    n = 0; const r = await call('/send', { t: 'kpost', c: 'own_1', p: 'p1' }, 'own'); assert.equal(r.status, 200, JSON.stringify(r)); assert.equal(pushes.length, 40); assert.ok(n <= 49, 'post: ' + n);
+    pushes.length = 0; n = 0; await call('/send', { t: 'note', l: all.slice(0, 8).map((u) => [u, 'q_own']) }, 'own'); assert.equal(pushes.length, 8); assert.ok(n <= 49, 'notices: ' + n);
+  } finally { globalThis.fetch = f0; if (c0) globalThis.caches = c0; else delete globalThis.caches; }
 });

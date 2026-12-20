@@ -54,10 +54,10 @@ export async function announce(name) {
   try { await A().fb.set('newcomers/' + U().uid, { name: n, at: A().fb.now() }); A().pushSend({ t: 'join' }); return true; } catch (e) { console.warn('announce', e); return false; }
 }
 
-// v6.1.0 (BUG-048, 058, 063): event and community notices ring too. The Worker reads each notice back as proof; 12 people a call,
+// v6.1.0 (BUG-048, 058, 063): event and community notices ring too. The Worker reads each notice back as proof; 8 people a call,
 // and the first 48 of a big community (everyone has it in their Inbox).
 export const RING = ['club_cancel', 'club_time', 'club_promo', 'club_in', 'club_removed', 'club_declined', 'club_kcev', 'club_kcask', 'club_kcok', 'club_kcrole', 'club_kcout'];
-export const ringCalls = l => { const out = [], a = (l || []).slice(0, 48); for (let i = 0; i < a.length; i += 12) out.push({ t: 'note', l: a.slice(i, i + 12) }); return out; };
+export const ringCalls = l => { const out = [], a = (l || []).slice(0, 48); for (let i = 0; i < a.length; i += 8) out.push({ t: 'note', l: a.slice(i, i + 8) }); return out; };
 export const ring = l => ringCalls(l).forEach(b => A().pushSend(b));
 // Which saved notices also ring the phone, and what the Worker needs to check them. Nothing the app sends is shown as text:
 // the Worker reads the post, event, community or challenge itself.

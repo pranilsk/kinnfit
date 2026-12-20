@@ -26,7 +26,7 @@ test('BUG-057: muted chats travel with the push settings, newest 40, and the app
 test('BUG-058, 048, 063: every event and community notice has a ring, words, a switch and an Inbox place', () => {
   for (const k of NP.RING) { assert.ok(noteText(k, 'Asha', 'Run club', 0, 0), k); assert.ok(groupOfKind(k), k); assert.equal(AL.groupOf(k), groupOfKind(k), k); }
   const calls = NP.ringCalls(Array.from({ length: 60 }, (_, i) => ['u' + i, 'n' + i]));
-  assert.deepEqual(calls.map(c => c.l.length), [12, 12, 12, 12]); assert.deepEqual(NP.ringCalls([]), []);
+  assert.deepEqual(calls.map(c => c.l.length), [8, 8, 8, 8, 8, 8]); assert.deepEqual(NP.ringCalls([]), []);
   const x = read('ui4/p5x.js'); for (const s of ["ringFor(to, kind, h)", "ringFor([promoted], 'club_promo', h)", "ringFor([a.id], 'club_declined', h)", "ringFor([uid], 'club_removed', h)", "'club_in', h);"]) assert.ok(x.includes(s), s);
   const p8 = read('ui4/p8.js'); for (const k of ['club_kcask', 'club_kcok', 'club_kcrole', 'club_kcout']) assert.ok(p8.includes(`'${k}', `), k);
   assert.ok(read('ui4/p6a.js').includes("'kcreqopen'"));
@@ -36,10 +36,11 @@ test('BUG-049: a second tap on the same spot right after the list moved is not a
   const src = read('ui4/p4.js'), code = lift(src, 'let lastAdd = null;', 'REG.clicks.person').replace('export const strayTap', 'const strayTap');
   let now = 1000; const sent = [], REG = { clicks: {} };
   vm.runInNewContext(code, { REG, Date: { now: () => now }, st: { lk: {} }, toast: () => {}, SEND_MSG: {}, A: () => ({ render: () => {} }), draw: () => {}, sendRequest: async u => { sent.push(u); return 'ok'; } });
-  const b = (uid, top) => ({ dataset: { uid }, getBoundingClientRect: () => ({ top, height: 40 }) });
+  const b = (uid, top, left = 0) => ({ dataset: { uid }, getBoundingClientRect: () => ({ top, left, height: 40, width: 80 }) });
   await REG.clicks.sendreq(b('asha', 200)); now += 250; await REG.clicks.sendreq(b('ben', 200)); assert.deepEqual(sent, ['asha']);
   await REG.clicks.sendreq(b('cy', 300)); assert.deepEqual(sent, ['asha', 'cy'], 'another row is fine');
-  now += 1500; await REG.clicks.sendreq(b('ben', 200)); assert.deepEqual(sent, ['asha', 'cy', 'ben']);
+  await REG.clicks.sendreq(b('dee', 300, 136)); assert.deepEqual(sent, ['asha', 'cy', 'dee'], 'the next card in a sideways row is fine');
+  now += 1500; await REG.clicks.sendreq(b('ben', 200)); assert.deepEqual(sent, ['asha', 'cy', 'dee', 'ben']);
 });
 
 test('BUG-050, 051: saving a bio records no weigh-in and an already reached goal does not block it', () => {
@@ -109,12 +110,19 @@ test('BUG-072: with many friends the feed reads 3 posts each, then 10 only where
   const src = read('ui4/p2.js'), code = lift(src, 'async function loadFeedNow(force){', '\n// A story lasts 24 hours');
   const now = Date.now(), friends = Array.from({ length: 40 }, (_, i) => 'f' + i), posts = {};
   friends.forEach((f, i) => { posts[f] = Array.from({ length: 10 }, (_, j) => ({ id: f + '-' + j, at: now - (i < 3 ? j * 60e3 : 3 * 864e5 + i * 3600e3 + j * 864e5) })); });
-  const run = async few => {
-    let reads = 0; const so = { friends, feed: [], feedLoaded: true };
+  const run = async (few, off) => {
+    let reads = 0, retries = 0; const no = []; const so = { friends, feed: [], feedLoaded: true };
     const ctx = { U: () => ({ uid: 'me' }), SO: () => so, S: () => ({ blocked: [] }), isMuted: () => false, online: () => true, readCache: () => [], feedAt: 0, feedRetryT: null, feedTries: 0, feedOkAt: 0, clearTimeout, setInterval, clearInterval, Date, Math, Promise, Set, Object,
-      FEED_WAIT: 1000, FEED_SHOW_MAX: 5000, within: p => p, warmPhotos: async () => {}, amInClose: async () => false, K: () => ({}), saveCache: () => {}, dropOldStories: () => {}, shrinkOldPhotos: () => {}, retryFeedSoon: () => {},
-      A: { render: () => {}, ls: { set: () => {} }, loadMyEvents: () => {} }, listEvents: async (id, aud, c, max) => { const r = (posts[id] || []).slice(0, few ? max : 10); reads += r.length; return r; } };
-    vm.runInNewContext(code + '\nthis.go=loadFeedNow;', ctx); await ctx.go(true); return { reads, ids: so.feed.map(e => e.id) };
+      FEED_WAIT: 1000, FEED_SHOW_MAX: 5000, within: p => p, warmPhotos: async () => {}, amInClose: async id => id === off, isDenied: e => e.code === 'permission-denied', closeNo: id => no.push(id), K: () => ({}), saveCache: () => {}, dropOldStories: () => {}, shrinkOldPhotos: () => {}, retryFeedSoon: () => { retries++; },
+      A: { render: () => {}, ls: { set: () => {} }, loadMyEvents: () => {} }, listEvents: async (id, aud, c, max) => { if (aud === 'close') throw Object.assign(new Error('no'), { code: 'permission-denied' }); const r = (posts[id] || []).slice(0, few ? max : 10); reads += r.length; return r; } };
+    vm.runInNewContext(code + '\nthis.go=loadFeedNow;', ctx); await ctx.go(true); return { reads, retries, no, ids: so.feed.map(e => e.id) };
   };
   const a = await run(true), b = await run(false); assert.deepEqual([...a.ids], [...b.ids]); assert.ok(a.reads < b.reads * 0.6, `${a.reads} of ${b.reads}`);
+  const c = await run(true, 'f1'); assert.equal(c.retries, 0, 'taken off someone’s close friends is not a failed feed'); assert.deepEqual([...new Set(c.no)], ['f1']);
+});
+
+test('v6.1.0 review: a lost connection never deletes requests or hides people; deleting a comment keeps Show more', () => {
+  const p8 = read('ui4/p8.js'), p2 = read('ui4/p2.js');
+  assert.ok(p8.includes("getK(id).catch(() => undefined); if (c === undefined) { toast(")); assert.equal((p8.match(/dropNote\(kcNid\('club_kcok', c\.id, c\.by\)\)/g) || []).length, 3);
+  assert.ok(p2.includes('else delete DST.cardAt[id]') && p2.includes('Date.now()-x[0]<CARD_MS')); assert.ok(read('app.js').includes('{more:old.more}'));
 });

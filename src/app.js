@@ -1519,7 +1519,7 @@ async function postComment(uid,id,text,input){
 async function deleteComment(uid,id,cid,quiet){
   try{ await fb.batch([{op:'delete',path:`public/${uid}/events/${id}/comments/${cid}`},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:fb.inc(-1)}}]);
     if(uid!==U.uid) fb.del(`notifs/${uid}/items/cm_${cid}_${U.uid}`).catch(()=>{}); // take back the notification too
-    const key=uid+'/'+id; cmtCache[key]=(cmtCache[key]||[]).filter(c=>c.id!==cid);
+    const key=uid+'/'+id, old=cmtCache[key]||[]; cmtCache[key]=Object.assign(old.filter(c=>c.id!==cid),{more:old.more});
     const ev=(social.feed||[]).find(x=>x.uid===uid&&x.id===id); if(ev) ev.nc=Math.max(0,(ev.nc||1)-1);
     const path=`public/${uid}/events/${id}/comments/${cid}`; if((S.myCmts||[]).includes(path)){S.myCmts=S.myCmts.filter(x=>x!==path);saveUser({myCmts:fb.arrDel(path)});}
     if(!quiet)toast('Comment deleted.'); render(); renderLayer();

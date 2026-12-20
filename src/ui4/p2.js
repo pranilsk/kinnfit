@@ -74,7 +74,7 @@ const cacheKey=()=>'kinn-feedc-'+U().uid;
 const CLOSE_MANY=30, CLOSE_MS=6*3600e3; let closeMem=null, closeT=null;
 const closeKept=()=>{ const u=U().uid; if(!closeMem||closeMem.u!==u){ let d={}; try{ d=JSON.parse(A.ls.get('kinn-inclose-'+u)||'{}'); }catch(e){ d={}; } closeMem={u,d}; } return closeMem.d; };
 const closeSave=(id,v)=>{ closeKept()[id]={v,at:Date.now()}; const u=U().uid; clearTimeout(closeT); closeT=setTimeout(()=>{ if(U()&&U().uid===u&&closeMem&&closeMem.u===u) A.ls.set('kinn-inclose-'+u,JSON.stringify(closeMem.d)); },800); };
-const closeDrop=id=>{ delete closeMemo[id]; if(closeMem) delete closeMem.d[id]; };
+const closeNo=id=>{ closeMemo[id]={v:false,at:Date.now()}; if(closeKept()[id]) closeSave(id,false); }; // they took me off the list: refused, not a failure
 // v4.5.0 (load test): the memo holds the read while it is in flight, so checks made at the same time share one read.
 async function amInClose(id){
   const many=(SO().friends||[]).length>CLOSE_MANY, m=closeMemo[id]||(many?closeKept()[id]:null); if(m&&Date.now()-m.at<(many?CLOSE_MS:30*60000)) return m.v;
@@ -151,7 +151,7 @@ async function loadFeedNow(force){
   const few=ids.length>21?3:10;
   const readFriend=async(id,max)=>{
     const one=async aud=>{ const rows=await within(listEvents(id,aud,0,max),FEED_WAIT); if(rows.fromCache&&online()) throw Object.assign(new Error('saved copy'),{rows}); return rows; };
-    const reads=id===me?[one(null)]:[one('crew'),within(amInClose(id),FEED_WAIT).then(y=>y?one('close'):[])];
+    const reads=id===me?[one(null)]:[one('crew'),within(amInClose(id),FEED_WAIT).then(y=>y?one('close').catch(e=>{ if(!isDenied(e)) throw e; closeNo(id); return []; }):[])];
     const r=await Promise.allSettled(reads), g={rows:[],part:false}; let any=false;
     r.forEach(x=>{ const rows=x.status==='fulfilled'?x.value:(x.reason&&x.reason.rows); if(x.status==='rejected'){ g.part=true; bad++; } if(rows){ any=true; rows.forEach(e=>{if((e.at||0)>0)g.rows.push(Object.assign({uid:id},e));}); } });
     if(any){ g.low=Math.max(-1,...r.filter(x=>x.status==='fulfilled'&&x.value.length>=max).map(x=>Math.min(...x.value.map(e=>e.at||0)))); got[id]=g; }
@@ -602,12 +602,14 @@ const DST={list:[],loading:false,loaded:false,err:false,at:0,cards:{},cardAt:{},
 // v6.1.0 (BUG-072): how long a suggested person's card and the Discover list stay good, also after closing the app.
 const CARD_MS=3*3600e3, DISC_MS=20*60000, DISC_OPEN_MS=120000;
 let keepT=null;
+// One read of someone's card. Refused = they are not shown; a dropped connection is not remembered.
+const readCard=id=>A.fb.get('public/'+id).then(p=>{ if(p) DST.cards[id]=p; DST.denied.delete(id); },e=>{ if(isDenied(e)) DST.denied.add(id); else delete DST.cardAt[id]; });
 const keepDisc=()=>{ const u=U(); if(!u) return; clearTimeout(keepT); keepT=setTimeout(()=>{ if(!U()||U().uid!==u.uid) return; const cards={}; Object.keys(DST.cardAt).slice(-120).forEach(id=>{ cards[id]=[DST.cardAt[id],DST.cards[id]||null]; });
   keepPut(u.uid,'cards',{cards,denied:[...DST.denied]}); if(DST.loaded) keepPut(u.uid,'disc',DST.list,DST.at); },1200); };
 async function fromKept(){
   const u=U(); if(!u||DST.kept===u.uid) return; DST.kept=u.uid;
   const [d,c]=await Promise.all([keepGet(u.uid,'disc',DISC_MS),keepGet(u.uid,'cards',CARD_MS)]); if(!U()||U().uid!==u.uid) return;
-  if(c&&c.v){ Object.entries(c.v.cards||{}).forEach(([id,x])=>{ if(!DST.cardAt[id]){ DST.cardAt[id]=x[0]; if(x[1]) DST.cards[id]=x[1]; } }); (c.v.denied||[]).forEach(id=>DST.denied.add(id)); }
+  if(c&&c.v){ Object.entries(c.v.cards||{}).forEach(([id,x])=>{ if(!DST.cardAt[id]&&Date.now()-x[0]<CARD_MS){ DST.cardAt[id]=x[0]; if(x[1]) DST.cards[id]=x[1]; } }); (c.v.denied||[]).forEach(id=>DST.denied.add(id)); }
   if(d&&!DST.loaded&&Array.isArray(d.v)){ DST.list=d.v; DST.at=d.at; DST.loaded=true; checkAuthors(); }
 }
 // v5.0.4 (owner): cheers and comments on Discover posts live on the author's real post. Load the real posts behind the copies
@@ -650,7 +652,7 @@ function checkAuthors(){
   const need=DST.list.map(p=>p.by).filter(b=>b&&b!==me&&!seen.has(b)&&seen.add(b)&&!(so.pubs||{})[b]&&!DST.cards[b]&&!(DST.cardAt[b]>Date.now()-CARD_MS));
   if(!need.length) return;
   need.forEach(b=>{DST.cardAt[b]=Date.now();});
-  Promise.all(need.map(b=>A.fb.get('public/'+b).then(p=>{ if(p) DST.cards[b]=p; DST.denied.delete(b); }).catch(e=>{ if(e&&e.code==='permission-denied') DST.denied.add(b); }))).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); });
+  Promise.all(need.map(readCard)).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); });
 }
 async function loadDiscover(force,age){
   if(!online()||DST.loading) return;
@@ -672,7 +674,7 @@ function suggestions(){
   const list=DS.suggest(U().uid,so.friends||[],so.pubs||{},{blocked:S().blocked||[],pending,dismissed:dismissed()});
   // Cards for people we have not loaded yet (at most 15 reads, once an hour each). Blocked-by-them cards can't be read: skip.
   const need=list.filter(s=>!so.pubs[s.uid]&&!DST.cards[s.uid]&&!(DST.cardAt[s.uid]>Date.now()-CARD_MS));
-  if(need.length&&online()&&DST.ready){ need.forEach(s=>{DST.cardAt[s.uid]=Date.now();}); Promise.all(need.map(s=>A.fb.get('public/'+s.uid).then(p=>{if(p)DST.cards[s.uid]=p;}).catch(()=>{}))).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); }); }
+  if(need.length&&online()&&DST.ready){ need.forEach(s=>{DST.cardAt[s.uid]=Date.now();}); Promise.all(need.map(s=>readCard(s.uid))).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); }); }
   return list.filter(s=>so.pubs[s.uid]||DST.cards[s.uid]);
 }
 // v5.0.2 (owner): random public profiles for people with few friends. A new order each time the app opens.
@@ -692,7 +694,7 @@ function sharedList(o){
   loadShared(); const so=SO(), card=u=>(so.pubs||{})[u]||DST.cards[u];
   const list=DS.sharedPeople(SHARED.key.startsWith(U().uid+':')?SHARED.clubs:[],(so.chats||[]).filter(c=>c.type==='group'),o);
   const need=list.filter(p=>!card(p.uid)&&!(DST.cardAt[p.uid]>Date.now()-CARD_MS));
-  if(need.length&&online()&&DST.ready){ need.forEach(p=>{DST.cardAt[p.uid]=Date.now();}); Promise.all(need.map(p=>A.fb.get('public/'+p.uid).then(c=>{if(c)DST.cards[p.uid]=c;}).catch(()=>{}))).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); }); }
+  if(need.length&&online()&&DST.ready){ need.forEach(p=>{DST.cardAt[p.uid]=Date.now();}); Promise.all(need.map(p=>readCard(p.uid))).then(()=>{ keepDisc(); (A.renderSoon||A.render)(); }); }
   return list.filter(p=>card(p.uid)&&card(p.uid).away!==true);
 }
 export function peopleList(max){

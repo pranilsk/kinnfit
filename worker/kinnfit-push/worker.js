@@ -46,6 +46,7 @@ export default {
     try { body = JSON.parse(raw); } catch (e) { return out({ error: 'bad json' }, 400); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return out({ error: 'bad json' }, 400);
     try {
+      if (url.pathname === '/sub' && !rateOk(uid)) return out({ error: 'slow down' }, 429);
       if (url.pathname === '/sub') return out(await subscribe(env, token, uid, body));
       if (url.pathname === '/unsub') return out(await unsubscribe(env, token, uid, body));
       if (url.pathname === '/status') { if (!rateOk(uid)) return out({ error: 'slow down' }, 429); return out(await saveStatus(env, uid, body)); }
@@ -103,6 +104,7 @@ async function subscribe(env, token, uid, b) {
   const had = rec.subs.findIndex((x) => x.endpoint === s.endpoint), full = had < 0 && rec.subs.length >= MAX_DEVICES;
   if (had >= 0) rec.subs[had] = { ...rec.subs[had], keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 50) } };
   else rec.subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 50) }, at: Date.now() });
+  for (const x of rec.subs.slice(0, -MAX_DEVICES)) await env.SUBS.delete('e:' + await topicOf(x.endpoint));
   rec.subs = rec.subs.slice(-MAX_DEVICES);
   if (Array.isArray(b.off)) rec.off = b.off.filter((k) => KINDS.includes(k));
   mergeAlerts(rec, b.alerts, undefined);   // v4 apps send `alerts`; /sub has no time zone, so the one from /status is kept
@@ -308,14 +310,15 @@ async function send(env, token, me, b) {
     if (club.by !== me && mem.role !== 'admin') throw httpErr(403, 'not an admin');
     to = await fsIds(token, `clubs/${b.c}/members`, 200);
     note = { title: cut(club.name, 40), body: first(p.name) + ': ' + cut(p.text || 'Shared a photo', 120), tag: 'kpost-' + b.c, url: '/?go=club:' + b.c };
-    kind = 'club_post'; key = 'kp/' + b.p;
+    kind = 'club_post'; key = 'kp/' + b.c + '/' + b.p;
   } else throw httpErr(400, 'unknown type');
 
   to = [...new Set(to)].filter((u) => u && u !== me && ID.test(u));
-  const wide = t === 'cchal' || t === 'kpost';
+  const wide = t === 'cchal' || t === 'kpost', many = to.length > 1;
+  if (many && await seen(key)) return { ok: true, people: to.length, sent: 0, gone: 0 }; // once for everyone: a check per person would pass 50 calls
   let sent = 0, gone = 0, phones = 0;
   await Promise.all(to.map(async (u) => {
-    if (!wide && await seen(key + '>' + u)) return;
+    if (!many && await seen(key + '>' + u)) return;
     const rec = await getRec(env, u);
     if (!rec.subs.length) return;
     // v4: legacy pushOff list, then the alerts record (paused, group switched off, sender muted, recipient's quiet hours). The notice is
@@ -323,13 +326,12 @@ async function send(env, token, me, b) {
     if (!mayPush(rec, kind, me, Date.now(), t === 'msg' ? b.chat : '')) return;
     // v5.1.0: the free plan allows 50 outgoing calls a request, so a big community's news reaches 40 phones; the rest see it in the app.
     if (wide && (phones += rec.subs.length) > MAX_PHONES) return;
-    if (wide && await seen(key + '>' + u)) return;
     const dead = [];
     await Promise.all(rec.subs.map(async (s) => {
       const st = await pushTo(env, s, note, kind === 'msg' ? 'high' : 'normal');
       if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) sent++;
     }));
-    if (dead.length) { gone += dead.length; rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + u, JSON.stringify(rec)); else await env.SUBS.delete('u:' + u); }
+    if (dead.length) { gone += dead.length; for (const x of dead) await env.SUBS.delete('e:' + await topicOf(x)); rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + u, JSON.stringify(rec)); else await env.SUBS.delete('u:' + u); }
   }));
   console.log('send', JSON.stringify({ t, people: to.length, sent, gone }));
   return { ok: true, people: to.length, sent, gone };
@@ -338,7 +340,7 @@ async function send(env, token, me, b) {
 // ---------- saved notices that also ring the phone (v6.1.0, BUG-048, BUG-058, BUG-063) ----------
 // The app saves a notice in someone's inbox; the rules decide who may tell whom. Reading that notice back with the sender's own login
 // (allowed for 3 minutes) is the proof. The words come from here and from the event or community itself, never from the app.
-export const MAX_NOTES = 12; // two calls out per person, and the free plan allows 50 a request
+export const MAX_NOTES = 8, NOTE_PHONES = 15; // a notice read, two cache calls and a push per person: at most 50 calls out a request
 const clockIn = (ms, tz) => new Date(ms + tz * 60000).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
 export function noteText(kind, who, name, when, tz) {
   const N = cut(name || 'your event', 50);
@@ -358,7 +360,7 @@ async function sendNotes(env, token, me, b) {
       if (n.from !== me || !fresh(n.at)) return;
       const m = /^(hud|kclub):([A-Za-z0-9_-]{1,80})$/.exec(String(n.ref || '')); if (!m || !noteText(n.kind, '', '', 0, 0)) return;
       if (!mayPush(rec, n.kind, me, Date.now())) return;
-      if ((phones += rec.subs.length) > MAX_PHONES - MAX_NOTES || await seen('n/' + to + '/' + id + (n.kind === 'club_kcask' ? '' : '/' + n.at)) /* asking, cancelling and asking again rings once */) return;
+      if ((phones += rec.subs.length) > NOTE_PHONES || await seen('n/' + to + '/' + id + (n.kind === 'club_time' || n.kind === 'club_kcrole' ? '/' + Math.floor(Date.now() / 600e3) : ''))) return; // deleting a notice and sending it again rings once an hour; a new time or role, once in 10 minutes
       const d = await thing((m[1] === 'hud' ? 'huddles/' : 'clubs/') + m[2]);
       who = who || nameOf(token, me); const nm = first(await who);
       const tx = noteText(n.kind, nm, d.title || d.name, d.when, tzOf(rec.alerts || {}));

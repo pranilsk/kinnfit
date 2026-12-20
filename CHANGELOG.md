@@ -8,6 +8,7 @@ Includes 6.0.1 and the QA robots. Fixes BUG-048 to BUG-070 and BUG-072; BUG-071 
 - A phone that changes hands no longer gets the last person's notifications. A sixth phone is told that the first is now off.
 - Fewer database reads: Discover, suggested people and community members are kept on the phone for a while, and a large crew's feed reads less.
 - Fixed: a double tap on Add asked the next person too; saving a bio recorded a weigh-in, or was refused at goal weight; a new person's first post did not show on Kin; typed sleep hours also saved times nobody gave; the camera stayed on after Back; comments after the first 100; empty chats in the list; weeks called days on Progress; "Make a plan" with no chats; small layout slips.
+- From the security and code reviews of this version: only a former member can be told they were removed, a notice sent again does not ring again, and being taken off someone's close friends no longer reloads the feed.
 - New robot: `npm run qa -- two` plays two people through ask, approve, join and remove.
 Rules publish: YES. Push Worker deploy: YES (the notification fixes need it; the app works without it).
 

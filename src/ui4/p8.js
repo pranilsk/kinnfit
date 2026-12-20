@@ -45,6 +45,7 @@ function tellOne(uid, kind, c, text) {
 const notes = () => (A().getSocial().notifs || []);
 const dropNote = id => { const s = A().getSocial(); if (!(s.notifs || []).some(n => n.id === id)) return; s.notifs = s.notifs.filter(n => n.id !== id); fb().del(`notifs/${me()}/items/${id}`).catch(() => {}); };
 const approvedNote = id => notes().some(n => n.kind === 'club_kcok' && n.ref === 'kclub:' + id);
+REG.kcName = id => (ks.byId[id] || {}).name || ''; // the Inbox names the community itself, not from the asker's words
 const askState = id => (approvedNote(id) ? 'approved' : 'asked');
 
 // ---------------- reading ----------------
@@ -271,6 +272,7 @@ REG.clicks.kcjoingo = async b => {
   const c = ks.byId[b.dataset.id]; if (!c || (st.sheet && st.sheet.busy)) return; const my = ks.my[c.id] || {}; if (st.sheet) st.sheet.busy = true; draw(); X.markSafety();
   try { await fb().batch(KC.joinOps(c.id, me(), A().myName(), fb(), { kg: c.at, ask: !!my.ask, invite: !!my.invite })); }
   catch (e) { st.sheet = null; await getK(c.id).catch(() => {}); toast(denied(e) ? ((ks.byId[c.id] || c).n >= KC.MAX_MEMBERS ? 'This community is full.' : 'You can’t join this community.') : 'Couldn’t join. Check your connection and try again.'); draw(); return; }
+  dropNote(kcNid('club_kcok', c.id, c.by)); // used: asking again later starts fresh
   st.sheet = null; listAdd('kclubs', c.id); listDel('kasks', c.id); await getK(c.id).catch(() => {}); await loadMy(c.id); await loadInside(c);
   toast('You joined ' + c.name + '.'); A().announce('You joined the community.'); draw(); redraw(); // v5.9.0: the card on Discover behind the sheet changes too
 };
@@ -278,7 +280,7 @@ REG.clicks.kcask = async b => {
   const c = ks.byId[b.dataset.id]; if (!c) return;
   try { await fb().set(`${P(c.id)}/asks/${me()}`, { name: first(A().myName()), at: fb().now() }); }
   catch (e) { toast(denied(e) ? 'You can’t ask to join this community.' : 'Couldn’t send the request. Try again.'); return; }
-  tellOne(c.by, 'club_kcask', c, 'asked to join ' + c.name);
+  dropNote(kcNid('club_kcok', c.id, c.by)); tellOne(c.by, 'club_kcask', c, 'asked to join ' + c.name);
   listAdd('kasks', c.id); await loadMy(c.id); toast('Request sent.'); if (top() && top().p === 'repbase') st.sheet = null; draw(); redraw();
 };
 REG.clicks.kcunask = async b => {
@@ -525,7 +527,7 @@ REG.clicks.kcreqs = async b => { const c = ks.byId[b.dataset.id]; if (!c) return
   if (okd) notes().filter(n => n.kind === 'club_kcask' && n.ref === 'kclub:' + c.id && !ks.asks[c.id].some(a => a.id === n.from && !a.ok)).forEach(n => dropNote(n.id)); // answered or withdrawn
   const t = top(); if (t && t.p === 'kcreqs') { t.load = false; draw(); } };
 // From the Inbox: the community may not be loaded yet.
-REG.clicks.kcreqopen = async b => { const id = b.dataset.id, c = ks.byId[id] || await getK(id).catch(() => null); if (!c) { toast('That community isn’t available any more.'); notes().filter(n => n.kind === 'club_kcask' && n.ref === 'kclub:' + id).forEach(n => dropNote(n.id)); redraw(); return; } REG.clicks.kcreqs({ dataset: { id } }); };
+REG.clicks.kcreqopen = async b => { const id = b.dataset.id, c = ks.byId[id] || await getK(id).catch(() => undefined); if (c === undefined) { toast('Couldn’t load it. Check your connection and try again.'); return; } if (!c) { toast('That community isn’t available any more.'); notes().filter(n => n.kind === 'club_kcask' && n.ref === 'kclub:' + id).forEach(n => dropNote(n.id)); redraw(); return; } REG.clicks.kcreqs({ dataset: { id } }); };
 REG.views.kcreqs = t => {
   const c = ks.byId[t.id]; if (!c) return page('Requests', '');
   const l = (ks.asks[c.id] || []).filter(a => !blocked().includes(a.id));

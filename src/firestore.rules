@@ -290,7 +290,7 @@ service cloud.firestore {
       }
       allow read: if signedIn() && me() == uid;
       // v6.1.0: the sender may read their own notice back for 3 minutes. The push Worker uses this as proof before it rings a phone.
-      allow get: if verified() && resource.data.from == me() && resource.data.at > request.time - duration.value(3, 'm');
+      allow get: if verified() && resource.data.from == me() && !('rd' in resource.data) && resource.data.at > request.time - duration.value(3, 'm');
       // The owner's notice to a reporter (P7): only the owner, only report_update, tied to a report id. The owner may re-send (update) their own notice.
       function ownerNoteOk() {
         return isAdmin() && me() != uid && nid.matches('.*_' + me())
@@ -315,7 +315,7 @@ service cloud.firestore {
           : (kOf(cid).by == me()
               && (k == 'club_kcok' ? get(/databases/$(database)/documents/clubs/$(cid)/asks/$(uid)).data.get('ok', false) == true
                 : k == 'club_kcrole' ? kCur(cid, uid)
-                : exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(uid))));
+                : get(/databases/$(database)/documents/clubs/$(cid)/nope/$(uid)).data.at > request.time - duration.value(10, 'm')));
       }
       function kcPeopleOk() {
         return verified() && me() != uid
@@ -326,8 +326,8 @@ service cloud.firestore {
           && !blockedEither(uid) && kcPeopleRel(newData().ref.split(':')[1], newData().kind);
       }
       allow create: if ((noteOk() || clubNoteOk() || chalNoteOk() || kcNoteOk() || kcPeopleOk()) && notSusp()) || ownerNoteOk();
-      // A new role replaces the old notice about it.
-      allow update: if kcPeopleOk() && notSusp() && resource.data.from == me() && newData().kind == 'club_kcrole' && resource.data.kind == 'club_kcrole';
+      // A new approval, role or removal replaces the old notice about it.
+      allow update: if kcPeopleOk() && notSusp() && resource.data.from == me() && newData().kind in ['club_kcok', 'club_kcrole', 'club_kcout'] && resource.data.kind == newData().kind;
       allow update: if noteOk() && notSusp() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';
       allow update: if ownerNoteOk() && resource.data.from == me();
       // The owner marks a notice read or unread (F11): only the rd flag changes.
@@ -1194,7 +1194,8 @@ service cloud.firestore {
       // People the owner removed: they cannot rejoin. Only the owner sees the list.
       match /nope/{uid} {
         allow get, list: if verified() && kOwner(cid);
-        allow create: if verified() && kOwner(cid) && uid != me() && newData().keys().hasOnly(['at']) && newData().at == request.time;
+        allow create: if verified() && kOwner(cid) && uid != me() && exists(kMem(cid, uid)) // v6.1.0: only someone who was a member
+          && newData().keys().hasOnly(['at']) && newData().at == request.time;
         allow delete: if verified() && kOwner(cid);
       }
       // Club chat: text only, members and the owner.

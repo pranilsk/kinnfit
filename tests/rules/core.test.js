@@ -2547,6 +2547,12 @@ test('v6.1.0 (BUG-048): join requests, approvals, roles and removals can be told
   await assertSucceeds(put('alice', 'bob', 'club_kcrole')); await assertSucceeds(put('alice', 'bob', 'club_kcrole'));
   await assertFails(put('alice', 'carol', 'club_kcrole'));                      // not a member
   await assertFails(put('alice', 'bob', 'club_kcout'));                         // not removed
+  // A stranger can't be "removed" from a community they were never in, so can't be rung that way.
+  await assertFails(setDoc(doc(verified('alice'), 'clubs/alice_1/nope/dave'), { at: serverTimestamp() })); await assertFails(put('alice', 'dave', 'club_kcout'));
+  { const db = verified('alice'), b = writeBatch(db); b.delete(doc(db, KMEM('alice_1', 'bob'))); b.update(doc(db, 'clubs/alice_1'), { n: 1 }); b.set(doc(db, 'clubs/alice_1/nope/bob'), { at: serverTimestamp() }); await assertSucceeds(b.commit()); }
+  await assertSucceeds(put('alice', 'bob', 'club_kcout')); await assertSucceeds(put('alice', 'bob', 'club_kcout'));
+  await seed('clubs/alice_1/nope/erin', { at: Timestamp.fromMillis(Date.now() - 36e5) }); await assertFails(put('alice', 'erin', 'club_kcout')); // an old removal
+  await assertSucceeds(put('alice', 'carol', 'club_kcok'));                     // approved again: the notice is replaced
   // The sender reads their own fresh notice back (the push Worker's proof); others can't, and not for long.
   await assertSucceeds(getDoc(doc(verified('alice'), 'notifs/carol/items/club_kcok_alice_1_alice')));
   await assertFails(getDoc(doc(verified('bob'), 'notifs/carol/items/club_kcok_alice_1_alice')));
