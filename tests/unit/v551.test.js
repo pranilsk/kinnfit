@@ -21,7 +21,7 @@ test('Club: no header search icon, the box is always in the bar; Your clubs list
   assert.ok(p5.includes("const head = A().clubHead('');") && p5.includes('${P8.searchBoxHTML()}${near}'));
   assert.ok(p5.includes("options: [['discover', 'Discover'], ['mine', 'Yours']]") && p5.includes("act: v => act('clseg', { v })"));
   assert.ok(!p5.includes('P8.ringsHTML(nMine)'), 'the Yours row left the page');
-  assert.ok(p8.includes('<ul class="kc-mycards" role="list">') && p8.includes("CV.cardCoverHTML(c.cover, 'kf-ccard-art has-cover')") && p8.includes('Request sent'));
+  assert.ok(p8.includes('<ul class="kc-mycards" role="list">') && p8.includes("CV.bannerHTML(c.cover, c.name, k[0], 'kf-ccard-art has-cover')") && p8.includes('Request sent'));
   assert.ok(css.includes('.kc-mycards .kf-ccard{width:100%}') && css.includes('.kc-mycards .kf-ccard-art{height:160px}'));
   assert.ok(p8.includes("${ks.q ? `<button type=\"button\" class=\"kf-csearch-x\""), '× only when there is something to clear');
   assert.ok(p8.includes("const el = document.getElementById('kcq'); if (el) el.value = ''; X.redraw(); };"), '× empties the box itself');

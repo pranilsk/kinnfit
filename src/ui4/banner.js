@@ -61,6 +61,14 @@ export function wrap(name, measure, maxW) {
 }
 // The icon alone as an SVG picture (the swatch list uses it too).
 export const iconSVG = (id, color, size) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size || 400}" height="${size || 400}" viewBox="0 0 400 400" color="${color || '#000'}">${G[iconOf(id)]}</svg>`;
+// The Lap: a community without a cover gets a banner too: its own colours, rings and sport icon (no words: the name is beside it).
+export function autoHTML(name, kind, cls) {
+  const d = defaults(name, kind), [, , c0, c1] = palOf(d.pal);
+  const rings = [60, 95, 130, 165].map(r => `<circle cx="300" cy="100" r="${r}" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="5"/>`).join('');
+  return `<span class="lap-auto${cls ? ' ' + cls : ''}" style="background:linear-gradient(120deg,${c0},${c1})" aria-hidden="true"><svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" focusable="false" color="${c0}">${rings}<svg x="225" y="25" width="150" height="150" viewBox="0 0 400 400">${G[iconOf(d.icon)]}</svg></svg></span>`;
+}
+// The same colours as a background, for a small round pin.
+export const autoColour = (name, kind) => { const [, , c0, c1] = palOf(defaults(name, kind).pal); return `linear-gradient(135deg,${c0},${c1})`; };
 const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 // Draw the banner and return a JPEG data URL under maxLen characters. o = {name, area, pal, icon, tagline}.
 export async function render(o, maxLen) {

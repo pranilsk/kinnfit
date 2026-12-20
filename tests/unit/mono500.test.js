@@ -155,7 +155,7 @@ test('Profile (Figma 10.1): three numbers (v5.8.1: the streak is on the photo), 
   assert.equal(F.tileFacts({ kind: 'photo', text: 'hi' }), null);
   const g = P.myPostsHTML([{ id: 'a', kind: 'photo', at: 2, text: 'cubbon at 6 is unreal' }, { id: 'b', kind: 'win', at: 1, text: 'ran', win: { type: 'run', dist: 5, sec: 1500 } }], [], 'me');
   assert.ok(g.includes('<h2 class="k-sr">2 posts</h2>') && !g.includes('newest first')); // v5.0.2 (owner): the count stays for screen readers only
-  assert.ok(g.includes('class="k-ptile-text">“cubbon at 6 is unreal”'));
+  assert.ok(g.includes('class="k-ptile-text">cubbon at 6 is unreal<'));
   assert.ok(g.includes('class="k-ptile-stat">') && g.includes('<b>5 km</b><small>Run · 25:00</small>'));
 });
 
@@ -196,7 +196,7 @@ test('Communities (Figma 6.3) and chat (Figma 9.2): area pill, Filters, map butt
 
 test('Water (5.9), Food day (5.7) and Run start (5.2) follow Figma', async () => {
   const f = read('ui4/p3f.js'), r = read('ui4/p3r.js'), css = read('mono.css');
-  assert.ok(f.includes('class="kf-wpills" role="img"') && f.includes('glasses · 250 ml each'));
+  assert.ok(f.includes("cls: 'kf-water-ring'") && f.includes("' glasses'") && f.includes('250 ml each'));
   assert.ok(f.includes('class="kf-fring kf-press"') && f.includes('<span>Search food</span>') && f.includes("backIcon: 'close'"));
   const F = await import('../../src/ui4/p3f.js');
   {

@@ -16,6 +16,8 @@ export function ringHTML(size, p, o = {}) {
   const circle = (cls, dash) => `<circle class="${cls}" cx="${c}" cy="${c}" r="${r}" pathLength="360" stroke-width="${w}" style="stroke-dasharray:${dash} 720"/>`;
   return `<span class="lap-ring lap-ring--${o.tone || 'chalk'}${shut ? ' is-shut' : ''}${o.cls ? ' ' + o.cls : ''}" style="--s:${size}px"${o.label ? ` role="img" aria-label="${esc(o.label)}"` : ''}><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${circle('lap-ring-bg', shut ? FULL : OPEN)}${circle('lap-ring-v' + (a ? '' : ' is-zero'), a)}</svg>${o.in != null ? `<span class="lap-ring-in">${o.in}</span>` : ''}</span>`;
 }
+// Move a ring that is already on the screen (a running timer).
+export function setRing(el, p) { const v = el && el.querySelector('.lap-ring-v'); if (!v) return; const a = arc(p); v.style.strokeDasharray = a + ' 720'; v.classList.toggle('is-zero', !a); }
 // The picture of a state page: an open ring with an icon (nothing yet, waiting), closed when the thing is done. dot: a dot runs round it while we wait.
 export const stateRing = (ic, o = {}) => `<span class="lap-state${o.dot ? ' is-waiting' : ''}" aria-hidden="true">${ringHTML(o.size || 112, o.done ? 1 : 0, {w: 4, in: icon(ic, o.ic || 32)})}${o.dot ? '<i class="lap-dot"></i>' : ''}</span>`;
 // The big ring in the corner of the login pages. It fills a little with every finished field and closes with the last one.
@@ -62,16 +64,17 @@ export function landSplash(sp) {
 }
 
 // ---- a banner grows into the page it opens ----
-let from = null; // the banner last tapped: {src, rect, at}
+let from = null; // the banner last tapped: {r: where it was, at: when}
 export function noteBanner(target) {
   from = null;
-  const b = target && target.closest && target.closest('[data-kc="kcopen"],[data-kc="clopen"]'), img = b && b.querySelector('img');
+  const b = target && target.closest && target.closest('[data-kc="kcopen"],[data-kc="clopen"]'), img = b && b.querySelector('.lap-auto,img');
   if (!img || reduced()) return;
   const r = img.getBoundingClientRect(); if (r.width < 120 || r.bottom < 0 || r.top > innerHeight) return;
-  from = {src: img.currentSrc || img.src, r, at: Date.now()};
+  from = {r, at: Date.now()};
 }
 export function growBanner(hero) {
   const f = from; if (!f || !hero || typeof hero.animate !== 'function') return false;
+  const pg = hero.closest('.k-page'); if (pg) pg.style.animation = 'none'; // the banner is the movement; the page itself stays put
   from = null; if (Date.now() - f.at > 900) return false; // the page took too long: don't move things under the reader
   const t = hero.getBoundingClientRect(); if (!t.width) return false;
   hero.style.transformOrigin = '0 0';
@@ -101,11 +104,22 @@ export function party(n, onShare) {
   return true;
 }
 
+// A cheer sends one ring out of the icon. Only on your tap, never while scrolling past cheered posts.
+export function cheerPulse(target) {
+  const b = target && target.closest && target.closest('.kf-cheer,[data-kc="kcclap"]'); if (!b || b.getAttribute('aria-pressed') === 'true' || b.disabled || b.getAttribute('aria-disabled') === 'true' || reduced()) return false;
+  const ic = b.querySelector('svg'); if (!ic || typeof ic.animate !== 'function') return false;
+  const r = ic.getBoundingClientRect(), s = document.createElement('span'); s.className = 'lap-pulse'; s.setAttribute('aria-hidden', 'true');
+  s.style.left = r.left + r.width / 2 + 'px'; s.style.top = r.top + r.height / 2 + 'px'; document.body.appendChild(s);
+  const done = () => s.remove(); setTimeout(done, 600);
+  s.animate([{transform: 'translate(-50%,-50%) scale(.5)', opacity: .9}, {transform: 'translate(-50%,-50%) scale(1.5)', opacity: 0}], {duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards'}).onfinish = done;
+  return true;
+}
+
 // One set of listeners for the whole app.
 let on = false;
 export function install() {
   if (on || typeof document === 'undefined') return; on = true;
-  document.addEventListener('click', e => noteBanner(e.target), true);
+  document.addEventListener('click', e => { noteBanner(e.target); cheerPulse(e.target); }, true);
   const typed = e => { const r = e.target && e.target.closest && e.target.closest('.k-auth'); if (r) syncCorner(r); };
   document.addEventListener('input', typed); document.addEventListener('change', typed);
 }

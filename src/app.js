@@ -37,7 +37,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '5.9.0';
+const VERSION = '6.0.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -1695,14 +1695,14 @@ function loadMapLib(){
     const s=document.createElement('script');s.src='maplibre-gl-csp.js';s.onload=()=>{try{window.maplibregl.setWorkerUrl('maplibre-gl-csp-worker.js');}catch(e){}res(window.maplibregl);};s.onerror=()=>{mlP=null;rej(new Error('map script'));};document.head.appendChild(s);});
   return mlP;
 }
-function isDark(){const t=document.documentElement.getAttribute('data-theme');return t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);}
+function isDark(){return true;} // The Lap: the app is dark on every phone, so the map is too (it used to follow the phone's setting)
 let styleCache={};
 async function mapStyle(){
   const dark=isDark(); if(styleCache[dark]) return styleCache[dark];
   const url=CFG.mapStyle||'https://tiles.openfreemap.org/styles/positron';
-  if(url==='blank') return styleCache[dark]={version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':dark?'#0D111B':'#F3F6FB'}}]};
+  if(url==='blank') return styleCache[dark]={version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':dark?'#12110F':'#F3F6FB'}}]};
   const st=await (await fetch(url)).json();
-  const P=dark?{bg:'#0D111B',water:'#1B2040',park:'#15241B',build:'#191921',road:'#2A2A38',minor:'#20202B',casing:'#0D111B',text:'#A3A3B8',halo:'#0D111B',rail:'#2C2C3A',border:'#3B3B4E'}
+  const P=dark?{bg:'#12110F',water:'#142433',park:'#17211A',build:'#1B1A17',road:'#34322D',minor:'#25241F',casing:'#12110F',text:'#B5B1A8',halo:'#12110F',rail:'#2C2A26',border:'#4A4740'}
               :{bg:'#F3F6FB',water:'#D6DBF6',park:'#E2ECC6',build:'#ECE5D8',road:'#FFFFFF',minor:'#FCFAF5',casing:'#E3DBCC',text:'#6E6A7C',halo:'#F3F6FB',rail:'#DCD4C4',border:'#C8C0DA'};
   // v5.3.1 (audit F9): roads with no ref and places with no rank made MapLibre warn "Expected number, found null".
   // A missing number now fails the comparison quietly, which is what MapLibre did anyway.
@@ -2013,9 +2013,11 @@ let tmr=null, tmrIv=null;
 function tmrElapsed(){ if(!tmr) return 0; return tmr.running? tmr.acc+(Date.now()-tmr.startedAt)/1000 : tmr.acc; }
 function tmrRemain(){ return Math.max(0,(tmr.target||0)-tmrElapsed()); }
 function tmrDisp(){ return tmr.mode==='down'?tmrRemain():tmrElapsed(); }
+// The ring: a countdown empties, a stopwatch goes round once a minute.
+function tmrPart(){ return tmr.mode==='down'?(tmr.target?tmrRemain()/tmr.target:0):Math.min(.999,tmrElapsed()%60/60); }
 function tmrFmt(sec){ sec=Math.max(0,Math.round(sec)); const m=Math.floor(sec/60),x=sec%60; return m+':'+String(x).padStart(2,'0'); }
 function openTimer(){ stopTmr(); tmr={mode:'up',running:false,acc:0,startedAt:0,target:60}; view.sheet={type:'timer'}; renderLayer(); }
-function startTmrIv(){ stopTmrIv(); tmrIv=setInterval(()=>{ const el=document.getElementById('tmrtime'); if(el) el.textContent=tmrFmt(tmrDisp()); if(tmr&&tmr.mode==='down'&&tmr.running&&tmrRemain()<=0){ tmr.running=false; tmr.acc=tmr.target; stopTmrIv(); tmrBeep(); if(view.sheet&&view.sheet.type==='timer') renderLayer(); } },200); }
+function startTmrIv(){ stopTmrIv(); tmrIv=setInterval(()=>{ const el=document.getElementById('tmrtime'); if(el) el.textContent=tmrFmt(tmrDisp()); LAP.setRing(document.getElementById('tmrring'),tmrPart()); if(tmr&&tmr.mode==='down'&&tmr.running&&tmrRemain()<=0){ tmr.running=false; tmr.acc=tmr.target; stopTmrIv(); tmrBeep(); if(view.sheet&&view.sheet.type==='timer') renderLayer(); } },200); }
 function stopTmrIv(){ if(tmrIv){clearInterval(tmrIv);tmrIv=null;} }
 function stopTmr(){ stopTmrIv(); if(tmr){tmr.running=false;} }
 function tmrBeep(){ try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){} try{const a=new (window.AudioContext||window.webkitAudioContext)();const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0.001,a.currentTime);g.gain.exponentialRampToValueAtTime(0.4,a.currentTime+0.02);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.6);o.start();o.stop(a.currentTime+0.62);o.onended=()=>{try{a.close();}catch(e){}};}catch(e){} toast('Time’s up ⏱'); } // each beep's audio is closed when it ends
@@ -2023,7 +2025,7 @@ function timerSheet(){
   const fresh=tmrElapsed()===0&&!tmr.running;
   return `<h2>${gi('timer')} Exercise timer</h2>
     <div class="seg" role="tablist" aria-label="Timer mode" style="grid-template-columns:1fr 1fr">${[['up','Stopwatch'],['down','Countdown']].map(m=>`<button role="tab" aria-selected="${tmr.mode===m[0]}" data-act="tmrmode" data-m="${m[0]}">${m[1]}</button>`).join('')}</div>
-    <div class="tmrbig${tmr.mode==='down'&&!tmr.running&&tmrRemain()<=0&&!fresh?' done':''}" id="tmrtime">${tmrFmt(tmrDisp())}</div>
+    <div class="lap-center" id="tmrring">${LAP.ringHTML(212,tmrPart(),{w:10,tone:'sage',cls:tmr.running?'is-live':'',in:`<div class="tmrbig${tmr.mode==='down'&&!tmr.running&&tmrRemain()<=0&&!fresh?' done':''}" id="tmrtime">${tmrFmt(tmrDisp())}</div>`})}</div>
     ${tmr.mode==='down'&&fresh?`<div class="chips" style="justify-content:center">${[20,30,45,60,90,120,180,300].map(x=>`<button class="chip${tmr.target===x?' on':''}" data-act="tmrset" data-s="${x}">${tmrFmt(x)}</button>`).join('')}</div>`:''}
     <div class="row" style="gap:10px"><button class="cta" data-act="tmrtoggle" style="flex:1;justify-content:center">${tmr.running?'Pause':(tmrElapsed()>0&&!(tmr.mode==='down'&&tmrRemain()<=0)?'Resume':'Start')}</button><button class="cta ghost" data-act="tmrreset" style="flex:1;justify-content:center">Reset</button></div>
     <span class="small-note" style="text-align:center">Keep the screen on — the timer runs while this stays open.</span>`;

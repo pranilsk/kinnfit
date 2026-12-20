@@ -6,6 +6,7 @@ import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {kinni, kinniFor} from './art.js';
 import * as C from './crew.js';
+import * as LAP from '../ui6/lap.js';
 
 export const X = { A: null };
 export const U = () => X.A.getU(), S = () => X.A.getS(), SO = () => X.A.getSocial(), online = () => X.A.online();
@@ -68,6 +69,7 @@ export function draw() {
   if (ta && st.ch) st.ch.draft = keep;
   PG.show(v(t), st.sheet ? (REG.sheets[st.sheet.t] || (() => ''))(st.sheet) : null, { esc: onEsc });
   const n = document.getElementById('kcin'); if (n && st.ch && st.ch.draft) n.value = st.ch.draft;
+  LAP.growBanner(document.querySelector('.k-page .kf-chero.has-cover')); // The Lap: the banner you tapped grows into this page
   if (v.after) v.after(t);
 }
 export function push(p) { if (st.ch && p.p !== 'chat' && top() && top().p === 'chat') { /* chat stays below */ } st.sheet = null; st.stack.push(p); draw(); }

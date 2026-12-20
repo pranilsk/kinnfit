@@ -15,6 +15,7 @@ import {cs, A, me, detPath, stateOf, redraw, toast} from './p5x.js';
 import * as H from './p5h.js';
 import * as P8 from './p8.js'; // v2 E5: persistent clubs
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
+import {autoColour} from './banner.js';
 import * as KC from './kclub.js'; // v5.7.0: phone and money checks for event chat
 import * as BU from './bannerui.js'; // v5.7.0 (owner): banner maker
 import {i3d, kinni} from './art.js';
@@ -142,7 +143,7 @@ function discoverBody() {
 const SHEET = ['peek', 'half', 'full'];
 cs.sheetPos = cs.sheetPos || 'peek';
 const mapClubs = () => { const f = cs.f; return P8.nearClubs().filter(k => (!f.kinds.length || f.kinds.includes(k.kind)) && (k.km == null || k.km <= f.maxKm)); };
-function pinArt(k) { const src = CV.coverSrc(k.cover); return `<span class="kfm-pic" aria-hidden="true">${src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(k.kind)[2], 20)}</span>`; }
+function pinArt(k) { const src = CV.coverSrc(k.cover); return `<span class="kfm-pic"${src ? '' : ` style="background:${autoColour(k.name, k.kind)};color:#fff"`} aria-hidden="true">${src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(k.kind)[2], 20)}</span>`; }
 function fullMapHTML(list) {
   const c = cs.center || {}, f = cs.f, clubs = mapClubs(), pos = cs.sheetPos;
   const selC = cs.ksel ? clubs.find(k => k.id === cs.ksel) : null;
@@ -272,7 +273,7 @@ function drawClubPins() {
       mk = cs.kpins[c.id] = new window.maplibregl.Marker({ element: el }).setLngLat([c.lng, c.lat]).addTo(m); }
     const el = mk.getElement(), src = CV.coverSrc(c.cover), sig = (src ? 'p' + src.length : 'i' + c.kind) + (cs.ksel === c.id ? 's' : '');
     if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.classList.toggle('is-sel', cs.ksel === c.id); el.setAttribute('aria-label', c.name + ', community. Show details');
-      el.innerHTML = src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(c.kind)[2], 22); }
+      el.innerHTML = src ? `<img src="${src}" alt="" decoding="async">` : icon(K.kindOf(c.kind)[2], 22); el.style.background = src ? '' : autoColour(c.name, c.kind); }
   }
 }
 REG.clicks.clkselx = () => { cs.ksel = ''; redraw(); };
@@ -361,7 +362,7 @@ REG.views.club = t => {
   // v5.0 Monochrome (Figma 7.3): picture band, big title, when · length · kind, then I'm in / Chat / Calendar for members.
   const pill = (ic, l, key, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(key, { id: h.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
   const mact = member && h.status !== 'off' && s !== 'ended' ? `<div class="kf-profact kf-cact">${pill('check', host ? 'Hosting' : 'I’m in', 'clmore', 'kf-pill--soft')}</div>` : ''; // v5.2.2 (owner: one button per action): Event chat and Add to calendar are once each, further down
-  const hero = `${CV.heroHTML(h.cover, k[2], h.by === me() && h.status === 'on' && online() ? act('clcoveredit', { id: h.id }) : '', 'Cover photo of ' + h.title, act('clcoverdel', { id: h.id }))}<div class="kf-chead"><h2 class="kf-ctitle">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><p class="kf-csub">${esc(A().planTime(h.when))} · ${h.dur} min · ${esc(k[1])}${tag && (!member || s === 'cancelled' || s === 'ended') ? ' · ' + esc(tag) : ''}</p></div>${mact}`;
+  const hero = `${CV.heroHTML(h.cover, k[2], h.by === me() && h.status === 'on' && online() ? act('clcoveredit', { id: h.id }) : '', 'Cover photo of ' + h.title, act('clcoverdel', { id: h.id }), { name: h.title, kind: k[0] })}<div class="kf-chead"><h2 class="kf-ctitle">${esc(h.title)}${h.edited ? ' <span class="k-tag">Edited</span>' : ''}</h2><p class="kf-csub">${esc(A().planTime(h.when))} · ${h.dur} min · ${esc(k[1])}${tag && (!member || s === 'cancelled' || s === 'ended') ? ' · ' + esc(tag) : ''}</p></div>${mact}`;
   let notes = '';
   if (h.status === 'off') notes += banner('warn', 'alert', `<b>Cancelled by host.</b>${h.cx ? ' ' + esc(K.causeLabel(h.cx)) + '.' : ''}${h.cxm ? ' “' + esc(h.cxm) + '”' : ''}`);
   else if (s === 'ended') notes += banner('', 'check', 'This event has ended.');

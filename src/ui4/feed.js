@@ -6,6 +6,7 @@ import {esc,fmt} from './core/format.js';
 import {pic} from './core/photo.js';
 import {kinni} from './art.js';
 import {kfLockup} from './brand.js';
+import {tintFor} from './kf.js';
 
 // ---------- audience ----------
 // aud on an event: 'crew' (or missing) = owner, friends or a public profile; 'close' = owner + Close friends list; 'me' = owner only.
@@ -171,15 +172,19 @@ export function tileFacts(ev){
   if(k==='workout'&&w.kg!=null&&w.reps!=null) return {icon:'dumbbell',val:w.exName||'Gym PR',sub:(w.kg?w.kg+' kg':'Bodyweight')+' × '+w.reps};
   return null;
 }
+// The Lap: a post that is only words stands on its writer's colour, big enough to read at a glance. Longer ones stay plain text.
+const isSay=ev=>{const t=String(ev.text||'').trim();return !!t&&t.length<=140;};
+export const sayHTML=(uid,name,text)=>`<p class="lap-say lap-tint--${tintFor(uid||name)}${String(text).length>70?' is-long':''}">${esc(text)}</p>`;
 function body(ev){
   const k=kindOf(ev);
-  if(k!=='photo') return statsOf(ev);
+  if(k!=='photo') return statsOf(ev)||(isSay(ev)?sayHTML(ev.uid,ev.name,ev.text):'');
   return `<img class="k-postphoto" src="${pic(ev.photo)}" alt="Photo shared by ${esc(ev.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">`;
 }
 function caption(ev,mine){
   const k=kindOf(ev), t=String(ev.text||'');
   // v4.2 (owner): a photo post shows the caption only when the person wrote one (no "Shared a moment").
   if(k==='photo') return t&&!/^Shared a moment\b/.test(t)?`<p class="k-posttext k-posttext--caption">${esc(t)}</p>`:'';
+  if(!statsOf(ev)&&isSay(ev)) return ''; // the words are the picture
   return t?`<p class="kf-pcap"><b>${esc(mine?'You':ev.name)}</b> ${esc(t)}</p>`:'';
 }
 function fmtT(sec){sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0');}

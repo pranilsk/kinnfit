@@ -1,6 +1,7 @@
 // KinnFit 4.0 P3: Food diary, search, portions, copy, custom dishes, water, sleep and weight (F3-02 to F3-12).
 // LC-03 / LC-04: every add, edit and remove uses f.day, the day on screen, never today().
 // Clicks arrive as data-act="k3" data-k3="f.<name>" through p3.js; forms as data-k3form="<name>".
+import {ringHTML} from '../ui6/lap.js';
 import * as K from './kit.js';
 import * as PG from './core/pages.js';
 import * as L from './log.js';
@@ -100,12 +101,12 @@ export function weekStrip(k, t) {
 export function ringPct(v, goal) { return goal > 0 ? Math.max(0, Math.min(1, v / goal)) : 0; }
 const hero = k => {
   const d = totals(k), t = T(), done = t && L.dayComplete(entriesOf(k), d, t);
-  const pct = t && t.p ? ringPct(d.p, t.p) : t ? ringPct(d.kcal, t.kHi) : 0, C = 2 * Math.PI * 34;
+  const pct = t && t.p ? ringPct(d.p, t.p) : t ? ringPct(d.kcal, t.kHi) : 0;
   const head = t && t.p ? `${fmt(Math.round(d.p))} of ${fmt(t.p)} g protein` : `${fmt(d.kcal)} kcal`;
   const row = (l, v) => `<span class="kf-fring-row"><span>${l}</span><b class="num">${v}</b></span>`;
   return `<button type="button" class="kf-fring kf-press" ${K.act('f.nut')} aria-label="${esc(head)}. Nutrition breakdown">
-    <svg class="kf-fring-svg" width="80" height="80" viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--kf-surface-3)" stroke-width="6"/><circle cx="40" cy="40" r="34" fill="none" stroke="var(--kf-sage)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(1)}" transform="rotate(-90 40 40)"/></svg>
-    <span class="kf-fring-txt"><b>${esc(head)}</b>${row('Calories', fmt(d.kcal) + (t ? ' / ' + fmt(t.kHi) : ''))}${row('Carbs', r1(d.c) + ' g')}${row('Fat', r1(d.f) + ' g')}${done ? `<span class="kf-fring-done">${icon('check', 14)} Day complete</span>` : ''}</span></button>`;
+    <span aria-hidden="true">${ringHTML(108, pct, { w: 6, tone: 'sage', in: t && t.p ? `<b>${fmt(Math.round(d.p))}</b><small>of ${fmt(t.p)} g</small>` : `<b>${fmt(d.kcal)}</b><small>kcal</small>` })}</span>
+    <span class="kf-fring-txt"><b>${t && t.p ? 'Protein' : 'Calories'}</b>${row('Calories', fmt(d.kcal) + (t ? ' / ' + fmt(t.kHi) : ''))}${row('Carbs', r1(d.c) + ' g')}${row('Fat', r1(d.f) + ' g')}${done ? `<span class="kf-fring-done">${icon('check', 14)} Day complete</span>` : ''}</span></button>`;
 };
 function entryRow(e, k, locked) {
   const fd = foodOf(e.food); if (!fd) return '';
@@ -351,14 +352,13 @@ function nutSheet() {
 const waterOf = k => Number((S().water || {})[k]) || 0;
 function waterPage() {
   const k = f.day, n = waterOf(k), max = L.WATER_MAX, done = n >= GOAL_WATER;
-  // v5.0 Monochrome (Figma 5.9): − and + in round wells either side of "6 / 8", then one pill per glass. Today | Yesterday sits under it.
-  const pills = Array.from({ length: GOAL_WATER }, (_, i) => `<span class="kf-wpill${i < n ? ' is-on' : ''}"></span>`).join('');
+  // The Lap: the glasses fill a big ring that closes at the goal; − and + sit under it, then Today | Yesterday.
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>${offBanner()}
     <section class="kf-water" aria-label="Water">
+      ${ringHTML(232, n / GOAL_WATER, { w: 12, tone: 'sage', cls: 'kf-water-ring', in: `<p class="kf-water-num" aria-live="polite"><b class="num">${n}</b><small>${done ? 'Goal reached' : 'of ' + GOAL_WATER + ' glasses'}</small></p>` })}
+      <p class="k-help kf-water-ml">250 ml each</p>
       <div class="kf-water-row"><button type="button" class="kf-wbtn kf-press" ${K.act('f.water', { v: -1 })} aria-label="Remove a glass"${n <= 0 ? ' disabled' : ''}>${icon('minus', 24)}</button>
-        <p class="kf-water-num" aria-live="polite"><b class="num">${n} / ${GOAL_WATER}</b><small>glasses · 250 ml each${done ? ' · goal reached' : ''}</small></p>
         <button type="button" class="kf-wbtn kf-press" ${K.act('f.water', { v: 1 })} aria-label="Add a glass"${n >= max ? ' disabled' : ''}>${icon('plus', 24)}</button></div>
-      <div class="kf-wpills" role="img" aria-label="${n} of ${GOAL_WATER} glasses">${pills}</div>
       ${n >= max ? `<p class="k-help">That is the most you can log in a day (${max}).</p>` : ''}</section>
     ${K.seg([[today(), 'Today'], [addDays(today(), -1), 'Yesterday']], k, 'f.wday', 'Which day')}`;
   return K.page('Water', body, { back: 'close', backLabel: 'Close water' });
@@ -376,12 +376,20 @@ function waterStep(d) {
 // ---------------- sleep (F3-09) ----------------
 // v5.2.2: a new night starts with the bed and wake times of the last night logged (or 23:00 and 07:00), so Save works in one tap.
 function lastSleepTimes(k) { for (let i = 1; i <= 14; i++) { const x = ((S().sleepd || {})[addDays(k, -i)]) || {}; if (x.bed && x.wake) return { bed: x.bed, wake: x.wake }; } return null; }
+// The Lap: the night as a ring that closes at 8 hours. The hours come from the box, or from the two times.
+export function sleepHours(d) {
+  const typed = parseFloat(String(d.hours || '').replace(',', '.')); if (typed > 0) return Math.min(24, typed);
+  return d.bed && d.wake ? L.sleepHours(d.bed, d.wake) || 0 : 0;
+}
+const hm = h => { const t = Math.round(h * 60), mm = t % 60; return Math.floor(t / 60) + 'h' + (mm ? ' ' + mm : ''); };
+const sleepRing = d => { const h = sleepHours(d); return `<div class="lap-center">${ringHTML(188, h / 8, { w: 10, tone: 'sage', cls: 'lap-sleep', in: `<b>${h ? hm(h) : '0h'}</b><small>of 8 hours</small>` })}</div>`; };
 function sleepPage() {
   const k = f.day, h = (S().sleep || {})[k], det = ((S().sleepd || {})[k]) || {}, last = h == null ? lastSleepTimes(k) : null, d = f.sd || (f.sd = { bed: det.bed || (last ? last.bed : '23:00'), wake: det.wake || (last ? last.wake : '07:00'), hours: h != null ? String(h) : '', q: det.q || 0 });
   const has = h != null;
   const nights = [[today(), 'Last night'], [addDays(today(), -1), 'Night before']];
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>
     ${offBanner()}${K.seg(nights, k, 'f.sday', 'Which night')}
+    ${sleepRing(d)}
     <form data-k3form="f.sleep" class="k-stack" novalidate>
       <div class="k3-grid2">${K.field('k3sb', 'Bed time', { type: 'time', name: 'bed', value: d.bed })}${K.field('k3sw', 'Wake time', { type: 'time', name: 'wake', value: d.wake })}</div>
       ${K.field('k3sh', 'Hours slept', { name: 'hours', inputmode: 'decimal', value: d.hours, err: f.err, help: 'Fill the times and we work it out, or type the hours. 0 to ' + L.SLEEP_MAX + '.' })}

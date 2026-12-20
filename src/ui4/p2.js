@@ -3,6 +3,7 @@
 // reach into app.js internals. Clicks use data-act="k2" data-k2="name"; forms use data-k2form="name".
 import * as F from './feed.js';
 import * as SV from './story.js';
+import {tintFor} from './kf.js';
 import * as CT from './city.js'; // v2 E6: Discover city feed
 import {REG} from './p4x.js'; // v4.6.0: the Communities row (p8c.js registers it)
 import * as DS from './discover.js'; // v4.5.0: Discover posts from public accounts and people you may know
@@ -496,8 +497,8 @@ export function myPostsHTML(evs,skipIds,me,priv){
 export function postGridHTML(list,uid,who,tail){
   const tile=e=>{const pic=typeof e.photo==='string'&&e.photo.slice(0,11)==='data:image/';
     const f=pic?null:F.tileFacts(e);
-    const inner=pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:f?`<span class="k-ptile-stat">${icon(f.icon,18)}<b>${esc(f.val)}</b><small>${esc(f.sub)}</small></span>`:`<span class="k-ptile-text">“${esc(String(e.text||'').trim().slice(0,80))}”</span>`;
-    return `<button type="button" class="k-ptile kf-press${pic?' has-pic':f?' is-stat':' is-text'}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${inner}</button>`;};
+    const inner=pic?`<img src="${photoPic(e.photo)}" alt="" loading="lazy" decoding="async">`:f?`<span class="k-ptile-stat">${icon(f.icon,18)}<b>${esc(f.val)}</b><small>${esc(f.sub)}</small></span>`:`<span class="k-ptile-text">${esc(String(e.text||'').trim().slice(0,80))}</span>`;
+    return `<button type="button" class="k-ptile kf-press${pic?' has-pic':f?' is-stat':' is-text lap-tint--'+tintFor(uid)}" data-act="k2" data-k2="post" data-uid="${esc(uid)}" data-id="${esc(e.id)}" aria-label="Open ${esc(who)}: ${esc(String(e.text||'Post').slice(0,60))}">${inner}</button>`;};
   return `<div class="k-pgrid">${list.slice(0,30).map(tile).join('')}${tail||''}</div>`;
 }
 

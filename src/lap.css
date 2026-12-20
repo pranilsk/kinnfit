@@ -250,3 +250,115 @@ html:root:root .st-locask{padding:0;border-radius:0;background:none;box-shadow:n
 /* empty and waiting pages: an open ring round a line icon */
 html:root:root :is(.k-empty-ic,.kf-empty-art,.k-empty>.kf-kinni,.k-empty .kinni){position:relative;display:inline-grid;place-items:center;width:96px!important;height:96px!important;min-height:0;border-radius:50%;background:none!important;box-shadow:none!important;color:var(--kf-text)}
 html:root:root :is(.k-empty-ic,.kf-empty-art,.k-empty>.kf-kinni,.k-empty .kinni)::before{content:'';position:absolute;inset:0;border:4px solid var(--lap-edge);border-radius:50%;-webkit-mask:conic-gradient(from 20deg,transparent 50deg,#000 50deg);mask:conic-gradient(from 20deg,transparent 50deg,#000 50deg)}
+
+/* ---------- 13 · Banners, Join ---------- */
+.lap-auto{position:relative;display:block;overflow:hidden}
+.lap-auto>svg{display:block;width:100%;height:100%}
+html:root:root .kf-chero .lap-auto{position:absolute;inset:0;width:100%;height:100%}
+html:root:root .kx-club-pic.lap-auto,html:root:root .kf-ccard-art.lap-auto{aspect-ratio:2;height:auto}
+html:root:root .kx-join{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px 0 12px;border-radius:999px;font:700 15px/20px var(--kf-font-body);font-stretch:106%}
+.lap-join{flex:none}
+.lap-join circle,.lap-join path{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.lap-join circle{stroke-dasharray:82 100;transition:stroke-dasharray 360ms var(--lap-run)}
+.lap-join path{stroke-dasharray:20;stroke-dashoffset:20;transition:stroke-dashoffset 200ms 300ms var(--lap-out)}
+.lap-join.is-in circle{stroke-dasharray:100 100}
+.lap-join.is-in path{stroke-dashoffset:0}
+html:root:root .kx-state.is-in{display:inline-flex;align-items:center;gap:6px;color:var(--kf-text-2)}
+.kx-state.is-in .lap-join circle{animation:lap-close 360ms var(--lap-run)}
+.kx-state.is-in .lap-join path{animation:lap-tick 200ms 300ms var(--lap-out) backwards}
+@keyframes lap-close{from{stroke-dasharray:82 100}}
+@keyframes lap-tick{from{stroke-dashoffset:20}}
+
+/* ---------- 14 · Words on their writer's colour ---------- */
+.lap-tint--mint{--lt:#0A413E;--li:#4FE3CF}.lap-tint--peach{--lt:#580E28;--li:#FF9DB5}.lap-tint--lavender{--lt:#321768;--li:#CBA6FF}
+.lap-tint--butter{--lt:#4A3B05;--li:#FFDD55}.lap-tint--sky{--lt:#123B73;--li:#9ADCFF}.lap-tint--rose{--lt:#621D48;--li:#FFB3E1}
+html:root:root .lap-say{display:flex;align-items:flex-end;box-sizing:border-box;min-height:240px;margin:0;padding:24px 20px;background:var(--lt,#22211F);color:var(--li,var(--kf-text));font:800 28px/32px var(--kf-font-body);font-stretch:112%;letter-spacing:-.01em;overflow-wrap:anywhere}
+html:root:root .lap-say.is-long{font:700 20px/26px var(--kf-font-body);font-stretch:108%}
+html:root:root .k-ptile[class*="lap-tint"]:not(.has-pic){background:var(--lt)!important}
+html:root:root .k-ptile[class*="lap-tint"]:not(.has-pic) :is(.k-ptile-text,b,small,svg){color:var(--li)}
+html:root:root .k-ptile-text{font:700 14px/18px var(--kf-font-body);font-stretch:104%}
+
+/* ---------- 15 · Food, water, sleep, timer: rings, no cards ---------- */
+html:root:root :is(.kf-fring,.kf-meal,.kf-dish){background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+html:root:root .kf-fday{position:relative}
+html:root:root .kf-fday.is-on{background:none;box-shadow:none}
+html:root:root .kf-fday.is-on::after{content:'';position:absolute;left:50%;bottom:-1px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--kf-sage)}
+html:root:root .kf-fring{gap:20px;padding:12px 0 4px}
+html:root:root .kf-fring .lap-ring-in b{font:800 28px/30px var(--kf-font-body);font-stretch:112%}
+html:root:root .kf-fring .lap-ring-in small{font:500 13px/16px var(--kf-font-body);color:var(--kf-text-2)}
+html:root:root .kf-fring-txt>b{font:700 20px/26px var(--kf-font-body);font-stretch:108%;margin-bottom:4px}
+html:root:root .kf-fring-row{font:400 15px/22px var(--kf-font-body)}
+html:root:root .kf-fring-row b{font-weight:700}
+html:root:root .kf-meal{padding:10px 0}
+html:root:root .kf-meal+.kf-meal{margin-top:0}
+html:root:root .kf-meal-ttl h2{font:700 17px/22px var(--kf-font-body);font-stretch:104%}
+html:root:root .kf-meal-plus{background:var(--kf-surface-3)}
+html:root:root .kf-meal .kf-meal-add{margin-top:4px;padding-top:0;border-top:0}
+html:root:root .kf-dish{padding:12px 0!important}
+.lap-center{display:flex;justify-content:center;padding:8px 0}
+html:root:root .kf-water{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 0 28px}
+html:root:root .kf-water-num{margin:0;gap:4px}
+html:root:root .kf-water-num b{font:800 72px/72px var(--kf-font-body);font-stretch:125%}
+html:root:root .kf-water-num small{font:500 15px/20px var(--kf-font-body)}
+html:root:root .kf-water-ml{margin:0}
+html:root:root .kf-water-row{justify-content:center;gap:40px;margin-top:12px}
+html:root:root .kf-wbtn{width:64px;height:64px;background:var(--kf-surface-3)}
+html:root:root .kf-wbtn:last-child{background:var(--lap-sage);color:var(--kf-ink)}
+html:root:root .kf-wbtn:active{transform:scale(.92)}
+html:root:root .kf-wbtn:disabled{opacity:1;color:var(--lap-edge);background:var(--kf-surface-1)}
+html:root:root .lap-sleep b{font:800 40px/44px var(--kf-font-body);font-stretch:112%}
+html:root:root .lap-sleep small{font:500 14px/20px var(--kf-font-body);color:var(--kf-text-2)}
+html:root:root .tmrbig{margin:0;font:800 56px/60px var(--kf-font-body);font-stretch:112%;letter-spacing:-.02em;color:var(--kf-text)}
+html:root:root .tmrbig.done{color:var(--lap-sage)}
+.lap-ring.is-live .lap-ring-v{transition:stroke-dasharray 220ms linear}
+
+/* ---------- 16 · Numbers, lists, chat ---------- */
+html:root:root .kx-streak .kx-nums{align-items:flex-end;justify-content:flex-start;gap:28px}
+html:root:root .kx-streak .kx-nums>div:first-child b{font:800 72px/68px var(--kf-font-body);font-stretch:125%;letter-spacing:-.03em;color:var(--lap-flame);gap:8px}
+html:root:root .kx-streak .kx-nums>div:first-child b svg{display:none}
+html:root:root .kx-streak .kx-nums>div:not(:first-child) b{font-size:20px;line-height:24px}
+html:root:root .kf-chhero{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+html:root:root .kf-chhero .kf-chbig{max-width:170px;font:800 40px/42px var(--kf-font-body);font-stretch:112%;overflow-wrap:anywhere}
+html:root:root :is(.k4-bub,.k4-bub.mine){max-width:270px;padding:10px 14px!important;border:0!important;border-radius:20px!important;background:var(--kf-surface-1)!important;font:400 16px/22px var(--kf-font-body)!important}
+html:root:root .k4-bub.mine{background:var(--lap-press)!important}
+html:root:root .k4-bub .k4-t{font:500 12px/16px var(--kf-font-body)!important;color:var(--kf-text-2)!important}
+.k-help>svg{flex:none}
+html:root:root .kf-well{width:24px;height:24px;min-width:24px;border-radius:0;background:none!important;box-shadow:none!important;color:var(--kf-text)}
+html:root:root .kf-well svg{width:24px;height:24px}
+
+/* ---------- 17 · Movement ---------- */
+.lap-pulse{position:fixed;z-index:90;width:44px;height:44px;border:2px solid var(--kf-text);border-radius:50%;pointer-events:none}
+html:root:root .k-btn[aria-busy="true"]::before{content:'';flex:none;width:18px;height:18px;margin-right:8px;box-sizing:border-box;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:lap-spin 900ms var(--lap-run) infinite}
+@keyframes lap-spin{to{transform:rotate(360deg)}}
+/* the streak celebration: flame fills the screen, rings close, the number stretches */
+.lap-party{position:fixed;inset:0;z-index:400;overflow:hidden;display:flex;flex-direction:column;align-items:center;background:var(--lap-flame);color:#08080A;cursor:pointer;animation:kf-rm-fade 160ms ease-out}
+.lap-party-rings{position:absolute;left:50%;top:44%;margin:-350px 0 0 -350px}
+.lap-party-rings circle{fill:none;stroke:rgba(8,8,10,.16);stroke-width:10;stroke-dasharray:100 100;animation:lap-party-ring 900ms var(--lap-run) backwards}
+@keyframes lap-party-ring{from{stroke-dasharray:0 100}}
+.lap-party-mid{position:relative;margin:auto;padding-bottom:80px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.lap-party-n{font:800 132px/120px var(--kf-font-body);font-stretch:125%;letter-spacing:-.04em;animation:lap-stretch 1s 160ms var(--lap-run) backwards}
+@keyframes lap-stretch{from{font-stretch:75%;letter-spacing:-.06em}}
+.lap-party-mid>span{font:800 28px/32px var(--kf-font-body);font-stretch:112%}
+.lap-party-act{position:absolute;left:20px;right:20px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:4px;max-width:440px;margin:0 auto}
+html:root:root .lap-party-act .k-btn{width:100%;min-height:54px!important;font-size:16px!important}
+html:root:root .lap-party-act .k-btn--primary{background:#08080A!important;color:var(--kf-text)!important}
+html:root:root .lap-party-act .lap-party-x{background:none!important;color:#08080A!important;box-shadow:none!important}
+.lap-party-act .k-btn:focus-visible{outline:3px solid #08080A;outline-offset:3px}
+@media (max-width:359px){.lap-party-n{font-size:104px;line-height:100px}}
+@media (prefers-reduced-motion:reduce){
+  .lap-party,.lap-party-rings circle,.lap-party-n,.kx-state.is-in .lap-join circle,.kx-state.is-in .lap-join path{animation:none!important}
+  html:root:root .k-btn[aria-busy="true"]::before{animation-duration:2.4s}
+}
+/* a wall of words on one profile: the same colour in three depths, so posts stay apart */
+html:root:root .k-ptile.is-text:nth-child(3n+1){background:color-mix(in srgb,var(--lt) 62%,var(--kf-ink))!important}
+html:root:root .k-ptile.is-text:nth-child(3n+2){background:color-mix(in srgb,var(--lt) 36%,var(--kf-ink))!important}
+html:root:root .k-ptile.is-text:nth-child(3n){background:color-mix(in srgb,var(--lt) 84%,var(--kf-ink))!important}
+html:root:root .kc-post .lap-say{margin:0 calc(-1*var(--kx-pad,16px))}
+html:root:root .k-dpost .lap-say,html:root:root .kf-post .lap-say{margin-left:0;margin-right:0}
+/* "How active are you?" sets a value, so it fills in like the other value pickers (its buttons are tabs underneath) */
+html:root:root #st-03 .kf-seg{border-radius:22px!important;background:var(--kf-surface-1)!important}
+html:root:root #st-03 .kf-seg-btn{padding:0 2px!important;border-radius:22px!important}
+html:root:root #st-03 .kf-seg-btn[aria-selected="true"]{background:var(--kf-text)!important;color:var(--kf-ink)!important}
+html:root:root #st-03 .kf-seg-btn[aria-selected="true"]::before{display:none}
+html:root:root .kfm-bar .kf-csearch{background:none!important;border:0!important;box-shadow:none!important}
+html:root:root .kx-range{gap:8px}html:root:root .kx-range .kx-sub{flex-wrap:nowrap;white-space:nowrap}html:root:root .kx-range .kx-subtab{padding:0 7px}html:root:root .kx-range .kx-sub{margin-left:-7px}

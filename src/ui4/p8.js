@@ -19,6 +19,7 @@ import * as CO from './p8c.js';
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos // v4.6.0: the community feed, settings and Discover row
 import * as BU from './bannerui.js'; // v5.7.0 (owner): make a banner from the seed backgrounds
 import * as BLR from '../ui6/blr.js'; // v6 nav: community card badges
+import {joinRing} from '../ui6/lap.js';
 import * as CH6 from '../ui6/chal.js'; // v5.1.0: monthly community challenges
 
 const fb = () => A().fb;
@@ -91,12 +92,12 @@ const visible = c => c && c.status === 'on' && !blocked().includes(c.by) && !X.a
 const myState = c => ks.my[c.id] ? stateOf(c) : (S().kclubs || []).includes(c.id) ? (c.by === me() ? 'owner' : 'member') : (S().kasks || []).includes(c.id) ? 'asked' : '';
 function nextEv(c) { const now = Date.now(); return (c.evs || []).map(e => ({ e, t: e.when && e.when.toMillis ? e.when.toMillis() : +new Date(e.when) })).filter(x => x.t > now).sort((a, b) => a.t - b.t)[0] || null; }
 export function clubRowHTML(c) {
-  const k = K.kindOf(c.kind), art = K.kindArt(k[0]), s = myState(c), nx = nextEv(c);
-  const said = s === 'owner' ? 'Yours' : s === 'member' ? 'Member' : s === 'asked' ? 'Requested' : c.mode === 'invite' && s !== 'approved' ? 'Invite only' : '';
+  const k = K.kindOf(c.kind), s = myState(c), nx = nextEv(c);
+  const said = s === 'owner' ? 'Yours' : s === 'member' ? 'Joined' : s === 'asked' ? 'Requested' : c.mode === 'invite' && s !== 'approved' ? 'Invite only' : '';
   const meta = [k[1], c.km != null ? K.kmAbout(c.km) : areaOf(c), c.n + ' ' + (c.n === 1 ? 'member' : 'members')].filter(Boolean).join(' · ');
   // v5.9.0: the banner runs edge to edge; under it the name, the facts, what is next, and Join. ⋯ sits on the picture.
-  const pic = CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kx-club-pic') : `<span class="kx-club-pic kf-tint--${art[1]}" aria-hidden="true">${i3d(art[0], 72)}</span>`;
-  const end = said ? `<span class="kx-state kx-club-end">${said}</span>` : `<button type="button" class="kx-join kx-club-end kf-press" ${act(c.mode === 'ask' && s !== 'approved' ? 'kcask' : 'kcjoin', { id: c.id })}${online() ? '' : ' disabled'} aria-label="${c.mode === 'ask' && s !== 'approved' ? 'Ask to join' : 'Join'} ${esc(c.name)}">${c.mode === 'ask' && s !== 'approved' ? 'Ask' : 'Join'}</button>`;
+  const pic = CV.bannerHTML(c.cover, c.name, k[0], 'kx-club-pic');
+  const end = said ? `<span class="kx-state kx-club-end${s === 'member' ? ' is-in' : ''}">${s === 'member' ? joinRing(true) : ''}${said}</span>` : `<button type="button" class="kx-join kx-club-end kf-press" ${act(c.mode === 'ask' && s !== 'approved' ? 'kcask' : 'kcjoin', { id: c.id })}${online() ? '' : ' disabled'} aria-label="${c.mode === 'ask' && s !== 'approved' ? 'Ask to join' : 'Join'} ${esc(c.name)}">${joinRing()}${c.mode === 'ask' && s !== 'approved' ? 'Ask' : 'Join'}</button>`;
   return `<article class="kx-club"><button type="button" class="kx-club-open kf-press" ${act('kcopen', { id: c.id })}>${pic}
     <span class="kx-club-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${nx ? `<small class="is-next">Next: ${esc(K.shortWhen(nx.t))}</small>` : ''}${BLR.clubBadgesHTML(c) /* v6 nav: CORE-02 badges (empty while off) */}</span></button>
     <button type="button" class="kx-club-more kf-press" ${act('kcmore', { id: c.id })} aria-label="More options for ${esc(c.name)}"><span>${icon('more', 20)}</span></button>${end}</article>`;
@@ -104,9 +105,9 @@ export function clubRowHTML(c) {
 // v5.0.2 (owner): the card under the map when a community's pin is tapped: cover, details, about, Open and Join.
 export function mapCardHTML(c) {
   if (!visible(c)) return '';
-  const k = K.kindOf(c.kind), art = K.kindArt(k[0]), s = myState(c), isIn = s === 'owner' || s === 'member';
+  const k = K.kindOf(c.kind), s = myState(c), isIn = s === 'owner' || s === 'member';
   const meta = [k[1], c.km != null ? K.kmAbout(c.km) : areaOf(c), c.n + ' ' + (c.n === 1 ? 'member' : 'members')].join(' · ');
-  const pic = CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-kmap-pic') : `<span class="kf-kmap-pic kf-tint--${art[1]}" aria-hidden="true">${i3d(art[0], 40)}</span>`;
+  const pic = CV.bannerHTML(c.cover, c.name, k[0], 'kf-kmap-pic');
   const join = !isIn && c.mode !== 'invite' && !['asked', 'approved'].includes(s) ? small(c.mode === 'ask' ? 'Ask to join' : 'Join', 'kcjoin', { icon: 'plus', d: { id: c.id }, dis: !online() }) : '';
   return `<div class="kf-kmap" role="dialog" aria-label="${esc(c.name)}">${pic}<div class="kf-kmap-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${c.about ? `<p>${esc(c.about)}</p>` : ''}
     <div class="k4-actions">${small(isIn ? 'Open' : 'See community', 'kcopen', { d: { id: c.id } })}${join}</div></div>
@@ -167,15 +168,15 @@ export const mineIds = () => [...new Set([...(S().kclubs || []), ...(S().kasks |
 export function hostedHTML() {
   const ids = S().kclubs || [], l = ids.map(id => ks.byId[id]).filter(c => visible(c) && c.by === me()), wait = online() && ids.some(id => ks.byId[id] === undefined);
   if (!l.length) return wait ? '<div class="k-skel k-skel--block"></div>' : `<div class="kf-empty-posts"><p>${online() ? 'Communities you host show here.' : 'Connect to see the communities you host.'}</p>${online() ? btn('Start a community', 'kcnew', { icon: 'plus' }) : ''}</div>`;
-  return `<h2 class="k-sr">${l.length} ${l.length === 1 ? 'community' : 'communities'} you host</h2><ul class="kf-hosted" role="list">${l.map(c => { const k = K.kindOf(c.kind); return `<li><button type="button" class="kf-hostcard kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}">${CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-hostpic') : `<span class="kf-hostpic" aria-hidden="true">${i3d(K.kindArt(k[0])[0], 48)}</span>`}<span class="kf-hosttxt"><b>${esc(c.name)}</b><small>${esc(k[1])} · ${c.n || 0} ${c.n === 1 ? 'member' : 'members'}</small></span></button></li>`; }).join('')}</ul>`;
+  return `<h2 class="k-sr">${l.length} ${l.length === 1 ? 'community' : 'communities'} you host</h2><ul class="kf-hosted" role="list">${l.map(c => { const k = K.kindOf(c.kind); return `<li><button type="button" class="kf-hostcard kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}">${CV.bannerHTML(c.cover, c.name, k[0], 'kf-hostpic')}<span class="kf-hosttxt"><b>${esc(c.name)}</b><small>${esc(k[1])} · ${c.n || 0} ${c.n === 1 ? 'member' : 'members'}</small></span></button></li>`; }).join('')}</ul>`;
 }
 export function mineHTML() {
   const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || [])])], l = ids.map(id => ks.byId[id]).filter(visible);
   if (!ids.length) return '';
   // v5.5.1 (owner): Your clubs as full picture cards (cover or art, name, kind, area, members), one under another.
-  const card = c => { const k = K.kindOf(c.kind), a = K.kindArt(k[0]), asked = !(S().kclubs || []).includes(c.id);
+  const card = c => { const k = K.kindOf(c.kind), asked = !(S().kclubs || []).includes(c.id);
     const meta = [k[1], c.area ? String(c.area) : '', (c.n || 0) + ' ' + (c.n === 1 ? 'member' : 'members')].filter(Boolean).join(' · ');
-    return `<li class="kf-ccard kc-mycard"><button type="button" class="kf-ccard-btn kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}">${CV.isCover(c.cover) ? CV.cardCoverHTML(c.cover, 'kf-ccard-art has-cover') : `<span class="kf-ccard-art" aria-hidden="true">${i3d(a[0], 56)}</span>`}<span class="kf-ccard-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${asked ? '<small class="kc-mycard-ask">Request sent</small>' : ''}${c.about ? `<small class="kc-mycard-about">${esc(String(c.about).slice(0, 120))}</small>` : ''}</span></button></li>`; };
+    return `<li class="kf-ccard kc-mycard"><button type="button" class="kf-ccard-btn kf-press" ${act('kcopen', { id: c.id })} aria-label="Open ${esc(c.name)}">${CV.bannerHTML(c.cover, c.name, k[0], 'kf-ccard-art has-cover')}<span class="kf-ccard-txt"><b>${esc(c.name)}</b><small>${esc(meta)}</small>${asked ? '<small class="kc-mycard-ask">Request sent</small>' : ''}${c.about ? `<small class="kc-mycard-about">${esc(String(c.about).slice(0, 120))}</small>` : ''}</span></button></li>`; };
   return `<section class="kl-sec" aria-labelledby="kcmineh"><div class="kl-head"><h2 id="kcmineh">Your clubs</h2><span>${l.length}</span></div>${l.length ? `<ul class="kc-mycards" role="list">${l.map(card).join('')}</ul>` : '<div class="k-skel k-skel--block"></div>'}</section>`;
 }
 REG.clicks.kcall = () => { ks.all = true; redraw(); };
@@ -207,7 +208,7 @@ REG.views.kclub = t => {
   const s = stateOf(c), k = K.kindOf(c.kind), own = s === 'owner', isIn = inside(c), det = ks.det[c.id], now = Date.now(), up = KC.upcoming(c, now);
   const role = CO.roleOf(c), mod = KC.isMod(role), tag = own ? 'Yours' : isIn ? KC.roleLabel(role) || 'Member' : '';
   // v5.0 Monochrome (Figma 7.1 / 7.2): a full-width picture band, a big title, then kind · area · members.
-  const hero = `${CV.heroHTML(c.cover, k[2], own && online() ? act('kccoveredit', { id: c.id }) : '', 'Cover photo of ' + c.name, act('kccoverdel', { id: c.id }))}<div class="kf-chead"><h2 class="kf-ctitle">${esc(c.name)}</h2><p class="kf-csub">${esc(k[1])} · ${esc(areaOf(c))} · ${c.n.toLocaleString('en-IN')} ${c.n === 1 ? 'member' : 'members'}${tag && !isIn ? ' · ' + esc(tag) : ''}</p></div>`;
+  const hero = `${CV.heroHTML(c.cover, k[2], own && online() ? act('kccoveredit', { id: c.id }) : '', 'Cover photo of ' + c.name, act('kccoverdel', { id: c.id }), { name: c.name, kind: k[0] })}<div class="kf-chead"><h2 class="kf-ctitle">${esc(c.name)}</h2><p class="kf-csub">${esc(k[1])} · ${esc(areaOf(c))} · ${c.n.toLocaleString('en-IN')} ${c.n === 1 ? 'member' : 'members'}${tag && !isIn ? ' · ' + esc(tag) : ''}</p></div>`;
   const about = c.about ? `<p class="kc-about">${esc(c.about)}</p>` : '';
   const modeLine = { open: 'Anyone can join', ask: 'The owner approves each person', invite: 'Invite only' }[c.mode];
   const facts = `<div class="k-list">

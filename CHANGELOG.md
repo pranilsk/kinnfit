@@ -2,7 +2,18 @@
 
 All notable changes to KinnFit. Newest first.
 
-## 5.9.0 - Every page in the profile's style (branch feature/page-redesign, NOT LIVE: the owner is reviewing it)
+## 6.0.0 - The Lap: a new look for the whole app (20 Dec 2026)
+Owner's request: restyle every screen, then put it live. Ships everything under 5.9.0 below.
+- One idea runs through it: a ring stays open until something is done, then closes. It is the logo, the opening, your goals, food, water, sleep, the timer, challenges and the Join button.
+- Opening: the ring flies from the middle of the screen into the logo. Welcome has moving colours. Log in, sign-up, reset and verify are rebuilt, with a corner ring that fills as you type.
+- Communities and events without a cover get their own colours and activity picture, the same every time. The map is dark on every phone, with coloured pins.
+- Short posts with only words stand on the writer's colour, in the feed, in communities and on profiles.
+- Food has no cards: one protein ring, plain numbers, meals as rows. Water is one big ring with - and +. Sleep is a ring that fills from your times.
+- Movement: a banner grows into its page, a cheer sends out a ring, and a 7, 30, 100 or 365 day streak fills the screen once. Phones set to less motion skip all of it.
+- Tests changed on purpose, because the design they checked was replaced: the water pills, the quote marks on word posts, the picture on Your clubs cards and the "I have an account" button (now "Log in").
+Rules publish: no. Push Worker deploy: no.
+
+## 5.9.0 - Every page in the profile's style (went live as part of 6.0.0)
 Owner's request: redesign every page the way the profile was redesigned; pictures first, then live.
 - **New look, part 1 of 4 (the basics, "The Lap")**: new font Anek Latin (self-hosted), warm near-black and chalk instead of blue-grey, thicker icons, a colour pair for each person's initials. Tabs show a dot; chips and segments fill in; fields are a line, not a box; new switches, steppers and tick boxes. Shared rules live in the new `lap.css`.
 - Everywhere: one 20 px margin, no boxes round numbers or rows, titles in the middle with plain icons, tabs as text with an underline, pictures edge to edge, more space between sections. Sheets no longer let the page behind show through their words.
