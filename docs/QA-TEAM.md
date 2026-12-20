@@ -50,6 +50,8 @@ Merging and going live stay your decision. This is a step Claude follows, not a 
 | rush | 22 people go for the last places of one event | `npm run qa -- rush` |
 | buttons | Presses every button it can reach, as 14 kinds of user, on two phone sizes | `npm run qa -- buttons` |
 
+Speed at 100, 1,000, 10,000 and 20,000 people (about a minute, run it alone): `node tests/robots/scale.mjs`.
+
 Results are saved in `.qa-runs/`. They stay on this computer and are not in GitHub.
 
 ## The 20 specialist views from the original plan

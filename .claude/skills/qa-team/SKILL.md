@@ -32,3 +32,5 @@ Scripts do the testing; agents only read the short result. That is what keeps it
 Limits: one round of agents, one send-back per finding, no second full run in the same session unless the user asks or a release fix needs its re-check (at most 2 rounds).
 When the time limit is reached, stop, write "TIMED OUT: <what>" and report what is done.
 Never test on kinnfit.com or the live database. Real phones, phone notifications and live sign-up emails are always "not covered".
+
+For a whole-app job, split each senior's brief by area (for example Kin and Chats, then Club, then Track and Profile). One brief for everything runs out of turns before it reports.
