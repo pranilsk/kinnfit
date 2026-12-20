@@ -1,6 +1,8 @@
 # Moving photos out of the database (BUG-071)
 
-Status: plan only. Nothing is built or set up. Needs the owner's choice.
+Status: started and paused. The local branch `feat/photo-storage` (10 Dec 2026, not on GitHub) has the Worker half: upload,
+delete and delete-all routes with tests, and a $10 a month spending cap that stops uploads and falls back to the old way. The app
+half is not started, and nothing is set up on Cloudflare. Needs the owner's go-ahead.
 
 ## Why
 Each post photo is about 0.2 MB of text inside Firestore, and a public post keeps a second copy for Discover. About 2,500
@@ -11,7 +13,7 @@ KinnFit already runs on Cloudflare, R2 does not charge for downloads, and the fr
 Firebase Storage is the other choice: it needs the paid (Blaze) plan switched on for new buckets and charges for downloads.
 Check both price pages again on the day of the decision.
 
-## What has to be built
+## What has to be built (step 1 and part of 4 exist on that branch)
 1. A Worker with `PUT /p/<uid>/<id>` (the person's own login, image types only, size limit, a daily count) and `GET /p/<uid>/<id>`.
 2. Reading: crew and close-friend photos must stay private, so a photo address needs a signed, expiring link that the Worker gives only
    after it checks the post with the reader's own login. Public posts may be cached.
