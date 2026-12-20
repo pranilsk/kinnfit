@@ -15,6 +15,183 @@ Format:
 - Status: open | in-progress | fixed (<commit/test name>) | wont-fix (<reason>) | blocked (<question>)
 ```
 
+## v6.0 test with 100 users (20 Dec 2026): open
+Found on a local copy (real app, real rules, made-up people). Each one was repeated. Full report: docs/test-reports/2026-12-20-100-users-v6.md
+
+### BUG-048: Nobody is told about join requests or approvals in "ask to join" communities
+- **Severity:** high
+- **Found by:** 100-user test
+- **Repro:** 1. A asks to join an "ask" community. 2. The owner opens KinnFit and the Inbox. 3. The owner opens the community and approves A. 4. A opens Kin, Inbox and Club.
+- **Expected:** the owner sees the request in the Inbox; A hears they are approved and sees "Join now".
+- **Actual:** the owner's Inbox says "No requests waiting" until they open the community itself. A's Inbox stays empty and the card still says "Requested"; "You're approved. Join now" only shows inside the community page.
+- **Where:** `src/ui4/p8.js` `kcapprove` (no notice), card state on Discover; `src/ui4/p6a.js` reads only requests already loaded.
+- **Status:** open
+
+### BUG-049: Double tap on Add sends a friend request to the next person too
+- **Severity:** medium
+- **Repro:** Kin > People you may know (or Add friends). Tap Add twice, 0.12 to 0.4 seconds apart. 6 of 6 tries.
+- **Expected:** one request. **Actual:** two, to two people: the row moves up and the second tap lands on the next Add.
+- **Where:** `src/ui4/p4.js` `sendreq`. Ignore a second tap for about 0.8 seconds, or keep the row in place as "Requested".
+- **Status:** open
+
+### BUG-050: Saving your bio records a weigh-in and adds a streak day
+- **Severity:** medium
+- **Repro:** on a day with nothing logged, Edit profile, change only the bio, Save.
+- **Expected:** only the bio changes. **Actual:** today gets the old weight as a new weigh-in and the streak went from 4 to 5.
+- **Where:** `src/app.js` profile form submit (`dayWrite(today(),{weight…})`). Write it only when the weight changed.
+- **Status:** open
+
+### BUG-051: Name, bio and link cannot be saved once you reach your goal weight
+- **Severity:** medium
+- **Repro:** goal Lose fat, weight at or below target (or Build muscle, at or above). Edit the bio, Save.
+- **Expected:** the bio saves. **Actual:** "To lose fat, your target should be below your current weight." and nothing saves.
+- **Where:** `src/app.js` profile form checks. Check the goal only when goal, weight or target changed.
+- **Status:** open
+
+### BUG-052: A new user's first post does not show on Kin
+- **Severity:** medium
+- **Repro:** account with no friends. Write a post. "Posted to Crew" shows; Kin still shows only "Fill your crew", also after reopening. The post is on the profile. All 10 new users.
+- **Where:** `src/ui6/nav.js` `soloKinHTML` leaves out your own posts.
+- **Status:** open
+
+### BUG-053: Opening a chat without writing puts an empty chat in the other person's list
+- **Severity:** low
+- **Repro:** New message, pick a friend, go back. The friend's Chats shows you with "No messages yet".
+- **Where:** `src/app.js` `openDM` creates the chat on open. Create it with the first message, or hide empty chats you did not start.
+- **Status:** open
+
+### BUG-054: Progress counts weeks as days on 90 days and 1 year
+- **Severity:** low
+- **Repro:** log food on 4 days, Track > Progress > Calories > 90 days. "Days logged" says 1. Same for Protein and "Days in range".
+- **Where:** `src/ui4/progress.js` `statCards` uses the weekly points.
+- **Status:** open
+
+### BUG-055: "Make a plan" is a dead end until you have a chat
+- **Severity:** low
+- **Repro:** friends but no chats. Create > Plan shows "No chats yet" instead of your friends.
+- **Where:** `src/ui4/p4m.js` `planpick`. List friends too and open the chat for them.
+- **Status:** open
+
+### BUG-056: A removed member still sees the community until they open it
+- **Severity:** low
+- **Repro:** the owner removes a member. Their Kin and Club > Yours still list it; opening it shows "Request to join", which then says "You can't ask to join this community." Access itself is closed at once.
+- **Status:** open
+
+## Full check of v6.0.0 (20 Dec 2026): found, not fixed
+Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
+
+### BUG-057: A muted chat still rings the phone
+- **Severity:** high
+- **Repro:** mute a chat, then have someone write in it. The app's red dot stays off, but the push server is never told, so the phone still shows the message.
+- **Where:** `src/ui4/p4m.js` `chatmute` saves `chatMute`; `src/ui4/alerts.js` `pushPayload` never sends it, and `worker/kinnfit-push/filter.mjs` `shouldPush` has no chat check. Send the muted chat ids and check them in the Worker.
+- **Proof:** read in code on both sides
+- **Status:** open
+
+### BUG-058: Waiting list, cancelled event and changed time never reach the phone
+- **Severity:** high
+- **Repro:** join the waiting list ("We'll tell you if a spot opens"), then a place opens. Only the Inbox shows it. The same for a cancelled event, a changed time and being removed. There is also no reminder before an event.
+- **Where:** `src/ui6/newp.js` `pushFor` has no case for the `club_*` notices, and the Worker has no matching type.
+- **Proof:** read in code
+- **Status:** open
+
+### BUG-059: Typing your hours of sleep also saves the filled-in bed and wake times
+- **Severity:** medium
+- **Repro:** Create > Sleep, leave 23:00 and 07:00 as they are, type 6 hours, save. It keeps 6 hours next to 23:00 to 07:00.
+- **Where:** `src/ui4/p3f.js` `saveSleep`. Save bed and wake only when the person changed them, or keep the three fields in step.
+- **Proof:** proven in the running app
+- **Status:** open
+
+### BUG-060: The camera stays on after Back on the code scanner
+- **Severity:** medium
+- **Repro:** Your crew > My code > Scan a code, then the phone's Back button. The scanner stays and the camera keeps running.
+- **Where:** `src/ui6/nav.js` `startScan` adds its own layer outside the app's history; Back never calls `stopScan`.
+- **Proof:** proven in the running app
+- **Status:** open
+
+### BUG-061: A phone can keep getting the old account's notifications after signing out offline
+- **Severity:** medium
+- **Repro:** sign out with no connection, then sign in as someone else on the same phone.
+- **Where:** `worker/kinnfit-push/worker.js` `/sub` does not remove the same phone from another person's record.
+- **Proof:** read in code, not run
+- **Status:** open
+
+### BUG-062: Several requests for one event replace each other
+- **Severity:** medium
+- **Repro:** three people ask to join your event while your phone is locked. Only the last one shows.
+- **Where:** `worker/kinnfit-push/worker.js`: every notice of an event uses the same tag `hud-<event>`.
+- **Proof:** read in code, not run
+- **Status:** open
+
+### BUG-063: Community chat, posts, announcements and role changes notify nobody
+- **Severity:** medium
+- **Repro:** write in a community chat or post an announcement. Members see nothing until they open it. What's new says these messages now ping phones.
+- **Where:** No push type for them in `src/ui6/newp.js` or the Worker. Decide what should notify, or correct the text.
+- **Proof:** read in code
+- **Status:** open
+
+### BUG-064: Comments after the first 100 are never shown
+- **Severity:** medium
+- **Repro:** a post with more than 100 comments.
+- **Where:** `src/app.js` `loadComments` takes the oldest 100 and has no "more" button. `delEventWithComments` also clears only 100, so the rest stay in the database after the post is deleted.
+- **Proof:** read in code
+- **Status:** open
+
+### BUG-065: A photo message arrives as an empty notification
+- **Severity:** low
+- **Repro:** send only a photo in a chat.
+- **Where:** `worker/kinnfit-push/worker.js`, message note: use "Sent a photo" when there is no text.
+- **Proof:** read in code
+- **Status:** open
+
+### BUG-066: One notification still says "Huddle"
+- **Severity:** low
+- **Repro:** someone joins your event: "joined your Huddle".
+- **Where:** `worker/kinnfit-push/worker.js:247`.
+- **Proof:** read in code
+- **Status:** open
+
+### BUG-067: Undo on sleep can leave the new details behind
+- **Severity:** low
+- **Repro:** an earlier night with hours but no bed and wake times; change it, then Undo.
+- **Where:** `src/ui4/p3f.js` `restoreSleep`: remove `sleepd` when there was none.
+- **Proof:** read in code
+- **Status:** open
+
+### BUG-068: The weight list shows the same date twice
+- **Severity:** low
+- **Repro:** Create > Weight, Recent weigh-ins: "Fri 18 Dec" and "Fri 18 Dec" under it, for every day before yesterday.
+- **Where:** `src/ui4/p3f.js:449`. Show the second line only for Today and Yesterday.
+- **Proof:** seen on screen
+- **Status:** open
+
+### BUG-069: A sixth phone silently switches off the first
+- **Severity:** low
+- **Repro:** turn notifications on for a sixth phone or browser.
+- **Where:** `worker/kinnfit-push/worker.js` `MAX_DEVICES`. Tell the person.
+- **Proof:** read in code
+- **Status:** open
+
+### BUG-070: Small layout and icon slips after the redesign
+- **Severity:** low
+- **Repro:** Inbox filter buttons touch each other and start left of everything else; "Add more" buttons on Your crew are pushed in; the streak warning touches the numbers above it; the Posts grid hangs 4 px off both sides; "You're all caught up" shows a magnifier and an empty weight chart shows people; "Fill your crew" is left-aligned while other empty pages are centred.
+- **Where:** Styles in `src/mono.css` and `src/lap.css`, icons in the empty states.
+- **Proof:** seen on screen
+- **Status:** open
+
+### BUG-071: Photos inside the database will hit the storage and download limits first
+- **Severity:** high
+- **Repro:** each post photo is about 0.2 MB of text in Firestore, and a public post keeps a second copy for Discover. About 2,500 public photo posts fill the free 1 GiB; about 51,000 photo views use the free 10 GiB a month.
+- **Where:** Move photos to file storage (branch `feat/photo-storage` has a start). Rules publish needed: yes.
+- **Proof:** worked out from the code and the official limits
+- **Status:** open
+
+### BUG-072: About 160 busy visits use up a free day
+- **Severity:** high
+- **Repro:** one busy visit = 306 reads and 52 writes (100 made-up people); opening the app alone = 110 to 150 reads. The free plan has 50,000 reads a day. After that shared parts stop until the next day.
+- **Where:** Owner: move to pay as you go with a budget alert. Code: every open reads 40 Discover posts and about 40 public cards again; keep them for a while on the phone.
+- **Proof:** measured
+- **Status:** open
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)
