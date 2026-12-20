@@ -27,3 +27,6 @@ releases/
 .dev.vars
 .dev.vars.*
 .wrangler/
+
+# Output of the QA robots (npm run qa): summaries, raw logs, screenshots.
+.qa-runs/

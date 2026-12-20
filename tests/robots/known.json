@@ -1,0 +1,4 @@
+[
+  { "bug": "BUG-049", "match": ["TAPS friend request: saved 2"] },
+  { "bug": "BUG-052", "match": ["post failed: EXPECTED", "Fill your crew"] }
+]
