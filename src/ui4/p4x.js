@@ -4,7 +4,7 @@
 import * as PG from './core/pages.js';
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
-import {kinni, kinniFor} from './art.js';
+import {kinni, kinniFor, ownIcon} from './art.js';
 import * as C from './crew.js';
 import * as LAP from '../ui6/lap.js';
 
@@ -38,7 +38,7 @@ export const ibtn = (ic, label, k, d) => `<button type="button" class="k-iconbtn
 export const chip = (label, k, on, d) => `<button type="button" class="k-chip" ${act(k, d)} aria-pressed="${!!on}">${esc(label)}</button>`;
 export const err = (m, id) => m ? `<div class="k-error" role="alert"${id ? ` id="${id}"` : ''}>${icon('alert', 16)}<span>${esc(m)}</span></div>` : (id ? `<div class="k-error" role="alert" id="${id}" hidden></div>` : '');
 export const banner = (kind, ic, html, actions) => `<div class="k-banner${kind ? ' k-banner--' + kind : ''}" role="${kind === 'error' ? 'alert' : 'status'}">${icon(ic || 'info', 20)}<span class="k-banner-main"><span>${html}</span>${actions ? `<span class="k-banner-actions">${actions}</span>` : ''}</span></div>`;
-export const empty = (ic, title, text, actions) => `<div class="k-empty k3-empty">${kinni(kinniFor(ic), { size: 96 })}<h2>${esc(title)}</h2><p>${esc(text)}</p>${actions || ''}</div>`;
+export const empty = (ic, title, text, actions) => `<div class="k-empty k3-empty">${kinni(kinniFor(ic), { size: 96, icon: ownIcon(ic) })}<h2>${esc(title)}</h2><p>${esc(text)}</p>${actions || ''}</div>`;
 export const field = (id, label, o = {}) => `<div class="k-field"><label class="k-label" for="${id}">${esc(label)}</label>
   <input class="k-input" id="${id}" type="${o.type || 'text'}"${o.max ? ` maxlength="${o.max}"` : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''} value="${esc(o.value == null ? '' : o.value)}" data-kcin="${o.k || id}" autocomplete="off"${o.min ? ` min="${o.min}"` : ''}${o.maxv ? ` max="${o.maxv}"` : ''}${o.err ? ` aria-invalid="true" aria-describedby="${id}-e"` : o.help ? ` aria-describedby="${id}-h"` : ''}>
   ${o.help && !o.err ? `<span class="k-help" id="${id}-h">${esc(o.help)}</span>` : ''}${o.err ? `<span class="k-error" id="${id}-e" role="alert">${icon('alert', 16)}<span>${esc(o.err)}</span></span>` : ''}</div>`;

@@ -174,7 +174,7 @@ html:root:root .st-invite{border-radius:0;background:none;box-shadow:none;paddin
 .lap-corner circle{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round}
 .lap-corner-bg{opacity:.12}
 .lap-corner-v{stroke-width:4;transition:stroke-dasharray 460ms var(--lap-run)}
-html:root:root .lap-auth,html:root:root .st-screen{position:relative;overflow-x:clip}
+html:root:root .lap-auth,html:root:root .st-screen{position:relative;overflow:visible;clip-path:inset(0 -20px)} /* the corner ring runs to the edge of the screen, past the 20 px margin */
 html:root:root .lap-auth{display:flex;flex-direction:column;gap:0;width:100%;max-width:480px;min-height:calc(100dvh - 1px);margin:0 auto;padding:0 0 calc(12px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
 .lap-auth>:not(.lap-corner),.st-screen>:not(.lap-corner,.st-foot){position:relative}
 .lap-auth-top{display:flex;align-items:center;min-height:64px;margin-left:-12px}

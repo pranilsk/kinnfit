@@ -385,6 +385,7 @@ const hm = h => { const t = Math.round(h * 60), mm = t % 60; return Math.floor(t
 const sleepRing = d => { const h = sleepHours(d); return `<div class="lap-center">${ringHTML(188, h / 8, { w: 10, tone: 'sage', cls: 'lap-sleep', in: `<b>${h ? hm(h) : '0h'}</b><small>of 8 hours</small>` })}</div>`; };
 function sleepPage() {
   const k = f.day, h = (S().sleep || {})[k], det = ((S().sleepd || {})[k]) || {}, last = h == null ? lastSleepTimes(k) : null, d = f.sd || (f.sd = { bed: det.bed || (last ? last.bed : '23:00'), wake: det.wake || (last ? last.wake : '07:00'), hours: h != null ? String(h) : '', q: det.q || 0 });
+  if (!d.pre) d.pre = { bed: det.bed ? '' : d.bed, wake: det.wake ? '' : d.wake }; // the times we filled in, not the person
   const has = h != null;
   const nights = [[today(), 'Last night'], [addDays(today(), -1), 'Night before']];
   const body = `<div id="k3sync-w" class="k3-syncw" role="status">${syncChip()}</div>
@@ -404,11 +405,13 @@ function saveSleep(form) {
   f.sd = Object.assign(f.sd || {}, { bed, wake, hours });
   let h = hours === '' ? (bed && wake ? L.sleepHours(bed, wake) : NaN) : num(hours);
   if (bed && wake && hours === '') h = L.sleepHours(bed, wake);
+  // v6.1.0 (BUG-059): hours typed and the times left as we filled them in: save the hours only, not times they never gave.
+  const pre = f.sd.pre || {}, guess = hours !== '' && !!pre.bed && bed === pre.bed && wake === pre.wake && r1(L.sleepHours(bed, wake)) !== r1(h);
   const p = L.sleepProblem(h); if (p) { f.err = p; draw(); const i = document.getElementById('k3sh'); if (i) i.focus(); return; }
   f.err = '';
   const q = f.sd.q || 0, old = (S().sleep || {})[k], oldD = ((S().sleepd || {})[k]);
   S().sleep = S().sleep || {}; S().sleep[k] = r1(h);
-  const det = {}; if (bed) det.bed = bed; if (wake) det.wake = wake; if (q) det.q = q;
+  const det = {}; if (bed && !guess) det.bed = bed; if (wake && !guess) det.wake = wake; if (q) det.q = q;
   S().sleepd = S().sleepd || {}; if (Object.keys(det).length) S().sleepd[k] = det; else delete S().sleepd[k];
   A().dayWrite(k, { sleep: r1(h), sleepd: Object.keys(det).length ? det : A().fb.delField() });
   f.sd = null; draw();
@@ -416,7 +419,7 @@ function saveSleep(form) {
 }
 function restoreSleep(k, old, oldD) {
   if (old == null) { delete S().sleep[k]; delete (S().sleepd || {})[k]; A().dayWrite(k, { sleep: A().fb.delField(), sleepd: A().fb.delField() }); }
-  else { S().sleep[k] = old; if (oldD) S().sleepd[k] = oldD; A().dayWrite(k, { sleep: old, sleepd: oldD || A().fb.delField() }); }
+  else { S().sleep[k] = old; S().sleepd = S().sleepd || {}; if (oldD) S().sleepd[k] = oldD; else delete S().sleepd[k]; /* BUG-067 */ A().dayWrite(k, { sleep: old, sleepd: oldD || A().fb.delField() }); }
   f && (f.sd = null); if (f) draw();
 }
 function clearSleep() {
@@ -446,7 +449,7 @@ function weightPage() {
       ${K.field('k3wv', 'Weight (kg)', { name: 'kg', inputmode: 'decimal', value: f.wv != null ? f.wv : (cur != null ? cur : (prevWeight(k) ? r1(prevWeight(k).kg) : '')), ph: 'For example 72.4', err: f.err })}
       ${K.field('k3wn', 'Private note (optional)', { name: 'note', max: 200, value: f.wn != null ? f.wn : note, help: 'Only you see this. It is never shared with your partner or crew.' })}
       <button class="k-btn k-btn--primary" type="submit">${cur != null ? 'Update weight' : 'Save weight'}</button></form>
-    ${recent.length ? `<span class="k-label">Recent weigh-ins</span><div class="k-list">${recent.map(d => `<div class="k-row k-row--static"><span class="k-row-main">${esc(dayLbl(d))}<small>${esc(dayShort(d))}</small></span><span class="k-row-val">${r1(weights()[d])} kg</span></div>`).join('')}</div>` : K.empty('scale', 'No weigh-ins yet', 'Add today’s weight to start your trend.')}`;
+    ${recent.length ? `<span class="k-label">Recent weigh-ins</span><div class="k-list">${recent.map(d => `<div class="k-row k-row--static"><span class="k-row-main">${esc(dayLbl(d))}${dayLbl(d) === dayShort(d) ? '' : `<small>${esc(dayShort(d))}</small>`}</span><span class="k-row-val">${r1(weights()[d])} kg</span></div>`).join('')}</div>` : K.empty('scale', 'No weigh-ins yet', 'Add today’s weight to start your trend.')}`;
   return K.page('Weight', body, { back: 'close', backLabel: 'Close weight' });
 }
 async function saveWeight(form) {

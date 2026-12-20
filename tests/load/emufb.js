@@ -7,7 +7,8 @@ const asked = new URLSearchParams(location.search).get('as'); if (asked) session
 const ME = sessionStorage.getItem('emu-as') || 'alice';
 const ops = window.__ops = [];
 const show = d => { try { return JSON.stringify(d, (k, v) => typeof v === 'string' && v.length > 120 ? v.slice(0, 60) + '…' + v.length : v); } catch (e) { return String(d); } };
-const track = (op, path, data, p) => { const o = {op, path, data: data === undefined ? '' : show(data)}; ops.push(o); return p.then(r => { o.ok = true; return r; }, e => { o.err = e.code || e.message; o.msg = String(e.message).slice(0, 300); throw e; }); };
+const track = (op, path, data, p) => { const o = {op, path, data: data === undefined ? '' : show(data)}; ops.push(o); return p.then(r => { o.ok = true; if (r && r.docs) o.n = r.docs.length || 1; // n = documents read, as Firebase counts them
+  return r; }, e => { o.err = e.code || e.message; o.msg = String(e.message).slice(0, 300); throw e; }); };
 export const isMock = false;
 let db, user = null; const cbs = new Set();
 export function init() {
@@ -36,6 +37,6 @@ export function del(p) { return track('delete', p, undefined, safe(() => F.delet
 export async function add(c, d) { return (await track('add', c, d, safe(() => F.addDoc(F.collection(db, c), d)))).id; }
 export async function list(c, o) { const s = await track('list', c, o, safe(() => F.getDocs(q(c, o)))); const r = s.docs.map(row); r.fromCache = s.metadata.fromCache; return r; }
 export function batch(list) { return track('batch', list.map(o => o.op + ' ' + o.path).join(' + '), list.map(o => o.data), safe(() => { const b = F.writeBatch(db); list.forEach(t => { if (t.op === 'set') b.set(ref(t.path), t.data, t.merge ? {merge: true} : {}); else if (t.op === 'update') b.update(ref(t.path), t.data); else if (t.op === 'delete') b.delete(ref(t.path)); }); return b.commit(); })); }
-const listen = (op, path, o, target, cb, err) => { const rec = {op, path, data: o ? show(o) : ''}; ops.push(rec); return F.onSnapshot(target, s => { rec.ok = true; cb(s); }, e => { rec.err = e.code; rec.msg = String(e.message).slice(0, 300); if (err) err(e); }); };
+const listen = (op, path, o, target, cb, err) => { const rec = {op, path, data: o ? show(o) : ''}; ops.push(rec); return F.onSnapshot(target, s => { rec.ok = true; rec.n = (rec.n || 0) + (s.docChanges ? s.docChanges().length : 1); cb(s); }, e => { rec.err = e.code; rec.msg = String(e.message).slice(0, 300); if (err) err(e); }); };
 export function watch(c, o, cb, err) { return listen('watch', c, o, q(c, o), s => cb(s.docs.map(row)), err); }
 export function watchDoc(p, cb, err) { return listen('watchDoc', p, null, ref(p), s => cb(s.exists() ? val(s) : null), err); }

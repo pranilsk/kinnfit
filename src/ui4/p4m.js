@@ -70,8 +70,11 @@ REG.clicks.planpick = () => { if (!online()) { toast('Needs internet to make a p
 REG.views.planpick = () => {
   const list = C.chatsFor('all', SO().chats, blocked());
   const rows = list.map(c => { const t = titleOf(c), lead = c.type === 'group' ? `<span class="av grp k4-gtile" style="background:${colorFor(c.id)}">${esc((t[0] || 'G').toUpperCase())}</span>` : face(otherOf(c), 40, t); return `<button type="button" class="k-row is-link" ${act('planwith', { id: c.id })}>${lead}<span class="k-row-main"><b>${esc(t)}</b></span></button>`; }).join('');
-  return page('Make a plan', `<p class="k-help">Who is the plan with?</p>${rows ? `<div class="k-list">${rows}</div>` : empty('chat', 'No chats yet', 'Start a chat with a friend, then make a plan in it.', btn('New message', 'newmsg'))}`);
+  // v6.1.0 (BUG-055): friends without a chat are here too, so a first plan is one tap.
+  const has = new Set(list.filter(c => c.type === 'dm').map(otherOf)), more = A().friendRows().filter(x => !has.has(x.id)).map(x => `<button type="button" class="k-row is-link" ${act('planfriend', { uid: x.id })}>${face(x.id, 40, x.p.name)}<span class="k-row-main"><b>${esc(x.p.name || 'Friend')}</b></span></button>`).join('');
+  return page('Make a plan', rows || more ? `<p class="k-help">Who is the plan with?</p><div class="k-list">${rows}${more}</div>` : empty('users', 'Add a friend first', 'Plans are made with a friend or a group.', btn('Find friends', 'add')));
 };
+REG.clicks.planfriend = async b => { const id = await A().openDM(b.dataset.uid); if (id && st.ch && st.ch.id === id) REG.clicks.plannew({ dataset: { id } }); };
 REG.clicks.planwith = b => { const id = b.dataset.id; if (!id) return; openChat(id); if (st.ch && st.ch.id === id) REG.clicks.plannew({ dataset: { id } }); };
 // ---------------- new message (F8-02) and new group (F8-06) ----------------
 export function openNewMessage() { st.f.nmq = ''; push({ p: 'newmsg' }); }
@@ -326,8 +329,8 @@ REG.clicks.delall = async b => {
 };
 export function flush() { Object.keys(delTimers).forEach(k => { const d = delTimers[k]; clearTimeout(d.t); d.commit(); }); }
 REG.clicks.dmmenu = b => openSheet({ t: 'dmmenu', uid: b.dataset.uid });
-REG.sheets.dmmenu = s => { const c = chatDoc(st.ch.id), muted = chatMuted(st.ch.id); return sheet(nm(s.uid), `<div class="k-list">${navRow('user', 'View profile', '', 'friend', { uid: s.uid })}${swRow(muted, 'chatmute', 'Mute chat', 'Hides the unread count', { id: c.id })}${navRow('flag', 'Report ' + first(nm(s.uid)), '', 'reportperson', { uid: s.uid })}<button type="button" class="k-row k-row--danger is-link" ${act('block', { uid: s.uid })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(first(nm(s.uid)))}</span></button></div>`); };
-REG.clicks.chatmute = async b => { const id = b.dataset.id, on = !chatMuted(id); S().chatMute = on ? (S().chatMute || []).concat([id]) : (S().chatMute || []).filter(x => x !== id); A().saveUser({ chatMute: on ? A().fb.arrAdd(id) : A().fb.arrDel(id) }); draw(); A().render(); toast(on ? 'Chat muted.' : 'Chat unmuted.'); };
+REG.sheets.dmmenu = s => { const c = chatDoc(st.ch.id), muted = chatMuted(st.ch.id); return sheet(nm(s.uid), `<div class="k-list">${navRow('user', 'View profile', '', 'friend', { uid: s.uid })}${swRow(muted, 'chatmute', 'Mute chat', 'No phone notifications and no unread count', { id: c.id })}${navRow('flag', 'Report ' + first(nm(s.uid)), '', 'reportperson', { uid: s.uid })}<button type="button" class="k-row k-row--danger is-link" ${act('block', { uid: s.uid })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(first(nm(s.uid)))}</span></button></div>`); };
+REG.clicks.chatmute = async b => { const id = b.dataset.id, on = !chatMuted(id); S().chatMute = on ? (S().chatMute || []).concat([id]) : (S().chatMute || []).filter(x => x !== id); A().saveUser({ chatMute: on ? A().fb.arrAdd(id) : A().fb.arrDel(id) }); try { A().pushRefresh(); } catch (e) { /* push not on */ } draw(); A().render(); toast(on ? 'Chat muted.' : 'Chat unmuted.'); };
 
 // ---------------- group info (F8-08) ----------------
 REG.clicks.ginfo = b => { const id = (b.dataset.id) || (st.ch && st.ch.id); st.sheet = null; push({ p: 'ginfo', id }); };
@@ -372,7 +375,8 @@ REG.submits.ginvsend = async () => {
 };
 REG.clicks.gmember = b => openSheet({ t: 'gmember', uid: b.dataset.uid, id: b.dataset.id });
 REG.sheets.gmember = s => { const c = chatDoc(s.id); return sheet(nm(s.uid), `<div class="k-list">${!C.isAdmin(c, s.uid) ? navRow('shield', 'Make admin', '', 'makeadmin', { uid: s.uid, id: s.id }) : ''}${navRow('user', 'View profile', '', 'person', { uid: s.uid })}<button type="button" class="k-row k-row--danger is-link" ${act('gremove', { uid: s.uid, id: s.id })}>${icon('trash', 22)}<span class="k-row-main">Remove from group</span></button></div>`); };
-REG.clicks.makeadmin = async b => { if (!online()) { toast('Needs internet.'); return; } try { await A().fb.update('chats/' + b.dataset.id, { admins: A().fb.arrAdd(b.dataset.uid) }); toast(first(nm(b.dataset.uid)) + ' is now an admin.'); closeSheet(); } catch (e) { toast('Couldn’t change the role.'); } };
+REG.clicks.makeadmin = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+  if (!online()) { toast('Needs internet.'); return; } try { await A().fb.update('chats/' + b.dataset.id, { admins: A().fb.arrAdd(b.dataset.uid) }); toast(first(nm(b.dataset.uid)) + ' is now an admin.'); closeSheet(); } catch (e) { toast('Couldn’t change the role.'); } };
 REG.clicks.gremove = async b => {
   const id = b.dataset.id, u = b.dataset.uid, c = chatDoc(id); if (!online()) { toast('Needs internet.'); return; }
   const ok = await confirmDialog({ title: 'Remove ' + first(nm(u)) + '?', body: first(nm(u)) + ' will be told they were removed from ' + (c ? c.name : 'the group') + '.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true }); if (!ok) return;
@@ -389,7 +393,8 @@ REG.clicks.gleave = async b => {
   const ok = await confirmDialog({ title: 'Leave ' + c.name + '?', body: 'You’ll need a new invite to come back.', confirmLabel: 'Leave group', cancelLabel: 'Stay', danger: true }); if (ok) await doLeave(c);
 };
 REG.sheets.handover = s => sheet('Choose a new admin', `<p class="k-help">You’re the only admin. Pick someone to take over before you leave.</p><div class="k-list">${s.choices.map(u => `<button type="button" class="k-row is-link" ${act('handgo', { uid: u, id: s.id })}>${face(u, 38)}<span class="k-row-main">${esc(nm(u))}</span></button>`).join('')}</div>`);
-REG.clicks.handgo = async b => {
+REG.clicks.handgo = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+ 
   const c = chatDoc(b.dataset.id); if (!c) return;
   try { await A().fb.update('chats/' + c.id, { admins: A().fb.arrAdd(b.dataset.uid) }); c.admins = (c.admins || []).concat([b.dataset.uid]); closeSheet();
     const ok = await confirmDialog({ title: 'Leave ' + c.name + '?', body: first(nm(b.dataset.uid)) + ' is now an admin. You’ll need a new invite to come back.', confirmLabel: 'Leave group', cancelLabel: 'Stay', danger: true }); if (ok) await doLeave(c); }

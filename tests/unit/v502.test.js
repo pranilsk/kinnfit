@@ -84,7 +84,7 @@ test('new people see random public profiles: not friends, not asked, not blocked
   assert.match(html, /Say hi to people on KinnFit/); assert.match(html, /data-kc="sendreq"/);
   const p2 = read('ui4/p2.js');
   assert.ok(!p2.includes("if((so.friends||[]).length>=5) return [];"), 'v5.0.5 (owner: users cannot see suggestions): for everyone, the old under-5-friends limit is gone');
-  assert.ok(p2.includes('if(!hasCrew) body=A.nav.soloKinHTML({day:dayModel(),people:REG.pymk?REG.pymk():\'\'});'), 'v6 KIN-03: the solo Kin shows People you may know (with random public profiles)');
+  assert.ok(p2.includes('if(!hasCrew) body=A.nav.soloKinHTML({day:dayModel(),mine:ownFeedHTML(shown),people:REG.pymk?REG.pymk():\'\'});'), 'v6 KIN-03: the solo Kin shows People you may know (with random public profiles)');
 });
 
 test('People you may know and Say hi are small cards you swipe left and right', async () => {

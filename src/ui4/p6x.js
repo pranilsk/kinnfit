@@ -59,7 +59,7 @@ export function savePrefs(p) {
   try { A().pushRefresh(); } catch (e) { /* push not on */ }
   return sig;
 }
-export const pushPayload = () => AL.pushPayload(prefs(), Date.now(), blockedList());
+export const pushPayload = () => AL.pushPayload(prefs(), Date.now(), blockedList(), S().chatMute);
 export const remLimit = (away) => AL.remLimit(prefs(), away);
 export const blockedList = () => S().blocked || [];
 export const notifs = () => (SO().notifs || []).filter(n => !ps.hidden[n.id]);

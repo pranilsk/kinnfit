@@ -119,7 +119,8 @@ REG.clicks.okeep = async b => {
   const ok = await confirmDialog({title: 'Keep this post?', body: 'It shows again for everyone who could see it, and reports can’t hide it again.', confirmLabel: 'Keep and show', cancelLabel: 'Cancel'}); if (!ok) return;
   if (await X.keepStored(v.chk.path)) { v.chk.kept = true; toast('Kept. It shows again.'); draw(); }
 };
-REG.clicks.ores = async b => {
+REG.clicks.ores = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+ 
   const r = X.queueRow(b.dataset.id), v = r && rev(r.id); if (!r || !v || v.busy) return;
   if (!online()) { toast('Needs internet.'); return; }
   v.busy = b.dataset.k; draw();

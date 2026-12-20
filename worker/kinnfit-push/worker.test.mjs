@@ -400,3 +400,67 @@ test('v5.1.0 a new community challenge reaches the members, only from the person
     assert.deepEqual(pushes.map((p) => p.endpoint.split('/').pop()).sort(), ['cc-m1', 'cc-m2']);
   } finally { globalThis.fetch = old; }
 });
+
+// ---------- v6.1.0 ----------
+const AL0 = { off: [], mute: {}, quiet: null, pause: 0 };
+test('v6.1.0 BUG-057: a muted chat does not ring, other chats still do', async () => {
+  reset(); await call('/sub', { sub: await phone('mc'), off: [], alerts: { ...AL0, chats: ['cm', 'bad id!'] } }, 'bob'); pushes.length = 0;
+  assert.deepEqual(rec('bob').alerts.chats, ['cm']);
+  for (const c of ['cm', 'co']) { put('chats/' + c, { type: 'dm', members: ['al', 'bob'], names: { al: 'Al' } }); put(`chats/${c}/messages/x${c}`, { from: 'al', text: 'hi', at: new Date() }); }
+  await call('/send', { t: 'msg', chat: 'cm', msg: 'xcm' }, 'al'); assert.equal(pushes.length, 0, 'muted');
+  await call('/send', { t: 'msg', chat: 'co', msg: 'xco' }, 'al'); assert.equal(pushes.length, 1, 'not muted');
+});
+test('v6.1.0 BUG-058/048: a saved notice rings the phone only for its sender, only fresh, once, and respects switches', async () => {
+  reset(); await call('/sub', { sub: await phone('n1'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  put('public/al', { name: 'Al Khan' }); put('huddles/h9', { by: 'al', title: 'Sunday run', when: new Date(), status: 'off' }); put('clubs/al_1', { by: 'al', name: 'Joggers' });
+  const n = (id, o) => put(`notifs/bob/items/${id}`, { from: 'al', kind: 'club_cancel', ref: 'hud:h9', text: 'x', at: new Date(), ...o });
+  n('a_al'); n('old_al', { at: new Date(Date.now() - 3600e3) }); n('b_al', { from: 'zed' }); n('c_al', { kind: 'nonsense' }); n('d_al', { kind: 'club_kcok', ref: 'kclub:al_1' });
+  const ring = async (id, u = 'al') => { await call('/send', { t: 'note', l: [['bob', id]] }, u); return pushes.length; };
+  assert.equal(await ring('a_al'), 1); assert.equal(await ring('a_al'), 1, 'once');
+  n('a_al', { at: new Date(Date.now() + 5) }); assert.equal(await ring('a_al'), 1, 'deleted and sent again');
+  assert.equal(await ring('old_al'), 1, 'too old'); assert.equal(await ring('b_al'), 1, 'someone else’s'); assert.equal(await ring('c_al'), 1, 'unknown kind');
+  assert.equal(await ring('d_al'), 2);
+  await call('/sub', { sub: await phone('n1'), off: [], alerts: { ...AL0, off: ['plans'] } }, 'bob'); pushes.length = 0;
+  n('e_al'); assert.equal(await ring('e_al'), 0, 'Events and plans switched off');
+  assert.equal((await call('/send', { t: 'note', l: 'junk' }, 'al')).status, 200);
+});
+test('v6.1.0: the words of each notice name the event and the new time in the reader’s time zone', async () => {
+  const { noteText } = await import('./worker.js');
+  assert.deepEqual(noteText('club_cancel', 'Al', 'Sunday run', 0, 0), { title: 'Sunday run', body: 'Al cancelled this event.' });
+  assert.match(noteText('club_time', 'Al', 'Sunday run', Date.UTC(2026, 11, 20, 1, 30), 330).body, /^New time: Sun,? 20 Dec,? (at )?7:00 am\. Still going\?$/);
+  assert.equal(noteText('reaction', 'Al', 'x', 0, 0), null);
+});
+test('v6.1.0 BUG-061: a phone that changes hands stops getting the last person’s notifications', async () => {
+  reset(); const p = await phone('shared');
+  await call('/sub', { sub: p, off: [] }, 'bob'); await call('/sub', { sub: await phone('bobs2'), off: [] }, 'bob'); await call('/sub', { sub: p, off: [] }, 'carol');
+  assert.deepEqual(rec('bob').subs.map((s) => s.endpoint.split('/').pop()), ['bobs2']); assert.equal(rec('carol').subs.length, 1);
+  await call('/unsub', { endpoint: p.endpoint }, 'carol'); await call('/sub', { sub: p, off: [] }, 'bob'); assert.equal(rec('bob').subs.length, 2);
+});
+test('v6.1.0: checking in again with nothing new writes nothing; a sixth phone is reported', async () => {
+  reset(); const p = await phone('w1'); await call('/sub', { sub: p, off: [], alerts: AL0 }, 'bob');
+  const put0 = SUBS.put; let writes = 0; SUBS.put = async (...a) => { writes++; return put0(...a); };
+  try { await call('/sub', { sub: p, off: [], alerts: AL0 }, 'bob'); assert.equal(writes, 0); } finally { SUBS.put = put0; }
+  for (let i = 2; i <= 5; i++) assert.equal((await call('/sub', { sub: await phone('w' + i), off: [] }, 'bob')).json.full, false);
+  const six = await call('/sub', { sub: await phone('w6'), off: [] }, 'bob'); assert.equal(six.json.full, true); assert.equal(rec('bob').subs.length, 5);
+});
+test('v6.1.0 BUG-063: a post by the owner or an admin reaches members; an ordinary member’s post does not', async () => {
+  reset(); const old = globalThis.fetch; for (const u of ['m1', 'm2']) kvMap.set('u:' + u, JSON.stringify({ subs: [await phone('kp-' + u)], off: [], alerts: null }));
+  put('clubs/al_1', { name: 'Joggers', by: 'al' }); put('clubs/al_1/members/al', { role: 'owner' }); put('clubs/al_1/members/m1', { role: 'member' });
+  put('clubs/al_1/posts/p1', { from: 'al', name: 'Al', text: 'See you at 7', at: new Date() }); put('clubs/al_1/posts/p2', { from: 'm1', name: 'M', text: 'hey', at: new Date() });
+  globalThis.fetch = async (url, init) => String(url).includes('/members?') ? Response.json({ documents: ['al', 'm1', 'm2'].map((u) => ({ name: 'x/clubs/al_1/members/' + u, fields: {} })) }) : old(url, init);
+  try {
+    assert.equal((await call('/send', { t: 'kpost', c: 'al_1', p: 'p2' }, 'm1')).status, 403); assert.equal(pushes.length, 0);
+    assert.equal((await call('/send', { t: 'kpost', c: 'al_1', p: 'p1' }, 'al')).status, 200); assert.equal(pushes.length, 2);
+  } finally { globalThis.fetch = old; }
+});
+test('v6.1.0: a full request stays under the free plan’s 50 outgoing calls', async () => {
+  reset(); let n = 0; const f0 = globalThis.fetch, c0 = globalThis.caches; const un = [];
+  globalThis.fetch = async (...a) => { n++; return String(a[0]).includes('/members?') ? Response.json({ documents: un.map((u) => ({ name: 'x/' + u, fields: {} })) }) : f0(...a); }; globalThis.caches = { default: { match: async () => { n++; }, put: async () => { n++; } } };
+  try {
+    const all = Array.from({ length: 45 }, (_, i) => 'm' + i); un.push(...all); put('public/own', { name: 'Own' }); put('clubs/own_1', { by: 'own', name: 'Joggers' });
+    for (const u of all) { await call('/sub', { sub: await phone('ph' + u), off: [], alerts: AL0 }, u); put(`clubs/own_1/members/${u}`, { role: 'member' }); put(`notifs/${u}/items/q_own`, { from: 'own', kind: 'club_kcev', ref: 'kclub:own_1', at: new Date() }); }
+    put('clubs/own_1/members/own', { role: 'owner' }); put('clubs/own_1/posts/p1', { from: 'own', name: 'Own', text: 'hi', at: new Date() }); pushes.length = 0;
+    n = 0; const r = await call('/send', { t: 'kpost', c: 'own_1', p: 'p1' }, 'own'); assert.equal(r.status, 200, JSON.stringify(r)); assert.equal(pushes.length, 40); assert.ok(n <= 49, 'post: ' + n);
+    pushes.length = 0; n = 0; await call('/send', { t: 'note', l: all.slice(0, 8).map((u) => [u, 'q_own']) }, 'own'); assert.equal(pushes.length, 8); assert.ok(n <= 49, 'notices: ' + n);
+  } finally { globalThis.fetch = f0; if (c0) globalThis.caches = c0; else delete globalThis.caches; }
+});

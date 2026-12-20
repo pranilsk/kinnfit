@@ -121,6 +121,7 @@ REG.clicks.kcpostgo = async () => {
     await fb().batch(KC.postOps(c.id, pid, { uid: me(), mem, kind: f.kind, text, photo: f.photo }, fb()));
     const pf = ks.posts[c.id] || (ks.posts[c.id] = { list: [], loaded: true });
     pf.list = [{ id: pid, from: me(), name: mem.name, role: mem.role, kind: f.kind, text, photo: f.photo, at: Date.now() }].concat(pf.list);
+    if (KC.isMod(mem.role) || c.by === me()) A().pushSend({ t: 'kpost', c: c.id, p: pid }); // v6.1.0 (BUG-063): posts by the owner or an admin ring members' phones
     ks.lastPost = Date.now(); ks.pf = null; pop(); toast('Posted.'); A().announce('Posted to the community.');
   } catch (e) {
     console.warn('community post', e); f.busy = false;

@@ -99,12 +99,12 @@ export function summarize(metric, pts, n, o) {
   return `${runs} ${runs === 1 ? 'run' : 'runs'}, ${km} km in ${span}.`;
 }
 export function statCards(metric, pts, o) {
-  const pr = real(pts), ex = o || {};
-  if (metric === 'weight') return [[pr.length ? round1(pr[pr.length - 1].v) + ' kg' : '–', 'Latest'], [pr.length > 1 ? round1(pr[pr.length - 1].v - pr[0].v) + ' kg' : '–', 'Change'], [String(pr.length), 'Weigh-ins']];
-  if (metric === 'kcal') return [[pr.length ? fmtN(avg(pr.map(p => p.v))) : '–', 'Average kcal'], [String(pr.length), 'Days logged'], [ex.T ? String(ex.inRange || 0) : '–', 'Days in range']];
-  if (metric === 'protein') return [[pr.length ? fmtN(avg(pr.map(p => p.v))) + ' g' : '–', 'Average'], [String(pr.length), 'Days logged'], [ex.T ? ex.T.p + ' g' : '–', 'Aim']];
-  if (metric === 'workouts') return [[String(sum(pts.map(p => p.v || 0))), 'Workouts'], [String(pts.filter(p => p.v > 0).length), 'Days moved'], [String(Math.max(0, ...pts.map(p => p.v || 0))), 'Best day']];
-  return [[String(ex.runs || 0), 'Runs'], [round1(sum(pts.map(p => p.v || 0))) + ' km', 'Distance'], [String(Math.max(0, ...pts.map(p => p.v || 0))) + ' km', 'Longest day']];
+  const pr = real(pts), ex = o || {}, wk = !!ex.weekly; // v6.1.0 (BUG-054): on long ranges each point is a week, and the words say so
+  if (metric === 'weight') return [[pr.length ? round1(pr[pr.length - 1].v) + ' kg' : '–', 'Latest'], [pr.length > 1 ? round1(pr[pr.length - 1].v - pr[0].v) + ' kg' : '–', 'Change'], [String(pr.length), wk ? 'Weeks weighed' : 'Weigh-ins']];
+  if (metric === 'kcal') return [[pr.length ? fmtN(avg(pr.map(p => p.v))) : '–', 'Average kcal'], [String(pr.length), wk ? 'Weeks logged' : 'Days logged'], [ex.T ? String(ex.inRange || 0) : '–', wk ? 'Weeks in range' : 'Days in range']];
+  if (metric === 'protein') return [[pr.length ? fmtN(avg(pr.map(p => p.v))) + ' g' : '–', 'Average'], [String(pr.length), wk ? 'Weeks logged' : 'Days logged'], [ex.T ? ex.T.p + ' g' : '–', 'Aim']];
+  if (metric === 'workouts') return [[String(sum(pts.map(p => p.v || 0))), 'Workouts'], [String(pts.filter(p => p.v > 0).length), wk ? 'Weeks moved' : 'Days moved'], [String(Math.max(0, ...pts.map(p => p.v || 0))), wk ? 'Best week' : 'Best day']];
+  return [[String(ex.runs || 0), 'Runs'], [round1(sum(pts.map(p => p.v || 0))) + ' km', 'Distance'], [String(Math.max(0, ...pts.map(p => p.v || 0))) + ' km', wk ? 'Longest week' : 'Longest day']];
 }
 export function inRangeDays(pts, T) { return T ? real(pts).filter(p => p.v >= T.kLo && p.v <= T.kHi).length : 0; }
 // "Show as table": [label, value text] rows, newest first, empty days left out.

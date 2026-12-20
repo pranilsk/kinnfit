@@ -54,6 +54,7 @@ export function shouldPush(o) {
   const p = o.prefs, g = groupOf(o.kind);
   if (p.pause && p.pause > o.nowMs) return {push: false, why: 'paused'};
   if (p.off.includes(g)) return {push: false, why: 'group'};
+  if (o.chat && (o.chats || []).includes(o.chat)) return {push: false, why: 'chat'};
   if (o.from && mutedNow(p, o.from, o.nowMs)) return {push: false, why: 'person'};
   const localMin = (((Math.floor(o.nowMs / 60000) + (o.tzMin || 0)) % 1440) + 1440) % 1440; // the recipient's clock: UTC plus their offset
   if (inQuietMin(p.quiet, localMin)) return {push: false, why: 'quiet'};
@@ -63,11 +64,15 @@ export function shouldPush(o) {
 // v4.2.10: people you blocked go to the push server as permanent mutes (0), ahead of ordinary mutes, so a blocked person never reaches your
 // phone (Club chat, group chat, comments...). The server keeps at most MAX_PUSH_MUTES (worker/kinnfit-push/filter.mjs MAX_MUTES).
 export const MAX_PUSH_MUTES = 150;
-export function pushPayload(prefs, nowMs, blocked) {
+// v6.1.0 (BUG-057): the newest 40 muted chats go along, so a muted chat stops ringing the phone (the server keeps MAX_CHATS).
+export const MAX_PUSH_CHATS = 40;
+export function pushPayload(prefs, nowMs, blocked, chats) {
   const p = pruneMutes(prefs, nowMs || Date.now()), mute = {};
   for (const u of (Array.isArray(blocked) ? blocked : []).slice(0, MAX_PUSH_MUTES)) if (typeof u === 'string' && u) mute[u] = 0;
   for (const [u, v] of Object.entries(p.mutedP || {})) { if (Object.keys(mute).length >= MAX_PUSH_MUTES) break; if (!(u in mute)) mute[u] = v; }
-  return {off: p.off, mute, quiet: p.quiet.on ? {from: p.quiet.from, to: p.quiet.to} : null, pause: p.pause || 0};
+  const out = {off: p.off, mute, quiet: p.quiet.on ? {from: p.quiet.from, to: p.quiet.to} : null, pause: p.pause || 0};
+  const cm = (Array.isArray(chats) ? chats : []).filter(c => typeof c === 'string' && c).slice(-MAX_PUSH_CHATS); if (cm.length) out.chats = cm;
+  return out;
 }
 
 // ---------------- the inbox ----------------

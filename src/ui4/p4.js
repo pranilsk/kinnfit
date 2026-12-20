@@ -239,13 +239,19 @@ function personCard(uid, pub, o) {
     ${lim ? `<p class="k-help">${esc(first(name))}’s account is private. You’ll see ${esc(first(name))}’s posts once you’re friends.</p>` : ''}
     ${actions}</section>`; // v5.3.0 (audit F11): Report and Block moved to the ⋯ menu in the header
 }
+// v6.1.0 (BUG-049): after Add, the row goes away and the next person slides under the finger, so a double tap asked them too.
+// A tap on the same spot within a second of that redraw is not meant for the new row.
+let lastAdd = null;
+export const strayTap = (last, now, p) => !!last && now - last.at < 1000 && Math.abs(last.y - p.y) < 30 && Math.abs(last.x - p.x) < 30;
+const tapAt = b => { try { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; } catch (e) { return { x: 0, y: 0 }; } };
 REG.clicks.sendreq = async b => {
-  const d = b.dataset; b.disabled = true;
+  const p = tapAt(b); if (strayTap(lastAdd, Date.now(), p) && lastAdd.uid !== b.dataset.uid) return;
+  const d = { ...b.dataset }; /* a copy: a redraw reuses this button for the next person */ b.disabled = true; lastAdd = { at: Date.now(), ...p, uid: d.uid }; // now as well: the list can move before the request is saved
   const res = await sendRequest(d.uid, d.name, d.tok || null);
   if (st.landing) st.landing.done = res;
   toast(SEND_MSG[res] || SEND_MSG.error);
   if (res === 'denied' && st.lk.state === 'found') st.lk = { state: 'notfound', name: st.lk.name };
-  A().render(); draw();
+  A().render(); draw(); lastAdd = { at: Date.now(), ...p, uid: d.uid };
 };
 REG.clicks.person = async b => {
   const uid = b.dataset.uid; st.sheet = null;
@@ -459,7 +465,8 @@ REG.clicks.invoff = async b => {
   const ok = await confirmDialog({ title: 'Turn off this link?', body: 'People who open it will see “This invite isn’t available.” Requests already sent stay.', confirmLabel: 'Turn off link', cancelLabel: 'Keep it on', danger: true }); if (!ok) return;
   try { await A().fb.update('invites/' + i.id, { on: false }); i.on = false; toast('Link turned off.'); draw(); } catch (e) { toast('Couldn’t turn it off. Try again.'); }
 };
-REG.clicks.invdel = async b => { try { await A().fb.del('invites/' + b.dataset.id); st.invs = (st.invs || []).filter(i => i.id !== b.dataset.id); draw(); } catch (e) { toast('Couldn’t remove it.'); } };
+REG.clicks.invdel = async b => { b = { dataset: { ...b.dataset } }; // a redraw can reuse the button for someone else
+  try { await A().fb.del('invites/' + b.dataset.id); st.invs = (st.invs || []).filter(i => i.id !== b.dataset.id); draw(); } catch (e) { toast('Couldn’t remove it.'); } };
 
 // ---------------- opening a link: who invited you (F7-03) ----------------
 // Opening a link never adds anyone. It shows who invited you, and Add sends a normal request that they still have to accept.

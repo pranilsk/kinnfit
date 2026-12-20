@@ -2530,3 +2530,32 @@ test('v5.7.0: join codes: the owner makes a short code for their own community; 
   await assertFails(deleteDoc(doc(bob, 'kcodes/KF7Q2M')));
   await assertSucceeds(deleteDoc(doc(al, 'kcodes/KF7Q2M')));
 });
+
+test('v6.1.0 (BUG-048): join requests, approvals, roles and removals can be told; nobody else can fake them', async () => {
+  await seedK('alice_1', { mode: 'ask' }, ['alice', 'bob']);
+  const n = (from, kind, ref = 'kclub:alice_1') => ({ from, fromName: 'Someone', kind, text: 'asked to join Runners', ref, at: serverTimestamp() });
+  const put = (from, to, kind, id) => setDoc(doc(verified(from), `notifs/${to}/items/${id || kind + '_alice_1_' + from}`), n(from, kind));
+  await assertFails(put('carol', 'alice', 'club_kcask'));                       // has not asked
+  await assertSucceeds(setDoc(doc(verified('carol'), 'clubs/alice_1/asks/carol'), { name: 'Carol', at: serverTimestamp() }));
+  await assertSucceeds(put('carol', 'alice', 'club_kcask'));
+  await assertFails(put('carol', 'bob', 'club_kcask'));                         // only to the owner
+  await assertFails(put('carol', 'alice', 'club_kcask', 'other_carol'));        // wrong id
+  await assertFails(put('alice', 'carol', 'club_kcok'));                        // not approved yet
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'clubs/alice_1/asks/carol'), { ok: true }));
+  await assertSucceeds(put('alice', 'carol', 'club_kcok'));
+  await assertFails(put('bob', 'carol', 'club_kcok'));                          // not the owner
+  await assertSucceeds(put('alice', 'bob', 'club_kcrole')); await assertSucceeds(put('alice', 'bob', 'club_kcrole'));
+  await assertFails(put('alice', 'carol', 'club_kcrole'));                      // not a member
+  await assertFails(put('alice', 'bob', 'club_kcout'));                         // not removed
+  // A stranger can't be "removed" from a community they were never in, so can't be rung that way.
+  await assertFails(setDoc(doc(verified('alice'), 'clubs/alice_1/nope/dave'), { at: serverTimestamp() })); await assertFails(put('alice', 'dave', 'club_kcout'));
+  { const db = verified('alice'), b = writeBatch(db); b.delete(doc(db, KMEM('alice_1', 'bob'))); b.update(doc(db, 'clubs/alice_1'), { n: 1 }); b.set(doc(db, 'clubs/alice_1/nope/bob'), { at: serverTimestamp() }); await assertSucceeds(b.commit()); }
+  await assertSucceeds(put('alice', 'bob', 'club_kcout')); await assertSucceeds(put('alice', 'bob', 'club_kcout'));
+  await seed('clubs/alice_1/nope/erin', { at: Timestamp.fromMillis(Date.now() - 36e5) }); await assertFails(put('alice', 'erin', 'club_kcout')); // an old removal
+  await assertSucceeds(put('alice', 'carol', 'club_kcok'));                     // approved again: the notice is replaced
+  // The sender reads their own fresh notice back (the push Worker's proof); others can't, and not for long.
+  await assertSucceeds(getDoc(doc(verified('alice'), 'notifs/carol/items/club_kcok_alice_1_alice')));
+  await assertFails(getDoc(doc(verified('bob'), 'notifs/carol/items/club_kcok_alice_1_alice')));
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'notifs/carol/items/old_alice'), { from: 'alice', kind: 'nudge', at: Timestamp.fromMillis(Date.now() - 6e5) }); });
+  await assertFails(getDoc(doc(verified('alice'), 'notifs/carol/items/old_alice')));
+});

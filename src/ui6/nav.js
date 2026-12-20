@@ -177,7 +177,7 @@ export function fillCrewHTML() {
     <div class="v6-pills"><button type="button" class="kf-pill kf-btn--primary kf-press" data-act="v6" data-v6="nav:findpeople">${icon('search', 16)}<span>Find people</span></button><button type="button" class="kf-pill kf-pill--soft kf-press" data-act="kc" data-kc="mycode">${icon('qr', 16)}<span>My code</span></button></div></section>`;
 }
 export function soloKinHTML(o) {
-  return dayCardHTML(o.day) + fillCrewHTML() + (o.people || '') + communitiesFeedHTML({ compact: true });
+  return dayCardHTML(o.day) + (o.mine || '') + fillCrewHTML() + (o.people || '') + communitiesFeedHTML({ compact: true });
 }
 
 // ---------------- CREW-01: the Crew page ----------------
@@ -206,7 +206,9 @@ export function addCodeFrom(text, origin, path) {
 }
 export const canScan = () => typeof window !== 'undefined' && 'BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 let scan = null;
-function stopScan() { if (!scan) return; try { scan.stream && scan.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* gone */ } cancelAnimationFrame(scan.raf); try { scan.el.remove(); } catch (e) { /* gone */ } scan = null; }
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); });
+// v6.1.0 (BUG-060): true when a scanner was open. Also closes when the app goes to the background.
+export function stopScan() { if (!scan) return false; try { scan.stream && scan.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* gone */ } cancelAnimationFrame(scan.raf); try { scan.el.remove(); } catch (e) { /* gone */ } scan = null; return true; }
 async function startScan() {
   if (!canScan()) { A().toast('Open your phone’s camera and point it at the code. It opens KinnFit.'); return; }
   stopScan();
@@ -217,7 +219,7 @@ async function startScan() {
   scan = { el, raf: 0, stream: null };
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    if (!scan) { stream.getTracks().forEach(t => t.stop()); return; }
+    if (!scan || scan.el !== el) { stream.getTracks().forEach(t => t.stop()); return; }
     scan.stream = stream; const v = el.querySelector('video'); v.srcObject = stream; await v.play();
     const det = new window.BarcodeDetector({ formats: ['qr_code'] });
     const tick = async () => {

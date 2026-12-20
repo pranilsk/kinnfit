@@ -2,6 +2,21 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 6.1.0 - 24 bug fixes from the full check (branch fix/v6.1.0, not live)
+Includes 6.0.1 and the QA robots. Fixes BUG-048 to BUG-070 and BUG-072; BUG-071 (photos) needs the owner's decision first.
+- Notifications: muted chats stay quiet. A cancelled event, a new time, a freed place, a removal or a decline rings the phone. Community owners hear about join requests (Inbox and phone), and people hear when they are approved, get a new role or are removed. Posts by a community's owner or admin ring its members (at most 40 phones). Each request for an event is its own notification. A photo says "Sent a photo".
+- A phone that changes hands no longer gets the last person's notifications. A sixth phone is told that the first is now off.
+- Fewer database reads: Discover, suggested people and community members are kept on the phone for a while, and a large crew's feed reads less.
+- Fixed: a double tap on Add asked the next person too; saving a bio recorded a weigh-in, or was refused at goal weight; a new person's first post did not show on Kin; typed sleep hours also saved times nobody gave; the camera stayed on after Back; comments after the first 100; empty chats in the list; weeks called days on Progress; "Make a plan" with no chats; small layout slips.
+- From the security and code reviews of this version: only a former member can be told they were removed, a notice sent again does not ring again, and being taken off someone's close friends no longer reloads the feed.
+- A button that waits for a question or a save keeps the person it was pressed for, also when the list moves under it (removing from a challenge, making an admin, inviting, invite links).
+- New robot: `npm run qa -- two` plays two people through ask, approve, join and remove.
+Rules publish: YES. Push Worker deploy: YES (the notification fixes need it; the app works without it).
+
+## 6.0.1 - Login ring reaches the screen edge (branch fix/login-ring, not live)
+- Fixed: the ring in the corner of log in, reset and sign-up stopped 20 px before the edge of the screen.
+Rules publish: no. Push Worker deploy: no.
+
 ## 6.0.0 - The Lap: a new look for the whole app (20 Dec 2026)
 Owner's request: restyle every screen, then put it live. Ships everything under 5.9.0 below.
 - One idea runs through it: a ring stays open until something is done, then closes. It is the logo, the opening, your goals, food, water, sleep, the timer, challenges and the Join button.

@@ -127,8 +127,10 @@ export const ginvState = (g, now, blocked) => !g ? 'missing' : (blocked || []).i
 
 // ---------- chats ----------
 // kind: 'friends' (1-to-1) | 'groups'; the Clubs filter lists Club chats separately.
+// v6.1.0 (BUG-053): a chat someone opened but never wrote in is not listed (it showed up empty for both people).
+export const emptyDM = c => c.type === 'dm' && !c.lastText && c.lastBy === '';
 export function chatsFor(filter, chats, blocked) {
-  return (chats || []).filter(c => !(c.type === 'dm' && (c.members || []).some(m => (blocked || []).includes(m))))
+  return (chats || []).filter(c => !emptyDM(c)).filter(c => !(c.type === 'dm' && (c.members || []).some(m => (blocked || []).includes(m))))
     .filter(c => filter === 'friends' ? c.type === 'dm' : filter === 'groups' ? c.type === 'group' : filter === 'clubs' ? false : true);
 }
 export function searchChats(list, q, titleOf) { q = String(q || '').trim().toLowerCase(); return q ? list.filter(c => String(titleOf(c)).toLowerCase().includes(q)) : list; }
