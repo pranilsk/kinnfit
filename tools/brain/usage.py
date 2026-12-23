@@ -12,9 +12,11 @@ def usage_of(path):
             if '"usage"' not in line and '"type":"user"' not in line: continue
             try: r = json.loads(line)
             except Exception: continue
-            if r.get('type') == 'user' and not r.get('isMeta') and not r.get('toolUseResult'):
+            if r.get('type') == 'user' and not r.get('toolUseResult'):
                 c = (r.get('message') or {}).get('content'); t = c if isinstance(c, str) else ' '.join(x.get('text', '') for x in (c or []) if isinstance(x, dict) and x.get('type') == 'text')
-                if t.strip() and not t.startswith('<'): yield ('user', r.get('timestamp', '')[:16], t.strip().replace('\n', ' ')[:70])
+                xs = t.startswith('Another Claude session sent a message')  # messages from other sessions are stored as meta
+                if xs: t = t.split('>', 1)[-1]
+                if (xs or not r.get('isMeta')) and t.strip() and not t.startswith('<'): yield ('user', r.get('timestamp', '')[:16], t.strip().replace('\n', ' ')[:70])
             m = r.get('message') or {}
             if r.get('type') == 'assistant' and m.get('usage') and m.get('id') not in seen:
                 seen.add(m.get('id')); u = m['usage']
