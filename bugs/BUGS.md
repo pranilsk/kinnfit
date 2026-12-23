@@ -588,11 +588,16 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 | COST-1 | medium | Clubs | p8.js `loadInside` | Opening a club reads up to 300 members plus 60 chat messages; a 1,000-person club would pass the free daily reads on its own | Load members only on their tab; keep the name on the message; page the list | fixed in v4.6.0: about 53 reads to open a community and its chat, 200 members at most |
 
 ## Second test pass of 6.2.0 (24 Dec 2026): found, not fixed
-Full list with all 96 items, the lows and what was not covered: `docs/test-reports/2026-12-24-second-pass.md`. "checked" = repeated in the code by hand; the others are agent code reading.
+Full list with all 120 items, the lows and what was not covered: `docs/test-reports/2026-12-24-second-pass.md`. "checked" = repeated in the code by hand; the others are agent code reading.
 
 | ID | Severity | Area | Where | Problem | Fix | Status |
 |---|---|---|---|---|---|---|
 | SP-E1 | high | Story | p2.js:950, 1037 | A story reply stays in the box after "Reply sent"; a second tap sends it again (seen live; same in 6.1.0) | Clear the input before the redraw | open, checked |
+| SP-G1 | high | Gym | log.js:128-129 | A new routine with an existing name silently replaces it | Refuse or ask on a duplicate name | open, checked |
+| SP-G2 | high | Gym | p3w.js:106 | Back in the routine builder discards it without asking | Confirm like leaveMeal | open, checked |
+| SP-F1 | medium | Friends | p4.js:152 | Send request to someone who asked you says "You are now friends" even when the accept failed | acceptReq returns ok | open, checked |
+| SP-F3 | medium | Friends | app.js:1186 | Remove friend fails silently and they come back | Let the friends delete throw | open, checked |
+| SP-F5 | low | Friends | app.js:584 | An expired outgoing request auto-friends on their new request | Check reqExpired and declined | open, checked |
 | SP-S1 | high | Setup | p1.js:311-313, setup.js:60-72 | "Lose fat" with a low BMI (or no stored date of birth): "See my targets" does nothing, no message (errors drawn only on the goal step) | Draw e.goal and e.dob on the body step | open, checked |
 | SP-T1 | high | Track | p3r.js:92, 267 | Restored run, then Resume: says Live but GPS never restarts, distance frozen, no GPS-lost warning | Call watch() in resume2 when no watch is running | open, checked |
 | SP-TS1 | high | Age | firestore.rules 549, 608, 841, 484, 1176, 1314 | 18+ checked only on users/public create; requests, chats, events, comments, community joins, Discover have none (widens E-04) | Add myDobAdult() to those creates | open, checked, rules change |
@@ -615,4 +620,5 @@ Full list with all 96 items, the lows and what was not covered: `docs/test-repor
 | SP-K1, K2, S2, S5, T2, T3, T5, C1, C3, C5, A1, A3, D6, TS6, TS8, P5-P7 | medium | various | see report section 4 | Agent-read medium findings | see report | open, not checked |
 | SP-lows | low | various | see report section 5 | 40 low findings | see report | open, not checked |
 | SP-E2 to E12 | medium to low | Live audit | see report section 7b | Focus lost after posting; two Cancels under "Posting…"; Viewed-by buttons 36 px; host gets "You're in"; small tap targets; story crop | see report | open, not checked |
+| SP-G3 to G10, F2, F4, F6 to F8, W2 to W7 | medium to low | Gym, challenges, Inbox, communities, push Worker | see report section 5a | Third-round agent findings | see report | open, not checked |
 | SP-L1 to L10 | medium to low | Growth and limits | see report section 5b | Free plan runs out at about 160 busy visits a day; push Worker cap of 40 phones a run; no error reporting; hot area counter; Discover 40 reads per open | see report | open, not checked |

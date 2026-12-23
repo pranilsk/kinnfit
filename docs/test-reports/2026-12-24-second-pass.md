@@ -1,8 +1,8 @@
 # KinnFit 6.2.0: second test pass, a different method (24 Dec 2026, night, after the first report)
 **Found, not fixed: this list is for our morning talk.** Nothing changed in the app, nothing is live.
-- New method: 11 testing agents (one of them pressing buttons live in the local copy) each walked whole journeys across the app (not just the 6.2.0 changes), plus the button robot on the 8 areas it did not reach last night.
-- New problems: 96 listed. I checked 15 myself in the code (marked ✔). The rest are the agents' reading, not yet checked.
-- High, checked: a story reply stays in the box after sending, so it can go twice; a slim person who picks "Lose fat" is stuck at setup; a restored run stops counting distance after Resume; 18+ is only checked when the profile is made, not when someone messages, joins or comments.
+- New method: 14 testing agents (one of them pressing buttons live in the local copy) each walked whole journeys across the app (not just the 6.2.0 changes), plus the button robot on the 8 areas it did not reach last night.
+- New problems: 120 listed. I checked 20 myself in the code (marked ✔). The rest are the agents' reading, not yet checked.
+- High, checked: a story reply stays in the box after sending, so it can go twice; a slim person who picks "Lose fat" is stuck at setup; a restored run stops counting distance after Resume; a new routine with an old name silently replaces it; Back in the routine builder loses it; 18+ is only checked when the profile is made, not when someone messages, joins or comments.
 - Security: no critical or high finding; 2 medium (event push spam in communities, fake cheer notices from strangers).
 - Safety and privacy: exact event meeting pin goes to anyone who joins; "Who viewed" is not in the privacy page; deleting an account leaves your story views on friends' stories.
 - One 6.2.0 slip: the new run outline ignores "Hide start and end" (owner-only, never shared, but it should follow your choice).
@@ -23,6 +23,9 @@
 | # | Where | What happens | Fix (small) |
 |---|---|---|---|
 | ✔ S1 | Setup, "A little about you" | Someone who picked "Lose fat" with a low weight for their height taps "See my targets": nothing happens, no message. The message exists but is only drawn on the goal step. Same if no date of birth is stored (that message is drawn nowhere). | Show the goal and date-of-birth messages on this step too |
+| ✔ E1 | Story | A reply stays in the box after "Reply sent" (seen live), so a second tap sends it again. Same in 6.1.0. | Clear the box before the redraw |
+| ✔ G1 | Gym | A new routine with the same name as an old one replaces it silently. | Refuse or ask |
+| ✔ G2 | Gym | Back in the routine builder throws the routine away without asking. | Ask "Leave without saving?" |
 | ✔ T1 | Track | App closes mid-run, you reopen, the run is restored and paused. Tap Resume: it says Live, the clock runs, but GPS never restarts, so distance stays frozen and no "GPS lost" warning shows. | Restart GPS on Resume when it is off |
 | ✔ TS1 | Age (rules) | 18+ is checked only when the profile is created. A minor who makes an account outside the app can send friend requests, start chats, host or join events and comment. Widens E-04. | Add the 18+ check to those rules (rules change) |
 
@@ -91,6 +94,34 @@
 - Privacy: P8 nominee process; P9 / TS12 under-18 lock is per device; P10 log retention not stated.
 - City feed (D2 to D5): four problems, but the city feed makes no copies today (BUG-084), so they matter only if you switch it back on.
 
+## 5a. Parts nobody had read: a third round (24 more)
+**Gym, challenges, Lap**
+- ✔ G1 (high) A new routine with the same name as an old one silently replaces it ("Saved", no warning, no Undo) (log.js:128-129).
+- ✔ G2 (high) Back in the routine builder throws away a half-built routine without asking (p3w.js:106).
+- G3 (medium) The interval timer and the keep-screen-awake lock can keep running after Workout closes (unproven path).
+- G4 (medium) The Lap streak celebration ignores the phone Back button.
+- G5 (medium) Challenge Leave and Delete have no double-tap guard; Delete can close the wrong page; a failed delete leaves an empty board.
+- G6 (medium, unproven) Leaving a challenge can be undone by a save already on its way.
+- G7 (low-medium) The leaderboard shows the top 50 and no "You" row if you rank lower.
+- G8 to G10 (low) Interval and past-workout forms lose typed values; a past workout today accepts a future time; the routine name cannot be cleared.
+
+**Friends, Inbox, messages**
+- ✔ F1 (medium) Tapping Send request on someone who already asked you: if the accept fails you still see "You are now friends." (p4.js:152).
+- ✔ F3 (medium) Removing a friend can fail silently; they come back after a reload (app.js:1186 swallows the error, so the "Couldn't remove" message never shows).
+- ✔ F5 (low-medium) An old expired request of yours makes you friends automatically when that person later asks you, without you seeing their request (app.js:584).
+- F2 (medium, unproven) Double tap on Accept shows "friends" and then "Couldn't accept".
+- F4 (medium, unproven) Tapping Message right after opening the app can say "You need to be friends first" for a friend.
+- F6 to F8 (low) "Mark read" says "All caught up." while requests wait; the first-time Inbox empty state can show to people with friends; a failed Mark read is silent.
+
+**Communities and the push Worker**
+- W2 (medium) If one phone fails during a community notice, nobody gets it, and a retry within the hour is ignored (Worker deploy).
+- W3 (medium, unproven) A community of about 200 may go over the Worker's free call budget, so the notice is dropped (Worker deploy).
+- W4 (low) Over 40 phones, the same members are always the ones left out (Worker deploy).
+- W5 (medium) Owner settings saved from a second phone with an old copy undo changes made on the first phone (p8c.js:155).
+- W6 (low-medium, unproven) If the owner turns on Slow chat while you have the chat open, your message is stuck on "Tap to retry" until you reload.
+- W7 (low-medium) A removed member's posts and messages stay, still marked "admin" if they were one.
+- Checked and not a bug: "a blocked person still rings your phone": blocks are already sent to the Worker as permanent mutes (alerts.js:71).
+
 ## 5b. Growth and limits (10 more; estimates marked "about")
 Using last night's measured 318 reads and 53 writes per busy visit: the free Firestore plan (50,000 reads and 20,000 writes a day, from Firebase's quota page) runs out at about **160 busy visits a day**. At 1,000 people visiting daily that is about 6 times the free reads. Whether the project is on the free or the paid plan is not known from here.
 - L1 (medium-high) The push Worker handles at most 40 phones every 15 minutes, so in the one-hour window for the "new people" note only about 160 phones per time zone get it; from about 200 users many miss it (worker.js:21, 386, 396).
@@ -137,7 +168,7 @@ Using last night's measured 318 reads and 53 writes per busy visit: the free Fir
 
 ## 8. What was not covered
 - Real phones, kinnfit.com, notifications, real GPS (as always).
-- Agents ran out of reading time before: challenges, the gym builder and intervals, the food diary page, the Inbox code, friend accept and decline, DM creation, community post code, the push Worker, p8 community screens in full.
+- A third round covered what the first agents did not reach (section 5a). Still only partly read: notices rules, crew.js in full, the meal-box focus redraw, CSS for every screen.
 
 ## 9. Suggested first fixes (for our talk)
 1. E1 story reply sent twice (one line).
