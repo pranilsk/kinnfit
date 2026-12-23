@@ -781,7 +781,7 @@ export function afterPost(id,aud,saved,evd){
 // Undo (and "Stop posting" answered after the save had finished): the post and its public copies go; an achievement stays saved.
 export async function undoPost(id,saved){
   unpublishDiscover(id); unpublishCity(id); // v4.5.0: the public copies go too
-  try{ await A.deleteEvent(`public/${U().uid}/events/${id}`); }catch(e){}
+  try{ await A.deleteEvent(`public/${U().uid}/events/${id}`); }catch(e){ A.toast('Couldn\'t remove it. Check your connection and try again.'); return; } // BUG-080: say removed only when it is
   const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===U().uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; A.render();
   A.toast(saved?'Post removed. Saved to your achievements.':'Post removed.');
 }
@@ -890,6 +890,7 @@ export async function click(name,b,e){
     case 'storyclose': closeStory(); return;
     case 'storypause': if(st){st.paused=!st.paused;syncStory();} return;
     case 'storymenu': view().sheet={type:'k2storymenu',uid:d.uid,id:d.id}; A.renderLayer(); return;
+    case 'storyviewsretry': { const id=d.id; if(!id) return; if(views[id]) views[id].at=0; loadViews(id); A.renderLayer(); return; }
     case 'storyviews': { const ev=curEv(); if(!st||!ev||st.order[st.ui]!==U().uid) return; views[ev.id]&&(views[ev.id].at=0); loadViews(ev.id); view().sheet={type:'k2views',id:ev.id}; A.renderLayer(); return; }
     case 'storydel': if(st){st.confirmDel=true;paintStory();const b2=document.querySelector('.k-sv-confirm .k-btn');if(b2)b2.focus();} return;
     case 'storydelno': if(st){st.confirmDel=false;paintStory();} return;
@@ -963,21 +964,21 @@ function markViewed(uid,id){
 function loadViews(id){
   const me=U().uid, c=views[id]; if(!online()||(c&&(c.busy||Date.now()-c.at<VIEWS_MS))) return;
   views[id]=Object.assign({list:[],at:0},c,{busy:true});
-  A.fb.list(`public/${me}/events/${id}/views`,{limit:500}).then(rows=>{ views[id]={list:rows.map(r=>({uid:r.id,at:tsMs(r.at)})),at:Date.now()}; const need=rows.map(r=>r.id).filter(u=>!SO().pubs[u]&&!nameTried.has(u)); need.forEach(u=>nameTried.add(u)); if(need.length&&A.ensurePubs) A.ensurePubs(need).then(redrawViews).catch(()=>{}); redrawViews(); },()=>{ views[id]=Object.assign({},views[id],{busy:false,at:Date.now()-VIEWS_MS+15000}); });
+  A.fb.list(`public/${me}/events/${id}/views`,{limit:500}).then(rows=>{ views[id]={list:rows.map(r=>({uid:r.id,at:tsMs(r.at)})),at:Date.now(),err:false}; const need=rows.map(r=>r.id).filter(u=>!SO().pubs[u]&&!nameTried.has(u)); need.forEach(u=>nameTried.add(u)); if(need.length&&A.ensurePubs) A.ensurePubs(need).then(redrawViews).catch(()=>{}); redrawViews(); },()=>{ views[id]=Object.assign({},views[id],{busy:false,err:true,at:Date.now()-VIEWS_MS+15000}); redrawViews(); }); // BUG-079: say it failed, not "nobody"
 }
 const tsMs=v=>v&&typeof v.toMillis==='function'?v.toMillis():+v||0;
-export function viewersOf(list,seenMap,me,blocked){
+export function viewersOf(list,seenMap,me,blocked,since){
   const out={}, bl=new Set(blocked||[]);
-  (list||[]).forEach(x=>{ if(x&&x.uid) out[x.uid]=Math.max(out[x.uid]||0,x.at||0); });
+  (list||[]).forEach(x=>{ if(x&&x.uid&&!(since&&x.at&&x.at<since)) out[x.uid]=Math.max(out[x.uid]||0,x.at||0); });
   Object.keys(seenMap||{}).forEach(u=>{ out[u]=Math.max(out[u]||0,tsMs(seenMap[u])); }); // viewers still on an older app version
   return Object.keys(out).filter(u=>u!==me&&!bl.has(u)).map(u=>({uid:u,at:out[u]})).sort((a,b)=>b.at-a.at);
 }
-function viewsOf(id,ev){ const c=views[id]; return {loaded:!!(c&&c.at),list:viewersOf(c&&c.list,ev&&ev.seen,U().uid,S().blocked)}; }
+function viewsOf(id,ev){ const c=views[id]; return {loaded:!!(c&&c.at&&!c.err),err:!!(c&&c.err&&!c.busy),list:viewersOf(c&&c.list,ev&&ev.seen,U().uid,S().blocked,tsMs(ev&&ev.at)-60000)}; } // BUG-083: views older than this story are from an earlier one with the same id
 function redrawViews(){ const sh=view().sheet; if(sh&&sh.type==='k2views') A.renderLayer(); else if(st&&st.order[st.ui]===U().uid) paintStory(); }
 function viewsSheetHTML(s){
   const ev=findEv(U().uid,s.id)||(SO().myEv||{})[s.id]||{}, v=viewsOf(s.id,ev);
   const rows=v.list.map(x=>`<li class="k-row k-row--static">${A.av(x.uid,nm(x.uid),36)}<span class="k-row-main">${esc(nm(x.uid))}${x.at?`<small>${esc(ago(x.at))}</small>`:''}</span></li>`).join('');
-  return F.sheet(v.list.length?'Viewed by '+v.list.length:'Viewed by',v.list.length?`<ul class="k-list k-plain">${rows}</ul>`:`<p class="k-help" role="status">${v.loaded?'Nobody has opened this story yet.':online()?'Loading…':'Needs internet to see who viewed it.'}</p>`);
+  return F.sheet(v.list.length?'Viewed by '+v.list.length:'Viewed by',v.list.length?`<ul class="k-list k-plain">${rows}</ul>`:`<p class="k-help" role="status">${v.loaded?'Nobody has opened this story yet.':!online()?'Needs internet to see who viewed it.':v.err?'Couldn\'t load who viewed it.':'Loading…'}</p>${v.err&&!v.loaded&&online()?`<button type="button" class="k-btn k-btn--ghost kf-press" data-k2="storyviewsretry" data-id="${esc(s.id)}">Try again</button>`:''}`);
 }
 function bindHold(L){
   const body=L.querySelector('.k-sv-body'); if(!body) return;

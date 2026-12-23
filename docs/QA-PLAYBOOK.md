@@ -31,6 +31,7 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 | 22 | A new action name (`data-k2`, `data-act`) | Check the name is not already used in the same handler; the first `case` wins | "Show more comments" opened a comment's menu instead (BUG-073) | the duplicate-case test in `tests/unit/v620.test.js` |
 | 23 | A full-screen layer (story, camera, viewer) | Close it on the phone's Back and on Esc, before anything underneath reacts | Back left a story open and the camera on (BUG-074) | Open it, press Back |
 | 24 | A full-screen layer over a page that scrolls | Pin the page (`lockScroll`) and put its place back on close | Swiping a story scrolled the feed behind it (6.2.0 request) | Open a story on a long feed, swipe, close |
+| 25 | A remove or Undo | Say "removed" and drop the row only after the delete really succeeded; on failure keep it and say so | Undo said "Post removed." when the delete failed (BUG-080, 6.2.0) | Undo with the network off, then reload |
 
 ## Decided by the owner (not bugs)
 

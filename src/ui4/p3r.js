@@ -411,11 +411,15 @@ export function historyRowHTML(a, o) {
   const note = route ? (pts ? '' : o.loading ? ' · Route loading' : o.offline ? ' · Route needs internet' : ' · No route saved') : ' · No route (timed)';
   return `<button type="button" class="k-row is-link k3-hrow" ${o.act}>${art}<span class="k-row-main">${esc(o.title)}<small>${esc(bits.join(' · ') + note)}</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`;
 }
+// BUG-081: older days arrive after opening; until then (at most 30 s) say "Loading", not "none". 80 rows at a time.
 function historyPage() {
-  const list = allActs().slice(0, 80);
+  const all = allActs(), list = all.slice(0, r.histN || 80), waiting = !S().olderDone && (r.histWait || 0) < 20;
+  if (waiting) { r.histWait = (r.histWait || 0) + 1; setTimeout(() => { if (r && r.page === 'history') draw(); }, 1500); }
   const rows = list.map(a => historyRowHTML(a, { outline: outlineOf(a), loading: a.dist > 0 && online() && !(a.id in outMem), offline: a.dist > 0 && !online() && !(a.id in outMem), title: actTitle(a), day: dayLbl(a.date), act: K.act('r.open', { id: a.id }) })).join('');
   if (list.length) setTimeout(() => fetchOutlines(list), 0);
-  return K.page('Walks and runs', list.length ? `<div class="k-list">${rows}</div><p class="k-help">The last 6 months. Routes are drawn for walks, runs and rides tracked with location.</p>` : K.empty('run', 'No walks or runs yet', 'Track a walk or run and it will show here, with its route.', K.btn('Start tracking', 'r.tostart')), { back: 'back' });
+  const more = all.length > list.length ? `<button type="button" class="k-btn k-btn--ghost kf-press" ${K.act('r.histmore')}>Show more</button>` : '';
+  const wait = waiting ? `<p class="k-help" role="status">Loading your walks and runs…</p>` : '';
+  return K.page('Walks and runs', list.length ? `<div class="k-list">${rows}</div>${more}${wait}<p class="k-help">The last 6 months. Routes are drawn for walks, runs and rides tracked with location.</p>` : waiting ? wait : K.empty('run', 'No walks or runs yet', 'Track a walk or run and it will show here, with its route.', K.btn('Start tracking', 'r.tostart')), { back: 'back' });
 }
 async function openDetail(id) {
   const a = allActs().find(x => x.id === id); if (!a) { A().toast('That activity is gone.'); return; }
@@ -533,7 +537,8 @@ export function click(name, b) {
     case 'r.shareman': openShare(r.savedAct.raw, []); return;
     case 'r.done': close(); return;
     case 'r.del': deleteAct(d.id); return;
-    case 'r.history': r.page = 'history'; r.sheet = null; draw(); return;
+    case 'r.history': r.page = 'history'; r.sheet = null; r.histN = 80; r.histWait = 0; draw(); return;
+    case 'r.histmore': r.histN = (r.histN || 80) + 80; draw(); return;
     case 'r.open': openDetail(d.id); return;
     case 'r.tostart': r.page = 'start'; draw(); refreshPerm(); return;
     case 'r.privacy': r.from = r.page === 'live' ? 'live' : ''; r.page = 'privacy'; r.sheet = null; draw(); return;

@@ -189,3 +189,46 @@ test('BUG-077: editing a food entry or a set is saved in one batch, so it is nev
   assert.ok(f.includes("A().dayEdit(k, 'food', old, nw);") && f.includes("A().dayEdit(k, 'food', nw, old);") && w.includes("A().dayEdit(k, 'sets', old, nw);"));
   assert.ok(!/dayWrite\(k, \{ (food|sets): A\(\)\.fb\.arrDel\((old|nw)\) \}\); A\(\)\.dayWrite/.test(f + w), 'no two-step edits left');
 });
+
+// ---------------- QA team pass on 6.2.0 (BUG-079 to BUG-083) ----------------
+const viewsCtx = (list) => {
+  const calls = { render: 0 }; const ctx = { A: { fb: { list }, ls: { get: () => null, set: () => {} }, av: () => '', renderLayer: () => { calls.render++; } },
+    U: () => ({ uid: 'me' }), S: () => ({ blocked: [] }), SO: () => ({ pubs: {}, myEv: {} }), online: () => true, view: () => ({ sheet: { type: 'k2views', id: 's1' } }),
+    F: { sheet: (t, b) => t + '|' + b }, esc: x => x, nm: x => x, ago: () => 'now', findEv: () => ({ at: 1000 }), st: null, paintStory: () => {}, isDenied: () => false, nameTried: new Set() };
+  return { ctx, calls };
+};
+test('BUG-079: when the viewers list cannot load, it says so with Retry, never "Nobody has opened this story yet"', async () => {
+  const src = read('ui4/p2.js'), code = lift(src, 'let viewed=null;', 'function bindHold').replace('export function viewersOf', 'function viewersOf');
+  const { ctx, calls } = viewsCtx(() => Promise.reject(new Error('unavailable')));
+  vm.runInNewContext(code + '\nthis.loadViews = loadViews; this.sheet = viewsSheetHTML;', ctx);
+  ctx.loadViews('s1'); await new Promise(r => setTimeout(r, 5));
+  const html = ctx.sheet({ id: 's1' });
+  assert.ok(!html.includes('Nobody has opened'), html); assert.ok(/Couldn.t load/.test(html) && html.includes('storyviewsretry'), html);
+  assert.ok(calls.render >= 1, 'the open sheet is redrawn, so it does not stay on "Loading…"');
+});
+test('BUG-083: a story posted again with the same id does not show the viewers of the old one', () => {
+  const src = read('ui4/p2.js'), code = lift(src, 'export function viewersOf', 'function viewsOf').replace('export function', 'function');
+  const ctx = {}; vm.runInNewContext('const tsMs=v=>+v||0;\n' + code + '\nthis.viewersOf = viewersOf;', ctx);
+  const got = ctx.viewersOf([{ uid: 'a', at: 500 }, { uid: 'b', at: 2000 }], {}, 'me', [], 1000);
+  assert.deepEqual(JSON.parse(JSON.stringify(got)), [{ uid: 'b', at: 2000 }]);
+  assert.ok(src.includes('viewersOf(c&&c.list,ev&&ev.seen,U().uid,S().blocked,tsMs(ev&&ev.at)'));
+});
+test('BUG-080: Undo says "removed" only when the delete worked; otherwise the post stays and it says so', async () => {
+  const src = read('ui4/p2.js'), code = lift(src, 'export async function undoPost', 'export const audLabel').replace('export async function', 'async function');
+  const toasts = [], so = { feed: [{ uid: 'me', id: 'p1' }], myEv: { p1: {} } };
+  const ctx = { A: { deleteEvent: () => Promise.reject(new Error('offline')), render: () => {}, toast: t => toasts.push(t) }, U: () => ({ uid: 'me' }), SO: () => so, unpublishDiscover: () => {}, unpublishCity: () => {} };
+  vm.runInNewContext(code + '\nthis.undoPost = undoPost;', ctx);
+  await ctx.undoPost('p1', false);
+  assert.equal(so.feed.length, 1, 'the post is kept'); assert.ok(toasts.length === 1 && /Couldn.t remove/.test(toasts[0]), toasts.join());
+});
+test('BUG-081: Past walks and runs waits for older days instead of saying "none", and shows more than 80', () => {
+  const page = lift(read('ui4/p3r.js'), 'function historyPage()', 'async function openDetail');
+  assert.ok(page.includes('S().olderDone') && page.includes('Loading your walks and runs'), 'loading, not empty, while older days arrive');
+  assert.ok(page.includes("K.act('r.histmore')") && read('ui4/p3r.js').includes("case 'r.histmore':"), 'Show more');
+  assert.ok(/histWait \|\| 0\) < 20/.test(page), 'the wait for older days is time-limited');
+});
+test('BUG-082: a cancelled post answering late does not unlock the next post (no double post)', () => {
+  const app = read('app.js');
+  assert.equal(app.split("postFailed(s,r);if(!run.cancelled)busy.delete('win');return;").length - 1, 2);
+  assert.ok(!app.includes("postFailed(s,r);busy.delete('win');return;"));
+});

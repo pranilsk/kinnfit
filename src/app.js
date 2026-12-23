@@ -2496,7 +2496,7 @@ function bindLayerForms(){
       // Post first: if it fails the form and text are kept (Retry), and nothing is saved twice.
       const aud=P2.chosenAud(s), posting=s.post!==false;
       let evd=null;
-      if(posting){evd=P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story);const run=startPosting(s,'win-'+w.id,evd);run.ach=true;const r=await P2.publishEvent('win-'+w.id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run});if(!r.ok||!POST.settle(run)){postFailed(s,r);busy.delete('win');return;}stopPosting(s);}
+      if(posting){evd=P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story);const run=startPosting(s,'win-'+w.id,evd);run.ach=true;const r=await P2.publishEvent('win-'+w.id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run});if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}stopPosting(s);}
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
@@ -2508,7 +2508,7 @@ function bindLayerForms(){
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
       if(saveOnly&&!online){err.textContent=(hasPhoto?'A photo':'A post')+' needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
       const evd=P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto), run=startPosting(s,'win-'+id,evd);
-      const r=await P2.publishEvent('win-'+id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run});if(!r.ok||!POST.settle(run)){postFailed(s,r);busy.delete('win');return;}
+      const r=await P2.publishEvent('win-'+id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run});if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}
       stopPosting(s);busy.delete('win');if(view.sheet===s){view.sheet=null;renderLayer();}
       if(saveOnly){render();toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);landOn('me');} else {P2.afterPost('win-'+id,aud,false,evd);landOn(POST.landing({aud}));}
     }});}

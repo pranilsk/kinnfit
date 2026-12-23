@@ -18,6 +18,7 @@ try {
       const bl = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); const u = new Uint8Array(await bl.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); });
     writeFileSync(img, Buffer.from(b64, 'base64'));
   }
+  await p.evaluate(() => { const o = URL.createObjectURL; window.__kfBlobs = {}; URL.createObjectURL = x => { const u = o.call(URL, x); window.__kfBlobs[u] = x.size; return u; }; }); // the page's CSP blocks fetch(blob:), so note sizes as links are made
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 60, downloadThroughput: 10e6 / 8, uploadThroughput: 2e6 / 8 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -25,7 +26,7 @@ try {
     const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }), p.evaluate(() => { const x = document.querySelector('[data-cam=gallery]') || document.querySelector('[data-act=winphoto]'); if (!x) throw new Error('no gallery button'); x.click(); })]);
     const t0 = Date.now(); await fc.setFiles(img); await p.waitForSelector('.storyed-bg', { timeout: 60000 }); return Date.now() - t0; };
   for (let i = 0; i < runs; i++) {
-    const shrink = await pick(); const kb = await p.evaluate(() => Math.round(document.querySelector('.storyed-bg').src.length / 1000));
+    const shrink = await pick(); const kb = await p.evaluate(async () => { const u = document.querySelector('.storyed-bg').src; const n = u.startsWith('data:') ? Math.round((u.length - u.indexOf(',') - 1) * 3 / 4) : (window.__kfBlobs || {})[u] || 0; return Math.round(n / 1000); }); // the saved photo's real size (the editor shows it through a blob: link)
     const note = 'speed ' + Date.now(); await p.fill('#wnote', note);
     const t0 = Date.now(); await p.click('.ed-post');
     let shown = null; try { await p.waitForFunction(() => !document.querySelector('#winform'), null, { timeout: 60000 }); shown = Date.now() - t0; } catch (e) { findings.push({ what: 'Photo post did not finish within 60 s', where: 'composer' }); }

@@ -234,6 +234,49 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Proof:** read in code (overnight check)
 - **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
 
+### BUG-079: "Who viewed" said nobody when the list could not load
+- **Severity:** medium
+- **Repro:** open your own story on a weak connection and tap the eye. If reading the viewers fails, the sheet stayed on "Loading…" and then said "Nobody has opened this story yet".
+- **Where:** `src/ui4/p2.js` `loadViews` (failure now marks the list as failed and redraws), `viewsSheetHTML` ("Couldn't load who viewed it." with Try again).
+- **Proof:** read in code (QA team, 24 Dec 2026)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-080: Undo said "Post removed." even when the delete failed
+- **Severity:** medium
+- **Repro:** post, lose the connection, tap Undo (or "Stop and discard" just after the save finished). The post vanished from the screen with "Post removed." but stayed up for your crew.
+- **Where:** `src/ui4/p2.js` `undoPost` swallowed the error. Now it keeps the post and says "Couldn't remove it. Check your connection and try again."
+- **Proof:** read in code (QA team)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-081: "Past walks and runs" said "No walks or runs yet" while older days were still loading, and stopped at 80
+- **Severity:** medium
+- **Repro:** open it straight after starting the app: empty page although you have runs. Someone with more than 80 activities saw only 80, with no way to see more.
+- **Where:** `src/ui4/p3r.js` `historyPage`: shows "Loading your walks and runs…" until older days arrive (at most 30 s), and "Show more" adds 80 at a time.
+- **Proof:** read in code (QA team)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-082: A cancelled post answering late could let a double tap post twice
+- **Severity:** low
+- **Repro:** start a slow post, Cancel, start a new one. When the first save answers, the double-tap guard of the new post was switched off.
+- **Where:** `src/app.js` posting: a cancelled run no longer clears the guard (Cancel already did).
+- **Proof:** read in code (QA team)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-083: A story posted again under the same id could show the old story's viewers
+- **Severity:** low
+- **Repro:** share an achievement as a story, delete it (the viewer records may not all go: deleted one by one, errors ignored), share it again.
+- **Where:** `src/ui4/p2.js` `viewersOf` now ignores views from before the story was posted. Only the owner can read these records, so nothing leaked.
+- **Proof:** read in code (QA team)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-084: The "Public in {city}" switch on a post does nothing (owner question)
+- **Severity:** medium
+- **Repro:** post with "Public in <your city>" on. The post never shows on Discover; Discover's empty screen still tells people to use that switch.
+- **Where:** `src/ui4/p2.js` `publishEvent` makes the city copy only when `o.city` is set, and neither caller in `src/app.js` passes it (same in 6.1.0, so this is not new). Since v5.2.2 `publishDiscover` is empty on purpose.
+- **Owner question:** is the city feed meant to be on? If yes: pass `city:P2.postCity(s).on` in both calls, and make Cancel also delete the city copy (`src/ui6/post.js` `cancel`). If no: hide the switch and change the Discover empty text.
+- **Proof:** read in code (QA team, checked against the 6.1.0 code)
+- **Status:** open, waiting for the owner's choice.
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)
