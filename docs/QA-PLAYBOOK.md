@@ -33,6 +33,7 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 | 24 | A full-screen layer over a page that scrolls | Pin the page (`lockScroll`) and put its place back on close | Swiping a story scrolled the feed behind it (6.2.0 request) | Open a story on a long feed, swipe, close |
 | 25 | A remove or Undo | Say "removed" and drop the row only after the delete really succeeded; on failure keep it and say so | Undo said "Post removed." when the delete failed (BUG-080, 6.2.0) | Undo with the network off, then reload |
 | 26 | Giving focus back after a layer closes | `focus({preventScroll:true})`, so the page stays where it was put back | Closing a story jumped Kin to the top (BUG-085, 6.2.0) | Scroll down, open and close a story, read `scrollY` |
+| 27 | A note added to code written on one line | Use `/* */` or put the note on its own line; a `//` hides everything after it on that line | "Edit set" stopped closing (BUG-086, 6.2.0); twice more caught by the syntax check | `git diff main -- src` lines with code after `//`; run `npm run check` after every edit |
 
 ## Decided by the owner (not bugs)
 

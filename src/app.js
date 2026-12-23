@@ -1957,8 +1957,8 @@ function openStoryCam(){ openPostCam('story'); }
 // "failed" while it may still land). Cancel asks once, then really stops it: ui6/post.js deletes the saved or queued copy.
 // The times of each step are kept in window.__kfPost for the robots and the overnight report.
 let postTick=null;
-function startPosting(s,id,evd){const run=POST.newRun(id,Date.now());run.kb=POST.photoKB(evd&&evd.photo);s.run=run;s.posting=true;s.msg='';renderLayer();
-  clearInterval(postTick);postTick=setInterval(()=>{const l=$('#kfpostline');if(!view.sheet||view.sheet.run!==run){clearInterval(postTick);return;}if(l)l.textContent=POST.stageText(run,Date.now(),online);},1000);return run;}
+function startPosting(s,id,evd){const run=POST.newRun(id,Date.now());run.kb=POST.photoKB(evd&&evd.photo);s.run=run;s.posting=true;s.msg='';renderLayer();try{const c=document.querySelector('.kf-posting [data-act=postcancel]');if(c)c.focus({preventScroll:true});}catch(e){}
+  clearInterval(postTick);postTick=setInterval(()=>{const l=$('#kfpostline');if(!view.sheet||view.sheet.run!==run){clearInterval(postTick);return;}const t=POST.stageText(run,Date.now(),online);if(l&&l.textContent!==t)l.textContent=t;},1000);return run;}
 function stopPosting(s){clearInterval(postTick);const run=s&&s.run;if(run){POST.mark(run,'saved',Date.now());try{(window.__kfPost=window.__kfPost||[]).push({id:run.id,kb:run.kb,ms:run.marks.saved});}catch(e){}}if(s){s.posting=false;}}
 function postFailed(s,r){if(r&&r.cancelled)return;if(view.sheet!==s)return;clearInterval(postTick);s.posting=false;s.run=null;s.msg=(r&&r.msg)||'Couldn’t post. Your text is kept. Try again.';renderLayer();}
 let askingStop=false;

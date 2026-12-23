@@ -237,3 +237,17 @@ test('BUG-085: closing a story puts the page back where it was (focus on the sto
   assert.ok(close.includes('o.focus({preventScroll:true})'), 'focus without scrolling');
   assert.ok(!/o\.focus\(\)/.test(close));
 });
+test('BUG-086: Edit set closes its sheet and says "Set updated." (a comment had hidden those statements)', () => {
+  const line = read('ui4/p3w.js').split('\n').find(l => l.includes("A().dayEdit(k, 'sets', old, nw)"));
+  const code = line.replace(/\/\/.*$/, '');
+  assert.ok(code.includes('g.sheet = null') || read('ui4/p3w.js').split('\n').some(l => /^\s*g\.sheet = null; draw\(\); A\(\)\.toast\('Set updated\.'\);/.test(l)), line);
+});
+test('Posting overlay: Cancel gets the focus, and the status line is only rewritten when its words change', () => {
+  const sp = lift(read('app.js'), 'function startPosting(s,id,evd){', 'function stopPosting');
+  assert.ok(sp.includes(".kf-posting [data-act=postcancel]") && sp.includes('focus({preventScroll:true})'), 'focus moves to Cancel');
+  assert.ok(sp.includes('if(l&&l.textContent!==t)l.textContent=t;'), 'no re-announcing every second');
+});
+test('Group invite Block: if blocking fails, the button comes back and says so (not stuck off)', () => {
+  const l = read('ui4/p4m.js').split('\n').find(x => x.startsWith('REG.clicks.ginvblock'));
+  assert.ok(l.includes("catch (e) { b.disabled = false; toast('Couldn’t block. Try again.'); }"), l);
+});

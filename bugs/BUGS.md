@@ -284,6 +284,25 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Proof:** seen in the browser on the local copy (24 Dec 2026): 600 px down before, 0 after; with the fix 600 after.
 - **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
 
+### BUG-086: "Edit set" saved but stayed open, so a second tap saved again
+- **Severity:** high
+- **Repro:** open a past day's workout, Edit set, change reps, Save changes. The change saved, but the sheet stayed open with no "Set updated."; tapping Save again ran the edit a second time.
+- **Where:** `src/ui4/p3w.js` edit set: the BUG-077 change put a `//` comment in front of `g.sheet = null; draw(); A().toast('Set updated.');` on the same line, hiding them. Introduced tonight, never live.
+- **Proof:** read in code (QA reviewer, 24 Dec 2026), confirmed on the line
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`). Every `//` comment added in 6.2.0 was checked for the same slip: none other.
+
+### BUG-087: While posting, focus stayed behind the "Posting…" screen, and screen readers repeated it every second
+- **Severity:** low
+- **Where:** `src/app.js` `startPosting`: Cancel now gets the focus, and the status line changes only when its words change.
+- **Proof:** read in code (QA reviewer)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-088: Blocking from a group invite could leave the Block button switched off with no message
+- **Severity:** low
+- **Where:** `src/ui4/p4m.js` `ginvblock`: if blocking fails, the button comes back and says "Couldn't block. Try again."
+- **Proof:** read in code (QA reviewer)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)

@@ -3,10 +3,10 @@
 - Posting: "Posting…" stays until the post is really saved, then you land on it. Cancel now really cancels (proved before and after).
 - Stories: the page behind no longer moves. New: an eye on your own story shows who viewed it.
 - Track: "Past walks and runs" on the tracker, each with its route drawn as an outline.
-- Bugs found overnight: 13. Fixed: 12. Open: 1 (needs your choice: the "Public in city" switch does nothing).
+- Bugs found overnight: 16. Fixed: 15. Open: 1 (needs your choice: the "Public in city" switch does nothing).
 - Posting time on a slow phone: getting the photo ready about 3.4 s → about 2.9 s; saving about 3.3 s (unchanged, it is the upload).
 - Rules publish needed: **yes** (who viewed a story). Push Worker deploy needed: **no**.
-- All checks pass (lint, syntax, 917 tests). Your steps for the morning are at the end.
+- All checks pass (lint, syntax, 920 tests). Your steps for the morning are at the end.
 
 ---
 
@@ -75,9 +75,10 @@
 
 ## 2. Bugs found overnight
 
-### Fixed (12), each with a test that failed before and passes now
+### Fixed (15), each with a test that failed before and passes now
 | # | Severity | What was wrong |
 |---|---|---|
+| BUG-086 | high | "Edit set" saved but stayed open, so a second tap saved again. A slip made earlier tonight (never live); every other note added in 6.2.0 was checked for the same slip |
 | BUG-073 | high | "Show more comments" did nothing: two buttons had the same name, so the 6.1.0 fix never worked on screen |
 | BUG-074 | high | Phone Back left a story open (page behind locked) and the camera on |
 | BUG-075 | medium | Double taps: story reply sent twice, group invite declined/blocked twice, two groups made |
@@ -86,6 +87,8 @@
 | BUG-080 | medium | Undo said "Post removed." even when the delete failed |
 | BUG-085 | medium | Closing a story jumped the Kin feed back to the top (found by hand in the browser) |
 | BUG-081 | medium | "Past walks and runs" said "none" while older days were still loading; stopped at 80 |
+| BUG-087 | low | While posting, focus stayed behind the "Posting…" screen and screen readers repeated it every second |
+| BUG-088 | low | Block on a group invite could stay switched off with no message if blocking failed |
 | BUG-076 | low | After a camera photo, the screen showed nothing for a moment. Now "Preparing your photo…" |
 | BUG-078 | low | Enter twice on a big weight change asked twice; a report notice that is gone did nothing |
 | BUG-082 | low | A cancelled post answering late could let a double tap post twice |
@@ -120,9 +123,11 @@
   - Story: while open, scrolling does not move the feed. Closing puts it back (after the BUG-085 fix). Back closes the story and stays on Kin.
   - Who viewed: Aarav (u001) opened Priya's (u002) story. The database got exactly one record, his own, through the real rules, and no old "seen" field. Priya's story shows an eye with 1, and tapping it lists "Viewed by 1, Aarav Sharma".
   - Small polish: on a 375 x 812 phone, "Past walks and runs" sits half below the bottom edge of the tracker until you scroll a little. Left as is (your minimal layout); easy to move up if you want.
+- **Button robot, one area at a time** (new user, Kin, Inbox, Chats, Create, Discover; 5 minutes each): 476 presses, no findings. It did not get much deeper than the all-areas run; the robot stops at its own depth limit, not the clock.
+- **A second reviewer** read the parts nobody had read: found BUG-086 (high, my own slip from earlier tonight), BUG-087 and BUG-088, all fixed. Its other notes were checked and are not bugs (the Cancel colour is fine because the app has one dark theme; Edit food saving the same amount again is harmless).
 - **QA team** (a lead plus a screens specialist and a data specialist) read all the 6.2.0 changes: 6 findings, 5 fixed (BUG-079 to 083), 1 is your choice (BUG-084).
 - **Code review and security review** of the four requests: all findings fixed. Security: pass.
-- **All checks** (`loops/run-gates.ps1`): pass: lint, syntax check 84 of 84 files, and 917 of 917 tests (including the database rules tests on the emulator).
+- **All checks** (`loops/run-gates.ps1`): pass: lint, syntax check 84 of 84 files, and 920 of 920 tests (including the database rules tests on the emulator).
 
 ## 4. What was not tested
 - Real phones (iPhone, Android): the story page-lock, camera, Back button and posting bar were only tested in a desktop browser and by reading code.
