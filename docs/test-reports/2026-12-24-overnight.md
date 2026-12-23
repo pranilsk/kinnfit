@@ -4,7 +4,7 @@
 - Stories: the page behind no longer moves. New: an eye on your own story shows who viewed it.
 - Track: "Past walks and runs" on the tracker, each with its route drawn as an outline.
 - Bugs found overnight: 17. Fixed: 16. Open: 1 (needs your choice: the "Public in city" switch does nothing).
-- Posting time on a slow phone: getting the photo ready about 3.4 s → about 2.9 s; saving about 3.3 s (unchanged, it is the upload).
+- Posting time on a slow phone: getting the photo ready about 3.4 s → about 2.2 s (middle of several runs); saving about 3.2 s (unchanged, it is the upload).
 - Rules publish needed: **yes** (who viewed a story). Push Worker deploy needed: **no**.
 - All checks pass (lint, syntax, 921 tests). Your steps for the morning are at the end.
 
@@ -25,20 +25,24 @@
 **Proof.** A robot posts a 12-megapixel camera photo on a phone-like setup and also presses Cancel while saving.
 - Old version (6.1.0 code): there was **no Cancel while saving**, and **the cancelled post appeared anyway**. This reproduces your report.
 - New version: Cancel is there, and **the cancelled post never appeared**.
+- Connection lost while posting (you cannot start a post with no internet; Post is greyed out, so this is the real case): the robot taps Post, cuts the connection at once, taps Cancel, then comes back online and looks in the database itself.
+  - Old version: no Cancel, and **the post reached the database** once back online.
+  - New version: the screen says "You're offline. It will post when you're back online, or tap Cancel." After Stop, **nothing reached the database**.
 - Unit tests cover the race (cancel before, during and after the save).
 
 **Where the 5 to 7 seconds go.** Measured with the robot on a phone-like setup: CPU 4x slower than this PC, 10 Mbit/s download, 2 Mbit/s upload, 60 ms delay. Each figure is the middle value of 3 posts.
 
 | Step | Before (6.1.0) | After (6.2.0) |
 |---|---|---|
-| Getting the photo ready (shrinking a 12 MP photo) | 3.4 s and 4.7 s (two runs; first try of each 5.1-5.2 s) | 3.1 s and 2.7 s (two runs; first try 4.3-4.5 s) |
+| Getting the photo ready (shrinking a 12 MP photo) | 2.1 to 4.7 s over 3 runs, middle 3.4 s (first try of a run up to 5.2 s) | 1.1 to 3.1 s over 5 runs, middle about 2.2 s (first try up to 4.5 s) |
 | Photo size sent | 462 kB | 461-462 kB (the same picture) |
-| Saving (Post until it is on the server) | 3.3 s | 3.3-3.5 s (now waits for the real save) |
+| Saving (Post until it is on the server) | 3.1 to 3.3 s | 3.1 to 3.5 s (now waits for the real save) |
 | Cancel while saving | not possible; cancelled post appeared | works; nothing appears |
+| Cancel after the connection dropped | not possible; post saved once back online | works; nothing saved |
 
 - What was made faster: the app tries photo qualities in a smarter order. At most 5 tries instead of up to 9, and the saved picture is exactly the same.
 - What is left: the save time is almost all the upload. 462 kB at 2 Mbit/s is about 1.9 s before the server even answers. The only way to make that much faster is a smaller photo, which is your open photo decision (BUG-071). I did not change photo quality.
-- Robot numbers vary by ±1 s between runs. Treat them as "about", not exact. The robot's step times also include its own short waits.
+- Robot numbers vary by ±1 s between runs (this PC was also running other robots at times). Treat them as "about", not exact. The robot's step times also include its own short waits.
 
 ### 1.2 Stories: the page behind moved
 - While a story is open, the Kin feed or profile behind it is pinned: swipes and the mouse wheel do nothing to it. When the story closes, the page is exactly where it was.

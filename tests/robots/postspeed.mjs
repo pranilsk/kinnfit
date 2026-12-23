@@ -6,6 +6,7 @@ import { launch, open, OUT, save } from './lib.mjs';
 import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { home, plus, T } from './acts.mjs';
+import { list } from './db.mjs';
 const runs = +process.argv[2] || 3, findings = [], rows = [];
 mkdirSync(OUT, { recursive: true });
 const img = join(OUT, 'camera-12mp.jpg');
@@ -42,10 +43,21 @@ try {
   if (hasCancel) { await p.click('[data-act=postcancel]'); await T(p, /^Stop and discard/, 600); }
   else { await p.evaluate(() => { const x = document.querySelector('[data-act=closesheet]'); if (x) x.click(); }); await p.waitForTimeout(300); await T(p, /^Discard/, 600); }
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  await p.waitForTimeout(15000); await p.reload(); await p.waitForSelector('#tabs [data-tab="home"]', { timeout: 45000 }); await p.waitForTimeout(6000);
+  await p.waitForTimeout(15000); await p.reload(); await p.waitForSelector('#tabs [data-tab="home"]', { timeout: 45000 }); await p.waitForTimeout(6000); await p.addScriptTag({ url: '/__walk.js' }); // the page helpers go with a reload
   const came = await p.evaluate(n => document.body.innerText.includes(n), note);
   if (came) findings.push({ what: 'A post cancelled while saving appeared anyway', where: 'composer Cancel' });
   rows.push({ cancelButtonWhileSaving: hasCancel, cancelledPostAppeared: came });
+  // Cancel after the connection dropped: the post waits in the phone's queue; Stop must also remove it, so after coming back online it never
+  // reaches the database (checked in the database itself, not only on screen).
+  // (A post cannot be started without internet: Post is off then. So the connection drops right after Post is tapped.)
+  await pick(); const off = 'offline ' + Date.now(); await p.fill('#wnote', off); await p.click('.ed-post'); await p.context().setOffline(true); await p.waitForTimeout(1500);
+  const offWords = await p.evaluate(() => (document.querySelector('#kfpostline') || {}).textContent || ''), offCancel = await p.evaluate(() => !!document.querySelector('[data-act=postcancel]'));
+  if (offCancel) { await p.click('[data-act=postcancel]'); await T(p, /^Stop and discard/, 600); }
+  else { await p.evaluate(() => { const x = document.querySelector('[data-act=closesheet]'); if (x) x.click(); }); await p.waitForTimeout(300); await T(p, /^Discard/, 600).catch(() => {}); }
+  await p.context().setOffline(false); await p.waitForTimeout(15000);
+  const saved = (await list('public/u001/events')).some(e => e.text === off);
+  if (saved) findings.push({ what: 'A post cancelled while offline reached the database after coming back online', where: 'composer Cancel offline' });
+  rows.push({ offlineWords: offWords, offlineCancel: offCancel, offlineCancelledPostSaved: saved });
 } finally { await b.close(); }
 const med = k => { const v = rows.filter(r => r[k] != null).map(r => r[k]).sort((a, c) => a - c); return v.length ? v[v.length >> 1] : null; };
 save('postspeed', `photo post x${runs}: shrink ${med('shrinkMs')} ms, ${med('photoKB')} kB, save ${med('postMs')} ms (median, phone-like)`, findings, rows);
