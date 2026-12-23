@@ -277,6 +277,13 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Proof:** read in code (QA team, checked against the 6.1.0 code)
 - **Status:** open, waiting for the owner's choice.
 
+### BUG-085: Closing a story jumped the feed back to the top
+- **Severity:** medium
+- **Repro:** scroll Kin down, open a story from the row at the top, close it. The page was put back in place, then jumped to the top, because the story ring got the focus back and focusing scrolls it into view.
+- **Where:** `src/ui4/p2.js` `closeStory`: focus now uses `{preventScroll:true}`.
+- **Proof:** seen in the browser on the local copy (24 Dec 2026): 600 px down before, 0 after; with the fix 600 after.
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)

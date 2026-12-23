@@ -232,3 +232,8 @@ test('BUG-082: a cancelled post answering late does not unlock the next post (no
   assert.equal(app.split("postFailed(s,r);if(!run.cancelled)busy.delete('win');return;").length - 1, 2);
   assert.ok(!app.includes("postFailed(s,r);busy.delete('win');return;"));
 });
+test('BUG-085: closing a story puts the page back where it was (focus on the story ring must not scroll to the top)', () => {
+  const close = lift(read('ui4/p2.js'), 'export function closeStory(silent){', 'function onKey(e)');
+  assert.ok(close.includes('o.focus({preventScroll:true})'), 'focus without scrolling');
+  assert.ok(!/o\.focus\(\)/.test(close));
+});

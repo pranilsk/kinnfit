@@ -32,6 +32,7 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 | 23 | A full-screen layer (story, camera, viewer) | Close it on the phone's Back and on Esc, before anything underneath reacts | Back left a story open and the camera on (BUG-074) | Open it, press Back |
 | 24 | A full-screen layer over a page that scrolls | Pin the page (`lockScroll`) and put its place back on close | Swiping a story scrolled the feed behind it (6.2.0 request) | Open a story on a long feed, swipe, close |
 | 25 | A remove or Undo | Say "removed" and drop the row only after the delete really succeeded; on failure keep it and say so | Undo said "Post removed." when the delete failed (BUG-080, 6.2.0) | Undo with the network off, then reload |
+| 26 | Giving focus back after a layer closes | `focus({preventScroll:true})`, so the page stays where it was put back | Closing a story jumped Kin to the top (BUG-085, 6.2.0) | Scroll down, open and close a story, read `scrollY` |
 
 ## Decided by the owner (not bugs)
 

@@ -1018,7 +1018,7 @@ export function closeStory(silent){
   if(!st) return; clearInterval(tickT); tickT=null; const o=st.opener; st=null;
   const L=document.getElementById('storylayer'); if(L) L.innerHTML='';
   document.body.classList.remove('noscroll'); if(unlockPage){ unlockPage(); unlockPage=null; }
-  if(!silent){ A.render(); try{ if(o&&o.isConnected&&o.focus) o.focus(); }catch(e){} }
+  if(!silent){ A.render(); try{ if(o&&o.isConnected&&o.focus) o.focus({preventScroll:true}); }catch(e){} /* BUG-085: focus without jumping to the top */ }
 }
 function onKey(e){
   if(!st||view().sheet) return;

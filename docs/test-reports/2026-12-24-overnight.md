@@ -3,10 +3,10 @@
 - Posting: "Posting…" stays until the post is really saved, then you land on it. Cancel now really cancels (proved before and after).
 - Stories: the page behind no longer moves. New: an eye on your own story shows who viewed it.
 - Track: "Past walks and runs" on the tracker, each with its route drawn as an outline.
-- Bugs found overnight: 12. Fixed: 11. Open: 1 (needs your choice: the "Public in city" switch does nothing).
+- Bugs found overnight: 13. Fixed: 12. Open: 1 (needs your choice: the "Public in city" switch does nothing).
 - Posting time on a slow phone: getting the photo ready about 3.4 s → about 2.9 s; saving about 3.3 s (unchanged, it is the upload).
 - Rules publish needed: **yes** (who viewed a story). Push Worker deploy needed: **no**.
-- All checks pass (lint, syntax, 916 tests). Your steps for the morning are at the end.
+- All checks pass (lint, syntax, 917 tests). Your steps for the morning are at the end.
 
 ---
 
@@ -43,7 +43,7 @@
 ### 1.2 Stories: the page behind moved
 - While a story is open, the Kin feed or profile behind it is pinned: swipes and the mouse wheel do nothing to it. When the story closes, the page is exactly where it was.
 - The phone's Back now closes the story first (and closes the camera, turning it off). Before, Back changed the tab and left the story up (BUG-074).
-- Proof: unit tests of the pin and unpin, including closing twice. Not tried on a real iPhone or Android (see section 4).
+- Proof: unit tests of the pin and unpin, including closing twice. Checked by hand in the browser: 600 px down before the story, still 600 px after. That check found BUG-085 (the page used to jump to the top on close), now fixed. Not tried on a real iPhone or Android (see section 4).
 
 ### 1.3 New: who viewed my story
 - On **your own** story there is an eye with a number. Tap it for "Viewed by N": names and how long ago, newest first.
@@ -75,7 +75,7 @@
 
 ## 2. Bugs found overnight
 
-### Fixed (11), each with a test that failed before and passes now
+### Fixed (12), each with a test that failed before and passes now
 | # | Severity | What was wrong |
 |---|---|---|
 | BUG-073 | high | "Show more comments" did nothing: two buttons had the same name, so the 6.1.0 fix never worked on screen |
@@ -84,6 +84,7 @@
 | BUG-077 | medium | Editing a food entry or a set was saved in two halves; if one failed, the entry was lost or doubled. Now one save |
 | BUG-079 | medium | "Who viewed" said "Nobody has opened this story yet" when it simply could not load |
 | BUG-080 | medium | Undo said "Post removed." even when the delete failed |
+| BUG-085 | medium | Closing a story jumped the Kin feed back to the top (found by hand in the browser) |
 | BUG-081 | medium | "Past walks and runs" said "none" while older days were still loading; stopped at 80 |
 | BUG-076 | low | After a camera photo, the screen showed nothing for a moment. Now "Preparing your photo…" |
 | BUG-078 | low | Enter twice on a big weight change asked twice; a report notice that is gone did nothing |
@@ -114,9 +115,14 @@
   - buttons: 947 presses on 144 screens, no errors or dead buttons (the only "dead" one is Send with no text, which is correct).
   - two (two people: ask, approve, join, remove): stopped after 5 of 9 steps on a reload during that run. I was changing the version number while it ran.
 - **Re-runs on the final code**: the two odd results did not come back. rules: clean (1,597 tries). two: all 9 steps passed. Second full run (`.qa-runs/2026-12-23-22-57-52-full`, 24 min): rules, users 100 of 100 (opening 0.76 s middle value, 318 reads + 53 writes per busy visit), taps, hard, two 9 of 9, rush, all clean. Its last two steps (posting speed and buttons) did not start because the local database emulator dropped its connection after the rush step; posting speed was measured separately (section 1.1) and the button robot was run again on its own: 900 presses on 137 screens (21 min), no errors. Its one "nothing happens" is the Inbox "All" chip, which is already selected when the Inbox opens, so that is correct.
+- **By hand in the browser** (local copy, phone size, made-up people):
+  - Track > "Past walks and runs": a new run shows its saved outline, an older walk draws its route from the saved route, and a timed ride says "No route (timed)". With no activities: "No walks or runs yet".
+  - Story: while open, scrolling does not move the feed. Closing puts it back (after the BUG-085 fix). Back closes the story and stays on Kin.
+  - Who viewed: Aarav (u001) opened Priya's (u002) story. The database got exactly one record, his own, through the real rules, and no old "seen" field. Priya's story shows an eye with 1, and tapping it lists "Viewed by 1, Aarav Sharma".
+  - Small polish: on a 375 x 812 phone, "Past walks and runs" sits half below the bottom edge of the tracker until you scroll a little. Left as is (your minimal layout); easy to move up if you want.
 - **QA team** (a lead plus a screens specialist and a data specialist) read all the 6.2.0 changes: 6 findings, 5 fixed (BUG-079 to 083), 1 is your choice (BUG-084).
 - **Code review and security review** of the four requests: all findings fixed. Security: pass.
-- **All checks** (`loops/run-gates.ps1`): pass: lint, syntax check 84 of 84 files, and 916 of 916 tests (including the database rules tests on the emulator).
+- **All checks** (`loops/run-gates.ps1`): pass: lint, syntax check 84 of 84 files, and 917 of 917 tests (including the database rules tests on the emulator).
 
 ## 4. What was not tested
 - Real phones (iPhone, Android): the story page-lock, camera, Back button and posting bar were only tested in a desktop browser and by reading code.
