@@ -586,3 +586,33 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 | LEGAL-2 | medium | Policy | privacy.html, terms.html | The Grievance Officer is "the KinnFit team"; the rules ask for a name | Owner chooses the name to publish | open, owner |
 | TS-09 | medium | Club chat | p8.js `kcmsgreport` | A reported club message is not copied into the report, so its sender can delete the proof | Put the message text in the report | fixed in v4.6.0 |
 | COST-1 | medium | Clubs | p8.js `loadInside` | Opening a club reads up to 300 members plus 60 chat messages; a 1,000-person club would pass the free daily reads on its own | Load members only on their tab; keep the name on the message; page the list | fixed in v4.6.0: about 53 reads to open a community and its chat, 200 members at most |
+
+## Second test pass of 6.2.0 (24 Dec 2026): found, not fixed
+Full list with all 96 items, the lows and what was not covered: `docs/test-reports/2026-12-24-second-pass.md`. "checked" = repeated in the code by hand; the others are agent code reading.
+
+| ID | Severity | Area | Where | Problem | Fix | Status |
+|---|---|---|---|---|---|---|
+| SP-E1 | high | Story | p2.js:950, 1037 | A story reply stays in the box after "Reply sent"; a second tap sends it again (seen live; same in 6.1.0) | Clear the input before the redraw | open, checked |
+| SP-S1 | high | Setup | p1.js:311-313, setup.js:60-72 | "Lose fat" with a low BMI (or no stored date of birth): "See my targets" does nothing, no message (errors drawn only on the goal step) | Draw e.goal and e.dob on the body step | open, checked |
+| SP-T1 | high | Track | p3r.js:92, 267 | Restored run, then Resume: says Live but GPS never restarts, distance frozen, no GPS-lost warning | Call watch() in resume2 when no watch is running | open, checked |
+| SP-TS1 | high | Age | firestore.rules 549, 608, 841, 484, 1176, 1314 | 18+ checked only on users/public create; requests, chats, events, comments, community joins, Discover have none (widens E-04) | Add myDobAdult() to those creates | open, checked, rules change |
+| SP-TS4 | medium | Events | p5h.js:122, clubs.js:165 | "Use my location" pin saved to about 1 m and readable by anyone who joins an open event | Owner choice: coarser pin, pin near start time, or approve each | open, checked, owner |
+| SP-TS2 | high | People you may know | newp.js:78-99, rules 355 | Private accounts listed by default and the list can be paged; public card readable by strangers | Owner choice (defaults-on rule) | open, owner |
+| SP-TS3 | high | Moderation | p7x.js:162, rules 836-839 | Suspend leaves the person's events and communities live; owner cannot list them | Admin list + close on suspend | open, rules change |
+| SP-P1 | high | Privacy | privacy.html, p2.js:963 | "Who viewed my story" (6.2.0) is not in the privacy page | Add a line and bump legalUpdated | open |
+| SP-P2 | high | Deletion | app.js:1245-1322 | Your views/{me} and clast/{me} on others' posts stay after account deletion | Track and delete them | open |
+| SP-P3 | high | Stories | p2.js:170 | Stories deleted only when the poster reopens the app; policy says 24 h | TTL policy or wording | open, owner |
+| SP-P4 | medium | Track (6.2.0) | p3r.js:300 | Run outline built from the untrimmed route, ignores "Hide start and end" (owner-only, not shared) | Use spts when hide is on | open, checked |
+| SP-X1 | medium | Communities | rules 841-846, 304-312 | Any member can add a community event despite the host setting, then notify all members repeatedly | kMay check on create and in kcNoteRel | open, checked, rules change |
+| SP-X2 | medium | Notices | rules 238 | A stranger can write unlimited fake reaction notices with own text to any public account | Check the cheer exists | open, checked, rules change |
+| SP-K6 | medium | Kin | p2.js:842 | Double tap on audience Save saves twice | busyStart guard | open, checked |
+| SP-K5 | low | Story | p2.js:1027 | Esc discards a typed story reply | First Esc blurs the reply | open, checked |
+| SP-T4 | medium | Food | p3f.js:530, 538 | Edit or delete of an own dish offline is two writes; a closed app can lose the dish | One batch | open, checked |
+| SP-C4 | medium | Communities | p8.js:295-298, 564 | Leaving deletes posts before the leave batch; a failed leave keeps you in without them | Check online first; leave first | open, checked |
+| SP-C2 | medium | Block | p4.js:369-381, 346 | Blocking does not touch communities, though the block screen says they won't see your posts | Leave/remove on block | open, checked |
+| SP-S3 | medium | Camera | storycam.js:140 | After "Camera is off", the Post/Story switch removes the message and leaves a dead shutter | Pass st.err in setMode | open, checked |
+| SP-S4 | medium | Camera | storycam.js:135-136 | Gallery pick keeps the camera warm 60 s | closeCam(false) on a picked file | open, checked |
+| SP-K1, K2, S2, S5, T2, T3, T5, C1, C3, C5, A1, A3, D6, TS6, TS8, P5-P7 | medium | various | see report section 4 | Agent-read medium findings | see report | open, not checked |
+| SP-lows | low | various | see report section 5 | 40 low findings | see report | open, not checked |
+| SP-E2 to E12 | medium to low | Live audit | see report section 7b | Focus lost after posting; two Cancels under "Posting…"; Viewed-by buttons 36 px; host gets "You're in"; small tap targets; story crop | see report | open, not checked |
+| SP-L1 to L10 | medium to low | Growth and limits | see report section 5b | Free plan runs out at about 160 busy visits a day; push Worker cap of 40 phones a run; no error reporting; hot area counter; Discover 40 reads per open | see report | open, not checked |
