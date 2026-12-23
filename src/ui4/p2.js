@@ -772,11 +772,11 @@ function cityHTML(){
 const CT_ms=v=>v&&typeof v.toMillis==='function'?v.toMillis():+v||Date.now();
 // After a post lands: remember the audience, refresh, and offer Undo for 5 seconds (Undo removes the post, it stays saved privately).
 // v6.2.0: evd = the post just saved; it shows at the top of Kin at once (the feed load then brings the saved copy).
-export function afterPost(id,aud,saved,evd){
+export function afterPost(id,aud,saved,evd,story){
   rememberAud(aud); feedAt=0;
   if(evd){ const so=SO(), row=POST.localRow(U().uid,id,evd,Date.now()); so.feed=[row].concat((so.feed||[]).filter(e=>!(e.uid===row.uid&&e.id===id))); so.myEv=so.myEv||{}; so.myEv[id]=row; }
   setTimeout(()=>{loadFeed(true);A.loadMyEvents(true);},600);
-  A.toastAction('Posted to '+F.AUD[aud].label+'.','Undo',()=>undoPost(id,saved),5000);
+  A.toastAction(story?'Added to your story.':'Posted to '+F.AUD[aud].label+'.','Undo',()=>undoPost(id,saved)); /* SP-E11: the owner's 2 s; toastAction takes no time */
 }
 // Undo (and "Stop posting" answered after the save had finished): the post and its public copies go; an achievement stays saved.
 const undone=new Set(); // Undo and "Stop and discard" may both answer for the same post
@@ -839,7 +839,7 @@ export async function click(name,b,e){
     case 'editcap': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2cap',uid:d.uid,id:d.id,text:String(ev.text||'').slice(0,120),err:''}; A.renderLayer(); return; }
     case 'audience': { const ev=findEv(d.uid,d.id); if(!ev) return; view().sheet={type:'k2aud',uid:d.uid,id:d.id,aud:F.audOf(ev)}; A.renderLayer(); return; }
     case 'audpick': { if(b.getAttribute('aria-disabled')==='true'){A.toast('Add friends to your Close friends list first.');return;} if(sh&&sh.type==='achieve'){A.readWinForm();sh.aud=d.v;A.renderLayer();return;} if(sh&&sh.type==='k2aud'){sh.aud=d.v;A.renderLayer();} return; }
-    case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); patchEv(sh.uid,sh.id,{aud:sh.aud}); if(sh.uid===U().uid){ if(sh.aud==='crew'&&ev) await publishDiscover(sh.id,ev); else if(sh.aud!=='crew'){ await unpublishDiscover(sh.id); unpublishCity(sh.id); } } /* v4.5.0: the Discover copy follows the audience */ rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ A.toast('Couldn’t change that. Try again.'); } return; }
+    case 'audsave': { if(!sh||sh.type!=='k2aud') return; if(sh.busy) return; /* SP-K6: a double tap saved twice */ if(!online()){A.toast('Needs internet to change this.');return;} const ev=findEv(sh.uid,sh.id); sh.busy=true; try{ await A.fb.update(`public/${sh.uid}/events/${sh.id}`,{aud:sh.aud}); patchEv(sh.uid,sh.id,{aud:sh.aud}); if(sh.uid===U().uid){ if(sh.aud==='crew'&&ev) await publishDiscover(sh.id,ev); else if(sh.aud!=='crew'){ await unpublishDiscover(sh.id); unpublishCity(sh.id); } } /* v4.5.0: the Discover copy follows the audience */ rememberAud(sh.aud); view().sheet=null; A.renderLayer(); A.render(); A.toast('Now shared with '+F.AUD[sh.aud].label+'.'); }catch(er){ sh.busy=false; A.toast('Couldn’t change that. Try again.'); } return; }
     case 'cityretry': loadCity(true); A.render(); return;
     case 'dretry': loadDiscover(true); A.render(); return;
     case 'dmenu': view().sheet={type:'k2disc',id:d.id}; A.renderLayer(); return;
@@ -1024,7 +1024,7 @@ export function closeStory(silent){
 }
 function onKey(e){
   if(!st||view().sheet) return;
-  if(e.key==='Escape'){ e.preventDefault(); closeStory(); }
+  if(e.key==='Escape'){ e.preventDefault(); const t=document.activeElement; if(t&&t.id==='k2sr'&&t.value.trim()){ t.blur(); return; } /* SP-K5: the first Esc keeps a typed reply */ closeStory(); }
   else if(e.key==='ArrowRight'&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){ stepStory(1); }
   else if(e.key==='ArrowLeft'&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){ stepStory(-1); }
 }

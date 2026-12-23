@@ -149,7 +149,7 @@ export async function sendRequest(uid, name, tok) {
   if (uid === me) return 'self';
   if (isFriend(uid)) return 'friend';
   if (lookupBlocked(uid)) return 'notfound';
-  if (SO().reqIn.find(r => r.from === uid && C.reqInVisible(r, now))) { await A().acceptReq(uid); return 'accepted'; }
+  if (SO().reqIn.find(r => r.from === uid && C.reqInVisible(r, now))) return (await A().acceptReq(uid, true)) ? 'accepted' : 'error'; // SP-F1: a failed accept is not "friends"
   if (!C.canSendMore(sentLog(), now)) return 'limit';
   const old = SO().reqOut.find(r => r.to === uid);
   try {
@@ -166,7 +166,7 @@ export async function sendRequest(uid, name, tok) {
   } catch (e) { console.warn(e); return e && e.code === 'permission-denied' ? 'denied' : 'error'; }
 }
 const SEND_MSG = { ok: 'Request sent. You’ll be friends when they accept.', accepted: 'You are now friends.', pending: 'You already sent a request.', friend: 'You’re already friends.', self: 'That’s you.', limit: 'You’ve sent 20 requests today. Try again tomorrow.', offline: 'Needs internet.', denied: 'You can’t send a request to this person right now.', error: 'Couldn’t send the request. Try again.', notfound: 'You can’t send a request to this person right now.' };
-REG.clicks.accept = async b => { const u = b.dataset.uid; if (!online()) { toast('Needs internet.'); return; } const r = SO().reqIn.find(x => x.from === u); await A().acceptReq(u); A().announce('You and ' + first(r ? r.fromName : nm(u)) + ' are now friends.'); };
+REG.clicks.accept = async b => { const u = b.dataset.uid; if (!online()) { toast('Needs internet.'); return; } const r = SO().reqIn.find(x => x.from === u); if (!(await A().acceptReq(u))) return; /* SP-F2 */ A().announce('You and ' + first(r ? r.fromName : nm(u)) + ' are now friends.'); };
 REG.clicks.decline = async b => {
   const u = b.dataset.uid; if (!online()) { toast('Needs internet.'); return; }
   try { await A().fb.update('requests/' + u + '_' + U().uid, { declined: true }); SO().reqIn = SO().reqIn.filter(r => r.from !== u); A().render(); toast('Request removed.'); }

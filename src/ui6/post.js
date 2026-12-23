@@ -10,9 +10,10 @@ export function newRun(id, now) { return { id, t0: now, cancelled: false, done: 
 // A step's time in ms since the run started ('pick', 'shrink', 'sent', 'saved').
 export function mark(run, k, now) { if (run && !(k in run.marks)) run.marks[k] = Math.max(0, now - run.t0); return run; }
 // What the loading line says.
-export function stageText(run, now, online) {
+export function stageText(run, now, online, story) {
   if (!run) return '';
-  if (!online) return 'You’re offline. It will post when you’re back online, or tap Cancel.';
+  if (!online) return story ? 'You’re offline. It goes up when you’re back online, or tap Cancel.' : 'You’re offline. It will post when you’re back online, or tap Cancel.';
+  if (story) return now - run.t0 >= SLOW_MS ? 'Still adding it. The connection is slow.' : 'Adding to your story…'; // SP-E9: a story is not a post
   return now - run.t0 >= SLOW_MS ? 'Still posting. The connection is slow.' : 'Saving your post…';
 }
 // Cancel: mark it, and delete what may already be saved or queued. Firestore sends writes in order, so a delete made after

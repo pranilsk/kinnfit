@@ -581,7 +581,7 @@ function watchNotifs(){
 async function autoMatchRequests(){
   for(const r of social.reqIn){
     // Auto-connect only when you both added each other. Invite-link requests wait for your OK (LC-05).
-    const connect=social.reqOut.some(o=>o.to===r.from);
+    const connect=social.reqOut.some(o=>o.to===r.from&&!CR4.reqExpired(o,Date.now())&&o.declined!==true); // SP-F5: an expired request of yours is not a yes
     if(connect&&!social.friends.includes(r.from)&&!S.blocked.includes(r.from)&&!busy.has('match'+r.from)){busy.add('match'+r.from);try{await acceptReq(r.from,true);}finally{setTimeout(()=>busy.delete('match'+r.from),3000);}}
   }
   // A request to someone who is already a friend is left over: tidy it up.
@@ -1169,21 +1169,26 @@ async function sendDMQuiet(uid,text){
 // Add a friend by exact @username (the way friends are added now — codes stay only for old invite links).
 // Shared core: send (or auto-accept) a friend request to a known uid.
 // Kept for old invite links (?add=CODE) and the auto-connect on verify. The in-app UI uses @usernames now.
+// SP-F1/F2: returns true when the friendship was saved, false when not; a second tap while saving does nothing.
 async function acceptReq(from,quiet){
   const r=social.reqIn.find(x=>x.from===from);
+  if(busy.has('acc'+from)) return false; busy.add('acc'+from);
   try{
     await fb.batch([{op:'set',path:'friends/'+pairId(U.uid,from),data:{members:[U.uid,from].sort(),at:fb.now()}},{op:'delete',path:`requests/${from}_${U.uid}`}]);
     fb.del(`requests/${U.uid}_${from}`).catch(()=>{});
     toast('You and '+((r&&r.fromName)||(social.pubs[from]||{}).name||'your friend')+' are now friends.');
     sendNotif(from,'acc_'+U.uid,{kind:'accepted',text:''}); pushSend({t:'acc',to:from});
-  }catch(e){console.warn(e);if(!quiet)toast('Couldn’t accept. Check your connection and try again.');}
+    return true;
+  }catch(e){console.warn(e);if(!quiet)toast('Couldn’t accept. Check your connection and try again.');return false;}
+  finally{busy.delete('acc'+from);}
 }
 async function removeFriend(uid){
   // Unfriending (or blocking) also ends a couple link, so they can't keep reading your logs.
   const pd=pairId(U.uid,uid);
   try{await fb.del('partners/'+pd);}catch(e){}
   if(social.partner===uid){social.partner=null;social.partnerData=null;social.partnerDoc=null;}
-  try{await fb.del('friends/'+pd);}catch(e){}
+  // SP-F3: a friendship that could not be removed says so (the caller puts the friend back and shows "Couldn't remove").
+  try{await fb.del('friends/'+pd);}catch(e){if(social.friends.includes(uid))throw e;}
   fb.del(`requests/${U.uid}_${uid}`).catch(()=>{}); fb.del(`requests/${uid}_${U.uid}`).catch(()=>{});
   social.friends=social.friends.filter(x=>x!==uid); P2.onUnfriend(uid); render();
 }
@@ -1934,7 +1939,7 @@ function achieveSheet(s){
   return `${sed?photoBlock:''}${head}
     <form id="winform" class="stack${mono?' kf-npform':''}">
     ${mono?note:''}${sed?'':photoBlock}
-    ${s.editId||hasPhoto||showAch?'':'<p class="small-note kf-nphint" style="margin:0">Add a photo or an achievement to post.</p>'}${mono?'':note}
+    ${s.editId||hasPhoto||showAch?'':'<p class="small-note kf-nphint" style="margin:0">Write something, or add a photo or an achievement.</p>'}${mono?'':note}
     ${showAch?`<div class="card" style="gap:10px;margin:2px 0"><div class="row between"><span class="label" style="margin:0">Achievement</span><button type="button" class="linkbtn" data-act="winachoff" style="font-size:12.5px">Remove</button></div>
       <div class="chips" role="group" aria-label="Type">${WIN_TYPES.map(x=>`<button type="button" class="chip" data-act="wintype" data-v="${x[0]}" aria-pressed="${t===x[0]}">${winIcon(x[0])} ${x[1]}</button>`).join('')}</div>
       ${cardio?`<div class="grid2"><div><label class="label" for="wdist">Distance (${t==='swim'?'m':'km'})</label><input class="input" id="wdist" inputmode="decimal" placeholder="${t==='swim'?'1000':'5'}" value="${esc(s.dist||'')}"></div><div><label class="label" for="wtime">Time (optional)</label><input class="input" id="wtime" inputmode="numeric" placeholder="27:30" value="${esc(s.time||'')}"></div></div>`:''}
@@ -1958,7 +1963,7 @@ function openStoryCam(){ openPostCam('story'); }
 // The times of each step are kept in window.__kfPost for the robots and the overnight report.
 let postTick=null;
 function startPosting(s,id,evd){const run=POST.newRun(id,Date.now());run.kb=POST.photoKB(evd&&evd.photo);s.run=run;s.posting=true;s.msg='';renderLayer();try{const c=document.querySelector('.kf-posting [data-act=postcancel]');if(c)c.focus({preventScroll:true});}catch(e){}
-  clearInterval(postTick);postTick=setInterval(()=>{const l=$('#kfpostline');if(!view.sheet||view.sheet.run!==run){clearInterval(postTick);return;}const t=POST.stageText(run,Date.now(),online);if(l&&l.textContent!==t)l.textContent=t;},1000);return run;}
+  clearInterval(postTick);postTick=setInterval(()=>{const l=$('#kfpostline');if(!view.sheet||view.sheet.run!==run){clearInterval(postTick);return;}const t=POST.stageText(run,Date.now(),online,!!view.sheet.story);if(l&&l.textContent!==t)l.textContent=t;},1000);return run;}
 function stopPosting(s){clearInterval(postTick);const run=s&&s.run;if(run){POST.mark(run,'saved',Date.now());try{(window.__kfPost=window.__kfPost||[]).push({id:run.id,kb:run.kb,ms:run.marks.saved});}catch(e){}}if(s){s.posting=false;}}
 function postFailed(s,r){if(r&&r.cancelled)return;if(view.sheet!==s)return;clearInterval(postTick);s.posting=false;s.run=null;s.msg=(r&&r.msg)||'Couldn’t post. Your text is kept. Try again.';renderLayer();}
 let askingStop=false;
@@ -1970,7 +1975,7 @@ async function askCancelPost(){const s=view.sheet;if(!s||!s.posting||askingStop)
   // A post still being saved has no comments or views yet: the delete is queued at once, right behind the save, so it holds
   // even if the app is closed straight after.
   if(view.sheet!==s||!s.posting)return; POST.cancel(run,p=>fb.del(p)); clearInterval(postTick); busy.delete('win'); view.sheet=null; renderLayer(); toast('Post discarded. Nothing was shared.');}
-function postingHTML(s){return s&&s.posting?`<div class="kf-posting" role="status" aria-live="polite"><span class="kf-postspin" aria-hidden="true"></span><b>Posting…</b><small id="kfpostline">${esc(POST.stageText(s.run,Date.now(),online))}</small><button type="button" class="kf-btn-text kf-press" data-act="postcancel">Cancel</button></div>`:'';}
+function postingHTML(s){return s&&s.posting?`<div class="kf-posting" role="status" aria-live="polite"><span class="kf-postspin" aria-hidden="true"></span><b>${s.story?'Adding to your story…':'Posting…'}</b><small id="kfpostline">${esc(POST.stageText(s.run,Date.now(),online,!!s.story))}</small><button type="button" class="kf-btn-text kf-press" data-act="postcancel">Cancel</button></div>`:'';}
 // After a post: go to where it now is (Kin top, or your profile for "Only me").
 function landOn(t){if(pageOpen()){render();return;}view.tab=t==='me'?'me':'home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);}
 function readWinForm(){
@@ -2500,7 +2505,7 @@ function bindLayerForms(){
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
-      if(posting){if(view.sheet===s){view.sheet=null;renderLayer();}P2.afterPost('win-'+w.id,aud,true,evd);landOn(POST.landing({aud}));}
+      if(posting){if(view.sheet===s){view.sheet=null;renderLayer();}P2.afterPost('win-'+w.id,aud,true,evd,!!(evd&&evd.kind==='story'));landOn(POST.landing({aud}));}
       else{view.sheet={type:'winshare',id:w.id,posted:false};renderLayer();render();}
     } else {
       // photo-only story (optional caption)
@@ -2510,7 +2515,7 @@ function bindLayerForms(){
       const evd=P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto), run=startPosting(s,'win-'+id,evd);
       const r=await P2.publishEvent('win-'+id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run}).catch(()=>({ok:false}));if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}
       stopPosting(s);busy.delete('win');if(view.sheet===s){view.sheet=null;renderLayer();}
-      if(saveOnly){render();toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);landOn('me');} else {P2.afterPost('win-'+id,aud,false,evd);landOn(POST.landing({aud}));}
+      if(saveOnly){render();toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);landOn('me');} else {P2.afterPost('win-'+id,aud,false,evd,!!(evd&&evd.kind==='story'));landOn(POST.landing({aud}));}
     }});}
   // Auto-insert the colon as you type the time: 2730 -> 27:30, 13045 -> 1:30:45.
   const wtm=$('#wtime'); if(wtm&&!wtm._kb){wtm._kb=1;wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}

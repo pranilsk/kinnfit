@@ -299,7 +299,7 @@ function saveRun(asTimed) {
   const raw = { id, kind, min: Math.max(1, Math.round(sec / 60)), dist, dur: sec, kcal: kcalRun(kind, sec, dist), at: endedAt, start: startedAt, src: gps ? 'gps' : 'timer' };
   if (sp.length) raw.sp = sp.map(x => x.sec).slice(0, 100);
   if (gps) raw.rp = m;
-  if (gps && pts.length > 1) raw.o = L.flatRoute(L.outline(pts)); // v6.2.0: a small outline for History (owner-only day log, never shared)
+  if (gps && spts.length > 1) raw.o = L.flatRoute(L.outline(spts)); // v6.2.0: a small outline for History (owner-only day log, never shared); it follows "Hide start and end" (SP-P4)
   S().acts.push({ date: day, kind, min: raw.min, id, _raw: raw });
   A().dayWrite(day, { acts: A().fb.arrAdd(raw) });
   if (gps && pts.length > 1) A().fb.set(`users/${U().uid}/routes/${id}`, { path: L.flatRoute(thinRoute(pts)).slice(0, 12000), spath: L.flatRoute(thinRoute(spts)).slice(0, 12000), at: endedAt, kind }, false).catch(() => { /* queued offline by Firestore, or A().toast on real failure */ });

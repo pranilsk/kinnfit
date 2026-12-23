@@ -126,7 +126,7 @@ test('Track history: a route is kept as a small outline (at most 40 points, firs
 });
 test('Track history: saved runs carry the outline, History is on the start page, and each row shows its route or says why not', async () => {
   const src = read('ui4/p3r.js');
-  assert.ok(src.includes("if (gps && pts.length > 1) raw.o = L.flatRoute(L.outline(pts));"), 'new runs save the outline');
+  assert.ok(src.includes("if (gps && spts.length > 1) raw.o = L.flatRoute(L.outline(spts));") /* SP-P4: from the route with "Hide start and end" applied */, 'new runs save the outline');
   assert.match(lift(src, 'function startPage()', 'function optsSheet()'), /K\.act\('r\.history'\)\}>\$\{icon\('clock', 18\)\}Past walks and runs/);
   assert.ok(src.includes("A().fb.get(`users/${U().uid}/routes/${a.id}`)"), 'older runs get theirs from the saved route');
   const fns = lift(src, 'export const outlineSVG', 'let outBusy').replace('export const', 'const') + lift(src, 'export function historyRowHTML', 'function historyPage').replace('export function', 'function');

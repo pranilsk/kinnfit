@@ -166,7 +166,7 @@ function watchDet(t) {
     if (!t.live) return; cs.det[id] = d; const h = cs.byId[id];
     if (d && h) {
       const inn = (d.going || []).includes(me());
-      if (inn && !(S().hMine || []).includes(id)) { listAdd('hMine', id); listDel('hAsks', id); listDel('hWait', id); toast('You’re in ' + h.title + '.'); A().announce('You’re in ' + h.title); }
+      if (inn && !(S().hMine || []).includes(id)) { listAdd('hMine', id); listDel('hAsks', id); listDel('hWait', id); if (h.by !== me()) { toast('You’re in ' + h.title + '.'); A().announce('You’re in ' + h.title); } } /* SP-E6: not to the host */
       if (!inn && (S().hMine || []).includes(id) && h.by !== me() && Date.now() - (cs.joinedAt[id] || 0) > 5000) { listDel('hMine', id); listAdd('hNope', id); toast('You were removed from ' + h.title + '.'); }
     }
     if (top() && top().id === id) draw();
