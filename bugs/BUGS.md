@@ -220,6 +220,20 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Proof:** read in code (overnight check)
 - **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
 
+### BUG-077: Editing a food entry or a set is saved in two halves
+- **Severity:** medium
+- **Repro:** edit a logged food's amount or a set's reps. The old entry is removed in one save and the new one added in a second. If only the first lands (the second refused, or the old copy on this phone is out of date), the entry is lost or doubled. Offline both wait and land in order, so day-to-day use is fine.
+- **Where:** `src/ui4/p3f.js` (edit food, and its Undo) and `src/ui4/p3w.js` (edit set) call `dayWrite` twice. Fix: write both halves in one batch (`fb.batch`, two merge writes to the same day), proven on the emulator with the day-log rules.
+- **Proof:** read in code (overnight check)
+- **Status:** open (needs a rules check on the emulator before changing how logs are saved; not done overnight).
+
+### BUG-078: Small taps that did nothing or asked twice
+- **Severity:** low
+- **Repro:** press Enter twice on a weight with a big change: two "Is this right?" questions. Tap an Inbox notice about a report that is gone: nothing happens.
+- **Where:** `src/ui4/p3f.js` `saveWeight` (one at a time now), `src/ui4/p6a.js` report notice (now says it is no longer available).
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)

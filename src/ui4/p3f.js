@@ -452,7 +452,10 @@ function weightPage() {
     ${recent.length ? `<span class="k-label">Recent weigh-ins</span><div class="k-list">${recent.map(d => `<div class="k-row k-row--static"><span class="k-row-main">${esc(dayLbl(d))}${dayLbl(d) === dayShort(d) ? '' : `<small>${esc(dayShort(d))}</small>`}</span><span class="k-row-val">${r1(weights()[d])} kg</span></div>`).join('')}</div>` : K.empty('scale', 'No weigh-ins yet', 'Add today’s weight to start your trend.')}`;
   return K.page('Weight', body, { back: 'close', backLabel: 'Close weight' });
 }
-async function saveWeight(form) {
+// v6.2.0 (BUG-078): one save at a time; Enter twice on a big change opened two "Is this right?" questions.
+let weightBusy = false;
+async function saveWeight(form) { if (weightBusy) return; weightBusy = true; try { await saveWeightNow(form); } finally { weightBusy = false; } }
+async function saveWeightNow(form) {
   const kg = num(form.elements.kg.value), day = form.elements.day.value || today(), note = form.elements.note.value.trim().slice(0, 200);
   f.wv = form.elements.kg.value; f.wn = form.elements.note.value; f.day = day;
   const p = L.weightProblem(kg);

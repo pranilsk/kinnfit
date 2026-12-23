@@ -174,3 +174,11 @@ test('Track history: a run whose route is missing is remembered, so it is not re
   assert.ok(src.includes("m[a.id] = o ? L.flatRoute(o) : [];") && src.includes("m[a.id].length >= 4 ? L.unflatRoute(m[a.id]) : null"));
   assert.ok(src.includes("catch (e) { if (!online()) break; outMem[a.id] = null; continue; }"), 'offline: try again later, not "No route"');
 });
+test('BUG-078: one weight save at a time, and a report notice that cannot open says so', async () => {
+  const f = read('ui4/p3f.js'), code = lift(f, 'let weightBusy = false;', 'async function saveWeightNow');
+  let runs = 0, release; const ctx = { saveWeightNow: () => { runs++; return new Promise(r => { release = r; }); } };
+  vm.runInNewContext(code + '\nthis.saveWeight = saveWeight;', ctx);
+  const a = ctx.saveWeight({}); ctx.saveWeight({}); assert.equal(runs, 1, 'Enter twice: one save, one question'); release(); await a;
+  ctx.saveWeight({}); assert.equal(runs, 2, 'free again after it ends'); release();
+  assert.ok(read('ui4/p6a.js').includes("else toast('That report is no longer available.');"));
+});
