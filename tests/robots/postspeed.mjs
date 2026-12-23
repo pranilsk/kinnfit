@@ -31,7 +31,9 @@ try {
     const t0 = Date.now(); await p.click('.ed-post');
     let shown = null; try { await p.waitForFunction(() => !document.querySelector('#winform'), null, { timeout: 60000 }); shown = Date.now() - t0; } catch (e) { findings.push({ what: 'Photo post did not finish within 60 s', where: 'composer' }); }
     const loading = await p.evaluate(() => !!document.querySelector('.kf-posting'));
-    rows.push({ shrinkMs: shrink, photoKB: kb, postMs: shown, onKin: await p.evaluate(n => document.body.innerText.includes(n.slice(0, 12)) || !!document.querySelector('.kf-post'), note), overlayLeft: loading });
+    await p.waitForTimeout(2000); const stuck = await p.evaluate(() => { const o = document.querySelector('.kf-posting'); return !!(o && o.getClientRects().length && getComputedStyle(o).visibility !== 'hidden' && +getComputedStyle(o).opacity > 0.1); });
+    if (stuck) findings.push({ what: '"Posting…" still on screen 2 s after the post was saved', where: 'composer' });
+    rows.push({ shrinkMs: shrink, photoKB: kb, postMs: shown, onKin: await p.evaluate(n => document.body.innerText.includes(n.slice(0, 12)) || !!document.querySelector('.kf-post'), note), overlayLeft: loading, overlayStuck: stuck });
     await home(p);
   }
   // Cancel while saving: the post must not exist afterwards (also not after a reload).
