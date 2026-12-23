@@ -1,5 +1,5 @@
 # KinnFit 6.2.0: second test pass, a different method (24 Dec 2026, night, after the first report)
-**Found, not fixed: this list is for our morning talk.** Nothing changed in the app, nothing is live.
+**Update: the 6 high bugs are fixed (your "Fix the 6 first"), each with a test; the rest is still for our talk.** Nothing is live. Rules publish needed: **yes**.
 - New method: 14 testing agents (one of them pressing buttons live in the local copy) each walked whole journeys across the app (not just the 6.2.0 changes), plus the button robot on the 8 areas it did not reach last night.
 - New problems: 120 listed. I checked 20 myself in the code (marked ✔). The rest are the agents' reading, not yet checked.
 - High, checked: a story reply stays in the box after sending, so it can go twice; a slim person who picks "Lose fat" is stuck at setup; a restored run stops counting distance after Resume; a new routine with an old name silently replaces it; Back in the routine builder loses it; 18+ is only checked when the profile is made, not when someone messages, joins or comments.
@@ -9,6 +9,18 @@
 - Nothing here blocks the 6.2.0 pull request; most are old. Suggested first 7 fixes are at the end.
 
 ---
+
+## 0. The six high bugs: fixed (24 Dec 2026)
+| Bug | Was | Now | Test |
+|---|---|---|---|
+| BUG-090 (E1) | A story reply stayed in the box, so a second tap sent it again | The box empties after "Reply sent" | v620 unit test: fails before, passes after |
+| BUG-091 (S1) | "See my targets" did nothing for Lose fat at a low weight, or with no date of birth | Both messages show on that screen | v620 unit test |
+| BUG-092 (T1) | A restored run stopped counting after Resume | GPS starts again on Resume; the time the app was closed adds no distance | v620 unit test |
+| BUG-093 (G1) | A new routine with an old name replaced it silently | Refused: "You already have a routine called …", at the name field | v620 unit test; one old test expected the replacing and now expects the refusal |
+| BUG-094 (G2) | Back in the routine builder lost it | "Leave without saving?" when something was started or changed | v620 unit test |
+| BUG-095 (TS1) | 18+ checked only when the profile was made | Requests, new chats, comments, hosting and joining events, and joining or asking to join communities need your own private document (it can only be made with an adult date of birth) and no child's date in it. Older accounts with no date still work, so nobody is locked out. | rules test: fails on the old rules, passes on the new; 38 older rules tests now give their made-up people a private document |
+
+**Rules publish needed: yes** (BUG-095). Push Worker deploy needed: no. Checks: all pass (lint, syntax 84 of 84 files, 927 of 927 tests including the rules tests). Robots: rules (1,597 tries), 20 people, fast taps, awkward input and two people: all clean, nothing new.
 
 ## 1. How this pass was different
 - Last night: robots plus a QA team reading only the 6.2.0 changes.

@@ -1034,7 +1034,7 @@ async function sendReply(form){
   if(!online()){ st.err='Needs internet to reply.'; paintStory(); return; }
   if(A.hasBadWords(text)){ st.err=A.BAD_MSG; paintStory(); const i=document.getElementById('k2sr'); if(i) i.focus(); return; }
   const bk='sr'+uid; if(!A.busyStart(bk)) return; // v6.2.0 (BUG-075): a double tap sent the reply twice
-  try{ await A.sendDMQuiet(uid,text); if(st){ st.reply=''; st.err=''; paintStory(); } A.toast('Reply sent to '+first(nm(uid))+'.'); }
+  try{ await A.sendDMQuiet(uid,text); if(st){ inp.value=''; st.reply=''; st.err=''; paintStory(); } /* v6.2.0 (BUG-090): the redraw reads the box back, so empty it first */ A.toast('Reply sent to '+first(nm(uid))+'.'); }
   catch(e){ if(st){ st.err='Couldn’t send. Your text is kept. Try again.'; paintStory(); } }
   finally{ A.busyEnd(bk); }
 }

@@ -259,3 +259,88 @@ test('BUG-089: Block on a group invite without internet says so instead of hangi
   const u = lift(read('ui4/p2.js'), 'export async function undoPost', 'export const audLabel');
   assert.ok(u.includes('if(undone.has(id)) return; undone.add(id);'), 'once');
 });
+
+// ---------------- Second pass, the six high bugs (owner: "Fix the 6 first", 24 Dec 2026) ----------------
+test('BUG-090: a sent story reply leaves the box empty, so a second tap does not send it again', async () => {
+  const code = lift(read('ui4/p2.js'), 'async function sendReply(form){', 'async function storyDelete');
+  const inp = { value: 'Second reply', focus() {} }, sent = [], busy = new Set();
+  const ctx = { st: { reply: '' }, document: { getElementById: id => id === 'k2sr' ? inp : null }, online: () => true, first: s => s, nm: () => 'Priya', out: null,
+    A: { hasBadWords: () => false, busyStart: k => busy.has(k) ? false : (busy.add(k), true), busyEnd: k => busy.delete(k), sendDMQuiet: async (u, t) => { sent.push(t); }, toast() {} } };
+  // the real redraw reads the box back first: that is what put the old text back
+  ctx.paintStory = () => { const r = ctx.document.getElementById('k2sr'); if (r) ctx.st.reply = r.value; };
+  vm.runInNewContext(code + '\nthis.sendReply = sendReply;', ctx);
+  const form = { dataset: { uid: 'u002' }, querySelector: () => inp };
+  await ctx.sendReply(form);
+  assert.equal(inp.value, '', 'the box is empty after "Reply sent"');
+  assert.equal(ctx.st.reply, '');
+  await ctx.sendReply(form);
+  assert.deepEqual(sent, ['Second reply'], 'a second tap sends nothing');
+});
+test('BUG-091: "A little about you" shows why "See my targets" did nothing (Lose fat at a low weight, or no date of birth)', async () => {
+  const SETUP = await import('../../src/ui4/setup.js');
+  const s = { step: 'body', goal: 'lose', sex: 'm', h: 175, w: 50, act: '1', err: {} };
+  s.err = SETUP.checkBody(s, (w, h) => w / ((h / 100) ** 2), () => 57);
+  assert.ok(s.err.goal, 'the goal check fails for this person');
+  s.err.dob = 'We need your date of birth.';
+  const h = SETUP.setupHTML(s, SETUP.stepsFor(true), {});
+  assert.ok(h.includes(s.err.goal.replace(/’/g, '&#39;').slice(0, 30)) || h.includes('Lose fat isn'), 'the goal message is on this screen');
+  assert.ok(h.includes('We need your date of birth.'), 'the date-of-birth message is on this screen');
+  const plain = SETUP.setupHTML(Object.assign({}, s, { err: {} }), SETUP.stepsFor(true), {}), n = x => (x.match(/role="alert"/g) || []).length;
+  assert.equal(n(h) - n(plain), 2, 'two messages, nothing else changed');
+});
+test('BUG-092: a run restored after the app closed starts GPS again on Resume, and the closed time adds no distance', async () => {
+  const L = await import('../../src/ui4/log.js'), src = read('ui4/p3r.js');
+  const resume = lift(src, 'function resume2() {', '\n'), onPos = lift(src, 'function onPos(pos) {', 'function startTiming');
+  const calls = [];
+  const ctx = { Date, L, run: null, draw: () => calls.push('draw'), announce: t => calls.push(t), watch: () => { calls.push('watch'); ctx.run.watchId = 7; },
+    updateGps() {}, updateStats() {}, voiceCheck() {}, persist() {}, startTiming() {}, updateFinding() {} };
+  vm.runInNewContext(resume + '\n' + onPos + '\nthis.resume2 = resume2; this.onPos = onPos;', ctx);
+  // as recoverSaved builds it: paused, no watch running, GPS state "none"
+  vm.runInNewContext('run = { kind: "walk", status: "paused", src: "gps", pts: [{ lat: 12.95, lng: 77.6, t: Date.now() - 3600e3, acc: 5 }], dist: 1200, pausedMs: 0, pausedAt: Date.now() - 3600e3, gps: { state: "none" } };', ctx);
+  ctx.resume2();
+  const run = vm.runInNewContext('run', ctx);
+  assert.equal(run.status, 'live');
+  assert.ok(calls.includes('watch'), 'GPS is started again');
+  assert.equal(run.gps.state, 'finding', 'the screen shows it is looking for GPS, so "GPS lost" can show if it never comes');
+  // first fix 2 km away (walked while the app was closed and the clock was paused): no distance for that gap
+  ctx.onPos({ coords: { latitude: 12.968, longitude: 77.6, accuracy: 8 }, timestamp: Date.now() });
+  assert.equal(run.dist, 1200, 'the closed time adds no distance');
+  assert.equal(run.pts.length, 2, 'tracking goes on from here');
+  ctx.onPos({ coords: { latitude: 12.9682, longitude: 77.6, accuracy: 8 }, timestamp: Date.now() + 20000 });
+  assert.ok(run.dist > 1200 && run.dist < 1250, 'then each step counts again');
+});
+test('BUG-093: a new routine with the name of an old one is refused with a clear message; the old one is kept', async () => {
+  const L = await import('../../src/ui4/log.js');
+  const old = [{ id: 't1', name: 'Push day', ex: ['bench'] }, { id: 't2', name: 'Legs', ex: ['squat'] }];
+  const r = L.addRoutine(old, { id: 't9', name: 'push DAY', ex: ['curl'] }, null);
+  assert.equal(r.ok, false);
+  assert.equal(r.field, 'name');
+  assert.match(r.msg, /already have a routine called “Push day”/);
+  assert.deepEqual(r.list.find(t => t.id === 't1').ex, ['bench'], 'the old routine is untouched');
+  // editing keeps working, also with its own name; renaming an edited one onto another name is refused too
+  assert.equal(L.addRoutine(old, { id: 't1', name: 'Push day', ex: ['dips'] }, 't1').ok, true);
+  assert.equal(L.addRoutine(old, { id: 't1', name: 'Legs', ex: ['dips'] }, 't1').ok, false);
+  // an edit whose routine was deleted elsewhere does not overwrite a different routine
+  assert.equal(L.addRoutine(old, { id: 'gone', name: 'Legs', ex: ['x'] }, 'gone').ok, false);
+  const src = read('ui4/p3w.js');
+  assert.ok(lift(src, 'function saveTpl(form) {', 'function deleteTpl').includes("if (res.field === 'name') b.nameErr = res.msg;"), 'the message shows at the name field');
+});
+test('BUG-094: Back in the routine builder asks before throwing away a routine you started', async () => {
+  const src = read('ui4/p3w.js'), back = lift(src, 'export function back() {', '\n}\n'), leave = lift(src, 'const bdSnap = ', '\nfunction saveTpl');
+  assert.ok(back.includes("if (g.page === 'builder') { leaveBuilder(); return true; }"));
+  const asked = [];
+  const run = async (bd, typed, answer) => {
+    const ctx = { g: { page: 'builder', bd }, draw() {}, document: { getElementById: id => id === 'k3tn' ? { value: typed } : null },
+      confirmDialog: async o => { asked.push(o.title); return answer; }, JSON };
+    vm.runInNewContext(leave + '\nthis.leaveBuilder = leaveBuilder;', ctx);
+    await ctx.leaveBuilder(); return ctx.g;
+  };
+  let g = await run({ id: '', name: '', ex: [], orig: '{"name":"","ex":[]}' }, '', true);
+  assert.equal(g.page, 'hub', 'nothing typed: leaves at once'); assert.equal(asked.length, 0);
+  g = await run({ id: '', name: '', ex: ['bench', 'squat'], orig: '{"name":"","ex":[]}' }, 'Push day', false);
+  assert.equal(asked.length, 1); assert.equal(g.page, 'builder', '"Keep editing" stays'); assert.deepEqual(g.bd.ex, ['bench', 'squat']);
+  assert.equal(g.bd.name, 'Push day', 'the typed name is kept');
+  g = await run({ id: 't1', name: 'Legs', ex: ['squat'], orig: '{"name":"Legs","ex":["squat"]}' }, 'Legs', true);
+  assert.equal(asked.length, 1, 'an unchanged edit leaves without asking'); assert.equal(g.page, 'hub');
+  assert.equal(src.split('orig: bdSnap(').length - 1, 2, 'a new routine and an edited one remember how they started');
+});

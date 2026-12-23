@@ -103,7 +103,7 @@ export function back() {
   if (g.sheet) { if (g.sheet.type === 'ivrun' && iv) { stopIv(); } g.sheet = null; draw(); return true; }
   if (g.page === 'live') { g.page = 'hub'; draw(); A().toast('Your workout is still running. Tap Finish to end it.'); return true; }
   if (g.page === 'summary') { close(); return true; }
-  if (g.page === 'builder') { g.page = 'hub'; g.bd = null; draw(); return true; }
+  if (g.page === 'builder') { leaveBuilder(); return true; }
   if (g.page === 'detail') { g.page = 'history'; draw(); return true; }
   if (g.page === 'history') { g.page = 'hub'; draw(); return true; }
   close(); return true;
@@ -421,12 +421,20 @@ function builderPage() {
     ${b.err ? K.err(b.err) : ''}${K.btn('Add exercise', 'w.bdadd', { cls: 'k-btn--ghost', icon: 'plus' })}<button class="k-btn k-btn--primary" type="submit">Save routine</button></form>`;
   return K.page(b.id ? 'Edit routine' : 'New routine', body, { back: 'back' });
 }
+// v6.2.0 (BUG-094): Back asks before throwing away a routine that was started or changed
+const bdSnap = (name, ex) => JSON.stringify({ name: String(name || '').trim(), ex: ex || [] });
+async function leaveBuilder() {
+  const b = g && g.bd; if (!b) return;
+  const i = document.getElementById('k3tn'); if (i) b.name = i.value;
+  if (bdSnap(b.name, b.ex) !== (b.orig || bdSnap('', [])) && !(await confirmDialog({ title: 'Leave without saving?', body: 'This routine is not saved yet.', confirmLabel: 'Leave', cancelLabel: 'Keep editing', danger: true }))) return;
+  if (!g) return; g.page = 'hub'; g.bd = null; draw();
+}
 function saveTpl(form) {
   const b = g.bd; b.name = form.elements.name.value.trim().slice(0, 30);
   b.nameErr = b.name ? '' : 'Give it a name, like Push day.'; b.err = b.ex.length ? '' : 'Add at least one exercise.';
   if (b.nameErr || b.err) { draw(); return; }
   const res = L.addRoutine(tplList(), { id: b.id || 't' + Date.now(), name: b.name, ex: b.ex.slice() }, b.id || null);
-  if (!res.ok) { b.err = res.msg; draw(); return; }
+  if (!res.ok) { if (res.field === 'name') b.nameErr = res.msg; else b.err = res.msg; draw(); return; }
   S().templates = res.list; A().saveUser({ templates: res.list }); g.bd = null; g.page = 'hub'; draw(); A().toast('Saved “' + b.name + '”. Start it from Workout.');
 }
 function deleteTpl(id) {
@@ -490,8 +498,8 @@ export function click(name, b) {
     case 'w.repeat': repeatLast(); return;
     case 'w.starttpl': g.sheet = null; startTpl(d.id); return;
     case 'w.preview': g.sheet = { type: 'preview', id: d.id }; draw(); return;
-    case 'w.newtpl': if (tplList().length >= L.ROUTINE_LIMIT) { A().toast('You can keep ' + L.ROUTINE_LIMIT + ' routines. Delete one to add another.'); return; } g.bd = { id: '', name: '', ex: [] }; g.page = 'builder'; g.sheet = null; draw(); return;
-    case 'w.edittpl': { const t = tplList().find(x => x.id === d.id); if (!t) return; g.bd = { id: t.id, name: t.name, ex: (t.ex || []).filter(exOf) }; g.page = 'builder'; g.sheet = null; draw(); return; }
+    case 'w.newtpl': if (tplList().length >= L.ROUTINE_LIMIT) { A().toast('You can keep ' + L.ROUTINE_LIMIT + ' routines. Delete one to add another.'); return; } g.bd = { id: '', name: '', ex: [], orig: bdSnap('', []) }; g.page = 'builder'; g.sheet = null; draw(); return;
+    case 'w.edittpl': { const t = tplList().find(x => x.id === d.id); if (!t) return; const ex = (t.ex || []).filter(exOf); g.bd = { id: t.id, name: t.name, ex, orig: bdSnap(t.name, ex) }; g.page = 'builder'; g.sheet = null; draw(); return; }
     case 'w.deltpl': deleteTpl(d.id); return;
     case 'w.bdadd': { const i = document.getElementById('k3tn'); if (i && g.bd) g.bd.name = i.value; g.sheet = { type: 'addex', mode: 'builder', q: '', group: '' }; draw(); return; }
     case 'w.bdrm': g.bd.name = (document.getElementById('k3tn') || {}).value || g.bd.name; g.bd.ex.splice(+d.i, 1); draw(); return;

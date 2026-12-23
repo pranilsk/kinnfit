@@ -310,6 +310,48 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Proof:** read in code (final code review, 24 Dec 2026)
 - **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
 
+### BUG-090: A story reply stayed in the box after "Reply sent", so a second tap sent it again
+- **Severity:** high
+- **Repro:** open a friend's story, type a reply, Send: the toast says "Reply sent" and the text stays; tap Send again and it goes twice.
+- **Where:** `src/ui4/p2.js` `sendReply`: the redraw read the old text back from the box. The box is now emptied first. Same in 6.1.0.
+- **Proof:** seen live in the second pass (experience audit, local copy)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-091: Setup "A little about you": "See my targets" did nothing, with no message
+- **Severity:** high
+- **Repro:** goal "Lose fat", height 175, weight 50, tap "See my targets": nothing (the message was drawn only on the goal step). The same with no stored date of birth (that message was drawn nowhere).
+- **Where:** `src/ui4/setup.js` body step now shows both messages.
+- **Proof:** read in code, second pass
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-092: A run restored after the app closed stopped counting distance after Resume
+- **Severity:** high
+- **Repro:** start a GPS run, close the app, reopen, Resume: it says Live and the clock runs, but GPS never restarts.
+- **Where:** `src/ui4/p3r.js` `resume2` starts GPS again; the first fix after it adds no distance (the closed time is not counted, so neither is the way walked meanwhile).
+- **Proof:** read in code, second pass
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-093: A new routine with the name of an old one silently replaced it
+- **Severity:** high
+- **Repro:** Workout > New routine, name it like an existing one (any letter case), Save: "Saved", and the old routine is gone.
+- **Where:** `src/ui4/log.js` `addRoutine` refuses the name with "You already have a routine called …", shown at the name field (`src/ui4/p3w.js` `saveTpl`). `tests/unit/p3.test.js` expected the old replacing; that line now expects the refusal (owner's request).
+- **Proof:** read in code, second pass
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`, `tests/unit/p3.test.js`).
+
+### BUG-094: Back in the routine builder threw away a half-built routine without asking
+- **Severity:** high
+- **Repro:** New routine, type a name, add exercises, press Back: all gone.
+- **Where:** `src/ui4/p3w.js` `leaveBuilder` asks "Leave without saving?" when the routine was started or changed; an unchanged one leaves at once.
+- **Proof:** read in code, second pass
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-095: 18+ was only checked when a profile was made, not when someone reached other people
+- **Severity:** high
+- **Repro:** an account made outside the app (no private document, so no date of birth) could send friend requests, start chats, comment, host or join events and join communities.
+- **Where:** `src/firestore.rules` new `notMinor()` on those 9 writes: your own private document must exist (it can only be created with an adult date) and must not hold a child's date. Older documents with no date still pass, so nobody using the app is locked out. The rules tests now give their made-up people a private document.
+- **Proof:** read in code and rules, second pass; rules test fails on the old rules, passes on the new
+- **Status:** fixed in 6.2.0, not live yet (`tests/rules/core.test.js`). **Rules publish needed: yes.**
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)
@@ -592,15 +634,15 @@ Full list with all 120 items, the lows and what was not covered: `docs/test-repo
 
 | ID | Severity | Area | Where | Problem | Fix | Status |
 |---|---|---|---|---|---|---|
-| SP-E1 | high | Story | p2.js:950, 1037 | A story reply stays in the box after "Reply sent"; a second tap sends it again (seen live; same in 6.1.0) | Clear the input before the redraw | open, checked |
-| SP-G1 | high | Gym | log.js:128-129 | A new routine with an existing name silently replaces it | Refuse or ask on a duplicate name | open, checked |
-| SP-G2 | high | Gym | p3w.js:106 | Back in the routine builder discards it without asking | Confirm like leaveMeal | open, checked |
+| SP-E1 | high | Story | p2.js:950, 1037 | A story reply stays in the box after "Reply sent"; a second tap sends it again (seen live; same in 6.1.0) | Clear the input before the redraw | fixed in 6.2.0 (BUG-090) |
+| SP-G1 | high | Gym | log.js:128-129 | A new routine with an existing name silently replaces it | Refuse or ask on a duplicate name | fixed in 6.2.0 (BUG-093) |
+| SP-G2 | high | Gym | p3w.js:106 | Back in the routine builder discards it without asking | Confirm like leaveMeal | fixed in 6.2.0 (BUG-094) |
 | SP-F1 | medium | Friends | p4.js:152 | Send request to someone who asked you says "You are now friends" even when the accept failed | acceptReq returns ok | open, checked |
 | SP-F3 | medium | Friends | app.js:1186 | Remove friend fails silently and they come back | Let the friends delete throw | open, checked |
 | SP-F5 | low | Friends | app.js:584 | An expired outgoing request auto-friends on their new request | Check reqExpired and declined | open, checked |
-| SP-S1 | high | Setup | p1.js:311-313, setup.js:60-72 | "Lose fat" with a low BMI (or no stored date of birth): "See my targets" does nothing, no message (errors drawn only on the goal step) | Draw e.goal and e.dob on the body step | open, checked |
-| SP-T1 | high | Track | p3r.js:92, 267 | Restored run, then Resume: says Live but GPS never restarts, distance frozen, no GPS-lost warning | Call watch() in resume2 when no watch is running | open, checked |
-| SP-TS1 | high | Age | firestore.rules 549, 608, 841, 484, 1176, 1314 | 18+ checked only on users/public create; requests, chats, events, comments, community joins, Discover have none (widens E-04) | Add myDobAdult() to those creates | open, checked, rules change |
+| SP-S1 | high | Setup | p1.js:311-313, setup.js:60-72 | "Lose fat" with a low BMI (or no stored date of birth): "See my targets" does nothing, no message (errors drawn only on the goal step) | Draw e.goal and e.dob on the body step | fixed in 6.2.0 (BUG-091) |
+| SP-T1 | high | Track | p3r.js:92, 267 | Restored run, then Resume: says Live but GPS never restarts, distance frozen, no GPS-lost warning | Call watch() in resume2 when no watch is running | fixed in 6.2.0 (BUG-092) |
+| SP-TS1 | high | Age | firestore.rules 549, 608, 841, 484, 1176, 1314 | 18+ checked only on users/public create; requests, chats, events, comments, community joins, Discover have none (widens E-04) | Add myDobAdult() to those creates | fixed in 6.2.0 (BUG-095) |
 | SP-TS4 | medium | Events | p5h.js:122, clubs.js:165 | "Use my location" pin saved to about 1 m and readable by anyone who joins an open event | Owner choice: coarser pin, pin near start time, or approve each | open, checked, owner |
 | SP-TS2 | high | People you may know | newp.js:78-99, rules 355 | Private accounts listed by default and the list can be paged; public card readable by strangers | Owner choice (defaults-on rule) | open, owner |
 | SP-TS3 | high | Moderation | p7x.js:162, rules 836-839 | Suspend leaves the person's events and communities live; owner cannot list them | Admin list + close on suspend | open, rules change |

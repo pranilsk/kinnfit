@@ -59,6 +59,7 @@ export function setupHTML(s,steps,ctx){
     <div class="k-stack" role="radiogroup" aria-label="Goal">${GOAL_OPTS.map(g=>optCard(g,s.goal===g[0],GOAL_ART[g[0]])).join('')}</div>
     ${e.goal?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(e.goal)}</span></span>`:''}
     ${nav('Continue','setnext',{disabled:!s.goal})}`,back);
+  // v6.2.0 (BUG-091): the goal and date-of-birth checks run on this step too, so their messages show here, next to the button
   if(k==='body') return wrap(s,steps,`<h1 class="k-h1">A little about you</h1><p class="k-help">Used only to calculate your calorie and protein targets.</p>
     <p class="kf-lockline">${i3d('lock',24)}<span>Only you see your body stats. They are never shared with your crew.</span></p>
     <form class="k-stack" data-k4form="setbody" novalidate>
@@ -69,6 +70,7 @@ export function setupHTML(s,steps,ctx){
     ${actRadios(s.act==null?'':s.act)}
     ${e.act?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(e.act)}</span></span>`:''}
     ${field(withError({id:'sb-tw',label:'Target weight in kg (optional)',value:s.tw,inputmode:'decimal',k4in:'set.tw',maxlength:5,help:'Leave empty if you don’t have one.'},e.tw))}
+    ${['goal','dob'].map(x=>e[x]?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(e[x])}</span></span>`:'').join('')}
     <button type="submit" class="k-btn k-btn--primary">See my targets</button></form>`,back);
   if(k==='targets'){
     const T=ctx.T; if(!T) return wrap(s,steps,`<p>Loading…</p>`,back);

@@ -124,9 +124,11 @@ export function routineRoom(templates) { return Math.max(0, ROUTINE_LIMIT - (tem
 export function addRoutine(templates, t, editId) {
   // Never drops anything (LC-22). Returns {ok, list, msg}.
   const list = (templates || []).slice();
-  if (editId) { const i = list.findIndex(x => x.id === editId); if (i >= 0) { list[i] = t; return { ok: true, list }; } }
-  const dup = list.findIndex(x => x.name.toLowerCase() === t.name.toLowerCase());
-  if (dup >= 0) { list[dup] = Object.assign({}, t, { id: list[dup].id }); return { ok: true, list }; }
+  // v6.2.0 (BUG-093): a name another routine already has is refused (it used to replace that routine without a word)
+  const i = editId ? list.findIndex(x => x.id === editId) : -1;
+  const dup = list.findIndex((x, j) => j !== i && x.name.toLowerCase() === t.name.toLowerCase());
+  if (dup >= 0) return { ok: false, list, field: 'name', msg: 'You already have a routine called “' + list[dup].name + '”. Pick another name, or edit that one.' };
+  if (i >= 0) { list[i] = t; return { ok: true, list }; }
   if (list.length >= ROUTINE_LIMIT) return { ok: false, list, msg: 'You can keep ' + ROUTINE_LIMIT + ' routines. Delete one to add another.' };
   list.push(t); return { ok: true, list };
 }
