@@ -182,3 +182,10 @@ test('BUG-078: one weight save at a time, and a report notice that cannot open s
   ctx.saveWeight({}); assert.equal(runs, 2, 'free again after it ends'); release();
   assert.ok(read('ui4/p6a.js').includes("else toast('That report is no longer available.');"));
 });
+test('BUG-077: editing a food entry or a set is saved in one batch, so it is never half done', () => {
+  const a = read('app.js'), fn = lift(a, 'function dayEdit(k, field, oldItem, newItem){', 'const actRaw');
+  assert.ok(fn.includes("fb.batch([{op:'set',path,data:{[field]:fb.arrDel(oldItem)},merge:true},{op:'set',path,data:{[field]:fb.arrAdd(newItem)},merge:true}])"));
+  const f = read('ui4/p3f.js'), w = read('ui4/p3w.js');
+  assert.ok(f.includes("A().dayEdit(k, 'food', old, nw);") && f.includes("A().dayEdit(k, 'food', nw, old);") && w.includes("A().dayEdit(k, 'sets', old, nw);"));
+  assert.ok(!/dayWrite\(k, \{ (food|sets): A\(\)\.fb\.arrDel\((old|nw)\) \}\); A\(\)\.dayWrite/.test(f + w), 'no two-step edits left');
+});

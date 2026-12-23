@@ -225,7 +225,7 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Repro:** edit a logged food's amount or a set's reps. The old entry is removed in one save and the new one added in a second. If only the first lands (the second refused, or the old copy on this phone is out of date), the entry is lost or doubled. Offline both wait and land in order, so day-to-day use is fine.
 - **Where:** `src/ui4/p3f.js` (edit food, and its Undo) and `src/ui4/p3w.js` (edit set) call `dayWrite` twice. Fix: write both halves in one batch (`fb.batch`, two merge writes to the same day), proven on the emulator with the day-log rules.
 - **Proof:** read in code (overnight check)
-- **Status:** open (needs a rules check on the emulator before changing how logs are saved; not done overnight).
+- **Status:** fixed in 6.2.0, not live yet: new `dayEdit` writes both halves in one batch (`tests/unit/v620.test.js`, and the emulator test in `tests/rules/core.test.js` shows the day-log rules accept it and still refuse another person).
 
 ### BUG-078: Small taps that did nothing or asked twice
 - **Severity:** low

@@ -27,6 +27,10 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 | 18 | A notification | Give it its own tag when it is about a different person | A second request replaced the first (BUG-062) | Two people ask for the same thing |
 | 19 | A list with a limit | Show "more", and loop when deleting everything | Comments after 100 were never shown or deleted (BUG-064) | Seed 250 |
 | 20 | A button handler that waits (`await`) | Copy `b.dataset` first; a redraw reuses the same button for the next row | The double-tap guard on Add read the wrong person (BUG-049) | `npm run qa -- taps` |
+| 21 | A save that may still land (Firestore queues it) | Never say "failed" on a time limit; wait for the real answer with a Cancel that deletes what was sent | A post said "Couldn't post", then appeared anyway, also after Discard (6.2.0 request) | `npm run qa -- speed` |
+| 22 | A new action name (`data-k2`, `data-act`) | Check the name is not already used in the same handler; the first `case` wins | "Show more comments" opened a comment's menu instead (BUG-073) | the duplicate-case test in `tests/unit/v620.test.js` |
+| 23 | A full-screen layer (story, camera, viewer) | Close it on the phone's Back and on Esc, before anything underneath reacts | Back left a story open and the camera on (BUG-074) | Open it, press Back |
+| 24 | A full-screen layer over a page that scrolls | Pin the page (`lockScroll`) and put its place back on close | Swiping a story scrolled the feed behind it (6.2.0 request) | Open a story on a long feed, swipe, close |
 
 ## Decided by the owner (not bugs)
 

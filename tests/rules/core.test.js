@@ -2614,3 +2614,14 @@ test('v6.2.0: a story no longer takes the "seen" field everyone can read; a post
   await assertSucceeds(updateDoc(doc(verified('alice'), 'public/bob/events/s1'), { 'reactions.alice': '🔥' }));
   await assertSucceeds(updateDoc(doc(verified('alice'), 'public/bob/events/p1'), { 'seen.alice': serverTimestamp() }));
 });
+test('v6.2.0 (BUG-077): editing a logged entry is one batch (old out, new in) that the day-log rules accept', async () => {
+  await seed('users/alice/days/2026-12-20', { food: [{ id: 'f1', qty: 1 }, { id: 'f2', qty: 2 }] });
+  const db = verified('alice'), d = doc(db, 'users/alice/days/2026-12-20'), b = writeBatch(db);
+  b.set(d, { food: arrayRemove({ id: 'f1', qty: 1 }) }, { merge: true }); b.set(d, { food: arrayUnion({ id: 'f1', qty: 3 }) }, { merge: true });
+  await assertSucceeds(b.commit());
+  const got = (await getDoc(d)).data().food; assert.deepEqual(got, [{ id: 'f2', qty: 2 }, { id: 'f1', qty: 3 }]);
+  const same = writeBatch(db); same.set(d, { food: arrayRemove({ id: 'f2', qty: 2 }) }, { merge: true }); same.set(d, { food: arrayUnion({ id: 'f2', qty: 2 }) }, { merge: true });
+  await assertSucceeds(same.commit()); assert.equal((await getDoc(d)).data().food.length, 2, 'saving without a change keeps the entry');
+  const bob = verified('bob'), other = writeBatch(bob); other.set(doc(bob, 'users/alice/days/2026-12-20'), { food: arrayUnion({ id: 'x' }) }, { merge: true });
+  await assertFails(other.commit());
+});

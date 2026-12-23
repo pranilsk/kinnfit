@@ -329,6 +329,13 @@ function dayWrite(k, data){
   const p=fb.set(`users/${U.uid}/days/${k}`, data, true).catch(e=>{if(U&&!deleting)toast('Couldn’t save. '+authError(e));});
   p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); try{P6.onLog();CH6.onLog();}catch(e){} return p;
 }
+// v6.2.0 (BUG-077): an edit (take the old entry out, put the new one in) is one batch, so both halves land or neither does.
+function dayEdit(k, field, oldItem, newItem){
+  if(!U||deleting) return Promise.resolve();
+  const path=`users/${U.uid}/days/${k}`;
+  const p=fb.batch([{op:'set',path,data:{[field]:fb.arrDel(oldItem)},merge:true},{op:'set',path,data:{[field]:fb.arrAdd(newItem)},merge:true}]).catch(e=>{if(U&&!deleting)toast('Couldn’t save. '+authError(e));});
+  p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); try{P6.onLog();CH6.onLog();}catch(e){} return p;
+}
 const actRaw = a=>a._raw||(a.id?{id:a.id,kind:a.kind,min:a.min}:{kind:a.kind,min:a.min});
 function addFoodEntry(k,e){S.food[k]=(S.food[k]||[]).concat([e]);return dayWrite(k,{food:fb.arrAdd(e)});}
 function addSet(k,x){let s=S.sessions.find(z=>z.date===k);if(!s){s={date:k,sets:[]};S.sessions.push(s);S.sessions.sort((a,b)=>a.date<b.date?-1:1);}s.sets.push(x);return dayWrite(k,{sets:fb.arrAdd(x)});}
@@ -1944,7 +1951,7 @@ function achieveSheet(s){
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
 // v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
 // v5.0.2 (owner): Create > Post opens the camera too, with a Post / Story switch. A post photo is square, a story fills the phone.
-function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';toast('Preparing your photo…'); /* v6.2.0 (BUG-076): the camera closes at once and a big photo takes a moment */ shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));}}); }
+function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));toast('Preparing your photo…'); /* v6.2.0 (BUG-076): the camera closes at once and a big photo takes a moment */}}); }
 function openStoryCam(){ openPostCam('story'); }
 // v6.2.0 (owner): after Post the composer shows "Posting…" until the server has really saved it (no time limit that says
 // "failed" while it may still land). Cancel asks once, then really stops it: ui6/post.js deletes the saved or queued copy.
@@ -2880,7 +2887,7 @@ P2.init({activeOn,downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,t
   headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners(),nav:NAV,blr:BLR /* v6 nav */});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
-P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
+P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,dayEdit,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
   online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,getInstallEvt:()=>installEvt,installNow,targets,bmiOf,minHealthyKg,myName,badName,isAdminUser,
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
@@ -2897,9 +2904,9 @@ P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>onl
 // ---- P7 (v4.0.0-alpha.8): safety centre, report status, privacy checkup, owner queue and suspension live in ui4/p7*.js and ui4/safety.js. ----
 P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,VERSION,pushOn,setPrivate,setBirthday,setNudge,clearArea,suspendedNow,
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
-V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,friendRows,timeLabel,hasBadWords,maskBad,badName,BAD_MSG,sendNotif,pushSend,saveUser,dayWrite,rid,planTime,ensurePubs,pickImage,shrinkImage,bumpC,openDM,openHudById,isAdminUser,makeMap,toastActionHTML}); // v6
+V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,friendRows,timeLabel,hasBadWords,maskBad,badName,BAD_MSG,sendNotif,pushSend,saveUser,dayWrite,dayEdit,rid,planTime,ensurePubs,pickImage,shrinkImage,bumpC,openDM,openHudById,isAdminUser,makeMap,toastActionHTML}); // v6
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
-  dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
+  dayWrite,dayEdit,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,activity,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});
 if('serviceWorker' in navigator && !fb.isMock){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;if(liveFlow())return; /* the Reload banner stays up for after the run */reloading=true;location.reload();}); // another tab tapped Reload: a run or workout here is not cut off

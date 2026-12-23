@@ -500,9 +500,9 @@ function commitPortion(form) {
     const old = entriesOf(k).find(e => e.id === sh.edit); if (!old) { f.sheet = null; draw(); return; }
     const nw = Object.assign({}, old, { qty: q, slot: sh.slot });
     S().food[k] = entriesOf(k).map(e => e.id === old.id ? nw : e);
-    A().dayWrite(k, { food: A().fb.arrDel(old) }); A().dayWrite(k, { food: A().fb.arrAdd(nw) });
+    A().dayEdit(k, 'food', old, nw); // v6.2.0 (BUG-077): one batch
     f.sheet = null; draw();
-    A().toastAction(`Updated ${fd.name.toLowerCase()}.`, 'Undo', () => { S().food[k] = entriesOf(k).map(e => e.id === old.id ? old : e); A().dayWrite(k, { food: A().fb.arrDel(nw) }); A().dayWrite(k, { food: A().fb.arrAdd(old) }); if (f) draw(); }, 5000);
+    A().toastAction(`Updated ${fd.name.toLowerCase()}.`, 'Undo', () => { S().food[k] = entriesOf(k).map(e => e.id === old.id ? old : e); A().dayEdit(k, 'food', nw, old); if (f) draw(); }, 5000);
     return;
   }
   const e = { id: k + '-' + Date.now(), slot: sh.slot, food: sh.food, qty: q };

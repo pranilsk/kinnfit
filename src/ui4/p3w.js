@@ -475,7 +475,7 @@ function saveEditSet(form) {
   const ex = exOf(old.ex), wv = num(form.elements.w.value) || 0, rv = num(form.elements.r.value);
   const p = L.setProblem(ex, wv, rv); if (p) { g.sheet.err = p; draw(); return; }
   const nw = Object.assign({}, old, { w: wv, r: rv }); s.sets = s.sets.map(y => y.id === old.id ? nw : y);
-  A().dayWrite(k, { sets: A().fb.arrDel(old) }); A().dayWrite(k, { sets: A().fb.arrAdd(nw) }); g.sheet = null; draw(); A().toast('Set updated.');
+  A().dayEdit(k, 'sets', old, nw); // v6.2.0 (BUG-077): one batch g.sheet = null; draw(); A().toast('Set updated.');
 }
 
 // ---------------- router ----------------

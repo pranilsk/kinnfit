@@ -9,6 +9,7 @@ Owner's voice request, 23 Dec 2026, and the overnight check that followed.
 - Stories: while a story is open the Kin feed or profile behind it no longer moves, and it is exactly where it was when the story closes.
 - New: who viewed your story. Your own story shows an eye with the number; tap it for the names and times. Only you can see the list; a viewer adds only themselves; blocked people are left out either way. Posts are unchanged.
 - Track: "Past walks and runs" is on the tracker's start page. Each walk, run or ride shows date, distance, time and its route as an outline. New ones keep a small outline (40 points at most); older ones take theirs from the saved route once. Timed activities have no route.
+- Fixed from the overnight check (BUG-073 to BUG-078): "Show more comments" did nothing; Back left a story open or the camera on; double taps on Send reply, community invite Decline/Block and Create group; a camera photo now says "Preparing your photo…"; editing a food entry or a set is saved in one go (no lost or doubled entries); Enter twice on a big weight change asked twice; a report notice that is gone now says so.
 Rules publish: YES. Push Worker deploy: no.
 
 ## 6.1.0 - 24 bug fixes from the full check (branch fix/v6.1.0, not live)
