@@ -1,12 +1,12 @@
 # KinnFit 6.2.0: overnight work and full check (23-24 Dec 2026)
-**All 4 requests are done and tested. Nothing is live.** Pull request: PR_LINK
+**All 4 requests are done and tested. Nothing is live.** Pull request: https://github.com/pranilsk/kinnfit/pull/56
 - Posting: "Posting…" stays until the post is really saved, then you land on it. Cancel now really cancels (proved before and after).
 - Stories: the page behind no longer moves. New: an eye on your own story shows who viewed it.
 - Track: "Past walks and runs" on the tracker, each with its route drawn as an outline.
 - Bugs found overnight: 12. Fixed: 11. Open: 1 (needs your choice: the "Public in city" switch does nothing).
 - Posting time on a slow phone: getting the photo ready about 3.4 s → about 2.9 s; saving about 3.3 s (unchanged, it is the upload).
 - Rules publish needed: **yes** (who viewed a story). Push Worker deploy needed: **no**.
-- All checks pass (lint, syntax, 911+ tests). Your steps for the morning are at the end.
+- All checks pass (lint, syntax, 916 tests). Your steps for the morning are at the end.
 
 ---
 
@@ -108,21 +108,21 @@
 ## 3. What was tested
 - **The four requests**: unit tests, rules tests on the database emulator, and the posting robot (before and after).
 - **Robots, full run on the local copy** with 100 made-up people (folder `.qa-runs/2026-12-23-21-57-29-full`, 43 min):
-  - rules: 1,597 permission tries. 2 odd results about the 30-second community "slow mode" (see below).
+  - rules: 1,597 permission tries. 2 odd results about the 30-second community "slow mode": the rule reads correctly, and both re-runs below were clean, so it was a robot timing fluke.
   - users: 100 of 100 people finished; 4,152 saves; the app opened in 0.85 s (middle value; 2.2 s for the slowest tenth); one busy visit = 318 reads + 53 writes (306 reads in 6.1.0).
   - taps: 8 buttons tapped fast, clean. hard: 5 awkward cases, clean. rush: 18 people on a 10-place event stopped at exactly 10; 22 joined one community, clean.
   - buttons: 947 presses on 144 screens, no errors or dead buttons (the only "dead" one is Send with no text, which is correct).
   - two (two people: ask, approve, join, remove): stopped after 5 of 9 steps on a reload during that run. I was changing the version number while it ran.
-- **Re-runs on the final code**: RERUN_RESULTS
+- **Re-runs on the final code**: the two odd results did not come back. rules: clean (1,597 tries). two: all 9 steps passed. Second full run (`.qa-runs/2026-12-23-22-57-52-full`, 24 min): rules, users 100 of 100 (opening 0.76 s middle value, 318 reads + 53 writes per busy visit), taps, hard, two 9 of 9, rush, all clean. Its last two steps (posting speed and buttons) did not start because the local database emulator dropped its connection after the rush step; posting speed was measured separately (section 1.1) and the button robot was run again on its own: 900 presses on 137 screens (21 min), no errors. Its one "nothing happens" is the Inbox "All" chip, which is already selected when the Inbox opens, so that is correct.
 - **QA team** (a lead plus a screens specialist and a data specialist) read all the 6.2.0 changes: 6 findings, 5 fixed (BUG-079 to 083), 1 is your choice (BUG-084).
 - **Code review and security review** of the four requests: all findings fixed. Security: pass.
-- **All checks** (`loops/run-gates.ps1`): GATES_RESULT
+- **All checks** (`loops/run-gates.ps1`): pass: lint, syntax check 84 of 84 files, and 916 of 916 tests (including the database rules tests on the emulator).
 
 ## 4. What was not tested
 - Real phones (iPhone, Android): the story page-lock, camera, Back button and posting bar were only tested in a desktop browser and by reading code.
 - kinnfit.com and the live database (never touched, as asked).
 - Phone notifications, live sign-up emails, GPS on a real device, and map tiles (blocked in the local copy).
-- 598 of the 742 button-robot screens were not reached in the time limit. The new screens (Posting…, Viewed by, Past walks and runs) were tested by unit tests, not by the button robot.
+- About 560 to 600 of the button-robot screens were not reached in its time limit (each run picks its own path; the two runs reached 144 and 137 screens). The new screens (Posting…, Viewed by, Past walks and runs) were tested by unit tests, not by the button robot.
 - The photo-quality speed-up on a real phone (only measured in the phone-like browser).
 
 ## 5. Your steps in the morning
