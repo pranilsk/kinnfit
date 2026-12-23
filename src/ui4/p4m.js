@@ -148,7 +148,7 @@ async function declineInvite(id, quiet) {
 }
 // v6.2.0 (BUG-075): Decline and Block are off from the first tap until they finish (a double tap ran them twice).
 REG.clicks.ginvdecline = async b => { if (b.disabled) return; const id = b.dataset.id; if (!online()) { toast('Needs internet.'); return; } b.disabled = true; try { await declineInvite(id); if (top() && top().p === 'ginvite') pop(); else { A().render(); draw(); } } catch (e) { b.disabled = false; toast('Couldn’t decline. Try again.'); } };
-REG.clicks.ginvblock = async b => { if (b.disabled) return; const g = ginvOf(b.dataset.id); if (!g) return; b.disabled = true; try { await declineInvite(g.chat, true); } catch (e) { /* the block still applies */ } try { const { doBlock } = await import('./p4.js'); closeAll(); await doBlock(g.by, {}); } catch (e) { b.disabled = false; toast('Couldn’t block. Try again.'); } };
+REG.clicks.ginvblock = async b => { if (b.disabled) return; const g = ginvOf(b.dataset.id); if (!g) return; if (!online()) { toast('Needs internet.'); return; } b.disabled = true; try { await declineInvite(g.chat, true); } catch (e) { /* the block still applies */ } try { const { doBlock } = await import('./p4.js'); closeAll(); await doBlock(g.by, {}); } catch (e) { b.disabled = false; toast('Couldn’t block. Try again.'); } };
 REG.clicks.ginvreport = b => { const g = ginvOf(b.dataset.id); if (g) openReport({ title: 'Report group invite', chat: 'group', msg: g.chat, about: g.by, text: 'Group invite: ' + g.gname + ' from ' + g.byName }); };
 export function onInvites() { if (top() && top().p === 'ginvite') draw(); }
 

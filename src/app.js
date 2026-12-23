@@ -26,8 +26,8 @@ import * as BLR from './ui6/blr.js'; // v6 nav: Bengaluru hooks (Kin cards, Club
 import * as NAV from './ui6/nav.js'; // v6 nav: Kin Crew | Communities, solo Kin, Crew page extras, scan a code
 import * as CH6 from './ui6/chal.js'; // v5.1.0: monthly community challenges
 import * as LAP from './ui6/lap.js'; // The Lap: rings that close, the opening, banners that grow, the streak celebration
-import * as NP from './ui6/newp.js';
-import * as POST from './ui6/post.js'; // v6.2.0: one post being saved, with a real Cancel // v5.1.0: new people, and which notices ring the phone
+import * as NP from './ui6/newp.js'; // v5.1.0: new people, and which notices ring the phone
+import * as POST from './ui6/post.js'; // v6.2.0: one post being saved, with a real Cancel
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
@@ -2496,7 +2496,7 @@ function bindLayerForms(){
       // Post first: if it fails the form and text are kept (Retry), and nothing is saved twice.
       const aud=P2.chosenAud(s), posting=s.post!==false;
       let evd=null;
-      if(posting){evd=P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story);const run=startPosting(s,'win-'+w.id,evd);run.ach=true;const r=await P2.publishEvent('win-'+w.id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run});if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}stopPosting(s);}
+      if(posting){evd=P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story);const run=startPosting(s,'win-'+w.id,evd);run.ach=true;const r=await P2.publishEvent('win-'+w.id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run}).catch(()=>({ok:false}));if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}stopPosting(s);}
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
@@ -2508,7 +2508,7 @@ function bindLayerForms(){
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
       if(saveOnly&&!online){err.textContent=(hasPhoto?'A photo':'A post')+' needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
       const evd=P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto), run=startPosting(s,'win-'+id,evd);
-      const r=await P2.publishEvent('win-'+id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run});if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}
+      const r=await P2.publishEvent('win-'+id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run}).catch(()=>({ok:false}));if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}
       stopPosting(s);busy.delete('win');if(view.sheet===s){view.sheet=null;renderLayer();}
       if(saveOnly){render();toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);landOn('me');} else {P2.afterPost('win-'+id,aud,false,evd);landOn(POST.landing({aud}));}
     }});}

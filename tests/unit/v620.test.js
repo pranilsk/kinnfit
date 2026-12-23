@@ -216,7 +216,7 @@ test('BUG-083: a story posted again with the same id does not show the viewers o
 test('BUG-080: Undo says "removed" only when the delete worked; otherwise the post stays and it says so', async () => {
   const src = read('ui4/p2.js'), code = lift(src, 'export async function undoPost', 'export const audLabel').replace('export async function', 'async function');
   const toasts = [], so = { feed: [{ uid: 'me', id: 'p1' }], myEv: { p1: {} } };
-  const ctx = { A: { deleteEvent: () => Promise.reject(new Error('offline')), render: () => {}, toast: t => toasts.push(t) }, U: () => ({ uid: 'me' }), SO: () => so, unpublishDiscover: () => {}, unpublishCity: () => {} };
+  const ctx = { A: { deleteEvent: () => Promise.reject(new Error('offline')), render: () => {}, toast: t => toasts.push(t) }, U: () => ({ uid: 'me' }), SO: () => so, unpublishDiscover: () => {}, unpublishCity: () => {}, undone: new Set() };
   vm.runInNewContext(code + '\nthis.undoPost = undoPost;', ctx);
   await ctx.undoPost('p1', false);
   assert.equal(so.feed.length, 1, 'the post is kept'); assert.ok(toasts.length === 1 && /Couldn.t remove/.test(toasts[0]), toasts.join());
@@ -250,4 +250,12 @@ test('Posting overlay: Cancel gets the focus, and the status line is only rewrit
 test('Group invite Block: if blocking fails, the button comes back and says so (not stuck off)', () => {
   const l = read('ui4/p4m.js').split('\n').find(x => x.startsWith('REG.clicks.ginvblock'));
   assert.ok(l.includes("catch (e) { b.disabled = false; toast('Couldn’t block. Try again.'); }"), l);
+});
+test('BUG-089: Block on a group invite without internet says so instead of hanging; a post save that throws never leaves "Posting…" up; Undo twice removes once', () => {
+  const l = read('ui4/p4m.js').split('\n').find(x => x.startsWith('REG.clicks.ginvblock'));
+  assert.ok(l.includes("if (!online()) { toast('Needs internet.'); return; }"), l);
+  const app = read('app.js');
+  assert.equal(app.split(".catch(()=>({ok:false}));if(!r.ok||!POST.settle(run))").length - 1, 2, 'both post saves catch');
+  const u = lift(read('ui4/p2.js'), 'export async function undoPost', 'export const audLabel');
+  assert.ok(u.includes('if(undone.has(id)) return; undone.add(id);'), 'once');
 });

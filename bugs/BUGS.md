@@ -303,6 +303,13 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Proof:** read in code (QA reviewer)
 - **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
 
+### BUG-089: Without internet, Block on a group invite hung; small posting safety gaps
+- **Severity:** medium
+- **Repro:** airplane mode, open a group invite, tap Block: the button switched off and nothing happened (the decline waited for the server, so the block never ran).
+- **Where:** `src/ui4/p4m.js` `ginvblock` now says "Needs internet." like Decline. Also: `src/app.js` the post save can never leave "Posting…" up if it throws; `src/ui4/p2.js` `undoPost` runs once per post even if Undo and "Stop and discard" both answer.
+- **Proof:** read in code (final code review, 24 Dec 2026)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)

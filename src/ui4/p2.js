@@ -10,8 +10,8 @@ import * as DS from './discover.js'; // v4.5.0: Discover posts from public accou
 import {findPeople} from '../ui6/newp.js'; // v5.2.0: people on the find-me list (v5.2.1: everyone, unless switched off)
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
-import * as POST from '../ui6/post.js';
-import {lockScroll} from './core/scrolllock.js'; // v6.2.0: the page behind a story does not move // v6.2.0: the new post shows at once
+import * as POST from '../ui6/post.js'; // v6.2.0: the new post shows at once
+import {lockScroll} from './core/scrolllock.js'; // v6.2.0: the page behind a story does not move
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
 import {keepGet,keepPut} from './core/keep.js'; // v6.1.0
 import {pic as photoPic, photoSrc} from './core/photo.js'; // named photoPic here: the post grid already has a local "pic"
@@ -779,9 +779,11 @@ export function afterPost(id,aud,saved,evd){
   A.toastAction('Posted to '+F.AUD[aud].label+'.','Undo',()=>undoPost(id,saved),5000);
 }
 // Undo (and "Stop posting" answered after the save had finished): the post and its public copies go; an achievement stays saved.
+const undone=new Set(); // Undo and "Stop and discard" may both answer for the same post
 export async function undoPost(id,saved){
+  if(undone.has(id)) return; undone.add(id);
   unpublishDiscover(id); unpublishCity(id); // v4.5.0: the public copies go too
-  try{ await A.deleteEvent(`public/${U().uid}/events/${id}`); }catch(e){ A.toast('Couldn\'t remove it. Check your connection and try again.'); return; } // BUG-080: say removed only when it is
+  try{ await A.deleteEvent(`public/${U().uid}/events/${id}`); }catch(e){ undone.delete(id); A.toast('Couldn\'t remove it. Check your connection and try again.'); return; } // BUG-080: say removed only when it is
   const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===U().uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; A.render();
   A.toast(saved?'Post removed. Saved to your achievements.':'Post removed.');
 }
