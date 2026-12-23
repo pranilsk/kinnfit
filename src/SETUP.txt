@@ -1,3 +1,7 @@
+UPDATING TO v6.2.0 (not live yet) - posting, stories, who viewed my story, walk and run history, overnight fixes
+Rules publish: YES (new: who viewed a story; only the story's owner can read the list). The deploy workflow publishes them.
+Push Worker deploy: no. Deploy the site and rules only.
+
 UPDATING TO v6.1.0 (not live yet) - 24 bug fixes: notifications, fewer reads, small slips
 Rules publish: YES (community notices; a sender reads their own notice back for 3 minutes). The deploy workflow publishes them.
 Push Worker deploy: YES, separately (worker/kinnfit-push/DEPLOY.md). Deploy the site first, then the Worker. Until the Worker is

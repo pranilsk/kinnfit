@@ -10,6 +10,8 @@ import * as DS from './discover.js'; // v4.5.0: Discover posts from public accou
 import {findPeople} from '../ui6/newp.js'; // v5.2.0: people on the find-me list (v5.2.1: everyone, unless switched off)
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
+import * as POST from '../ui6/post.js';
+import {lockScroll} from './core/scrolllock.js'; // v6.2.0: the page behind a story does not move // v6.2.0: the new post shows at once
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
 import {keepGet,keepPut} from './core/keep.js'; // v6.1.0
 import {pic as photoPic, photoSrc} from './core/photo.js'; // named photoPic here: the post grid already has a local "pic"
@@ -560,12 +562,18 @@ export function profilePostsHTML(uid,pub,friend){
 // v5.0.1: a words-only post (no photo key at all; the rules allow it).
 export function textEvent(note,aud){ return {kind:'win',text:String(note||'').slice(0,116),aud:F.AUD[aud]?aud:'crew'}; }
 export function photoEvent(note,photo,aud){ return {kind:'win',text:(note||'Shared a moment 📸').slice(0,116),photo,aud:F.AUD[aud]?aud:'crew'}; }
-const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+// v6.2.0 (owner): no 10-second limit any more. The limit said "Couldn't post" while the save was still on its way, and the
+// post then appeared anyway. Now the composer waits for the real answer (with Cancel), and o.run (ui6/post.js) is the post
+// being saved: Cancel deletes it, and nothing after the save runs once it is cancelled.
 export async function publishEvent(id,evd,o){
+  o=o||{}; const run=o.run;
   if(!online()) return {ok:false,msg:'Needs internet to post. You can save it without posting.'};
-  try{ await withTimeout(A.fb.set(`public/${U().uid}/events/${id}`,Object.assign({at:A.fb.now()},evd),true),10000); }
-  catch(e){ return {ok:false,msg:'Couldn’t post. Your text is kept. Try again.'}; }
-  if(o&&o.city) await publishCity(id,evd);
+  const path=`public/${U().uid}/events/${id}`; if(run) run.path=path;
+  try{ await A.fb.set(path,Object.assign({at:A.fb.now()},evd),true); }
+  catch(e){ if(run&&run.cancelled) return {ok:false,cancelled:true}; return {ok:false,msg:'Couldn’t post. Your text is kept. Try again.'}; }
+  if(run&&run.cancelled) return {ok:false,cancelled:true};
+  if(o.city) await publishCity(id,evd);
+  if(run&&run.cancelled){ unpublishCity(id); return {ok:false,cancelled:true}; }
   if(evd.photo&&evd.photo.length>BIG_PHOTO) bigPhotos(l=>l.filter(x=>x.id!==id).concat([{id,t:Date.now()}]));
   await publishDiscover(id,evd,o&&o.dcity);
   return {ok:true};
@@ -763,14 +771,19 @@ function cityHTML(){
 }
 const CT_ms=v=>v&&typeof v.toMillis==='function'?v.toMillis():+v||Date.now();
 // After a post lands: remember the audience, refresh, and offer Undo for 5 seconds (Undo removes the post, it stays saved privately).
-export function afterPost(id,aud,saved){
-  rememberAud(aud); feedAt=0; setTimeout(()=>{loadFeed(true);A.loadMyEvents(true);},600);
-  A.toastAction('Posted to '+F.AUD[aud].label+'.','Undo',async()=>{
-    unpublishDiscover(id); unpublishCity(id); // v4.5.0: the public copies go too
-    try{ await A.deleteEvent(`public/${U().uid}/events/${id}`); }catch(e){}
-    const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===U().uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; A.render();
-    A.toast(saved?'Post removed. Saved to your achievements.':'Post removed.');
-  },5000);
+// v6.2.0: evd = the post just saved; it shows at the top of Kin at once (the feed load then brings the saved copy).
+export function afterPost(id,aud,saved,evd){
+  rememberAud(aud); feedAt=0;
+  if(evd){ const so=SO(), row=POST.localRow(U().uid,id,evd,Date.now()); so.feed=[row].concat((so.feed||[]).filter(e=>!(e.uid===row.uid&&e.id===id))); so.myEv=so.myEv||{}; so.myEv[id]=row; }
+  setTimeout(()=>{loadFeed(true);A.loadMyEvents(true);},600);
+  A.toastAction('Posted to '+F.AUD[aud].label+'.','Undo',()=>undoPost(id,saved),5000);
+}
+// Undo (and "Stop posting" answered after the save had finished): the post and its public copies go; an achievement stays saved.
+export async function undoPost(id,saved){
+  unpublishDiscover(id); unpublishCity(id); // v4.5.0: the public copies go too
+  try{ await A.deleteEvent(`public/${U().uid}/events/${id}`); }catch(e){}
+  const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===U().uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; A.render();
+  A.toast(saved?'Post removed. Saved to your achievements.':'Post removed.');
 }
 export const audLabel=compositeAud=>F.compositeLabel(compositeAud);
 // ---------------- sheets router (called from app.js sheetHTML) ----------------
@@ -788,6 +801,7 @@ export function sheetHTML(s){
     case 'k2close': return closePageHTML();
     case 'k2disc': { const p=DST.list.find(x=>x.id===s.id); return p?discMenuHTML(p):''; }
     case 'k2city': { const p=CS.list.find(x=>x.id===s.id); return p?F.cityMenuHTML(p,{myUid:U().uid}):''; }
+    case 'k2views': return viewsSheetHTML(s);
     case 'k2storymenu': return SV.storyMenuHTML({uid:s.uid,id:s.id,name:nm(s.uid)},F.sheet);
   }
   return '';
@@ -876,6 +890,7 @@ export async function click(name,b,e){
     case 'storyclose': closeStory(); return;
     case 'storypause': if(st){st.paused=!st.paused;syncStory();} return;
     case 'storymenu': view().sheet={type:'k2storymenu',uid:d.uid,id:d.id}; A.renderLayer(); return;
+    case 'storyviews': { const ev=curEv(); if(!st||!ev||st.order[st.ui]!==U().uid) return; views[ev.id]&&(views[ev.id].at=0); loadViews(ev.id); view().sheet={type:'k2views',id:ev.id}; A.renderLayer(); return; }
     case 'storydel': if(st){st.confirmDel=true;paintStory();const b2=document.querySelector('.k-sv-confirm .k-btn');if(b2)b2.focus();} return;
     case 'storydelno': if(st){st.confirmDel=false;paintStory();} return;
     case 'storydelyes': storyDelete(); return;
@@ -899,7 +914,7 @@ async function saveCaption(form){
 }
 
 // ---------------- stories (F2-02, F2-03) ----------------
-let st=null, tickT=null;
+let st=null, tickT=null, unlockPage=null;
 const TICK=100;
 function storyView(uid,ev){
   const w=ev.win, mine=uid===U().uid; let card=null;
@@ -915,7 +930,7 @@ export function openStory(uid){
   const order=uid===U().uid?[uid]:[uid].concat(Object.keys(g).filter(u=>u!==U().uid&&u!==uid).sort((a,b)=>hasUnseen(g[b])-hasUnseen(g[a])));
   const seen=seenSet(), first_=g[uid].findIndex(e=>!seen.has(e.uid+'/'+e.id));
   st={g,order,ui:0,si:first_<0?0:first_,paused:false,hold:false,elapsed:0,manual:reduceMotion(),confirmDel:false,reply:'',err:'',running:false,suppress:false,opener:document.activeElement};
-  document.body.classList.add('noscroll');
+  document.body.classList.add('noscroll'); if(unlockPage) unlockPage(); unlockPage=lockScroll(document,window,'.k-sv-reply,#layer');
   paintStory(true); clearInterval(tickT); tickT=setInterval(tick,TICK);
 }
 function curEv(){ const l=st&&st.g[st.order[st.ui]]; return l&&l[st.si]; }
@@ -925,11 +940,44 @@ function paintStory(focus){
   const live=findEv(uid,ev.id); const removed=!live&&!(uid===U().uid&&(SO().myEv||{})[ev.id]);
   const c=removed?{removed:true,uid,id:ev.id,name:nm(uid),mine:uid===U().uid,when:''}:storyView(uid,live||ev);
   if(!removed){ const s=seenSet(); if(!s.has(uid+'/'+ev.id)){ s.add(uid+'/'+ev.id); A.ls.set('kinn-story-'+U().uid,JSON.stringify([...s].slice(-300))); }
-    if(uid!==U().uid&&!(ev.seen&&ev.seen[U().uid])&&online()){ ev.seen=Object.assign({},ev.seen||{},{[U().uid]:Date.now()}); A.fb.update(`public/${uid}/events/${ev.id}`,{['seen.'+U().uid]:A.fb.now()}).catch(()=>{}); } }
+    // v6.2.0 (owner): a story view goes to the story's own list (views/{me}), which only its owner can read. It used to be a
+    // "seen" field on the story itself, which everyone who could see the story could also read.
+    if(uid!==U().uid&&online()) markViewed(uid,ev.id); }
+  if(uid===U().uid&&!removed) loadViews(ev.id);
   const reply=document.getElementById('k2sr'); if(reply) st.reply=reply.value;
-  L.innerHTML=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed});
+  L.innerHTML=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed,views:c.mine?viewsOf(c.id,live||ev):null});
   bindHold(L);
   if(focus){ const t=L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus();}catch(e){} }
+}
+// ---------------- v6.2.0 (owner): who viewed my story ----------------
+// One document per viewer under the story (public/{owner}/events/{id}/views/{viewer}, only "at"). The viewer writes their own,
+// once; only the owner can read the list (rules); people either side has blocked are left out. Stories only, not posts.
+let viewed=null; const VIEWS_MS=60000, views={};
+function markViewed(uid,id){
+  const me=U().uid; if(!viewed||viewed.uid!==me){ let l=[]; try{ l=JSON.parse(A.ls.get('kinn-svw-'+me)||'[]'); }catch(e){} viewed={uid:me,set:new Set(Array.isArray(l)?l:[])}; }
+  const k=uid+'/'+id, v=viewed; if(v.set.has(k)) return; v.set.add(k);
+  const keep=()=>{ if(viewed===v) A.ls.set('kinn-svw-'+me,JSON.stringify([...v.set].slice(-300))); };
+  A.fb.set(`public/${uid}/events/${id}/views/${me}`,{at:A.fb.now()},false).then(keep,e=>{ if(isDenied(e)) keep(); else v.set.delete(k); }); // refused = already counted, or not allowed
+}
+// The owner's list: read when the story is shown (at most once a minute), names fetched for people not in the crew.
+function loadViews(id){
+  const me=U().uid, c=views[id]; if(!online()||(c&&(c.busy||Date.now()-c.at<VIEWS_MS))) return;
+  views[id]=Object.assign({list:[],at:0},c,{busy:true});
+  A.fb.list(`public/${me}/events/${id}/views`,{limit:500}).then(rows=>{ views[id]={list:rows.map(r=>({uid:r.id,at:tsMs(r.at)})),at:Date.now()}; const need=rows.map(r=>r.id).filter(u=>!SO().pubs[u]&&!nameTried.has(u)); need.forEach(u=>nameTried.add(u)); if(need.length&&A.ensurePubs) A.ensurePubs(need).then(redrawViews).catch(()=>{}); redrawViews(); },()=>{ views[id]=Object.assign({},views[id],{busy:false,at:Date.now()-VIEWS_MS+15000}); });
+}
+const tsMs=v=>v&&typeof v.toMillis==='function'?v.toMillis():+v||0;
+export function viewersOf(list,seenMap,me,blocked){
+  const out={}, bl=new Set(blocked||[]);
+  (list||[]).forEach(x=>{ if(x&&x.uid) out[x.uid]=Math.max(out[x.uid]||0,x.at||0); });
+  Object.keys(seenMap||{}).forEach(u=>{ out[u]=Math.max(out[u]||0,tsMs(seenMap[u])); }); // viewers still on an older app version
+  return Object.keys(out).filter(u=>u!==me&&!bl.has(u)).map(u=>({uid:u,at:out[u]})).sort((a,b)=>b.at-a.at);
+}
+function viewsOf(id,ev){ const c=views[id]; return {loaded:!!(c&&c.at),list:viewersOf(c&&c.list,ev&&ev.seen,U().uid,S().blocked)}; }
+function redrawViews(){ const sh=view().sheet; if(sh&&sh.type==='k2views') A.renderLayer(); else if(st&&st.order[st.ui]===U().uid) paintStory(); }
+function viewsSheetHTML(s){
+  const ev=findEv(U().uid,s.id)||(SO().myEv||{})[s.id]||{}, v=viewsOf(s.id,ev);
+  const rows=v.list.map(x=>`<li class="k-row k-row--static">${A.av(x.uid,nm(x.uid),36)}<span class="k-row-main">${esc(nm(x.uid))}${x.at?`<small>${esc(ago(x.at))}</small>`:''}</span></li>`).join('');
+  return F.sheet(v.list.length?'Viewed by '+v.list.length:'Viewed by',v.list.length?`<ul class="k-list k-plain">${rows}</ul>`:`<p class="k-help" role="status">${v.loaded?'Nobody has opened this story yet.':online()?'Loading…':'Needs internet to see who viewed it.'}</p>`);
 }
 function bindHold(L){
   const body=L.querySelector('.k-sv-body'); if(!body) return;
@@ -967,7 +1015,7 @@ function stepStory(d){
 export function closeStory(silent){
   if(!st) return; clearInterval(tickT); tickT=null; const o=st.opener; st=null;
   const L=document.getElementById('storylayer'); if(L) L.innerHTML='';
-  document.body.classList.remove('noscroll');
+  document.body.classList.remove('noscroll'); if(unlockPage){ unlockPage(); unlockPage=null; }
   if(!silent){ A.render(); try{ if(o&&o.isConnected&&o.focus) o.focus(); }catch(e){} }
 }
 function onKey(e){

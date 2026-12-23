@@ -140,7 +140,10 @@ test('camera: zoom stops follow what the lens offers; digital zoom keeps the cen
 test('photos: posts and stories use the high-quality path (up to 1440 px, 210 KB, quality from 0.92)', () => {
   const app = src('app.js');
   assert.match(app, /const PHOTO_HQ=\{max:1440,maxBytes:210000\};/);
-  assert.match(lift(app, 'function bestFit(img,w,h,max,maxBytes){'), /for\(let i=92;i>=60;i-=4\)\{const d=cv\.toDataURL\('image\/jpeg',i\/100\)/);
+  // v6.2.0: the same qualities (92 down to 60 in steps of 4) are now searched by halving in ui6/post.js bestQuality, which
+  // tests/unit/v620.test.js proves gives the same picture as this loop did; the quality still starts at 0.92.
+  assert.match(lift(app, 'function bestFit(img,w,h,max,maxBytes){'), /POST\.bestQuality\(q=>cv\.toDataURL\('image\/jpeg',q\/100\),maxBytes\)/);
+  assert.match(src('ui6/post.js'), /QUALITIES = \[92, 88, 84, 80, 76, 72, 68, 64, 60\]/);
   assert.equal((app.match(/shrinkImage\(f,\{hq:true,full:true,ratio:/g) || []).length, 2); // v5.0.2 (owner): full quality first (PHOTO_FULL), cropped (post square, story 9:16); after a day, PHOTO_HQ
   assert.match(src('firestore.rules'), /okPhoto\(newData\(\)\.photo, 220000\)/); // the 210 KB photo fits the rules' limit
 });

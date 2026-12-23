@@ -1,0 +1,143 @@
+// v6.2.0 (23-24 Dec 2026): the owner's four requests and the bugs found by the overnight check.
+// Rules parts are in tests/rules/core.test.js.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import * as POST from '../../src/ui6/post.js';
+
+const read = f => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const lift = (s, from, to) => { const i = s.indexOf(from); assert.ok(i >= 0, from); return s.slice(i, s.indexOf(to, i)); };
+
+// ---------------- 1. Posting: a clear "Posting…", a Cancel that really cancels, and a faster photo ----------------
+test('Posting: Cancel while the save is on its way deletes it, and nothing after the save runs', async () => {
+  const src = read('ui4/p2.js'), code = lift(src, 'export async function publishEvent', '// v5.0.2 (owner): full-quality photos').replace('export async function', 'async function');
+  const calls = []; let release;
+  const fb = { set: p => { calls.push('set ' + p); return new Promise(r => { release = r; }); }, now: () => 'NOW' };
+  const ctx = { A: { fb }, U: () => ({ uid: 'me' }), online: () => true, publishCity: async () => calls.push('city'), unpublishCity: () => calls.push('uncity'),
+    bigPhotos: () => calls.push('big'), BIG_PHOTO: 9, publishDiscover: async () => calls.push('disc'), out: null };
+  vm.runInNewContext(code + '\nthis.publishEvent = publishEvent;', ctx);
+  const run = POST.newRun('win-p1', 0), go = ctx.publishEvent('win-p1', { kind: 'win', text: 'hi' }, { run, city: true });
+  assert.equal(run.path, 'public/me/events/win-p1', 'the post being saved knows its place');
+  const dels = POST.cancel(run, p => { calls.push('del ' + p); return Promise.resolve(); });
+  assert.deepEqual(dels, ['public/me/events/win-p1']);
+  release(); const r = await go;
+  assert.deepEqual(JSON.parse(JSON.stringify(r)), { ok: false, cancelled: true });
+  assert.deepEqual(calls, ['set public/me/events/win-p1', 'del public/me/events/win-p1'], 'no city copy, no Discover, no big-photo note after Cancel');
+  assert.equal(POST.settle(run), false, 'the composer does not go on to "Posted"');
+});
+
+test('Posting: no time limit that says "failed" while the post may still land', () => {
+  const src = read('ui4/p2.js'), code = lift(src, 'export async function publishEvent', '// v5.0.2 (owner): full-quality photos');
+  assert.ok(!/withTimeout|10000/.test(code), 'publishEvent waits for the real answer');
+  const a = read('app.js');
+  assert.match(a, /if\(view\.sheet&&view\.sheet\.posting\)\{armBack\(\);askCancelPost\(\);return;\}/, 'Back while posting asks first');
+  assert.match(a, /a==='postcancel'\|\|\(a==='closesheet'&&view\.sheet&&view\.sheet\.posting\)/, 'the close button while posting asks first');
+  assert.match(a, /e\.key==='Escape'&&view\.sheet&&view\.sheet\.posting/, 'Esc while posting asks first');
+  assert.ok(a.includes("POST.cancel(run,p=>fb.del(p))"), 'Stop queues the delete at once (no slow reads first), so closing the app right after still holds');
+  assert.ok(a.includes("if(run&&run.done){ P2.undoPost(run.id,!!run.ach); return; }") && a.includes("run.ach=true;"), 'Stop after the save finished takes it down again; an achievement stays and says so');
+  assert.ok(a.includes("if(!s||!s.posting||askingStop)return; askingStop=true;"), 'Back or Cancel twice does not stack a second question');
+  assert.equal((a.match(/if\(view\.sheet===s\)\{view\.sheet=null;renderLayer\(\);\}/g) || []).length, 2, 'a post that finishes late does not close another sheet');
+  assert.ok(a.includes("function postFailed(s,r){if(r&&r.cancelled)return;if(view.sheet!==s)return;clearInterval(postTick);"), 'an old post coming back does not stop the new one\'s timer');
+  assert.equal((a.match(/\$\{postingHTML\(s\)\}/g) || []).length, 2, 'both composers show the Posting screen');
+  assert.ok(a.includes("if(busy.has('win')||s.posting)return;"), 'a second tap while posting does nothing');
+});
+
+test('Posting: the words while saving, and where you land after', () => {
+  const run = POST.newRun('x', 1000);
+  assert.equal(POST.stageText(run, 2000, true), 'Saving your post…');
+  assert.equal(POST.stageText(run, 1000 + POST.SLOW_MS, true), 'Still posting. The connection is slow.');
+  assert.match(POST.stageText(run, 2000, false), /offline.*Cancel/);
+  assert.equal(POST.landing({ aud: 'crew' }), 'home'); assert.equal(POST.landing({ aud: 'close' }), 'home');
+  assert.equal(POST.landing({ aud: 'me' }), 'me'); assert.equal(POST.landing({ saveOnly: true, aud: 'crew' }), 'me');
+  assert.deepEqual(POST.localRow('me', 'win-1', { kind: 'win', text: 't', at: 'server' }, 5), { kind: 'win', text: 't', at: 5, uid: 'me', id: 'win-1' });
+  const done = POST.newRun('y', 0); assert.equal(POST.settle(done), true); assert.deepEqual(POST.cancel(done, () => assert.fail('no delete')), [], 'a finished post is not "cancelled"');
+  assert.equal(POST.mark(POST.newRun('z', 100), 'saved', 4100).marks.saved, 4000);
+});
+
+test('Posting: the new post shows at the top of Kin at once', () => {
+  const src = read('ui4/p2.js'), code = lift(src, 'export function afterPost', 'export const audLabel').replace(/export (async )?function/g, '$1function');
+  const so = { feed: [{ uid: 'a', id: 'old', at: 1 }], myEv: {} }, t = [];
+  const ctx = { POST, SO: () => so, U: () => ({ uid: 'me' }), rememberAud: () => {}, feedAt: 1, setTimeout: () => {}, loadFeed: () => {}, F: { AUD: { crew: { label: 'Crew' } } },
+    A: { loadMyEvents: () => {}, toastAction: (m) => t.push(m), render: () => {}, toast: () => {} }, unpublishDiscover: () => {}, unpublishCity: () => {} };
+  vm.runInNewContext(code + '\nthis.afterPost = afterPost;', ctx);
+  ctx.afterPost('win-9', 'crew', false, { kind: 'win', text: 'hello', aud: 'crew' });
+  assert.equal(so.feed[0].id, 'win-9'); assert.equal(so.feed[0].uid, 'me'); assert.ok(so.myEv['win-9']); assert.deepEqual(t, ['Posted to Crew.']);
+});
+
+test('Photo: the best quality that fits is found in at most 5 tries (was 9), and it is the same picture as before', () => {
+  const size = { 92: 900, 88: 800, 84: 700, 80: 600, 76: 500, 72: 400, 68: 300, 64: 200, 60: 100 };
+  const linear = max => { for (const q of POST.QUALITIES) if (size[q] <= max) return q; return null; };
+  for (const max of [50, 100, 150, 450, 640, 700, 799, 800, 900, 5000]) {
+    const log = [], d = POST.bestQuality(q => 'x'.repeat(size[q]), max, log);
+    assert.equal(d ? d.length : null, linear(max) ? size[linear(max)] : null, 'max ' + max);
+    assert.ok(log.length <= 5, `max ${max}: ${log.length} encodes`);
+  }
+  const one = []; POST.bestQuality(q => 'x'.repeat(size[q]), 5000, one); assert.deepEqual(one, [92], 'a small picture: one encode, as before');
+  assert.ok(read('app.js').includes("POST.bestQuality(q=>cv.toDataURL('image/jpeg',q/100),maxBytes)"));
+});
+
+// ---------------- 2. Stories: the page behind does not move ----------------
+test('Stories: while a story is open, swipes and the wheel do not reach the page, and it is back where it was after', async () => {
+  const { lockScroll } = await import('../../src/ui4/core/scrolllock.js');
+  const on = {}, cls = new Set(), page = { scrollTop: 340 };
+  const doc = { documentElement: { classList: { add: c => cls.add(c), remove: c => cls.delete(c) } }, body: { style: {} },
+    querySelectorAll: () => [page], addEventListener: (k, f, o) => { on[k] = f; assert.equal(o.passive, false, k + ' can be stopped'); }, removeEventListener: k => { delete on[k]; } };
+  const win = { scrollY: 1200, to: null, scrollTo(x, y) { this.to = y; } };
+  const unlock = lockScroll(doc, win, '.k-sv-reply');
+  assert.ok(cls.has('kf-locked')); assert.equal(doc.body.style.top, '-1200px', 'the page stays where it was on screen');
+  const ev = (inside) => ({ target: { closest: s => inside && s === '.k-sv-reply' ? {} : null }, cancelable: true, stopped: false, preventDefault() { this.stopped = true; } });
+  for (const k of ['touchmove', 'wheel']) { const a = ev(false), b = ev(true); on[k](a); on[k](b); assert.ok(a.stopped, k + ' on the story is stopped'); assert.ok(!b.stopped, k + ' in the reply box still works'); }
+  page.scrollTop = 0; unlock();
+  assert.ok(!cls.has('kf-locked')); assert.equal(doc.body.style.top, ''); assert.equal(win.to, 1200); assert.equal(page.scrollTop, 340, 'a profile behind is back at its place');
+  assert.deepEqual(Object.keys(on), [], 'nothing is left listening'); unlock();
+  const p2 = read('ui4/p2.js');
+  assert.ok(p2.includes("unlockPage=lockScroll(document,window,'.k-sv-reply,#layer');") && p2.includes('if(unlockPage){ unlockPage(); unlockPage=null; }'));
+  assert.match(read('style.css'), /html\.kf-locked body\{position:fixed/);
+});
+
+// ---------------- 3. Who viewed my story ----------------
+test('Story views: the owner sees each viewer once, newest first, without blocked people or themselves', () => {
+  const src = read('ui4/p2.js'), code = lift(src, 'const tsMs=v=>', 'function viewsOf').replace('export function', 'function');
+  const ctx = {}; vm.runInNewContext(code + '\nthis.viewersOf = viewersOf;', ctx);
+  const out = ctx.viewersOf([{ uid: 'ann', at: 10 }, { uid: 'ben', at: 30 }, { uid: 'me', at: 40 }, { uid: 'cy', at: 20 }], { ann: { toMillis: () => 50 }, old: 5 }, 'me', ['cy']);
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), [{ uid: 'ann', at: 50 }, { uid: 'ben', at: 30 }, { uid: 'old', at: 5 }], 'one row each; viewers on the old app counted too');
+});
+test('Story views: a viewer writes only to the story\'s own list, never the "seen" field everyone can read; posts keep "seen"', () => {
+  const p2 = read('ui4/p2.js'), paint = lift(p2, 'function paintStory', 'function bindHold');
+  assert.ok(!paint.includes("'seen.'+"), 'no seen field on stories');
+  assert.ok(p2.includes("A.fb.set(`public/${uid}/events/${id}/views/${me}`,{at:A.fb.now()},false)"));
+  assert.ok(p2.includes("A.fb.list(`public/${me}/events/${id}/views`,{limit:500})"), 'the owner reads the list');
+  assert.ok(read('app.js').includes("fb.list(path+'/views',{limit:200})"), 'deleting a story deletes its list');
+  const SV = read('ui4/story.js'); assert.ok(SV.includes('data-k2="storyviews"') && SV.indexOf('storyviews') < SV.indexOf('function footFriend'), 'only on your own story');
+  assert.match(read('firestore.rules'), /match \/views\/\{vid\} \{\n[^]*?allow read: if verified\(\) && me\(\) == uid;/);
+});
+
+// ---------------- 4. Track: a history of walks and runs, with each route as an outline ----------------
+test('Track history: a route is kept as a small outline (at most 40 points, first and last kept, shape kept)', async () => {
+  const L = await import('../../src/ui4/log.js');
+  const pts = []; for (let i = 0; i <= 2000; i++) { const a = i / 2000 * 2 * Math.PI; pts.push({ lat: 12.97 + 0.01 * Math.sin(a) + (i % 7) * 1e-7, lng: 77.59 + 0.01 * Math.cos(a) }); } // a 7 km loop with GPS jitter
+  const o = L.outline(pts);
+  assert.ok(o.length <= L.OUTLINE_MAX && o.length >= 12, o.length + ' points'); assert.deepEqual(o[0], pts[0]); assert.deepEqual(o[o.length - 1], pts[pts.length - 1]);
+  assert.ok(Math.abs(L.routeLength(o) - L.routeLength(pts)) / L.routeLength(pts) < 0.05, 'the outline is the same loop');
+  assert.ok(JSON.stringify(L.flatRoute(o)).length < 1200, 'small enough for the day log');
+  assert.deepEqual(L.outline([pts[0]]), []); assert.equal(L.outline(pts.slice(0, 2)).length, 2); assert.deepEqual(L.outline(null), []);
+  const line = []; for (let i = 0; i < 500; i++) line.push({ lat: 12.9 + i * 1e-5, lng: 77.5 }); assert.equal(L.outline(line).length, 2, 'a straight line needs two points');
+});
+test('Track history: saved runs carry the outline, History is on the start page, and each row shows its route or says why not', async () => {
+  const src = read('ui4/p3r.js');
+  assert.ok(src.includes("if (gps && pts.length > 1) raw.o = L.flatRoute(L.outline(pts));"), 'new runs save the outline');
+  assert.match(lift(src, 'function startPage()', 'function optsSheet()'), /K\.act\('r\.history'\)\}>\$\{icon\('clock', 18\)\}Past walks and runs/);
+  assert.ok(src.includes("A().fb.get(`users/${U().uid}/routes/${a.id}`)"), 'older runs get theirs from the saved route');
+  const fns = lift(src, 'export const outlineSVG', 'let outBusy').replace('export const', 'const') + lift(src, 'export function historyRowHTML', 'function historyPage').replace('export function', 'function');
+  const L = await import('../../src/ui4/log.js');
+  const ctx = { L, esc: s => s, icon: n => `[${n}]` }; vm.runInNewContext(fns + '\nthis.row = historyRowHTML;', ctx);
+  const o = { title: '5.00 km run', day: 'Mon 21 Dec', act: 'data-x' };
+  const withRoute = ctx.row({ dist: 5000, dur: 1500, min: 25 }, Object.assign({ outline: [{ lat: 1, lng: 1 }, { lat: 1.01, lng: 1.01 }] }, o));
+  assert.match(withRoute, /<polyline points="[\d.]+,[\d.]+ [\d.]+,[\d.]+"/); assert.match(withRoute, /Mon 21 Dec · 25:00 · 5:00 \/km</);
+  assert.match(ctx.row({ dist: 5000, dur: 1500, min: 25 }, Object.assign({ outline: null }, o)), /No route saved/);
+  assert.match(ctx.row({ dist: 5000, dur: 1500, min: 25 }, Object.assign({ outline: null, loading: true }, o)), /Route loading/);
+  assert.match(ctx.row({ dist: 0, min: 30 }, Object.assign({ outline: null }, o)), /30 min · No route \(timed\)/);
+  assert.match(ctx.row({ dist: 5000, dur: 1500, min: 25 }, Object.assign({ outline: null, offline: true }, o)), /Route needs internet/);
+  assert.ok(read('ui4/couples.js').includes('acts: [{kind, min}]'), 'a partner still sees only kind and minutes, never the outline');
+});

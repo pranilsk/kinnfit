@@ -112,7 +112,8 @@ function startPage() {
     <div class="kf-runmap" aria-hidden="true"><span class="kf-runmap-acc"></span><span class="kf-runmap-dot"></span></div>
     <div class="k-chips kch-chips kf-runkinds" role="group" aria-label="What are you tracking?">${chips}</div>
     <p class="kf-gpsline${ok ? ' is-ok' : ''}"><span class="kf-gpsdot" aria-hidden="true"></span><span><b>${esc(gs.t)}</b>${ok ? '' : `<small>${esc(gs.sub)}</small>`}</span></p>
-    <div class="kf-startwrap"><button type="button" class="kf-startbtn kf-press" ${K.act('r.start')} aria-label="Start ${esc(kindName(r.kind).toLowerCase())}">Start</button></div>`;
+    <div class="kf-startwrap"><button type="button" class="kf-startbtn kf-press" ${K.act('r.start')} aria-label="Start ${esc(kindName(r.kind).toLowerCase())}">Start</button></div>
+    <button type="button" class="kf-btn-text kf-press kf-runhist" ${K.act('r.history')}>${icon('clock', 18)}Past walks and runs</button>`;
   return K.page(kindName(r.kind), body, { back: 'close', backIcon: 'close', backLabel: 'Close tracker', right: K.iconBtn('settings', 'Tracking settings', 'r.opts') });
 }
 function optsSheet() {
@@ -296,6 +297,7 @@ function saveRun(asTimed) {
   const raw = { id, kind, min: Math.max(1, Math.round(sec / 60)), dist, dur: sec, kcal: kcalRun(kind, sec, dist), at: endedAt, start: startedAt, src: gps ? 'gps' : 'timer' };
   if (sp.length) raw.sp = sp.map(x => x.sec).slice(0, 100);
   if (gps) raw.rp = m;
+  if (gps && pts.length > 1) raw.o = L.flatRoute(L.outline(pts)); // v6.2.0: a small outline for History (owner-only day log, never shared)
   S().acts.push({ date: day, kind, min: raw.min, id, _raw: raw });
   A().dayWrite(day, { acts: A().fb.arrAdd(raw) });
   if (gps && pts.length > 1) A().fb.set(`users/${U().uid}/routes/${id}`, { path: L.flatRoute(thinRoute(pts)).slice(0, 12000), spath: L.flatRoute(thinRoute(spts)).slice(0, 12000), at: endedAt, kind }, false).catch(() => { /* queued offline by Firestore, or A().toast on real failure */ });
@@ -377,10 +379,43 @@ function privacyPage() {
 // ---------------- history and detail ----------------
 function allActs() { return S().acts.filter(a => a && a._raw).map(a => Object.assign({ date: a.date }, a._raw)).sort((x, y) => (y.at || y.start || 0) - (x.at || x.start || 0) || (y.date > x.date ? 1 : -1)); }
 function actTitle(a) { return a.dist > 0 ? `${L.kmStr(a.dist)} ${kindName(String(a.kind).toLowerCase()).toLowerCase()}` : `${String(a.kind).charAt(0).toUpperCase() + String(a.kind).slice(1).toLowerCase()}, ${a.min} min`; }
+// v6.2.0 (owner): "there is no history of walks and runs". History is now on the start page too, and each walk, run or ride shows
+// its route as an outline. New ones carry a small outline in the day log (raw.o, at most 40 points). Older ones get theirs from
+// the saved route once (10 at a time, kept on this phone); a timed or hand-logged activity has no route.
+const OUT_KEY = () => uk('kinn-rto'), outMem = {};
+function outlineOf(a) {
+  if (Array.isArray(a.o) && a.o.length >= 4) return L.unflatRoute(a.o);
+  if (outMem[a.id]) return outMem[a.id];
+  try { const m = JSON.parse(lsGet(OUT_KEY()) || '{}'); if (m && Array.isArray(m[a.id])) return (outMem[a.id] = L.unflatRoute(m[a.id])); } catch (e) { /* none kept */ }
+  return null;
+}
+export const outlineSVG = (pts, size = 56) => { const d = L.routePath(pts, size, size, 6); return d ? `<svg class="k3-hout" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><polyline points="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''; };
+let outBusy = false;
+async function fetchOutlines(list) {
+  if (outBusy || !online()) return; const need = list.filter(a => a.dist > 0 && !outlineOf(a) && !(a.id in outMem)).slice(0, 10); if (!need.length) return;
+  outBusy = true; let got = 0;
+  try {
+    for (const a of need) {
+      let pts = null; try { const d = await A().fb.get(`users/${U().uid}/routes/${a.id}`); pts = d ? L.unflatRoute(d.path) : (Array.isArray(a.path) ? L.unflatRoute(a.path) : null); } catch (e) { if (!online()) break; outMem[a.id] = null; continue; } // refused or missing: tried, no route
+      const o = pts && pts.length > 1 ? L.outline(pts) : null; outMem[a.id] = o; if (!o) continue; got++;
+      try { const m = JSON.parse(lsGet(OUT_KEY()) || '{}'); m[a.id] = L.flatRoute(o); const ks = Object.keys(m); ks.slice(0, Math.max(0, ks.length - 150)).forEach(k => delete m[k]); lsSet(OUT_KEY(), JSON.stringify(m)); } catch (e) { /* full */ }
+    }
+  } finally { outBusy = false; }
+  if (got && r && r.page === 'history') draw();
+}
+export function historyRowHTML(a, o) {
+  const pts = o.outline, route = a.dist > 0;
+  const art = pts && pts.length > 1 ? outlineSVG(pts) : `<span class="k3-hout k3-hout--none" aria-hidden="true">${icon(route ? 'pin' : 'timer', 22)}</span>`;
+  const bits = [o.day, a.dur ? L.mmss(a.dur) : a.min + ' min'];
+  if (a.dist > 0) bits.push(L.paceStr(a.dur, a.dist) + ' /km');
+  const note = route ? (pts ? '' : o.loading ? ' · Route loading' : o.offline ? ' · Route needs internet' : ' · No route saved') : ' · No route (timed)';
+  return `<button type="button" class="k-row is-link k3-hrow" ${o.act}>${art}<span class="k-row-main">${esc(o.title)}<small>${esc(bits.join(' · ') + note)}</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`;
+}
 function historyPage() {
   const list = allActs().slice(0, 80);
-  const rows = list.map(a => `<button type="button" class="k-row is-link" ${K.act('r.open', { id: a.id })}><span class="k-row-main">${esc(actTitle(a))}<small>${esc(dayLbl(a.date))} · ${a.dur ? L.mmss(a.dur) : a.min + ' min'}${a.kcal != null ? ' · ' + a.kcal + ' kcal' : ''}${a.dist > 0 ? ' · ' + L.paceStr(a.dur, a.dist) + ' /km' : ''}</small></span><span class="k-row-end">${icon('chevron', 20)}</span></button>`).join('');
-  return K.page('History', list.length ? `<div class="k-list">${rows}</div>` : K.empty('run', 'No activities yet', 'Track a run or log an activity and it will show here.', K.btn('Start tracking', 'r.tostart')), { back: 'back' });
+  const rows = list.map(a => historyRowHTML(a, { outline: outlineOf(a), loading: a.dist > 0 && online() && !(a.id in outMem), offline: a.dist > 0 && !online() && !(a.id in outMem), title: actTitle(a), day: dayLbl(a.date), act: K.act('r.open', { id: a.id }) })).join('');
+  if (list.length) setTimeout(() => fetchOutlines(list), 0);
+  return K.page('Walks and runs', list.length ? `<div class="k-list">${rows}</div><p class="k-help">The last 6 months. Routes are drawn for walks, runs and rides tracked with location.</p>` : K.empty('run', 'No walks or runs yet', 'Track a walk or run and it will show here, with its route.', K.btn('Start tracking', 'r.tostart')), { back: 'back' });
 }
 async function openDetail(id) {
   const a = allActs().find(x => x.id === id); if (!a) { A().toast('That activity is gone.'); return; }

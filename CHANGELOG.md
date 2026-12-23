@@ -2,6 +2,15 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 6.2.0 - Posting, stories, who viewed my story, walk and run history (branch claude/fix-v6-2-0-750403, not live)
+Owner's voice request, 23 Dec 2026, and the overnight check that followed.
+- Posting: after Post a clear "Posting…" screen stays until the post is really saved, then you land on Kin (or your profile for "Only me") with the new post at the top. Cancel, the close button, Esc or Back while it saves asks "Stop posting?"; Stop really stops it, also a post still waiting without internet. A slow connection says so and keeps waiting; it no longer says "Couldn't post" while the post was still on its way (that is why cancelled posts appeared later).
+- Posting is faster: the photo's best quality is found in at most 5 tries instead of up to 9 (the same picture is saved).
+- Stories: while a story is open the Kin feed or profile behind it no longer moves, and it is exactly where it was when the story closes.
+- New: who viewed your story. Your own story shows an eye with the number; tap it for the names and times. Only you can see the list; a viewer adds only themselves; blocked people are left out either way. Posts are unchanged.
+- Track: "Past walks and runs" is on the tracker's start page. Each walk, run or ride shows date, distance, time and its route as an outline. New ones keep a small outline (40 points at most); older ones take theirs from the saved route once. Timed activities have no route.
+Rules publish: YES. Push Worker deploy: no.
+
 ## 6.1.0 - 24 bug fixes from the full check (branch fix/v6.1.0, not live)
 Includes 6.0.1 and the QA robots. Fixes BUG-048 to BUG-070 and BUG-072; BUG-071 (photos) needs the owner's decision first.
 - Notifications: muted chats stay quiet. A cancelled event, a new time, a freed place, a removal or a decline rings the phone. Community owners hear about join requests (Inbox and phone), and people hear when they are approved, get a new role or are removed. Posts by a community's owner or admin ring its members (at most 40 phones). Each request for an event is its own notification. A photo says "Sent a photo".

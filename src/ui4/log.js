@@ -211,6 +211,20 @@ export function unflatRoute(a) {
   if (Array.isArray(a[0])) return a.map(p => ({ lat: p[0], lng: p[1] }));   // routes saved by older versions
   const o = []; for (let i = 0; i + 1 < a.length; i += 2) o.push({ lat: a[i] / 1e5, lng: a[i + 1] / 1e5 }); return o;
 }
+// v6.2.0 (owner): a small outline of a route for the History list (at most OUTLINE_MAX points, kept in the day log). Points that
+// add almost nothing to the shape are dropped (Ramer-Douglas-Peucker, the tolerance grows until it fits); the first and last stay.
+export const OUTLINE_MAX = 40;
+export function outline(pts, max = OUTLINE_MAX) {
+  const P = (pts || []).filter(p => p && isFinite(p.lat) && isFinite(p.lng)); if (P.length <= 2) return P.length === 2 ? P.slice() : [];
+  const lat0 = P[0].lat * Math.PI / 180, xy = P.map(p => [p.lng * 111320 * Math.cos(lat0), p.lat * 110540]);
+  const far = (a, b, i) => { const [x1, y1] = xy[a], [x2, y2] = xy[b], [x, y] = xy[i], dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy;
+    if (!L) return Math.hypot(x - x1, y - y1); const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L)); return Math.hypot(x - x1 - t * dx, y - y1 - t * dy); };
+  const keep = eps => { const k = new Uint8Array(P.length); k[0] = k[P.length - 1] = 1; const st = [[0, P.length - 1]];
+    while (st.length) { const [a, b] = st.pop(); let m = -1, md = eps; for (let i = a + 1; i < b; i++) { const d = far(a, b, i); if (d > md) { md = d; m = i; } } if (m > 0) { k[m] = 1; st.push([a, m], [m, b]); } }
+    return P.filter((_, i) => k[i]); };
+  let eps = 3, out = keep(eps); while (out.length > max && eps < 1e6) { eps *= 1.6; out = keep(eps); }
+  return out;
+}
 // Per-km splits in seconds from timed points (p.t in ms). Last partial km is included with its own distance.
 export function splits(pts) {
   const out = []; if (!pts || pts.length < 2) return out;

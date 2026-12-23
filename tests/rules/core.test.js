@@ -2559,3 +2559,58 @@ test('v6.1.0 (BUG-048): join requests, approvals, roles and removals can be told
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'notifs/carol/items/old_alice'), { from: 'alice', kind: 'nudge', at: Timestamp.fromMillis(Date.now() - 6e5) }); });
   await assertFails(getDoc(doc(verified('alice'), 'notifs/carol/items/old_alice')));
 });
+
+// v6.2.0 (owner): who viewed my story. Only the owner reads the list; a viewer adds only themselves, once, with only the time.
+test('v6.2.0: story views - a friend adds only themselves, once, and only the owner reads the list', async () => {
+  await friends('bob', 'alice'); await friends('bob', 'carol'); await friends('bob', 'dan');
+  await seed('public/bob/events/s1', { kind: 'story', text: 'Morning', at: Timestamp.now(), aud: 'crew' });
+  await seed('public/bob/events/p1', { kind: 'win', text: 'A post', at: 1, aud: 'crew' });
+  await seed('public/bob/events/s2', { kind: 'story', text: 'Close only', at: Timestamp.now(), aud: 'close' });
+  const v = (who, ev, id, data) => setDoc(doc(verified(who), `public/bob/events/${ev}/views/${id || who}`), data || { at: serverTimestamp() });
+  await assertSucceeds(v('alice', 's1'));
+  await assertFails(v('alice', 's1'));                                      // once: no second write, no changing the time
+  await assertFails(v('carol', 's1', 'dan'));                              // only yourself
+  await assertFails(v('carol', 's1', 'carol', { at: serverTimestamp(), name: 'Bob' })); // only the time
+  await assertFails(v('carol', 's1', 'carol', { at: Timestamp.fromMillis(5) })); // the real time, not a chosen one
+  await assertFails(v('carol', 'p1'));                                      // posts have no list
+  await assertFails(v('carol', 's2'));                                      // a close-friends story you cannot see
+  await assertFails(v('bob', 's1'));                                        // the owner is not a viewer
+  await seed('public/bob/events/s3', { kind: 'story', text: 'Yesterday', at: Timestamp.fromMillis(Date.now() - 27 * 3600e3), aud: 'crew' });
+  await assertFails(v('carol', 's3'));                                      // a story that is over
+  await seed('public/bob/events/s4', { kind: 'story', text: 'Only me', at: Timestamp.now(), aud: 'me' });
+  await assertFails(v('carol', 's4'));                                      // an "Only me" story
+  await assertFails(v('carol', 'gone'));                                    // a story that does not exist
+  await seed('public/bob/close/carol', { at: 1 }); await assertSucceeds(v('carol', 's2')); // a close friend sees close-friends stories
+  await friends('bob', 'erin'); await seed('suspended/erin', { at: 1 }); await assertFails(v('erin', 's1')); // a suspended account
+  await assertFails(v('stranger', 's1'));                                   // not a friend of a private account
+  await assertFails(setDoc(doc(unverified('carol'), 'public/bob/events/s1/views/carol'), { at: serverTimestamp() }));
+  // Only the owner reads it: not the viewer, not another friend.
+  await assertSucceeds(getDocs(collection(verified('bob'), 'public/bob/events/s1/views')));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/bob/events/s1/views/alice')));
+  await assertFails(getDocs(collection(verified('carol'), 'public/bob/events/s1/views')));
+  await assertFails(getDoc(doc(verified('alice'), 'public/bob/events/s1/views/alice')));
+  // The owner or the viewer can remove an entry; nobody else.
+  await assertFails(deleteDoc(doc(verified('carol'), 'public/bob/events/s1/views/alice')));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/bob/events/s1/views/alice')));
+  await assertSucceeds(v('dan', 's1')); await assertSucceeds(deleteDoc(doc(verified('bob'), 'public/bob/events/s1/views/dan')));
+});
+test('v6.2.0: story views - nothing for blocked people, either way; a public account takes views from anyone it does not block', async () => {
+  await friends('bob', 'alice'); await friends('bob', 'carol');
+  await seed('public/bob/events/s1', { kind: 'story', text: 'Morning', at: Timestamp.now(), aud: 'crew' });
+  await seed('users/bob', { blocked: ['alice'] });
+  await seed('users/carol', { blocked: ['bob'] });
+  await assertFails(setDoc(doc(verified('alice'), 'public/bob/events/s1/views/alice'), { at: serverTimestamp() })); // blocked by the owner
+  await assertFails(setDoc(doc(verified('carol'), 'public/bob/events/s1/views/carol'), { at: serverTimestamp() })); // has blocked the owner
+  await seed('public/eve', card('Eve')); await seed('public/eve/events/s1', { kind: 'story', text: 'Hi', at: Timestamp.now(), aud: 'crew' }); await seed('users/eve', { blocked: ['zed'] });
+  await assertSucceeds(setDoc(doc(verified('stranger'), 'public/eve/events/s1/views/stranger'), { at: serverTimestamp() }));
+  await assertFails(setDoc(doc(verified('zed'), 'public/eve/events/s1/views/zed'), { at: serverTimestamp() }));
+  await assertFails(getDocs(collection(verified('stranger'), 'public/eve/events/s1/views')));
+});
+test('v6.2.0: a story no longer takes the "seen" field everyone can read; a post still does, and cheers on stories still work', async () => {
+  await friends('bob', 'alice');
+  await seed('public/bob/events/s1', { kind: 'story', text: 'Morning', at: Timestamp.now(), aud: 'crew' });
+  await seed('public/bob/events/p1', { kind: 'win', text: 'A post', at: 1, aud: 'crew' });
+  await assertFails(updateDoc(doc(verified('alice'), 'public/bob/events/s1'), { 'seen.alice': serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'public/bob/events/s1'), { 'reactions.alice': '🔥' }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'public/bob/events/p1'), { 'seen.alice': serverTimestamp() }));
+});
