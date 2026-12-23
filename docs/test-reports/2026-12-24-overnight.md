@@ -58,14 +58,15 @@
 - If the list cannot load it says so, with Try again (BUG-079). A story shared again under the same id does not show the old viewers (BUG-083).
 - Deleting a story also deletes its view list.
 - Proof:
-  - 4 new rules tests on the database emulator: a friend adds only themselves once; a stranger on a crew story, a blocked person, a suspended person and an expired story are refused; only the owner reads the list.
+  - 3 new rules tests on the database emulator: a friend adds only themselves, once, and only the owner reads the list (a stranger on a crew story, a suspended person and an expired story are refused); blocked people are refused either way; a story no longer takes the old "seen" field, while posts and cheers still work.
+  - Checked by hand too (section 3).
   - Unit tests for the list and the sheet.
   - A security review passed it.
 - **Rules publish needed: yes.**
 
 ### 1.4 Track: history of walks and runs
 - What I found saved today: routes have been saved since v4 (full route, owner-only). A history page existed but was hidden behind the settings sheet and had no pictures.
-- Now there is a **"Past walks and runs"** link on the tracker's start page. Each row shows the date, the time and the pace, and the route drawn as a small outline.
+- Now there is a **"Past walks and runs"** link on the tracker's start page (+ > Run, just under Start). Each row shows the date, the time and the pace, and the route drawn as a small outline.
 - New walks, runs and rides save a small outline (at most 40 points) inside the day's log. Older ones draw theirs from the saved route once, then remember it.
 - So **older runs do have routes**, as long as they were tracked with location. Timed activities (no GPS) say "No route (timed)". If a route is missing it says "No route saved"; with no internet, "Route needs internet".
 - It covers the last 6 months. It waits for older days instead of saying "No walks or runs yet", and has "Show more" after 80 (BUG-081).
@@ -113,12 +114,17 @@
 ## 3. What was tested
 - **The four requests**: unit tests, rules tests on the database emulator, and the posting robot (before and after).
 - **Robots, full run on the local copy** with 100 made-up people (folder `.qa-runs/2026-12-23-21-57-29-full`, 43 min):
-  - rules: 1,597 permission tries. 2 odd results about the 30-second community "slow mode": the rule reads correctly, and both re-runs below were clean, so it was a robot timing fluke.
+  - rules: 1,597 permission tries. 2 odd results: "a second community post within 30 s was accepted". They came back later (up to 7 in one run), so I looked properly:
+    - The community rules did not change in 6.2.0.
+    - A diagnostic showed the local test database (the emulator) gave the second request exactly the same time stamp as the first, to the microsecond. To the rules the stamp then did not change, so the 30-second check never ran.
+    - Real Firestore gives each request its own precise time, so the live app is not affected. Your rules tests for "one post every 30 seconds" pass every time.
+    - The robot now tries those cases again a second later, which still tests the rule. Two runs after that change: clean, including 2 retried cases that the rule correctly refused.
+    - Optional extra care for later (a rules change, so not done overnight): the post rule could also refuse when the stamp did not move.
   - users: 100 of 100 people finished; 4,152 saves; the app opened in 0.85 s (middle value; 2.2 s for the slowest tenth); one busy visit = 318 reads + 53 writes (306 reads in 6.1.0).
   - taps: 8 buttons tapped fast, clean. hard: 5 awkward cases, clean. rush: 18 people on a 10-place event stopped at exactly 10; 22 joined one community, clean.
   - buttons: 947 presses on 144 screens, no errors or dead buttons (the only "dead" one is Send with no text, which is correct).
   - two (two people: ask, approve, join, remove): stopped after 5 of 9 steps on a reload during that run. I was changing the version number while it ran.
-- **Re-runs on the final code**: the two odd results did not come back. rules: clean (1,597 tries). two: all 9 steps passed. Second full run (`.qa-runs/2026-12-23-22-57-52-full`, 24 min): rules, users 100 of 100 (opening 0.76 s middle value, 318 reads + 53 writes per busy visit), taps, hard, two 9 of 9, rush, all clean. Its last two steps (posting speed and buttons) did not start because the local database emulator dropped its connection after the rush step; posting speed was measured separately (section 1.1) and the button robot was run again on its own: 900 presses on 137 screens (21 min), no errors. Its one "nothing happens" is the Inbox "All" chip, which is already selected when the Inbox opens, so that is correct.
+- **Re-runs on the final code**: rules: clean (1,597 tries). two: all 9 steps passed. Second full run (`.qa-runs/2026-12-23-22-57-52-full`, 24 min): rules, users 100 of 100 (opening 0.76 s middle value, 318 reads + 53 writes per busy visit), taps, hard, two 9 of 9, rush, all clean. Its last two steps (posting speed and buttons) did not start because the local database emulator dropped its connection after the rush step; posting speed was measured separately (section 1.1) and the button robot was run again on its own: 900 presses on 137 screens (21 min), no errors. Its one "nothing happens" is the Inbox "All" chip, which is already selected when the Inbox opens, so that is correct.
 - **By hand in the browser** (local copy, phone size, made-up people):
   - Track > "Past walks and runs": a new run shows its saved outline, an older walk draws its route from the saved route, and a timed ride says "No route (timed)". With no activities: "No walks or runs yet".
   - Story: while open, scrolling does not move the feed. Closing puts it back (after the BUG-085 fix). Back closes the story and stays on Kin.
@@ -126,6 +132,7 @@
   - Small polish: on a 375 x 812 phone, "Past walks and runs" sits half below the bottom edge of the tracker until you scroll a little. Left as is (your minimal layout); easy to move up if you want.
 - **Button robot, one area at a time** (new user, Kin, Inbox, Chats, Create, Discover; 5 minutes each): 476 presses, no findings. It did not get much deeper than the all-areas run; the robot stops at its own depth limit, not the clock.
 - **A second reviewer** read the parts nobody had read: found BUG-086 (high, my own slip from earlier tonight), BUG-087 and BUG-088, all fixed. Its other notes were checked and are not bugs (the Cancel colour is fine because the app has one dark theme; Edit food saving the same amount again is harmless).
+- **Last check on the very latest code**: quick robot set (rules, 20 people, taps, awkward input, two people) and the posting robot. All clean apart from the emulator time-stamp quirk above (posting: photo ready 1.1 s, saved 3.3 s, Cancel works).
 - **Final code review** of the whole change: nothing blocking. It found BUG-089 (fixed) and two notes placed on the wrong line (moved, no code lost). Its point about "Loading" in history was already handled.
 - **QA team** (a lead plus a screens specialist and a data specialist) read all the 6.2.0 changes: 6 findings, 5 fixed (BUG-079 to 083), 1 is your choice (BUG-084).
 - **Code review and security review** of the four requests: all findings fixed. Security: pass.
@@ -135,7 +142,7 @@
 - Real phones (iPhone, Android): the story page-lock, camera, Back button and posting bar were only tested in a desktop browser and by reading code.
 - kinnfit.com and the live database (never touched, as asked).
 - Phone notifications, live sign-up emails, GPS on a real device, and map tiles (blocked in the local copy).
-- About 560 to 600 of the button-robot screens were not reached in its time limit (each run picks its own path; the two runs reached 144 and 137 screens). The new screens (Posting…, Viewed by, Past walks and runs) were tested by unit tests, not by the button robot.
+- About 560 to 600 of the button-robot screens were not reached in its time limit (each run picks its own path; the two runs reached 144 and 137 screens). The new screens (Posting…, Viewed by, Past walks and runs) were tested by unit tests, the posting robot and by hand, not by the button robot.
 - The photo-quality speed-up on a real phone (only measured in the phone-like browser).
 
 ## 5. Your steps in the morning

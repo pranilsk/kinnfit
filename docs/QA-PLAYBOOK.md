@@ -48,3 +48,4 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 - A button that is already selected, or Send with no text, does nothing: correct.
 - Slow opening while 8 or more copies run on one PC is the PC, not the app.
 - Maps, the push Worker and analytics are blocked in the robots' copy, so those parts look empty there.
+- "Second post within 30 s … got yes" from the rules robot: the local emulator sometimes gives two quick requests the same time, so the 30-second stamp does not change. The robot now retries those a second later (proved 24 Dec 2026; real Firestore never repeats a time).
