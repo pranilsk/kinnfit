@@ -1944,7 +1944,7 @@ function achieveSheet(s){
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
 // v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
 // v5.0.2 (owner): Create > Post opens the camera too, with a Post / Story switch. A post photo is square, a story fills the phone.
-function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));}}); }
+function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';toast('Preparing your photo…'); /* v6.2.0 (BUG-076): the camera closes at once and a big photo takes a moment */ shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));}}); }
 function openStoryCam(){ openPostCam('story'); }
 // v6.2.0 (owner): after Post the composer shows "Posting…" until the server has really saved it (no time limit that says
 // "failed" while it may still land). Cancel asks once, then really stops it: ui6/post.js deletes the saved or queued copy.
@@ -2372,7 +2372,9 @@ let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
-  if(view.sheet&&view.sheet.posting){armBack();askCancelPost();return;} // v6.2.0: Back while posting asks, and Stop really stops it
+  if(view.sheet&&view.sheet.posting){armBack();askCancelPost();return;}
+  if(SC.camOpen()){SC.closeCam(false);armBack();return;} // v6.2.0 (BUG-074): Back turns the camera off (playbook 17)
+  if(P2.storyOpen()&&!view.sheet&&!view.confirm){P2.closeStory();armBack();return;} // and closes an open story // v6.2.0: Back while posting asks, and Stop really stops it
   if(NAV.stopScan()){armBack();return;} // v6.1.0 (BUG-060): Back closes the code scanner and turns the camera off
   // v4.2.4: a post open on top of a full-screen page closes first, the same as Esc.
   if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}

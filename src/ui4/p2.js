@@ -875,7 +875,7 @@ export async function click(name,b,e){
     case 'cmtdel': if(onPost(sh)) deleteComment(sh.uid,sh.id,d.cid); return;
     case 'cmtreport': if(onPost(sh)) A.openCommentReport(sh.uid,sh.id,d.cid); return;
     case 'cmtblock': A.openBlock(d.uid); return;
-    case 'cmtmore': if(onPost(sh)){b.disabled=true;A.loadComments(sh.uid,sh.id,true);} return; // v6.1.0 (BUG-064)
+    case 'cmtloadmore': if(onPost(sh)){b.disabled=true;A.loadComments(sh.uid,sh.id,true);} return; // v6.1.0 (BUG-064); v6.2.0 (BUG-073): its own name, 'cmtmore' is a comment's menu
     case 'cmtretry': if(onPost(sh)){delete A.cmtCache()[sh.uid+'/'+sh.id];A.renderLayer();A.loadComments(sh.uid,sh.id);} return;
     // Close friends
     // v5.0.5: Back returns to where it was opened from (Settings, the post being written, the audience sheet), not to the page behind.
@@ -1012,6 +1012,7 @@ function stepStory(d){
   if(!st) return; const n=SV.advance(st,d); if(!n){ closeStory(); return; }
   st.ui=n.ui; st.si=n.si; st.elapsed=0; st.confirmDel=false; st.err=''; st.reply=''; paintStory();
 }
+export const storyOpen=()=>!!st; // v6.2.0 (BUG-074): the phone's Back closes the story
 export function closeStory(silent){
   if(!st) return; clearInterval(tickT); tickT=null; const o=st.opener; st=null;
   const L=document.getElementById('storylayer'); if(L) L.innerHTML='';
@@ -1029,8 +1030,10 @@ async function sendReply(form){
   if(!text) return;
   if(!online()){ st.err='Needs internet to reply.'; paintStory(); return; }
   if(A.hasBadWords(text)){ st.err=A.BAD_MSG; paintStory(); const i=document.getElementById('k2sr'); if(i) i.focus(); return; }
-  try{ await A.sendDMQuiet(uid,text); st.reply=''; st.err=''; paintStory(); A.toast('Reply sent to '+first(nm(uid))+'.'); }
-  catch(e){ st.err='Couldn’t send. Your text is kept. Try again.'; paintStory(); }
+  const bk='sr'+uid; if(!A.busyStart(bk)) return; // v6.2.0 (BUG-075): a double tap sent the reply twice
+  try{ await A.sendDMQuiet(uid,text); if(st){ st.reply=''; st.err=''; paintStory(); } A.toast('Reply sent to '+first(nm(uid))+'.'); }
+  catch(e){ if(st){ st.err='Couldn’t send. Your text is kept. Try again.'; paintStory(); } }
+  finally{ A.busyEnd(bk); }
 }
 async function storyDelete(){
   if(!st) return; const uid=st.order[st.ui], ev=curEv(); if(!ev||uid!==U().uid){ st.confirmDel=false; paintStory(); return; }

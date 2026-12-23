@@ -101,6 +101,7 @@ REG.views.newgroup = () => {
     <button type="submit" class="k-btn k-btn--primary"${st.f.gbusy || !online() ? ' disabled' : ''}>${st.f.gbusy ? 'Creating…' : 'Create and invite'}</button></form>`);
 };
 REG.submits.mkgroup = async () => {
+  if (st.f.gbusy) return; // v6.2.0 (BUG-075): Enter twice made two groups
   const name = String(st.f.gname || '').trim().slice(0, 40), ids = picked('gm_');
   st.f.gnameErr = !name ? 'Give the group a name.' : A().hasBadWords(name) ? A().BAD_MSG : ''; st.f.gfriendsErr = !ids.length ? 'Pick at least one friend.' : ids.length > C.GINV_MAX ? 'You can invite up to 20 people at a time.' : '';
   if (st.f.gnameErr || st.f.gfriendsErr) { draw(); return; }
@@ -145,8 +146,9 @@ async function declineInvite(id, quiet) {
   await fb.batch([{ op: 'update', path: 'chats/' + id, data: { invited: fb.arrDel(me) } }, { op: 'delete', path: 'ginvites/' + id + '_' + me }]);
   st.ginv = st.ginv.filter(g => g.chat !== id); if (!quiet) toast('Invite declined.');
 }
-REG.clicks.ginvdecline = async b => { if (!online()) { toast('Needs internet.'); return; } try { await declineInvite(b.dataset.id); if (top() && top().p === 'ginvite') pop(); else { A().render(); draw(); } } catch (e) { toast('Couldn’t decline. Try again.'); } };
-REG.clicks.ginvblock = async b => { const g = ginvOf(b.dataset.id); if (!g) return; try { await declineInvite(g.chat, true); } catch (e) { /* the block still applies */ } const { doBlock } = await import('./p4.js'); closeAll(); await doBlock(g.by, {}); };
+// v6.2.0 (BUG-075): Decline and Block are off from the first tap until they finish (a double tap ran them twice).
+REG.clicks.ginvdecline = async b => { if (b.disabled) return; const id = b.dataset.id; if (!online()) { toast('Needs internet.'); return; } b.disabled = true; try { await declineInvite(id); if (top() && top().p === 'ginvite') pop(); else { A().render(); draw(); } } catch (e) { b.disabled = false; toast('Couldn’t decline. Try again.'); } };
+REG.clicks.ginvblock = async b => { if (b.disabled) return; const g = ginvOf(b.dataset.id); if (!g) return; b.disabled = true; try { await declineInvite(g.chat, true); } catch (e) { /* the block still applies */ } const { doBlock } = await import('./p4.js'); closeAll(); await doBlock(g.by, {}); };
 REG.clicks.ginvreport = b => { const g = ginvOf(b.dataset.id); if (g) openReport({ title: 'Report group invite', chat: 'group', msg: g.chat, about: g.by, text: 'Group invite: ' + g.gname + ' from ' + g.byName }); };
 export function onInvites() { if (top() && top().p === 'ginvite') draw(); }
 

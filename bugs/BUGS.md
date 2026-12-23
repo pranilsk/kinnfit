@@ -192,6 +192,34 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Proof:** measured
 - **Status:** fixed in 6.1.0, not live yet (`tests/unit/v610.test.js`, Worker tests, rules tests, `npm run qa -- two`). Reopening costs about 25% to 55% fewer reads; a Kin feed with 300 friends 990 instead of 3,090.
 
+### BUG-073: "Show more comments" did nothing
+- **Severity:** high
+- **Repro:** open a post with more than 100 comments, tap Show more comments. Nothing happens; comments after 100 never show.
+- **Where:** `src/ui4/p2.js` had two handlers named `cmtmore` (a comment's menu and "show more"); the first always won. "Show more" is now `cmtloadmore`. The 6.1.0 fix for BUG-064 never worked on screen.
+- **Proof:** read in code (overnight check, 24 Dec 2026)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-074: The phone's Back left a story open and the camera on
+- **Severity:** high
+- **Repro:** open a story on Kin and press the phone's Back: the tab underneath changed and the story stayed up, with the page behind locked. Open the Post camera and press Back: the camera stayed on.
+- **Where:** `src/app.js` `onPopBack` did not know about the story viewer or the camera. Back now closes the camera (off at once) and the story first.
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-075: Double taps sent a story reply twice, declined or blocked twice, or made two groups
+- **Severity:** medium
+- **Repro:** tap Send twice fast on a story reply; tap Decline or Block twice on a group invite; press Enter twice on Create group.
+- **Where:** `src/ui4/p2.js` `sendReply`, `src/ui4/p4m.js` `ginvdecline`, `ginvblock`, `mkgroup` had no busy guard (playbook rule 2).
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-076: After a camera photo the screen showed nothing for a moment
+- **Severity:** low
+- **Repro:** take a post or story photo. The camera closes at once and nothing shows until the editor opens (up to a few seconds on a big photo).
+- **Where:** `src/app.js` `openPostCam`: now says "Preparing your photo…".
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)

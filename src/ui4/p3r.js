@@ -386,7 +386,7 @@ const OUT_KEY = () => uk('kinn-rto'), outMem = {};
 function outlineOf(a) {
   if (Array.isArray(a.o) && a.o.length >= 4) return L.unflatRoute(a.o);
   if (outMem[a.id]) return outMem[a.id];
-  try { const m = JSON.parse(lsGet(OUT_KEY()) || '{}'); if (m && Array.isArray(m[a.id])) return (outMem[a.id] = L.unflatRoute(m[a.id])); } catch (e) { /* none kept */ }
+  try { const m = JSON.parse(lsGet(OUT_KEY()) || '{}'); if (m && Array.isArray(m[a.id])) return (outMem[a.id] = m[a.id].length >= 4 ? L.unflatRoute(m[a.id]) : null); } catch (e) { /* none kept */ } // [] = known: no route
   return null;
 }
 export const outlineSVG = (pts, size = 56) => { const d = L.routePath(pts, size, size, 6); return d ? `<svg class="k3-hout" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><polyline points="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''; };
@@ -397,11 +397,11 @@ async function fetchOutlines(list) {
   try {
     for (const a of need) {
       let pts = null; try { const d = await A().fb.get(`users/${U().uid}/routes/${a.id}`); pts = d ? L.unflatRoute(d.path) : (Array.isArray(a.path) ? L.unflatRoute(a.path) : null); } catch (e) { if (!online()) break; outMem[a.id] = null; continue; } // refused or missing: tried, no route
-      const o = pts && pts.length > 1 ? L.outline(pts) : null; outMem[a.id] = o; if (!o) continue; got++;
-      try { const m = JSON.parse(lsGet(OUT_KEY()) || '{}'); m[a.id] = L.flatRoute(o); const ks = Object.keys(m); ks.slice(0, Math.max(0, ks.length - 150)).forEach(k => delete m[k]); lsSet(OUT_KEY(), JSON.stringify(m)); } catch (e) { /* full */ }
+      const o = pts && pts.length > 1 ? L.outline(pts) : null; outMem[a.id] = o; if (o) got++;
+      try { const m = JSON.parse(lsGet(OUT_KEY()) || '{}'); m[a.id] = o ? L.flatRoute(o) : []; /* no route: remembered, so it is not read again */ const ks = Object.keys(m); ks.slice(0, Math.max(0, ks.length - 150)).forEach(k => delete m[k]); lsSet(OUT_KEY(), JSON.stringify(m)); } catch (e) { /* full */ }
     }
   } finally { outBusy = false; }
-  if (got && r && r.page === 'history') draw();
+  if (r && r.page === 'history') draw(); // also when none had a route, so "Route loading" turns into "No route saved"
 }
 export function historyRowHTML(a, o) {
   const pts = o.outline, route = a.dist > 0;

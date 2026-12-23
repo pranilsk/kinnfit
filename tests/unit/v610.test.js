@@ -95,7 +95,7 @@ test('BUG-064: deleting a post clears every comment; comments load 100 more on r
   const ctx = { fb: { list: async () => [...left].slice(0, 100).map(id => ({ id })), del: async p => { gone.push(p); left.delete(p.split('/').pop()); } } };
   vm.runInNewContext(lift(a, 'async function delEventWithComments(path){', '\n// ----') + '\nthis.go=delEventWithComments;', ctx);
   await ctx.go('public/u/events/e'); assert.equal(left.size, 0); assert.equal(gone.pop(), 'public/u/events/e');
-  assert.ok(read('ui4/feed.js').includes('data-k2="cmtmore"') && read('ui4/p2.js').includes("case 'cmtmore':"));
+  assert.ok(read('ui4/feed.js').includes('data-k2="cmtloadmore"') && read('ui4/p2.js').includes("case 'cmtloadmore':")); // v6.2.0 (BUG-073): renamed, the old name was taken by the comment menu
 });
 
 test('BUG-072: kept lists last their time, are per person, and go on log out', async () => {

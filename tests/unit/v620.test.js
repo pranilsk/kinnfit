@@ -141,3 +141,36 @@ test('Track history: saved runs carry the outline, History is on the start page,
   assert.match(ctx.row({ dist: 5000, dur: 1500, min: 25 }, Object.assign({ outline: null, offline: true }, o)), /Route needs internet/);
   assert.ok(read('ui4/couples.js').includes('acts: [{kind, min}]'), 'a partner still sees only kind and minutes, never the outline');
 });
+
+// ---------------- Bugs found overnight ----------------
+test('BUG-073: "Show more comments" loads more (it shared its name with the comment menu, which always won)', () => {
+  const p2 = read('ui4/p2.js'), labels = [...p2.matchAll(/case '([a-z0-9]+)':/g)].map(m => m[1]);
+  const k2 = lift(p2, 'export async function click', '\n}\n'), inK2 = [...k2.matchAll(/case '([a-z0-9]+)':/g)].map(m => m[1]);
+  const dup = inK2.filter((x, i) => inK2.indexOf(x) !== i); assert.deepEqual(dup, [], 'every action name has one handler');
+  assert.ok(read('ui4/feed.js').includes('data-k2="cmtloadmore">Show more comments'));
+  assert.match(p2, /case 'cmtloadmore': if\(onPost\(sh\)\)\{b\.disabled=true;A\.loadComments\(sh\.uid,sh\.id,true\);\}/);
+  assert.ok(labels.includes('cmtmore'), 'the comment menu keeps its name');
+});
+test('BUG-074: the phone\'s Back closes an open story and turns the camera off', () => {
+  const a = read('app.js'), back = lift(a, 'function onPopBack(){', 'function enableBackGuard');
+  assert.ok(back.includes('if(SC.camOpen()){SC.closeCam(false);armBack();return;}'), 'camera off at once, not kept warm');
+  assert.ok(back.includes('if(P2.storyOpen()&&!view.sheet&&!view.confirm){P2.closeStory();armBack();return;}'), 'a sheet over the story closes first');
+  assert.ok(back.indexOf('SC.camOpen()') < back.indexOf("if(view.tab&&view.tab!=='home')"), 'before Back changes the tab underneath');
+  assert.ok(read('ui4/p2.js').includes('export const storyOpen=()=>!!st;'));
+});
+test('BUG-075: a double tap does not send a story reply twice, decline or block an invite twice, or make two groups', () => {
+  const p2 = read('ui4/p2.js'), reply = lift(p2, 'async function sendReply(form){', 'async function storyDelete');
+  assert.ok(reply.includes("if(!A.busyStart(bk)) return;") && reply.includes('finally{ A.busyEnd(bk); }'));
+  const m = read('ui4/p4m.js');
+  assert.match(m, /REG\.clicks\.ginvdecline = async b => \{ if \(b\.disabled\) return; const id = b\.dataset\.id;[^\n]*b\.disabled = true;[^\n]*catch \(e\) \{ b\.disabled = false;/);
+  assert.match(m, /REG\.clicks\.ginvblock = async b => \{ if \(b\.disabled\) return;[^\n]*b\.disabled = true;/);
+  assert.match(m, /REG\.submits\.mkgroup = async \(\) => \{\n  if \(st\.f\.gbusy\) return;/);
+});
+test('BUG-076: a camera photo says it is being prepared while it shrinks', () => {
+  assert.ok(lift(read('app.js'), 'function openPostCam(mode){', 'function openStoryCam').includes("toast('Preparing your photo…');"));
+});
+test('Track history: a run whose route is missing is remembered, so it is not read again on every visit', () => {
+  const src = read('ui4/p3r.js');
+  assert.ok(src.includes("m[a.id] = o ? L.flatRoute(o) : [];") && src.includes("m[a.id].length >= 4 ? L.unflatRoute(m[a.id]) : null"));
+  assert.ok(src.includes("catch (e) { if (!online()) break; outMem[a.id] = null; continue; }"), 'offline: try again later, not "No route"');
+});
