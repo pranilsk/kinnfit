@@ -1,8 +1,66 @@
 {
   "indexes": [
-    { "collectionGroup": "events", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "aud", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" } ] },
-    { "collectionGroup": "huddles", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "cell", "order": "ASCENDING" }, { "fieldPath": "v", "order": "ASCENDING" }, { "fieldPath": "when", "order": "ASCENDING" } ] },
-    { "collectionGroup": "huddles", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "by", "order": "ASCENDING" }, { "fieldPath": "v", "order": "ASCENDING" }, { "fieldPath": "cell", "order": "ASCENDING" }, { "fieldPath": "when", "order": "DESCENDING" } ] }
+    {
+      "collectionGroup": "events",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "aud",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "at",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "huddles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "cell",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "v",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "when",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "huddles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "by",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "v",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cell",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "when",
+          "order": "DESCENDING"
+        }
+      ]
+    }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "events",
+      "fieldPath": "exp",
+      "ttl": true,
+      "indexes": []
+    }
+  ]
 }
