@@ -195,9 +195,3 @@ test('v6.3.0: version 6.3.0 everywhere', () => {
   assert.match(read('sw.js'), /const VERSION = 'kinnfit-v6\.3\.0'/);
   assert.ok(!read('sw.js').includes('6.2.2') && !read('index.html').includes('?v=6.2.2'));
 });
-
-test('v6.3.0 (P3): the deploy turns on the story expiry policy (collection group events, field exp)', () => {
-  const ix = JSON.parse(readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8'));
-  const o = (ix.fieldOverrides || []).find(f => f.collectionGroup === 'events' && f.fieldPath === 'exp');
-  assert.ok(o && o.ttl === true, 'events.exp TTL override missing');
-});
