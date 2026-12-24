@@ -13,12 +13,28 @@ import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
 import {REG, X as PX, S, act, btn, ghost, small, ibtn, banner, navRow, page, sheet, swRow, chip, push, pop, draw, top, openSheet, closeSheet, openReport,
   face, first, blocked, online, lsJson} from './p4x.js';
 import {cs, A, me, toast} from './p5x.js';
+import * as PX5 from './p5x.js';
 import {ks, loadNear, nearClubs} from './p8.js';
 
 const fb = () => A().fb, P = id => 'clubs/' + id;
 export const flagged = () => new Set(lsJson('kinn-flagged-' + me(), []));
 export const roleOf = c => (!c ? '' : c.by === me() ? 'owner' : ((ks.my[c.id] || {}).mem || {}).role || '');
 const memOf = c => (ks.my[c.id] || {}).mem || null;
+// v6.3.0 (W7): a removed admin's old messages and posts no longer say Admin. Only senders whose saved role is admin or
+// mentor are checked, one member read each per community, once per app session.
+const roleNow = {}, roleAsk = new Set();
+export function curRole(cid, uid) {
+  const l = ks.mems[cid]; if (l) { const m = l.find(x => x.id === uid); return m ? (m.role || 'member') : ''; }
+  return (roleNow[cid] || {})[uid];
+}
+export function tagRole(c, from, stamped) {
+  const cur = curRole(c.id, from);
+  if (cur === undefined && (stamped === 'admin' || stamped === 'mentor') && from !== c.by && !roleAsk.has(c.id + '/' + from)) {
+    roleAsk.add(c.id + '/' + from);
+    fb().get(`${P(c.id)}/members/${from}`).then(m => { (roleNow[c.id] = roleNow[c.id] || {})[from] = m && !KC.staleMember(m, c) ? (m.role || 'member') : ''; PX5.redraw(); }).catch(() => {}); // the app and any open page; a bare draw() closed open sheets
+  }
+  return KC.shownRole(stamped, from, c, cur);
+}
 const when = v => { const t = KC.ms_(v) || Date.now(); try { return PX.A.timeLabel(t); } catch (e) { return ''; } };
 
 // ---------------- the feed ----------------
@@ -44,7 +60,7 @@ export function postHTML(c, p, o = {}) {
   const kind = p.kind === 'post' ? '' : `<span class="k-tag kc-kind kf-tint--${{ win: 'butter', plan: 'sky', news: 'lavender' }[p.kind] || 'gray'}">${icon(k[2], 14)}${esc(k[1])}</span>`;
   return `<article class="k-card k-post kc-post${p.kind === 'news' ? ' is-news' : ''}" data-key="kp:${esc(p.id)}${o.pin ? ':pin' : ''}" aria-label="${esc(mine ? 'Your' : p.name + '’s')} post">
     <header class="k-posthead">${mine ? face(p.from, 40, p.name) : `<button type="button" class="k-facebtn" ${act('kcpmore', { id: c.id, uid: p.from, n: p.name })} aria-label="Options for ${esc(p.name)}">${face(p.from, 40, p.name)}</button>`}
-      <span class="k-postwho"><b>${esc(mine ? 'You' : p.name)} ${roleTag(p.role)}</b><span class="k-postmeta">${o.pin ? icon('pin', 12) + ' Pinned · ' : ''}${esc(when(p.at))}</span></span>
+      <span class="k-postwho"><b>${esc(mine ? 'You' : p.name)} ${roleTag(tagRole(c, p.from, p.role))}</b><span class="k-postmeta">${o.pin ? icon('pin', 12) + ' Pinned · ' : ''}${esc(when(p.at))}</span></span>
       ${ibtn('more', 'More options for this post', 'kcpostmore', { id: c.id, pid: p.id })}</header>
     ${p.hide === true ? banner('warn', 'flag', 'Hidden after 3 reports while KinnFit reviews it.' + (mine ? ' Only you and the admins can see it.' : '')) : ''}
     ${p.photo ? `<img class="k-postphoto" src="${pic(p.photo)}" alt="Photo shared by ${esc(p.name)}" loading="lazy" decoding="async" width="600" height="600" draggable="false">` : ''}

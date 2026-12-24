@@ -39,7 +39,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '6.2.2';
+const VERSION = '6.3.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -357,6 +357,7 @@ function publish(){
   const body={name:myName(), code:social.myCode, lastActive:a.lastActive, lastMoved:lastMovedDay(), streak:a.streak, weekMin:weekMinutes(), avatar:avString(), noNudge:S.noNudge===true}; if(S.photo) body.photo=S.photo;
   if(S.username) body.username=S.username;
   if(S.private===true) body.private=true;
+  if(S.strOff===true) body.strOff=true; // v6.3.0 (TS8): people who aren't friends can't comment or cheer (the rules read it here)
   if(S.away===true) body.away=true;
   if(lastAtPub) body.lastAt=lastAtPub;
   if(S.shareBday===true&&S.profile&&S.profile.dob) body.bday=S.profile.dob.slice(5);
@@ -445,14 +446,14 @@ function applyUserDoc(u){
   if(u.profile){S.profile=u.profile; if(S.profile.dob) S.profile.age=ageOn(S.profile.dob);}
   if(u.theme) S.theme=u.theme;
   S.custom=u.custom||[]; S.blocked=u.blocked||[]; S.customEx=u.customEx||[]; if(Array.isArray(u.gym)) S.gym=u.gym;
-  S.flags=u.flags||{}; S.bio=typeof u.bio==='string'?cleanBio(u.bio):''; S.link=(typeof u.link==='string'&&cleanLink(u.link))||''; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[];S.kclubs=Array.isArray(u.kclubs)?u.kclubs:[];S.cposts=Array.isArray(u.cposts)?u.cposts.filter(x=>x&&typeof x.p==='string'):[];S.kasks=Array.isArray(u.kasks)?u.kasks:[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
+  S.flags=u.flags||{}; S.bio=typeof u.bio==='string'?cleanBio(u.bio):''; S.link=(typeof u.link==='string'&&cleanLink(u.link))||''; S.photo=(typeof u.photo==='string'&&u.photo.slice(0,11)==='data:image/')?u.photo:null; S.pushOff=Array.isArray(u.pushOff)?u.pushOff:[]; S.remN=u.remN===1?1:2; S.challenge=u.challenge||null; S.favFoods=u.favFoods||[]; S.templates=u.templates||[]; S.restSec=u.restSec==null?90:u.restSec; S.avatar=u.avatar||null; S.wins=u.wins||[]; S.favFriends=u.favFriends||[]; S.chatMute=Array.isArray(u.chatMute)?u.chatMute:[]; S.notifSeenAt=u.notifSeenAt||0; S.sentN=u.sentN||[]; S.shareFeed=u.shareFeed!==false; S.bgoal=u.bgoal||null; S.shareBday=u.shareBday===true; S.shareWeight=u.shareWeight===true; S.reads=u.reads||{}; S.noNudge=u.noNudge===true;S.strOff=u.strOff===true; S.homeArea=u.homeArea||null; S.hAsks=u.hAsks||[]; S.hMine=u.hMine||[];S.kclubs=Array.isArray(u.kclubs)?u.kclubs:[];S.cposts=Array.isArray(u.cposts)?u.cposts.filter(x=>x&&typeof x.p==='string'):[];S.kasks=Array.isArray(u.kasks)?u.kasks:[]; S.hWait=u.hWait||[]; S.hsafe=u.hsafe===true; S.hrules=u.hrules===true; /* v4.0.0-alpha.6: my Clubs */ S.myCmts=u.myCmts||[]; S.username=(typeof u.username==='string')?u.username:null; S.private=u.private!==false; S.away=u.away===true; S.usernameChangedAt=(typeof u.usernameChangedAt==='number')?u.usernameChangedAt:0; S.routePriv=[200,300,500,1000].includes(u.routePriv)?u.routePriv:300; /* v4.0.0-alpha.7 (P6): couple categories, alert settings */ S.shareCats=(u.shareCats&&typeof u.shareCats==='object')?u.shareCats:null; S.sharePaused=u.sharePaused===true; S.alerts=(u.alerts&&typeof u.alerts==='object')?u.alerts:null; S.consentHist=Array.isArray(u.consentHist)?u.consentHist.slice(-10):[];
 }
 function clearDay(k){delete S.food[k];delete S.weights[k];delete S.water[k];delete S.sleep[k];delete S.sleepd[k];delete S.wnote[k];delete S.wmeta[k];S.sessions=S.sessions.filter(s=>s.date!==k);S.acts=S.acts.filter(a=>a.date!==k);}
 // Speed 1.6: Firestore echoes the app's own saves back (local copy, then the server's confirmation). Redraw only when the data the app holds
 // actually changed. daySig = everything clearDay/addDayRow touch for one day; USER_KEYS = every S field applyUserDoc writes (a test keeps it complete).
 function daySig(k){return JSON.stringify([S.food[k],S.weights[k],S.water[k],S.sleep[k],S.sleepd[k],S.wnote[k],S.wmeta[k],S.sessions.filter(s=>s.date===k).map(s=>s.sets),S.acts.filter(a=>a.date===k).map(a=>a._raw)]);}
 function daysChanged(rows){const ks=[...new Set(rows.map(r=>r.id))],was=ks.map(daySig).join('|');rows.forEach(r=>{clearDay(r.id);addDayRow(r);});S.sessions.sort((a,b)=>a.date<b.date?-1:1);return ks.map(daySig).join('|')!==was;}
-const USER_KEYS=['alerts','avatar','away','bgoal','bio','blocked','challenge','chatMute','closeFriends','consentHist','cposts','custom','customEx','favFoods','favFriends','flags','gym','hAsks','hMine','hWait','homeArea','hrules','hsafe','kasks','kclubs','link','muted','myCmts','noNudge','notifSeenAt','photo','private','profile','pushOff','reads','recapWeight','remN','restSec','routePriv','sentN','shareBday','shareCats','shareFeed','sharePaused','shareWeight','templates','theme','username','usernameChangedAt','wins','xp'];
+const USER_KEYS=['alerts','avatar','away','bgoal','bio','blocked','challenge','chatMute','closeFriends','consentHist','cposts','custom','customEx','favFoods','favFriends','flags','gym','hAsks','hMine','hWait','homeArea','hrules','hsafe','kasks','kclubs','link','muted','myCmts','noNudge','notifSeenAt','photo','private','profile','pushOff','reads','recapWeight','remN','restSec','routePriv','sentN','shareBday','shareCats','shareFeed','sharePaused','shareWeight','strOff','templates','theme','username','usernameChangedAt','wins','xp'];
 function userSig(){return JSON.stringify(USER_KEYS.map(k=>S[k]));}
 function addDayRow(r){
   const k=r.id;
@@ -1330,6 +1331,8 @@ async function deleteAccount(pw,onStep){
   }catch(e){console.error(e);deleting=false;return {err:'Some data couldn’t be deleted yet. We’ll finish the next time you open KinnFit, or email us.'};}
 }
 // v4.0.0-alpha.8: Privacy checkup helpers (ui4/p7.js). noNudge true = friends can't nudge me; the area stays off until chosen again.
+// v6.3.0 (TS8, owner): "Let people who aren't friends comment and cheer" (on by default; strOff true = off).
+function setStrangers(on){S.strOff=on!==true;saveUser({strOff:S.strOff});lastPub='';publish();render();toast(S.strOff?'Only friends can comment and cheer now.':'People who aren’t friends can comment and cheer again.');}
 function setNudge(noNudge){S.noNudge=noNudge===true;saveUser({noNudge:S.noNudge});lastPub='';publish();render();toast(S.noNudge?'Friends won’t see nudge buttons for you.':'Friends can nudge you again.');}
 function clearArea(){S.homeArea=null;saveUser({homeArea:null});render();toast('Your workouts no longer count for an area.');}
 // The owner marked this account suspended while the app was open: stop everything social and show the suspended screen.
@@ -1433,6 +1436,7 @@ async function exportData(){
   L.push('Show my birthday to my crew (day and month): '+yn(S.shareBday));
   L.push('Share workouts as posts: '+yn(S.shareFeed));
   L.push('Friends can nudge me: '+yn(!S.noNudge));
+  L.push('People who aren’t friends can comment and cheer: '+yn(S.strOff!==true));
   L.push('Take a break: '+yn(S.away));
   L.push('People you blocked: '+(S.blocked||[]).length);
   const hc=Array.isArray(udoc.hcells)?udoc.hcells.slice(0,9):[];
@@ -1757,6 +1761,12 @@ async function mapStyle(){
 })();
 // v5.3.0 (audit F9): leaving the map cancels its tile downloads; that cancel is expected, not an error.
 window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;if(r&&r.name==='AbortError')e.preventDefault();});
+// v6.3.0 (L3, owner): error reporting. At most 5 different errors per app session go to errs/ (only the owner reads them:
+// Owner dashboard > App errors). Nothing about the person: no uid, no email, no links or page address (SF.cleanErr).
+const errOk=SF.errGate(5);
+function reportErr(msg,file,line){ try{ if(!U||!online) return; const d=SF.cleanErr(msg,file,line,VERSION); if(!d||!errOk(d.m+'|'+(d.src||''))) return; fb.add('errs',Object.assign(d,{at:fb.now()})).catch(()=>{}); }catch(e){ /* never throw from the reporter */ } }
+window.addEventListener('error',e=>{ if(e&&e.message) reportErr(e.message,e.filename,e.lineno); });
+window.addEventListener('unhandledrejection',e=>{ const r=e&&e.reason; if(!r||r.name==='AbortError') return; reportErr(r.message||String(r),r.fileName||'',r.lineNumber||0); });
 async function makeMap(container,center,zoom){
   const ml=await loadMapLib(); const style=await mapStyle();
   return new ml.Map({container,style,center:[center.lng,center.lat],zoom:zoom||11.5,attributionControl:{compact:true},pixelRatio:Math.min(2,window.devicePixelRatio||1),fadeDuration:150,dragRotate:false,pitchWithRotate:false,touchPitch:false,cooperativeGestures:false});
@@ -1776,8 +1786,8 @@ function isAdminUser(){return !!U&&(CFG.admins||[]).map(x=>String(x).toLowerCase
 // and the owner sees the real stored text (not the reporter's copy) before removing anything.
 async function loadAdmin(){
   const safe=p=>p.catch(e=>({err:(e&&e.code)||'error'}));
-  const [st,fbk,rep]=await Promise.all([safe(fb.list('stats',{})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(fb.list('reports',{orderBy:['at','desc'],limit:30}))]);
-  social.admin={st,fbk,rep,at:Date.now()}; render();
+  const [st,fbk,rep,errs]=await Promise.all([safe(fb.list('stats',{})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(fb.list('reports',{orderBy:['at','desc'],limit:30})),safe(fb.list('errs',{orderBy:['at','desc'],limit:20}))]);
+  social.admin={st,fbk,rep,errs,at:Date.now()}; render();
 }
 function vAdmin(){
   const A=social.admin; if(!A){loadAdmin();return header('Owner dashboard','Only you can see this page.')+skelList(3);}
@@ -1792,11 +1802,14 @@ function vAdmin(){
   const mx=Math.max(1,...days.map(d=>d.n)), W=320, H=110, bw=W/14;
   const chartSvg=`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Members who opened KinnFit each day, last 14 days">${days.map((d,i)=>`<rect x="${i*bw+3}" y="${H-18-(d.n/mx)*(H-30)}" width="${bw-6}" height="${(d.n/mx)*(H-30)}" rx="4" fill="${i===13?'var(--indigo)':'var(--lav)'}"><title>${short(d.k)}: ${d.n}</title></rect><text x="${i*bw+bw/2}" y="${H-18-(d.n/mx)*(H-30)-4}" text-anchor="middle">${d.n||''}</text>`).join('')}<text x="3" y="${H-4}">${short(days[0].k)}</text><text x="${W}" y="${H-4}" text-anchor="end">Today</text></svg>`;
   const fbList=A.fbk.err?`<span class="small-note">Couldn’t load feedback (${esc(A.fbk.err)}).</span>`:A.fbk.length?`<div class="list">${A.fbk.map(f=>`<div class="item" style="align-items:flex-start"><div class="grow"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip" style="padding:3px 9px;font-size:12px">${esc(f.type)}</span><span class="meta">${timeLabel(f.at)} · v${esc(f.version||'')} · ${esc(f.screen||'')}</span></div><div style="margin-top:6px;white-space:pre-wrap;font-size:14px">${esc(f.text)}</div>${f.email?`<a class="meta" href="mailto:${esc(f.email)}">${esc(f.email)}</a>`:''}</div></div>`).join('')}</div>`:'<span class="small-note">No feedback yet.</span>';
+  // v6.3.0 (L3, owner): the latest 20 app errors (20 reads when this page opens). No person is attached to them.
+  const ers=A.errs||[], errList=ers.err?`<span class="small-note">Couldn’t load app errors (${esc(ers.err)}).</span>`:ers.length?`<div class="list">${ers.map(x=>`<div class="item" style="align-items:flex-start"><div class="grow"><b style="font-size:13.5px">${esc(x.m||'')}</b><div class="meta">${esc([x.src,x.v,x.at?new Date(x.at).toLocaleString('en-IN'):''].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`:'<span class="small-note">No app errors reported.</span>';
   const repList=A.rep.err?`<span class="small-note">Couldn’t load reports (${esc(A.rep.err)}).</span>`:P7.ownerSummary(A.rep); // v4.0.0-alpha.8: the queue, review and suspension are in ui4/p7o.js
   return header('Owner dashboard','Only you can see this page.')+`
   <div class="grid3 tiles">${tiles.map(x=>`<div class="card tile"><span class="label">${x[0]}</span><span class="num tilev">${x[1]}</span></div>`).join('')}</div>
   <section class="card"><h2 style="font-size:17px">Members who opened KinnFit each day</h2>${chartSvg}</section>
   <section class="card"><div class="row between"><h2 style="font-size:17px">Feedback</h2><button class="linkbtn" style="font-size:12.5px" data-act="adminrefresh">Refresh</button></div>${fbList}</section>
+  <section class="card"><h2 style="font-size:17px">App errors (latest 20)</h2>${errList}</section>
   <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">The queue shows child-safety reports first, the stored content, and tells the reporter what you decided. To suspend someone, disable the account in Authentication → Users first.</span></section>
   <p class="small-note">Numbers count members on version 2.2 or later. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
 }
@@ -1915,7 +1928,7 @@ function photoEditor(s){
   const rail=`<div class="ed-rail">${story?rb('data-act="edtext"','','Text',{txt:'<b>Aa</b>',aria:'Write on your story'}):''}
     ${rb(showAch?'data-act="winachoff"':'data-act="winachon"','trophy','Win',{on:showAch,aria:showAch?'Remove the achievement':'Add an achievement'})}
     ${story?'':rb('data-act="k2" data-k2="edaud"',P2.audIcon(aud),P2.audLabel(aud).split(' ')[0],{aria:'Who sees this: '+P2.audLabel(aud)+'. Tap to change'})}
-    ${rb('data-act="k2" data-k2="nums"','hash','Numbers',{on:!!s.showNums,aria:'Show numbers on the post'})}
+    ${rb('data-act="k2" data-k2="nums"','hash','Numbers',{on:s.showNums!==false,aria:'Show numbers on the post'})}
     ${city.can?rb('data-act="k2" data-k2="edcity"','pin',city.on?city.name:'City off',{on:city.on,aria:city.on?'Your city, '+city.name+', shows on this post. Tap to hide it':'Your city is hidden on this post. Tap to show it'}):''}
     ${rb('data-act="storyretake"','camera','Retake')}</div>`;
   const exs=myGym().concat(EXERCISES.filter(e=>!myGym().includes(e))).concat((S.customEx||[]).filter(e=>!myGym().includes(e))), cardio=['run','swim','cycle','walk'].includes(t);
@@ -2498,7 +2511,7 @@ function bindLayerForms(){
       // Update the posted event (keeps reactions/comments), or create one if it wasn't posted before.
       const ev=(social.myEv||{})['win-'+w.id];
       // Numbers stay hidden on a post that was shared without them.
-      const nums=ev?!!(ev.win&&(ev.win.dist!=null||ev.win.kg!=null)):!!s.showNums;
+      const nums=ev?!!(ev.win&&(ev.win.dist!=null||ev.win.kg!=null)):s.showNums!==false;
       const pe=P2.winEvent(w,{nums,aud:ev?ev.aud:P2.chosenAud(s),photo:hasPhoto?s.photo:null});
       const upd={win:pe.win,text:pe.text}; upd.photo=hasPhoto?s.photo:fb.delField();
       if(ev){fb.update(`public/${U.uid}/events/win-${w.id}`,upd).catch(()=>{});}
@@ -2515,7 +2528,7 @@ function bindLayerForms(){
       // Post first: if it fails the form and text are kept (Retry), and nothing is saved twice.
       const aud=P2.chosenAud(s), posting=s.post!==false;
       let evd=null;
-      if(posting){evd=P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story);const run=startPosting(s,'win-'+w.id,evd);run.ach=true;const r=await P2.publishEvent('win-'+w.id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run}).catch(()=>({ok:false}));if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}stopPosting(s);}
+      if(posting){evd=P2.asStory(P2.winEvent(w,{nums:s.showNums!==false,aud,photo:hasPhoto?s.photo:null}),!!s.story);const run=startPosting(s,'win-'+w.id,evd);run.ach=true;const r=await P2.publishEvent('win-'+w.id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run}).catch(()=>({ok:false}));if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}stopPosting(s);}
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
@@ -2906,14 +2919,14 @@ P2.init({activeOn,downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,t
   headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners(),nav:NAV,blr:BLR /* v6 nav */});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
-P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,dayEdit,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
+P1.init({openBlocked:()=>P4.openBlocked(),setStrangers,fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,dayEdit,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
   online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,getInstallEvt:()=>installEvt,installNow,targets,bmiOf,minHealthyKg,myName,badName,isAdminUser,
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
 // ---- P3 (v4.0.0-alpha.4): logging. Food, water, sleep, weight, workouts, runs and activities live in ui4/p3*.js. ----
 P4.init({tabHead,clubHead,fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,liveStreak,liveWeekMin,timeLabel,hasBadWords,BAD_MSG,maskBad,badName,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,saveUser,sendDMQuiet,rid,planTime,colorFor,chatTitle,memberName,readAt,markReadId,ensurePubs,pickImage,shrinkImage,REPORT_REASONS,refreshAllPlans,acceptReq,removeFriend,requestPartner,openDM,
   P2click:(n,b)=>P2.click(n,b),openClub:id=>openHudById(id),partnerAsk:uid=>P6.openRequest(uid),
-  myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),clubLeft:id=>{}});
+  myClubs:()=>P5.myClubs(),clubsForBlock:()=>P5.clubsForBlock(),clubLeave:h=>P5.leaveSilently(h),clubRemoveBlocked:(h,u)=>P5.removeBlocked(h,u),kcDropBlocked:u=>P8.dropBlocked(u),clubLeft:id=>{}});
 P5.init({isAdminUser,tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastAction,announce,render,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,planTime,rid,sendNotif,sendNotifStrict,saveUser,pushSend,hasBadWords,badName,maskBad,BAD_MSG,ensurePubs,friendRows,bumpC,makeMap,warmMap,isDark,getPos,
   clubLeftHook:()=>{}});
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----

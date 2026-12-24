@@ -53,6 +53,7 @@ export function joinState(c, uid, s) {
   if (c.by === uid) return 'owner';
   if (s.member) return 'member';
   if (s.nope) return 'removed';
+  if (c.status === 'off') return 'closed'; // v6.3.0 (TS3): closed by KinnFit; no new members
   if (c.n >= 200 && (c.mode === 'open' || (s.ask && s.ask.ok) || s.invite)) return 'full'; // v4.6.0: the rules cap a community at 200
   if (c.mode === 'ask') return s.ask ? (s.ask.ok ? 'approved' : 'asked') : 'ask';
   if (c.mode === 'invite') return s.invite ? 'invited' : 'invite-only';
@@ -60,6 +61,7 @@ export function joinState(c, uid, s) {
 }
 export const ACTION = {
   full: { label: 'This community is full (200 members)', key: '', off: true },
+  closed: { label: 'This community is closed', key: '', off: true },
   join: { label: 'Join community', key: 'kcjoin' }, approved: { label: 'You’re approved. Join now', key: 'kcjoin' }, invited: { label: 'Accept invite', key: 'kcjoin' },
   ask: { label: 'Request to join', key: 'kcask' }, asked: { label: 'Request sent', key: 'kcunask', ghost: true },
   'invite-only': { label: 'Invite only', key: '', off: true }, removed: { label: 'You can’t join this community', key: '', off: true }
@@ -133,6 +135,9 @@ export const inviteLink = (origin, id) => String(origin || 'https://kinnfit.com'
 export const MAX_MEMBERS = 200, RULES_MAX = 600, POST_MAX = 1000, FEED_PAGE = 20, WAIT_MS = 30000;
 export const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', mentor: 'Mentor' };
 export const roleLabel = r => ROLE_LABEL[r] || '';
+// v6.3.0 (W7): the role shown beside a name on a message or post. It is saved when written; once this phone has read the
+// sender's member document now (cur: their role, or '' when they are no longer a member), that wins. The owner stays Owner.
+export const shownRole = (stamped, from, c, cur) => (c && from === c.by) ? (stamped || 'owner') : cur === undefined ? (stamped || '') : (cur === 'member' ? '' : cur);
 export const isMod = r => r === 'owner' || r === 'admin';
 // Who may post in the feed, and who may write in the chat.
 export const WHO = [['all', 'Everyone'], ['mentors', 'Mentors and admins'], ['admins', 'Admins only']];

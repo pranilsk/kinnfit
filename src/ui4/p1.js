@@ -72,7 +72,7 @@ export const settingsHTML=()=>{
 function ctx(){
   const S=A.getS(), U=A.getU()||{};
   const next=S.usernameChangedAt?S.usernameChangedAt+30*864e5:0;
-  return {email:U.email||'',emailVerified:!!U.emailVerified,name:(S.profile&&S.profile.name)||'',username:S.username||'',private:S.private!==false,findMe:(S.flags||{}).findMe!=='n',shareBday:S.shareBday===true,showCity:S.hideCity!==true,theme:S.theme||'auto',
+  return {email:U.email||'',emailVerified:!!U.emailVerified,name:(S.profile&&S.profile.name)||'',username:S.username||'',private:S.private!==false,strangers:S.strOff!==true,findMe:(S.flags||{}).findMe!=='n',shareBday:S.shareBday===true,showCity:S.hideCity!==true,theme:S.theme||'auto',
     away:S.away===true,blocked:(S.blocked||[]).length,closeN:(S.closeFriends||[]).length,units:'km · kg',pushOn:A.pushOn(),usernameNext:next>Date.now()?next:0,offline:!online(),version:A.VERSION,isOwner:A.isAdminUser(),
     contactEmail:A.supportEmail(),standalone:A.isStandalone(),lastExport:A.ls.get('kinn-last-export')||'',checkAt:+(A.ls.get('kinn-checkup-'+(U.uid||''))||0)||0};
 }
@@ -504,6 +504,7 @@ export async function click(name,b,e){
       A.setPrivate(S.private===false); return redraw(); }
     case 'swfind': { const on=(A.getS().flags||{}).findMe==='n'; const ok=await setFindMe(on); A.toast(ok?(on?'People on KinnFit can now find you.':'You’re no longer suggested to people.'):'Couldn’t save. Check your connection and try again.'); return redraw(); } // v5.2.0
     case 'swbday': A.setBirthday(!(A.getS().shareBday===true)); return redraw();
+    case 'swstr': A.setStrangers(A.getS().strOff===true); return redraw(); // v6.3.0 (TS8)
     case 'swcity': { const S=A.getS(); S.hideCity=S.hideCity!==true; A.saveUser({hideCity:S.hideCity}); return redraw(); } // v5.0.2 (owner)
     case 'logout': return doLogout();
     case 'export': { const sh=v.sheet; if(sh&&sh.st) {sh.st.busy=true;sh.st.msg='';redraw();} try{ await A.exportData(); A.ls.set('kinn-last-export',new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})); if(sh&&sh.st){sh.st.ok=true;sh.st.msg='Your files were downloaded.';} }catch(x){ if(sh&&sh.st){sh.st.ok=false;sh.st.msg='Couldn’t prepare your data. Try again.';} } if(sh&&sh.st){sh.st.busy=false;redraw();} return; }

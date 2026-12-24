@@ -2,6 +2,24 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 6.3.0 - The 15 product choices approved on 24 Dec 2026 (branch feature/v6.3.0, not live)
+Owner's "All 15 are good" on the parked items of docs/test-reports/2026-12-24-second-pass.md. Each change has a test (tests/unit/v630.test.js; rules tests at the end of tests/rules/core.test.js).
+- New post: "Show numbers" starts on, like every other sharing switch.
+- Events: "Use my location" saves the meeting pin to about 100 m (3 decimal places); a spot you pick or move to stays exact (TS4).
+- Privacy page: says who sees who viewed a story, with its own "last updated" date; nobody is asked to agree again (P1).
+- Stories carry an expiry time (exp) so a Firestore TTL policy can delete them on the server; owner step in SETUP.txt (P3, rules).
+- Blocking someone takes them out of the communities you own (C2).
+- Suspending someone cancels their upcoming events and closes their communities (no new members); lifting it opens the communities again (TS3, rules).
+- Community messages and posts show "Admin" or "Mentor" only while the sender still has that role (W7).
+- Groups: only the group's creator can remove an admin, and nobody can remove the creator (any admin can once the creator has left) (C3, rules).
+- Public accounts: new switch "Let people who aren't friends comment and cheer", on by default; off hides the cheer button and comment box for strangers and the rules refuse them (TS8, rules).
+- Community challenges: when you are below the top 50, a "You" row shows your total with the place "50+" (G7).
+- Story viewer: a photo that isn't tall shows whole, with a blurred copy of itself behind (E8).
+- Events: "Cancel event" moved to the bottom of the Edit screen, in red, still asking first (E10).
+- App errors are reported (at most 5 different ones per app session, no personal data) to a new owner-only errs collection, listed on the Owner dashboard; billing and budget alert steps in SETUP.txt (L3, rules).
+- No change, as decided: People you may know keeps listing private accounts (TS2); the 20 friend requests a day stays on the phone (TS6).
+Rules publish: YES. Push Worker deploy: no.
+
 ## 6.2.2 - Recheck of every 6.2.0 and 6.2.1 fix (branch fix/v6.2.2, not live)
 Owner's "go through all the bug fixes again", 24 Dec 2026. 67 items checked: 59 fixed, 7 only partly or not at all (now finished), BUG-084 still the owner's question. Report: docs/test-reports/2026-12-24-recheck.md. Each fix has a test (tests/unit/v622.test.js; rules tests in tests/rules/core.test.js).
 - Friends: a remove that could not be saved now says "Couldn't remove" and the friend comes back; the 6.2.0 fix never triggered on screen (BUG-096).

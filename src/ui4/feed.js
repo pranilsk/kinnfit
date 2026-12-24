@@ -206,10 +206,13 @@ export function reactBar(ev,o){
 }
 // Cheer (Figma 3.1 cheer bar): one tap cheers, a second tap takes it back. Stored as the 🔥 reaction, so older posts
 // and the reactions list keep working; any earlier reaction counts as a cheer.
+// v6.3.0 (TS8): LOCK.is(uid) is true when that public account switched off comments and cheers from people who aren't
+// friends and you are not one (p2.js sets it). The cheer button and the comment box then stay hidden; reading stays.
+export const LOCK={is:()=>false};
 export function cheerBarHTML(ev,o){
-  const rc=reactionCounts(ev), my=(ev.reactions||{})[o.myUid]||'', off=!o.online, nc=Math.max(0,ev.nc|0);
+  const rc=reactionCounts(ev), my=(ev.reactions||{})[o.myUid]||'', off=!o.online, nc=Math.max(0,ev.nc|0), lk=ev.uid!==o.myUid&&!my&&LOCK.is(ev.uid);
   const id=`data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}"`;
-  return `<div class="kf-cheerbar"><button type="button" class="kf-cheer kf-press" data-act="k2" data-k2="react" ${id} data-e="${esc(my||'🔥')}" aria-pressed="${!!my}" aria-label="${my?'Cheered':'Cheer'}${rc.total?', '+rc.total:''}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}>${icon('cheer',24)}${rc.total?`<span aria-hidden="true">${rc.total}</span>`:''}</button><button type="button" class="kf-cmtpill kf-press" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id} aria-label="${countLabel(nc,'comment','comments','Comment')}">${icon('comment',24)}${nc?`<span aria-hidden="true">${nc}</span>`:''}</button></div>`;
+  return `<div class="kf-cheerbar">${lk?'':`<button type="button" class="kf-cheer kf-press" data-act="k2" data-k2="react" ${id} data-e="${esc(my||'🔥')}" aria-pressed="${!!my}" aria-label="${my?'Cheered':'Cheer'}${rc.total?', '+rc.total:''}${off?'. Needs internet':''}"${off?' aria-disabled="true"':''}>${icon('cheer',24)}${rc.total?`<span aria-hidden="true">${rc.total}</span>`:''}</button>`}<button type="button" class="kf-cmtpill kf-press" data-act="k2" data-k2="${o.inDetail?'post':'cmts'}" ${id} aria-label="${countLabel(nc,'comment','comments','Comment')}">${icon('comment',24)}${nc?`<span aria-hidden="true">${nc}</span>`:''}</button></div>`;
 }
 function cheerSummary(ev,o,mine){
   const rc=reactionCounts(ev), nc=Math.max(0,ev.nc|0), ids=Object.keys(ev.reactions||{}).filter(u=>(ev.reactions||{})[u]);
@@ -314,7 +317,8 @@ function cmtParts(o){
   else if(!o.cmts.length) list=`<p class="k-help k-center">No comments yet. Say something kind.</p>`;
   else list=`<ul class="k-cmtlist">${threadHTML(o.cmts,o)}</ul>${o.more?`<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="cmtloadmore">Show more comments</button>`:''}`;
   const reBar=o.reTo&&o.online?`<div class="k-rebar" role="status"><span>Replying to <b>${esc(o.reTo.name||'a comment')}</b></span><button type="button" class="k-iconbtn k-iconbtn--sm" data-act="k2" data-k2="cmtrecancel" aria-label="Cancel reply">${icon('close',18)}</button></div>`:'';
-  const composer=o.online?`<form class="k-composer" data-k2form="comment" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" novalidate>${reBar}${o.err?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(o.err)}</span></span>`:''}<div class="k-composer-row"><label class="k-sr" for="k2cin">Write a comment</label><input class="k-input" id="k2cin" name="text" maxlength="280" autocomplete="off" ${o.reTo?'placeholder="Write a reply"':'placeholder="Message"'} value="${esc(o.draft||'')}"${o.err?' aria-invalid="true"':''}><button type="submit" class="k-iconbtn k-send" aria-label="Send comment">${icon('send',22)}</button></div></form>`
+  const composer=ev.uid!==o.myUid&&LOCK.is(ev.uid)?`<div class="k-composer"><p class="k-help">Only friends can comment on this post.</p></div>`
+    :o.online?`<form class="k-composer" data-k2form="comment" data-uid="${esc(ev.uid)}" data-id="${esc(ev.id)}" novalidate>${reBar}${o.err?`<span class="k-error" role="alert">${icon('alert',16)}<span>${esc(o.err)}</span></span>`:''}<div class="k-composer-row"><label class="k-sr" for="k2cin">Write a comment</label><input class="k-input" id="k2cin" name="text" maxlength="280" autocomplete="off" ${o.reTo?'placeholder="Write a reply"':'placeholder="Message"'} value="${esc(o.draft||'')}"${o.err?' aria-invalid="true"':''}><button type="submit" class="k-iconbtn k-send" aria-label="Send comment">${icon('send',22)}</button></div></form>`
     :`<div class="k-composer"><div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main">Needs internet to comment.</span></div></div>`;
   return {list,composer};
 }
@@ -366,7 +370,7 @@ export const closeRowHTML=()=>`<div class="k-list" style="margin:8px 0"><button 
 export function composeExtrasHTML(s,o){
   const aud=AUD[s.aud]?s.aud:o.defaultAud;
   return `${audiencePickerHTML(aud,o)}
-    <div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2nums">Show numbers</span><small>Distance, time, weight and reps appear on the post. Off by default.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${!!s.showNums}" aria-labelledby="k2nums" data-act="k2" data-k2="nums"><i></i></button></div>
+    <div class="k-row k-row--static k-switchrow"><span class="k-row-main"><span id="k2nums">Show numbers</span><small>Distance, time, weight and reps appear on the post. On by default.</small></span><button type="button" class="k-switch" role="switch" aria-checked="${s.showNums!==false}" aria-labelledby="k2nums" data-act="k2" data-k2="nums"><i></i></button></div>
     
     <details class="k-details"><summary>Camera or photos blocked? How to allow</summary><p class="k-help">iPhone: Settings, then your browser or KinnFit, then Camera and Photos, then Allow. Android: tap the lock icon by the address, then Permissions, then allow Camera and Photos. You can still post without a photo.</p></details>
     <p class="k-help">Photos are shared with the audience you pick. Food, weight, water and sleep are never shared.</p>`;

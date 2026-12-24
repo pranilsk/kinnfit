@@ -45,6 +45,7 @@ Not fixed (the 06:30 stop came first; still open, nothing parked about them): T4
 Every fix above was checked again: F3 did not work on screen; BUG-095, E4, P4, T5, G8 and X3 were only partly done. All seven are finished in 6.2.2 (BUG-096 to BUG-101, BUG-103). Details: `docs/test-reports/2026-12-24-recheck.md`.
 
 ## Parked for the owner (product choices or new features, not built)
+**24 Dec 2026: the owner approved all 15 ("All 15 are good"). Built in 6.3.0 (branch feature/v6.3.0, CHANGELOG):** W7 the Admin label follows the sender's current role; C3 creator-only admin removal; TS6 no change; TS8 new "Let people who aren't friends comment and cheer" switch (on by default); G7 "You" row with "50+"; "Show numbers" on by default; TS2 no change; TS4 pin rounded to about 100 m; TS3 suspend closes events and communities; P3 stories carry exp, the owner turns on the TTL policy (SETUP.txt); P1 privacy line; C2 block removes from your communities; E8 whole photo over a blurred copy; E10 Cancel event at the bottom of Edit; L1 to L10 billing with a Rs 500 budget alert (owner step, SETUP.txt) and app error reporting (L3). The other L items stay open.
 - W7 A removed member's posts and messages stay (still marked "admin" if they were one): delete them on removal, or keep them?
 - C3 A group admin can remove another admin, even the creator: intended, or creator-only?
 - TS6 The "20 friend requests a day" limit is checked only on the phone: a server limit needs a daily counter (more writes).

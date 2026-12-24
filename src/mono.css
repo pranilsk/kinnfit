@@ -1989,3 +1989,7 @@ html:root .k-sheet .k4-stack+.k-field{margin-top:20px}
 html:root .kx-kin>.k-card.v6-day,html:root .kx-kin>.k-card.v6-fill{padding-left:0!important;padding-right:0!important;margin-left:0;margin-right:0}
 html:root .kx-kin .kf-ccirc.is-done .kf-ccirc-i,html:root .kx-kin .kf-ccirc.is-done .kf-ccirc-i svg{color:var(--kf-text)!important}
 html:root #layer .sheet .row>.cta.ghost[data-act="tmrreset"]{background:var(--kf-fill-3)!important;color:var(--kf-text)!important}
+/* v6.3.0 (E8, owner): a story photo that isn't tall shows whole, with a blurred copy of itself filling the screen behind */
+.k-sv-bg{display:none}
+.k-sv-body.is-wide .k-sv-bg{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(28px) brightness(.7);transform:scale(1.15);pointer-events:none}
+.k-sv-body.is-wide .k-sv-photo{position:relative;object-fit:contain!important}

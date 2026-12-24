@@ -91,6 +91,8 @@ REG.clicks.clhcoverx = () => { grab(); if (cs.hf) { delete cs.hf.cover; draw(); 
 REG.clicks.clh1go = () => { grab(); cs.hshow = true; const e = errorsOf(cs.hf); if (e.title || e.kind || e.dur) { draw(); const el = document.getElementById('hf_title'); if (el && e.title) el.focus(); return; } cs.hshow = false; push({ p: 'clh2' }); };
 
 // ---------------- step 2: where and when (F9-09) ----------------
+// v6.3.0 (TS4): "Use my location" saves the pin to about 100 m (3 decimal places); a spot the host picks or moves to stays exact.
+const round3 = v => Math.round(v * 1000) / 1000;
 const gpsNear = f => f.gps && K.meters(f.gps.lat, f.gps.lng, f.lat, f.lng) < 150;
 function previewText(f) { return f.areaName ? K.previewChip(f) : 'No location yet. Pick an area, or drag the map to the spot.'; }
 const hasSpot = f => !!(f && f.spot && f.spot.areaName && Number.isFinite(f.spot.lat) && Number.isFinite(f.spot.lng));
@@ -119,7 +121,7 @@ REG.sheets.clharea = () => {
 REG.clicks.clhareago = b => { const f = cs.hf; f.lat = +b.dataset.lat; f.lng = +b.dataset.lng; const a = nearestArea(f.lat, f.lng); f.areaName = a ? 'Near ' + a.area[0] + ', ' + a.area[1] : f.areaName; f.nearMe = false; f.gps = null; f.publicOk = false; cs.hdirty = true; closeSheet(); if (cs.hmap) { try { cs.hmap.jumpTo({ center: [f.lng, f.lat], zoom: 15 }); } catch (e) { /* ignore */ } } draw(); };
 REG.clicks.clhloc = async () => {
   grab(); cs.hlocating = true; cs.hdenied = false; draw();
-  try { const c = await A().getPos(); const f = cs.hf; f.lat = c.latitude; f.lng = c.longitude; f.gps = { lat: c.latitude, lng: c.longitude }; f.nearMe = true; f.publicOk = false; const a = nearestArea(f.lat, f.lng); if (a) f.areaName = 'Near ' + a.area[0] + ', ' + a.area[1]; cs.hdirty = true; if (cs.hmap) { try { cs.hmap.jumpTo({ center: [f.lng, f.lat], zoom: 16 }); } catch (e) { /* ignore */ } } }
+  try { const c = await A().getPos(); const f = cs.hf; f.lat = round3(c.latitude); f.lng = round3(c.longitude); f.gps = { lat: f.lat, lng: f.lng }; f.nearMe = true; f.publicOk = false; const a = nearestArea(f.lat, f.lng); if (a) f.areaName = 'Near ' + a.area[0] + ', ' + a.area[1]; cs.hdirty = true; if (cs.hmap) { try { cs.hmap.jumpTo({ center: [f.lng, f.lat], zoom: 16 }); } catch (e) { /* ignore */ } } }
   catch (e) { cs.hdenied = true; }
   cs.hlocating = false; draw();
 };
@@ -203,7 +205,8 @@ REG.views.cledit = t => {
     <fieldset class="k3-fs"><legend class="k-label">How do people join?</legend>${[['open', 'Anyone, instantly'], ['ask', 'I approve each person']].map(m => `<label class="k-opt"><input type="radio" name="hfm" value="${m[0]}" data-kcin="hf_mode"${f.mode === m[0] ? ' checked' : ''}><span class="k-opt-main"><b>${esc(m[1])}</b></span></label>`).join('')}</fieldset>
     <div class="k-field"><label class="k-label" for="hf_cap">Max people (2 to 50)</label><div class="k5-step-in"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: -1 })} aria-label="Fewer people">${icon('minus', 20)}</button><input class="k-input k5-capin" id="hf_cap" type="number" inputmode="numeric" min="2" max="50" value="${f.cap}" data-kcin="hf_cap"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" ${act('clhcap', { v: 1 })} aria-label="More people">${icon('plus', 20)}</button></div>${fieldErr(e, 'cap', 'hf_cap')}</div>
     ${inp('hf_note', 'Note for people who join', f.note, { area: true, max: 200, err: e.note, errs: e, errKey: 'note', help: 'Only people who join see this note.' })}
-    <div class="k4-stack">${btn('Save changes', 'clsave', { dis: off })}${ghost('Cancel', 'clhback')}</div>`, { noBack: true, right: ibtn('close', 'Close', 'clhclose') });
+    <div class="k4-stack">${btn('Save changes', 'clsave', { dis: off })}${ghost('Cancel', 'clhback')}</div>
+    ${h && h.status !== 'off' ? `<div class="k4-stack k5-cxzone">${btn('Cancel event', 'clcancel', { cls: 'k-btn--danger', d: { id: ed.id }, dis: off })}<p class="k-help">Everyone going is told. You choose a reason first.</p></div>` : ''}`, { noBack: true, right: ibtn('close', 'Close', 'clhclose') }); // v6.3.0 (E10, owner): Cancel event lives at the bottom of Edit
 };
 REG.views.cledit.after = () => pinAfter();
 REG.clicks.clsave = () => {
@@ -247,7 +250,8 @@ REG.clicks.clcancelgo = async () => {
   const ok = await confirmDialog({ title: 'Cancel ' + h.title + '?', body: 'Everyone going and everyone who asked will get a notification. This can’t be undone.', confirmLabel: 'Cancel event', cancelLabel: 'Keep event', danger: true }); if (!ok) return;
   t.busy = true; t.err = ''; draw(); const r = await X.cancelClub(h, t.cause, t.msg.trim()); t.busy = false;
   if (r.error) { t.err = r.error; draw(); return; }
-  pop(); toast('Event cancelled. ' + (r.told ? r.told + (r.told === 1 ? ' person was told.' : ' people were told.') : '')); redraw();
+  pop(); if (top() && top().p === 'cledit') leaveHost(); // v6.3.0 (E10): cancelled from the Edit screen: back to the event
+  toast('Event cancelled. ' + (r.told ? r.told + (r.told === 1 ? ' person was told.' : ' people were told.') : '')); redraw();
 };
 
 // ---------------- join requests (F9-13) ----------------

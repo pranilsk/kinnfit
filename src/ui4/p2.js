@@ -275,6 +275,10 @@ export const closeRow=()=>F.closeRowHTML();
 export function afterRender(){ /* seen-by watcher is started by app.js after every render */ }
 
 // ---------------- reactions (optimistic, rolled back on failure: LC-19) ----------------
+// v6.3.0 (TS8): this public account lets only friends comment and cheer, and you aren't one.
+export const strangerLocked=uid=>{ const u=A&&U(); return !!u&&uid!==u.uid&&!(SO().friends||[]).includes(uid)&&((SO().pubs||{})[uid]||{}).strOff===true; };
+F.LOCK.is=strangerLocked;
+const cheerOk=(uid,id)=>{ const u=U(); if(!strangerLocked(uid)||((findEv(uid,id)||{}).reactions||{})[u.uid]) return true; A.toast('Only friends can cheer this post.'); return false; };
 export async function react(uid,id,em){
   const u=U(); if(!u) return;
   if(!online()){A.toast('Needs internet to react.');return;}
@@ -319,6 +323,7 @@ export function fireTap(post,uid,id,e){
   const cur=(ev.reactions||{})[u.uid];
   if(cur){ if(cur==='🔥') burst(post,e); return; } // already reacted: a double-tap never takes away or swaps a reaction
   if(!online()){ A.toast('Needs internet to react.'); return; }
+  if(!cheerOk(uid,id)) return; // v6.3.0 (TS8)
   burst(post,e); react(uid,id,'🔥');
 }
 function refreshViews(){ A.render(); const t=view().sheet&&view().sheet.type; if(t==='k2post'||t==='reactors') A.renderLayer(); if(st) paintStory(); }
@@ -347,6 +352,7 @@ export async function postComment(form){
   const inp=form.querySelector('input[name="text"]'), text=String(inp.value||'').trim().slice(0,280);
   k.draft=text; if(!text){k.err='Write a comment first.';A.renderLayer();focusComposer();return;} // v5.2.2: an empty send used to do nothing
   if(!online()){k.err='Needs internet to comment.';A.renderLayer();return;}
+  if(strangerLocked(uid)){k.err='Only friends can comment on this post.';A.renderLayer();return;} // v6.3.0 (TS8)
   if(A.hasBadWords(text)){k.err=A.BAD_MSG;A.renderLayer();focusComposer();return;}
   if(Date.now()-(k.lastC||0)<2000){k.err='You’re commenting fast. Wait a moment.';A.renderLayer();focusComposer();return;}
   const bk='cm'+uid+id; if(!A.busyStart(bk)){k.err='Your last comment is still sending. Send this one in a moment.';A.renderLayer();focusComposer();return;}
@@ -502,7 +508,8 @@ export function winEvent(w,o){
   return evd;
 }
 // v4.2 (owner): something shared from the story camera is a 24-hour story; anything else is a post that stays.
-export const asStory=(ev,story)=>story?Object.assign({},ev,{kind:'story'}):ev;
+// v6.3.0 (P3): a story carries exp (posted + 24 h) so a Firestore TTL policy on the events collection group can delete it on the server.
+export const asStory=(ev,story,now)=>story?Object.assign({},ev,{kind:'story',exp:new Date((now||Date.now())+864e5)}):ev;
 // Profile: your posts (never stories), newest first, minus ones already in the Achievements grid. Tap opens the post.
 // priv: wins you saved without posting ({val,sub,label}); they sit at the end of the grid with a lock and open nothing.
 export function myPostsHTML(evs,skipIds,me,priv){
@@ -823,7 +830,7 @@ export async function click(name,b,e){
     case 'filter': k.filter=d.v; A.render(); return;
     case 'more': k.more+=20; A.render(); return;
     case 'feedretry': k.feedErr=k.feedPart=false; SO().feedLoaded=false; feedAt=0; feedTries=0; A.render(); return;
-    case 'react': react(d.uid,d.id,d.e); return;
+    case 'react': if(cheerOk(d.uid,d.id)) react(d.uid,d.id,d.e); return; // v6.3.0 (TS8): only friends, when the account says so
     case 'post': if(st) closeStory(true); openPost(d.uid,d.id); return;
     case 'cmts': if(st) closeStory(true); openPost(d.uid,d.id,'cmts'); return;
     case 'menu': openMenu(d.uid,d.id); return;
@@ -855,7 +862,7 @@ export async function click(name,b,e){
     case 'edaud': { if(sh&&sh.type==='achieve'){ A.readWinForm(); sh.aud=nextAud(chosenAud(sh),closeCount()); A.renderLayer(); A.announce&&A.announce('Who sees this: '+audLabel(sh.aud)); } return; }
     case 'edcity': { if(sh&&sh.type==='achieve'){ A.readWinForm(); sh.noCity=!sh.noCity; A.renderLayer(); } return; }
     case 'edclose': { if(!(sh&&sh.type==='achieve')) return; if(!closeCount()){ A.toast('Add friends to your Close friends list first.'); return; } A.readWinForm(); sh.aud='close'; const f=document.getElementById('winform'); if(f) f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true})); return; }
-    case 'nums': { if(sh&&sh.type==='achieve'){A.readWinForm();sh.showNums=!sh.showNums;A.renderLayer();} return; }
+    case 'nums': { if(sh&&sh.type==='achieve'){A.readWinForm();sh.showNums=sh.showNums===false;A.renderLayer();} return; }
     case 'sharepic': { const id=d.id||(sh&&sh.id); if(st) closeStory(true); view().sheet=null; A.renderLayer(); A.shareWinEvent(id); return; }
     case 'delete': deletePost(d.uid,d.id); return;
     case 'mute': mute(d.uid); return;
@@ -950,7 +957,7 @@ function paintStory(focus){
   const reply=document.getElementById('k2sr'); if(reply) st.reply=reply.value;
   const fa=document.activeElement, keep=fa&&fa!==L&&L.contains(fa)?(fa.id?'#'+fa.id:fa.dataset&&fa.dataset.k2?'[data-k2="'+fa.dataset.k2+'"]':''):''; /* SP-K1: the redraw keeps focus on the same button */
   L.innerHTML=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed,views:c.mine?viewsOf(c.id,live||ev):null});
-  bindHold(L);
+  bindHold(L); fitStoryPhoto(L);
   if(focus){ const t=L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus();}catch(e){} }
   else if(keep){ let t=null; try{ t=L.querySelector(keep); }catch(e){} t=t||L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus({preventScroll:true});}catch(e){} }
 }
@@ -984,6 +991,11 @@ function viewsSheetHTML(s){
   const ev=findEv(U().uid,s.id)||(SO().myEv||{})[s.id]||{}, v=viewsOf(s.id,ev);
   const rows=v.list.map(x=>`<li class="k-row k-row--static">${A.av(x.uid,nm(x.uid),36)}<span class="k-row-main">${esc(nm(x.uid))}${x.at?`<small>${esc(ago(x.at))}</small>`:''}</span></li>`).join('');
   return F.sheet(v.list.length?'Viewed by '+v.list.length:'Viewed by',v.list.length?`<ul class="k-list k-plain">${rows}</ul>`:`<p class="k-help" role="status">${v.loaded?'Nobody has opened this story yet.':!online()?'Needs internet to see who viewed it.':v.err?'Couldn\'t load who viewed it.':'Loading…'}</p>${v.err&&!v.loaded&&online()?`<button type="button" class="k-btn k-btn--ghost kf-press" data-k2="storyviewsretry" data-id="${esc(s.id)}">Try again</button>`:''}`);
+}
+function fitStoryPhoto(L){
+  const img=L.querySelector('.k-sv-photo'), body=img&&img.closest('.k-sv-body'); if(!body) return;
+  const f=()=>body.classList.toggle('is-wide',SV.wideShot(img.naturalWidth,img.naturalHeight));
+  if(img.complete) f(); else img.addEventListener('load',f,{once:true});
 }
 function bindHold(L){
   const body=L.querySelector('.k-sv-body'); if(!body) return;

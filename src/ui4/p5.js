@@ -401,7 +401,7 @@ const waitPosOf = h => { const s = +ls.get('kinn-hwpos-' + me() + '-' + h.id) ||
 function hostBar(h) {
   const asks = (cs.asks[h.id] || []).length;
   return `${h.mode === 'ask' && asks ? banner('', 'users', `<b>${asks} ${asks === 1 ? 'person is' : 'people are'} waiting</b> to join.`, small('See requests', 'clreqs', { d: { id: h.id } })) : ''}
-    <div class="k4-actions">${small('Edit', 'cledit', { icon: 'edit', d: { id: h.id } })}${small('Cancel event', 'clcancel', { icon: 'close', d: { id: h.id }, dis: !online() })}${h.mode === 'ask' ? small('Requests' + (asks ? ' (' + asks + ')' : ''), 'clreqs', { d: { id: h.id } }) : ''}</div>${!online() ? '<p class="k-help">Needs internet to edit or cancel.</p>' : ''}`;
+    <div class="k4-actions">${small('Edit', 'cledit', { icon: 'edit', d: { id: h.id } })}${h.mode === 'ask' ? small('Requests' + (asks ? ' (' + asks + ')' : ''), 'clreqs', { d: { id: h.id } }) : ''}</div>${!online() ? '<p class="k-help">Needs internet to edit.</p>' : ''}`;
 }
 function memberBlock(h, det, s) {
   const host = s === 'host', names = det.names || {}, going = det.going || [];

@@ -204,6 +204,15 @@ export function nextStrikes(cur, ref) {
   const n = refs.length;
   return {n, refs, ban: n >= BAN_AT};
 }
+// v6.3.0 (L3, owner): app error reports. cleanErr keeps only fixed, small fields and nothing about the person: the message
+// with links, emails and long ids (account ids are 28 characters) taken out, at most 300 characters; src = file name and line,
+// without the folder or any ?query; v = the app version. errGate(max) lets each different error through once, max in all.
+export function cleanErr(msg, file, line, v) {
+  const m = String(msg || '').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '<link>').replace(/\S+@\S+/g, '<email>').replace(/[A-Za-z0-9_-]{20,}/g, '<id>').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const f = String(file || '').replace(/[?#].*$/, '').split('/').pop().slice(0, 100), src = f ? (f + (+line ? ':' + (+line) : '')).slice(0, 120) : '';
+  return m ? Object.assign({ m, v: String(v || '').slice(0, 12) }, src ? { src } : {}) : null;
+}
+export function errGate(max) { const seen = new Set(); return key => { if (seen.size >= max || seen.has(key)) return false; seen.add(key); return true; }; }
 // A user id that is safe to use as a suspended/{uid} document id.
 export const uidOk = v => typeof v === 'string' && /^[A-Za-z0-9]{6,128}$/.test(v);
 export const SUSPEND_STEPS = ['Open the Firebase console, then Authentication, then Users.', 'Find the user id below and choose Disable account.', 'Come back here and tap Mark as suspended. The app then shows them a suspended screen, stops new posts and messages, and removes their public card.'];

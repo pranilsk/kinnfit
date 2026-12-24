@@ -2762,3 +2762,103 @@ test('v6.2.2 (recheck review): a group invite still needs a count between 1 and 
   await assertFails(inviteTo('alice', gid('gn'), 'bob', [], { n: 31 }));
   await assertSucceeds(inviteTo('alice', gid('gn'), 'carol', [], { n: 30 }));
 });
+
+// ===== v6.3.0: the 15 product choices the owner approved (docs/test-reports/2026-12-24-second-pass.md) =====
+test('v6.3.0 (P3): a story may carry exp (a timestamp, at most 48 hours ahead) for the TTL policy; a post may not', async () => {
+  const db = verified('alice'), story = (exp) => ({ kind: 'story', text: 'Ran', at: serverTimestamp(), exp });
+  await assertSucceeds(setDoc(doc(db, 'public/alice/events/s1'), story(Timestamp.fromMillis(Date.now() + DAY))));
+  await assertSucceeds(updateDoc(doc(db, 'public/alice/events/s1'), { text: 'Ran 5k' }));                  // editing keeps it
+  await assertFails(setDoc(doc(db, 'public/alice/events/s2'), story(Timestamp.fromMillis(Date.now() + 3 * DAY)))); // too far ahead
+  await assertFails(setDoc(doc(db, 'public/alice/events/s3'), story('tomorrow')));
+  await assertFails(setDoc(doc(db, 'public/alice/events/p1'), { kind: 'win', text: 'Ran', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + DAY) }));
+  await assertSucceeds(setDoc(doc(db, 'public/alice/events/p2'), { kind: 'win', text: 'Ran', at: serverTimestamp() }));
+});
+
+test('v6.3.0 (TS3): the owner account lists a person\'s events and closes them; nobody else can', async () => {
+  await seed('huddles/hz', pubClub({ by: 'zed', byName: 'Zed', at: 1 }));
+  await assertSucceeds(getDocs(query(collection(owner(), 'huddles'), where('by', '==', 'zed'), limit(20))));
+  await assertFails(getDocs(query(collection(verified('bob'), 'huddles'), where('by', '==', 'zed'), limit(20))));
+  await assertFails(getDocs(query(collection(owner(), 'huddles'), where('by', '==', 'zed'), limit(21))));
+  const close = (db, o = {}) => updateDoc(doc(db, 'huddles/hz'), { status: 'off', cx: 'other', cxat: serverTimestamp(), ...o });
+  await assertFails(close(verified('bob')));
+  await assertFails(updateDoc(doc(owner(), 'huddles/hz'), { status: 'off', cx: 'other', cxat: serverTimestamp(), title: 'Gone' })); // nothing else
+  await assertFails(close(owner(), { cx: 'weather' }));
+  await assertSucceeds(close(owner()));
+  await assertFails(updateDoc(doc(owner(), 'huddles/hz'), { status: 'on' }));                                    // a cancelled event stays cancelled
+});
+
+test('v6.3.0 (TS3): the owner account closes a person\'s community and opens it again; a closed one takes no new members', async () => {
+  await adults('bob', 'carol');
+  await seedK('zed_1', { by: 'zed', byName: 'Zed', mode: 'open' }, ['zed']);
+  await assertSucceeds(getDocs(query(collection(owner(), 'clubs'), where('by', '==', 'zed'), limit(30))));
+  await assertFails(getDocs(query(collection(verified('bob'), 'clubs'), where('by', '==', 'zed'), limit(30))));
+  await assertFails(updateDoc(doc(verified('bob'), 'clubs/zed_1'), { status: 'off' }));
+  await assertFails(updateDoc(doc(owner(), 'clubs/zed_1'), { status: 'off', name: 'Closed' }));
+  await assertSucceeds(updateDoc(doc(owner(), 'clubs/zed_1'), { status: 'off' }));
+  await assertFails(joinK('bob', 'zed_1', 2));
+  await assertSucceeds(updateDoc(doc(owner(), 'clubs/zed_1'), { status: 'on' }));
+  await assertSucceeds(joinK('carol', 'zed_1', 2));
+});
+
+test('v6.3.0 (C2): the owner of a community can remove someone they blocked (member document and count together)', async () => {
+  await seedK('alice_1', { by: 'alice', n: 2 }, ['alice', 'bob']);
+  await seed('users/alice', { dob: adultDob, blocked: ['bob'] });
+  const db = verified('alice'), b = writeBatch(db);
+  b.delete(doc(db, KMEM('alice_1', 'bob'))); b.update(doc(db, 'clubs/alice_1'), { n: 1 });
+  await assertSucceeds(b.commit());
+  await assertFails(joinK('bob', 'alice_1', 2));                                                                  // and the block keeps them out
+});
+
+test('v6.3.0 (C3): only the group\'s creator removes an admin; nobody removes the creator; an admin may give up their own role', async () => {
+  const g = gid('gc3');
+  await seed('chats/' + g, { type: 'group', name: 'Crew', members: ['cre', 'adm', 'ad2', 'bob'], admins: ['cre', 'adm', 'ad2'], createdBy: 'cre' });
+  const rm = (by, u, admins) => updateDoc(doc(verified(by), 'chats/' + g), { members: arrayRemove(u), admins: admins || arrayRemove(u) });
+  await assertFails(rm('adm', 'cre'));                                                                            // the creator
+  await assertFails(rm('adm', 'ad2'));                                                                            // another admin
+  await assertFails(updateDoc(doc(verified('adm'), 'chats/' + g), { admins: ['cre', 'adm'] }));                    // demoting another admin
+  await assertFails(updateDoc(doc(verified('adm'), 'chats/' + g), { members: arrayRemove('bob'), admins: ['cre', 'adm'] })); // sneaking a demotion into a removal
+  await assertSucceeds(rm('adm', 'bob'));                                                                         // an ordinary member: fine
+  await assertSucceeds(updateDoc(doc(verified('adm'), 'chats/' + g), { admins: ['cre', 'ad2'] }));                 // giving up your own role
+  await assertSucceeds(rm('cre', 'ad2'));                                                                         // the creator removes an admin
+  const g2 = gid('gc3b');
+  await seed('chats/' + g2, { type: 'group', name: 'Crew', members: ['adm', 'ad2'], admins: ['adm', 'ad2'], createdBy: 'cre' }); // the creator has left
+  await assertSucceeds(updateDoc(doc(verified('adm'), 'chats/' + g2), { members: arrayRemove('ad2'), admins: arrayRemove('ad2') }));
+});
+
+test('v6.3.0 (TS8): a public account can switch off comments and cheers from people who aren\'t friends; friends unchanged', async () => {
+  await adults('alice', 'zed', 'bob'); await friends('alice', 'bob');
+  await seed('public/alice', { ...card('Alice'), private: false, strOff: true });
+  await seed('public/alice/events/d1', evt({ aud: 'crew', reactions: { old: '🔥' } }));
+  const zed = verified('zed');
+  await assertSucceeds(getDoc(doc(zed, 'public/alice/events/d1')));                                               // still readable
+  await assertFails(updateDoc(doc(zed, 'public/alice/events/d1'), { 'reactions.zed': '🔥' }));
+  await assertFails(setDoc(doc(zed, 'public/alice/events/d1/comments/c1'), { from: 'zed', name: 'Zed', text: 'Nice', at: serverTimestamp() }));
+  await assertFails(updateDoc(doc(zed, 'public/alice/events/d1'), { nc: 1 }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'public/alice/events/d1'), { 'reactions.bob': '👏' }));      // a friend
+  await assertSucceeds(setDoc(doc(verified('bob'), 'public/alice/events/d1/comments/c2'), { from: 'bob', name: 'Bob', text: 'Nice', at: serverTimestamp() }));
+  await seed('public/alice', { ...card('Alice'), private: false });                                               // switched back on (the default)
+  await assertSucceeds(updateDoc(doc(zed, 'public/alice/events/d1'), { 'reactions.zed': '🔥' }));
+  await seed('public/alice', { ...card('Alice'), private: false, strOff: true });
+  await assertSucceeds(updateDoc(doc(zed, 'public/alice/events/d1'), { 'reactions.zed': '' }));                   // taking your own cheer back stays open
+});
+
+test('v6.3.0 (TS8): strOff on the public card must be true or false', async () => {
+  await seed('users/alice', { dob: adultDob });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), strOff: true }));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice'), { ...card('Alice'), strOff: 'yes' }));
+});
+
+test('v6.3.0 (L3): app error reports: anyone signed in adds one with fixed small fields; only the owner reads them', async () => {
+  const e = (o = {}) => ({ m: 'TypeError: x is undefined', src: 'p2.js:41', v: '6.3.0', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(verified('alice'), 'errs/e1'), e()));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'errs/e2'), { m: 'x', v: '6.3.0', at: serverTimestamp() }));     // no file and line
+  await assertFails(setDoc(doc(anon(), 'errs/e3'), e()));
+  await assertFails(setDoc(doc(verified('alice'), 'errs/e4'), e({ uid: 'alice' })));                              // nothing else
+  await assertFails(setDoc(doc(verified('alice'), 'errs/e5'), e({ m: 'x'.repeat(301) })));
+  await assertFails(setDoc(doc(verified('alice'), 'errs/e6'), e({ at: Timestamp.fromMillis(1) })));
+  await assertFails(getDoc(doc(verified('alice'), 'errs/e1')));
+  await assertFails(updateDoc(doc(verified('alice'), 'errs/e1'), { m: 'changed' }));
+  await assertSucceeds(getDocs(query(collection(owner(), 'errs'), orderBy('at', 'desc'), limit(20))));
+  await assertFails(updateDoc(doc(owner(), 'errs/e1'), { m: 'changed' }));
+  await assertSucceeds(deleteDoc(doc(owner(), 'errs/e1')));
+});
