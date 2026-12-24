@@ -2,7 +2,7 @@
 // Bump VERSION whenever you upload new files.
 // v4.0: a new version WAITS until the page asks for it ({type:'SKIP_WAITING'} from the Reload banner) or every tab is closed,
 // so a page never runs old JS against a new cache in the middle of a run or workout. The first install activates at once.
-const VERSION = 'kinnfit-v6.2.0';
+const VERSION = 'kinnfit-v6.2.1';
 // v4.2.9: modules are loaded as <name>?v=<version> (the import map in index.html), so a stale copy held by the
 // browser or by Cloudflare can never be mixed into a new version (BUG-005). They are saved here under those same addresses.
 const MODS = [
@@ -16,7 +16,7 @@ const MODS = [
   'ui4/identity.js', 'ui4/legal.js', 'ui4/art.js', 'ui4/kf.js', 'ui4/motion.js', 'ui4/brand.js', 'ui4/trackday.js',
   'ui6/blr.js', 'ui6/chal.js', 'ui6/core.js', 'ui6/flags.js', 'ui6/lap.js', 'ui6/nav.js', 'ui6/newp.js', 'ui6/org.js', 'ui6/share.js', 'ui6/start.js', 'ui6/post.js'];
 const SHELL = [
-  './', 'index.html', 'style.css?v=6.2.0', 'mono.css?v=6.2.0', 'lap.css?v=6.2.0', 'app.js?v=6.2.0', 'config.js?v=6.2.0',
+  './', 'index.html', 'style.css?v=6.2.1', 'mono.css?v=6.2.1', 'lap.css?v=6.2.1', 'app.js?v=6.2.1', 'config.js?v=6.2.1',
   'fonts/anek-latin.woff2', 'img/welcome-hero.jpg', 'manifest.webmanifest', 'icon-192.png',
   'icon-512.png', 'terms.html', 'privacy.html', 'guidelines.html'].concat(MODS.map((f) => f + '?v=' + VERSION.slice('kinnfit-v'.length)));
 // cache:'reload' = always take a fresh copy from the server at install, never one from the browser's own cache.

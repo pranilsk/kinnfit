@@ -42,6 +42,11 @@ Fixed, each with a test that fails before and passes after (tests/unit/v620b.tes
 Not fixed (the 06:30 stop came first; still open, nothing parked about them): T4 dish edit offline, C4 community leave order, S3 and S4 camera, E2 focus after posting, E5 "Viewed by" focus and sizes, E7 small tap targets, E12, the agent-read mediums in section 4, the lows in section 5, G3 to G10, F4, F6 to F8, W2 to W7.
 
 ## Parked for the owner (product choices or new features, not built)
+- W7 A removed member's posts and messages stay (still marked "admin" if they were one): delete them on removal, or keep them?
+- C3 A group admin can remove another admin, even the creator: intended, or creator-only?
+- TS6 The "20 friend requests a day" limit is checked only on the phone: a server limit needs a daily counter (more writes).
+- TS8 A public account cannot turn off strangers' comments and cheers: a new switch?
+- G7 The leaderboard shows the top 50 with no "You" row when you rank lower: add one?
 - "Show numbers" switch on a new post is off by default: keep it, or turn it on like every other sharing switch?
 - TS2 People you may know lists private accounts by default: hide private accounts, or keep the defaults-on rule?
 - TS4 "Use my location" event pin is exact to about 1 m: coarser pin, pin shown near start time, or approve each joiner?
@@ -52,6 +57,15 @@ Not fixed (the 06:30 stop came first; still open, nothing parked about them): T4
 - E8 The story viewer crops photos that are not tall: fit the whole photo (bars) or keep filling the screen?
 - E10 "Cancel event" as a visible button next to Edit: move it into a menu?
 - L1 to L10 Growth and limits (free plan runs out at about 160 busy visits a day, push Worker phone cap, no error reporting, Discover reads): plan and cost choices.
+
+## 0c. v6.2.1 "fix remaining bugs" (24 Dec 2026, branch fix/v6.2.1, not live)
+Fixed, each with a test that fails before and passes after: T4, C4, S3, S4, E2, E5, E7, E12, T11, A1, A3, D6, P5, K1, T5, G3, G4, G5, G8, G9, F6, F8, W5, T7, X3.
+Not fixed:
+- Push Worker items W2, W3, W4 (a failed phone blocks a community notice; call budget; the same 40 phones left out): Worker changes that need their own Worker deploy and a check on real phones. Left for a separate change.
+- Not proven, need a real phone or a repeat first: K2, S2, S5, T2, T3, C1, C5, F4, G6, W3, W6, and G10 (could not repeat "the name cannot be cleared").
+- Lows not reached in the time: K3, K4, K7, S6, S7, T6, T8 (already refused with a message in the portion sheet), T9, T10, C6 to C9, A4 to A8, A10, A11, D7, D8, X4 to X6, TS9, TS10, P8 to P10, D2 to D5 (city feed is off).
+- E7: the "Add" pills (36 px) and the post's community name (32 px) keep the app's set button style; the others are 44 px now.
+- Three older tests checked exact old text (strike ban line, back handler window, comment stamp); they now check the same purpose in the new code.
 
 ## 1. How this pass was different
 - Last night: robots plus a QA team reading only the 6.2.0 changes.

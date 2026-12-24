@@ -654,12 +654,13 @@ Full list with all 120 items, the lows and what was not covered: `docs/test-repo
 | SP-X2 | medium | Notices | rules 238 | A stranger can write unlimited fake reaction notices with own text to any public account | Check the cheer exists | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`, rules tests) |
 | SP-K6 | medium | Kin | p2.js:842 | Double tap on audience Save saves twice | busyStart guard | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
 | SP-K5 | low | Story | p2.js:1027 | Esc discards a typed story reply | First Esc blurs the reply | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
-| SP-T4 | medium | Food | p3f.js:530, 538 | Edit or delete of an own dish offline is two writes; a closed app can lose the dish | One batch | open, checked |
-| SP-C4 | medium | Communities | p8.js:295-298, 564 | Leaving deletes posts before the leave batch; a failed leave keeps you in without them | Check online first; leave first | open, checked |
+| SP-T4 | medium | Food | p3f.js:530, 538 | Edit or delete of an own dish offline is two writes; a closed app can lose the dish | One batch | fixed in 6.2.1 (`tests/unit/v621.test.js`) |
+| SP-C4 | medium | Communities | p8.js:295-298, 564 | Leaving deletes posts before the leave batch; a failed leave keeps you in without them | Check online first; leave first | fixed in 6.2.1 (`tests/unit/v621.test.js`) |
 | SP-C2 | medium | Block | p4.js:369-381, 346 | Blocking does not touch communities, though the block screen says they won't see your posts | Leave/remove on block | parked for the owner |
-| SP-S3 | medium | Camera | storycam.js:140 | After "Camera is off", the Post/Story switch removes the message and leaves a dead shutter | Pass st.err in setMode | open, checked |
-| SP-S4 | medium | Camera | storycam.js:135-136 | Gallery pick keeps the camera warm 60 s | closeCam(false) on a picked file | open, checked |
+| SP-S3 | medium | Camera | storycam.js:140 | After "Camera is off", the Post/Story switch removes the message and leaves a dead shutter | Pass st.err in setMode | fixed in 6.2.1 (`tests/unit/v621.test.js`) |
+| SP-S4 | medium | Camera | storycam.js:135-136 | Gallery pick keeps the camera warm 60 s | closeCam(false) on a picked file | fixed in 6.2.1 (`tests/unit/v621.test.js`) |
 | SP-K1, K2, S2, S5, T2, T3, T5, C1, C3, C5, A1, A3, D6, TS6, TS8, P5-P7 | medium | various | see report section 4 | Agent-read medium findings | see report | open, not checked |
+| SP-v621 | medium to low | various | see report section 0c | T4, C4, S3, S4, E2, E5, E7, E12, T11, A1, A3, D6, P5, K1, T5, G3, G4, G5, G8, G9, F6, F8, W5, T7, X3 | see report | fixed in 6.2.1 (`tests/unit/v621.test.js`, X3 rules test), not live |
 | SP-lows | low | various | see report section 5 | 40 low findings | see report | open, not checked |
 | SP-E2 to E12 | medium to low | Live audit | see report section 7b | Focus lost after posting; two Cancels under "Posting…"; Viewed-by buttons 36 px; host gets "You're in"; small tap targets; story crop | see report | open, not checked |
 | SP-E3, E4, E6, E9, E11, F2 | low to medium | Posting, stories, events, friends | see report section 0b | Live-audit and third-round items | see report | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |

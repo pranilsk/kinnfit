@@ -283,9 +283,10 @@ async function finishTap() {
   const sec = elapsedS(), gps = run.src === 'gps', short = gps ? run.dist < L.SHORT_RUN_M : sec < L.SHORT_RUN_SEC;
   if (short) { r.sheet = { type: 'short' }; draw(); return; }
   const ok = await confirmDialog({ title: `Finish your ${kindName(run.kind).toLowerCase()}?`, body: gps ? `${L.kmStr(run.dist)} in ${L.mmss(sec)}` : L.mmss(sec) + ' of activity', confirmLabel: 'Finish', cancelLabel: 'Keep going' });
-  if (ok) saveRun(false);
+  if (ok && run && run.status !== 'saved') saveRun(false); // SP-T7: a second Finish (or the hold) may have saved it meanwhile
 }
 async function discardRun() {
+  if (!run) return;
   const ok = await confirmDialog({ title: `Discard this ${kindName(run.kind).toLowerCase()}?`, body: 'Nothing will be saved. This cannot be undone.', confirmLabel: 'Discard', cancelLabel: 'Keep it', danger: true });
   if (!ok) return;
   stopRun(); r.sheet = null; r.page = 'start'; draw(); refreshPerm(); A().toast('Run discarded.');

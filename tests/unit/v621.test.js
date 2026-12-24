@@ -123,3 +123,13 @@ test('SP-W5: community settings save only what you changed', () => {
   const s = read('ui4/p8c.js'); assert.match(s, /ks\.sf\.orig = Object\.assign/);
   assert.match(lift(s, 'REG.clicks.kcsetsave', '\n};'), /Object\.keys\(all\)\.forEach\(k => \{ if \(!f\.orig \|\| all\[k\] !== o\[k\]\) d\[k\] = all\[k\]; \}\);/);
 });
+
+// ---------------- Batch E: lows ----------------
+test('SP-T7: a second Finish after the run was already saved does nothing (no error)', async () => {
+  const s = read('ui4/p3r.js'), code = lift(s, 'async function finishTap() {', '\nasync function discardRun');
+  let saved = 0; const ctx = { run: { src: 'timer', dist: 0, kind: 'run' }, finHeld: false, elapsedS: () => 600, L: { SHORT_RUN_M: 100, SHORT_RUN_SEC: 60, mmss: () => '10:00', kmStr: () => '' }, r: {}, draw: () => {}, kindName: () => 'Run',
+    saveRun: () => { saved++; }, confirmDialog: async () => { ctx.clear(); return true; } }; // the hold saved it while the question was open
+  vm.runInNewContext('let run, finHeld;\n' + code + '\nthis.clear = () => { run = null; };\nthis.go = async () => { run = this.run; finHeld = this.finHeld; await finishTap(); };', ctx);
+  await ctx.go(); assert.equal(saved, 0);
+  assert.match(s, /async function discardRun\(\) \{\n  if \(!run\) return;/);
+});
