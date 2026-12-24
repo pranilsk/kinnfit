@@ -27,6 +27,7 @@ import * as NAV from './ui6/nav.js'; // v6 nav: Kin Crew | Communities, solo Kin
 import * as CH6 from './ui6/chal.js'; // v5.1.0: monthly community challenges
 import * as LAP from './ui6/lap.js'; // The Lap: rings that close, the opening, banners that grow, the streak celebration
 import * as NP from './ui6/newp.js'; // v5.1.0: new people, and which notices ring the phone
+import * as POST from './ui6/post.js'; // v6.2.0: one post being saved, with a real Cancel
 import {unflatRoute} from './ui4/log.js';
 import {usernameProblem} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
@@ -38,7 +39,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '6.1.0';
+const VERSION = '6.2.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -224,7 +225,9 @@ function bestFit(img,w,h,max,maxBytes){
     let src=img,sw=w,sh=h;
     while(sw/2>=tw*1.5){const c=document.createElement('canvas');c.width=Math.round(sw/2);c.height=Math.round(sh/2);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);src=c;sw=c.width;sh=c.height;}
     const cv=document.createElement('canvas');cv.width=tw;cv.height=th;const ctx=cv.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(src,0,0,tw,th);
-    for(let i=92;i>=60;i-=4){const d=cv.toDataURL('image/jpeg',i/100);if(d.length<=maxBytes)return d;}
+    // v6.2.0: the best quality that fits is found by halving (at most 5 tries) instead of trying 92, 88, 84 … in turn (up to 9).
+    // The picture saved is the same whenever a lower quality makes a smaller file (as JPEG does); each try is a full encode.
+    const d=POST.bestQuality(q=>cv.toDataURL('image/jpeg',q/100),maxBytes); if(d) return d;
     sc*=0.85;
   }
   return null;
@@ -324,6 +327,13 @@ let toastT; function toast(msg){const el=$('#toast');el.innerHTML=msg?toastHTML(
 function dayWrite(k, data){
   if(!U||deleting) return Promise.resolve();
   const p=fb.set(`users/${U.uid}/days/${k}`, data, true).catch(e=>{if(U&&!deleting)toast('Couldn’t save. '+authError(e));});
+  p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); try{P6.onLog();CH6.onLog();}catch(e){} return p;
+}
+// v6.2.0 (BUG-077): an edit (take the old entry out, put the new one in) is one batch, so both halves land or neither does.
+function dayEdit(k, field, oldItem, newItem){
+  if(!U||deleting) return Promise.resolve();
+  const path=`users/${U.uid}/days/${k}`;
+  const p=fb.batch([{op:'set',path,data:{[field]:fb.arrDel(oldItem)},merge:true},{op:'set',path,data:{[field]:fb.arrAdd(newItem)},merge:true}]).catch(e=>{if(U&&!deleting)toast('Couldn’t save. '+authError(e));});
   p.then(()=>shareSoon(k)); schedulePublish(); pushStatusSoon(); try{P6.onLog();CH6.onLog();}catch(e){} return p;
 }
 const actRaw = a=>a._raw||(a.id?{id:a.id,kind:a.kind,min:a.min}:{kind:a.kind,min:a.min});
@@ -571,7 +581,7 @@ function watchNotifs(){
 async function autoMatchRequests(){
   for(const r of social.reqIn){
     // Auto-connect only when you both added each other. Invite-link requests wait for your OK (LC-05).
-    const connect=social.reqOut.some(o=>o.to===r.from);
+    const connect=social.reqOut.some(o=>o.to===r.from&&!CR4.reqExpired(o,Date.now())&&o.declined!==true); // SP-F5: an expired request of yours is not a yes
     if(connect&&!social.friends.includes(r.from)&&!S.blocked.includes(r.from)&&!busy.has('match'+r.from)){busy.add('match'+r.from);try{await acceptReq(r.from,true);}finally{setTimeout(()=>busy.delete('match'+r.from),3000);}}
   }
   // A request to someone who is already a friend is left over: tidy it up.
@@ -1159,21 +1169,26 @@ async function sendDMQuiet(uid,text){
 // Add a friend by exact @username (the way friends are added now — codes stay only for old invite links).
 // Shared core: send (or auto-accept) a friend request to a known uid.
 // Kept for old invite links (?add=CODE) and the auto-connect on verify. The in-app UI uses @usernames now.
+// SP-F1/F2: returns true when the friendship was saved, false when not; a second tap while saving does nothing.
 async function acceptReq(from,quiet){
   const r=social.reqIn.find(x=>x.from===from);
+  if(busy.has('acc'+from)) return false; busy.add('acc'+from);
   try{
     await fb.batch([{op:'set',path:'friends/'+pairId(U.uid,from),data:{members:[U.uid,from].sort(),at:fb.now()}},{op:'delete',path:`requests/${from}_${U.uid}`}]);
     fb.del(`requests/${U.uid}_${from}`).catch(()=>{});
     toast('You and '+((r&&r.fromName)||(social.pubs[from]||{}).name||'your friend')+' are now friends.');
     sendNotif(from,'acc_'+U.uid,{kind:'accepted',text:''}); pushSend({t:'acc',to:from});
-  }catch(e){console.warn(e);if(!quiet)toast('Couldn’t accept. Check your connection and try again.');}
+    return true;
+  }catch(e){console.warn(e);if(!quiet)toast('Couldn’t accept. Check your connection and try again.');return false;}
+  finally{busy.delete('acc'+from);}
 }
 async function removeFriend(uid){
   // Unfriending (or blocking) also ends a couple link, so they can't keep reading your logs.
   const pd=pairId(U.uid,uid);
   try{await fb.del('partners/'+pd);}catch(e){}
   if(social.partner===uid){social.partner=null;social.partnerData=null;social.partnerDoc=null;}
-  try{await fb.del('friends/'+pd);}catch(e){}
+  // SP-F3: a friendship that could not be removed says so (the caller puts the friend back and shows "Couldn't remove").
+  try{await fb.del('friends/'+pd);}catch(e){if(social.friends.includes(uid))throw e;}
   fb.del(`requests/${U.uid}_${uid}`).catch(()=>{}); fb.del(`requests/${uid}_${U.uid}`).catch(()=>{});
   social.friends=social.friends.filter(x=>x!==uid); P2.onUnfriend(uid); render();
 }
@@ -1529,6 +1544,8 @@ async function deleteComment(uid,id,cid,quiet){
 async function delEventWithComments(path){
   // v6.1.0 (BUG-064): every comment, not only the first 100. Stops when a round clears nothing (or after 30 rounds).
   try{for(let n=0;n<30;n++){const cs=await fb.list(path+'/comments',{limit:100});let ok=0;for(const c of cs)await fb.del(path+'/comments/'+c.id).then(()=>{ok++;}).catch(()=>{});if(cs.length<100||!ok)break;}}catch(e){}
+  // v6.2.0: a story's "viewed by" list goes with it.
+  if(/\/events\/(win-)?[^/]+$/.test(path)) try{for(let n=0;n<10;n++){const vs=await fb.list(path+'/views',{limit:200});let ok=0;for(const v of vs)await fb.del(path+'/views/'+v.id).then(()=>{ok++;}).catch(()=>{});if(vs.length<200||!ok)break;}}catch(e){}
   return fb.del(path);
 }
 
@@ -1905,7 +1922,7 @@ function photoEditor(s){
     <form id="winform" class="ed-form${story?' is-story':' is-post'}">${ach}
       ${story?'':`<div class="ed-capwrap">${av(U.uid,myName(),34)}`}<label class="k-sr" for="wnote">Say something (optional)</label><textarea class="ed-cap" id="wnote" maxlength="80" rows="${story?1:2}" placeholder="${story?'Add words':'Say something about it'}">${esc(s.note||'')}</textarea>${story?'':'</div>'}
       <p class="formmsg" id="winerr" role="alert">${s.msg?esc(s.msg):''}</p>
-      ${share}${story?'':'<button type="button" class="ed-saveonly" data-act="winsaveonly">Save without posting</button>'}</form>`;
+      ${share}${story?'':'<button type="button" class="ed-saveonly" data-act="winsaveonly">Save without posting</button>'}</form>${postingHTML(s)}`;
 }
 function achieveSheet(s){
   if(isStoryEditor(s)) return photoEditor(s);
@@ -1922,7 +1939,7 @@ function achieveSheet(s){
   return `${sed?photoBlock:''}${head}
     <form id="winform" class="stack${mono?' kf-npform':''}">
     ${mono?note:''}${sed?'':photoBlock}
-    ${s.editId||hasPhoto||showAch?'':'<p class="small-note kf-nphint" style="margin:0">Add a photo or an achievement to post.</p>'}${mono?'':note}
+    ${s.editId||hasPhoto||showAch?'':'<p class="small-note kf-nphint" style="margin:0">Write something, or add a photo or an achievement.</p>'}${mono?'':note}
     ${showAch?`<div class="card" style="gap:10px;margin:2px 0"><div class="row between"><span class="label" style="margin:0">Achievement</span><button type="button" class="linkbtn" data-act="winachoff" style="font-size:12.5px">Remove</button></div>
       <div class="chips" role="group" aria-label="Type">${WIN_TYPES.map(x=>`<button type="button" class="chip" data-act="wintype" data-v="${x[0]}" aria-pressed="${t===x[0]}">${winIcon(x[0])} ${x[1]}</button>`).join('')}</div>
       ${cardio?`<div class="grid2"><div><label class="label" for="wdist">Distance (${t==='swim'?'m':'km'})</label><input class="input" id="wdist" inputmode="decimal" placeholder="${t==='swim'?'1000':'5'}" value="${esc(s.dist||'')}"></div><div><label class="label" for="wtime">Time (optional)</label><input class="input" id="wtime" inputmode="numeric" placeholder="27:30" value="${esc(s.time||'')}"></div></div>`:''}
@@ -1932,15 +1949,35 @@ function achieveSheet(s){
      :mono?'':`<button type="button" class="cta ghost small" data-act="winachon" style="justify-content:center">${gi('trophy')} Add an achievement${hasPhoto?' (optional)':''}</button>`}
     ${s.editId?'':P2.composeExtras(s)}
     <p class="formmsg" id="winerr" role="alert">${s.msg?esc(s.msg):''}</p>
-    ${mono?'':`<button class="cta" type="submit"${!online&&!s.editId?' disabled':''}>${s.editId?'Save changes':'Post to '+P2.audLabel(P2.chosenAud(s))} ${ICON.arrow}</button>`}${s.editId?'':`<button type="button" class="${mono?'kf-btn-text kf-npsave kf-press':'cta ghost'}" data-act="winsaveonly">Save without posting</button>`}</form>`;
+    ${mono?'':`<button class="cta" type="submit"${!online&&!s.editId?' disabled':''}>${s.editId?'Save changes':'Post to '+P2.audLabel(P2.chosenAud(s))} ${ICON.arrow}</button>`}${s.editId?'':`<button type="button" class="${mono?'kf-btn-text kf-npsave kf-press':'cta ghost'}" data-act="winsaveonly">Save without posting</button>`}</form>${postingHTML(s)}`;
 }
 // Story-first: open the camera/gallery straight away, then show the compose sheet with the photo.
 // v4.0.0-alpha.3: the camera and photos never open by themselves; the person taps Camera or Gallery.
 function openStoryCompose(){ view.sheet={type:'achieve'}; view.confirm=null; renderLayer(); }
 // v4.2 (owner): the story + opens the camera straight away (ui4/storycam.js); the photo then opens the full-screen glass editor.
 // v5.0.2 (owner): Create > Post opens the camera too, with a Post / Story switch. A post photo is square, a story fills the phone.
-function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));}}); }
+function openPostCam(mode){ view.sheet=null; view.confirm=null; renderLayer(); SC.openCam({mode,pick:pickImage,onWrite:()=>{view.sheet={type:'achieve'};view.confirm=null;renderLayer();},onFile:(f,m)=>{const story=m!=='post';shrinkImage(f,{hq:true,full:true,ratio:story?STORY_RATIO:POST_RATIO}).then(d=>{view.sheet={type:'achieve',photo:d,story};view.confirm=null;renderLayer();}).catch(er=>toast(er.message||'Could not add that photo.'));toast('Preparing your photo…'); /* v6.2.0 (BUG-076): the camera closes at once and a big photo takes a moment */}}); }
 function openStoryCam(){ openPostCam('story'); }
+// v6.2.0 (owner): after Post the composer shows "Posting…" until the server has really saved it (no time limit that says
+// "failed" while it may still land). Cancel asks once, then really stops it: ui6/post.js deletes the saved or queued copy.
+// The times of each step are kept in window.__kfPost for the robots and the overnight report.
+let postTick=null;
+function startPosting(s,id,evd){const run=POST.newRun(id,Date.now());run.kb=POST.photoKB(evd&&evd.photo);s.run=run;s.posting=true;s.msg='';renderLayer();try{const c=document.querySelector('.kf-posting [data-act=postcancel]');if(c)c.focus({preventScroll:true});}catch(e){}
+  clearInterval(postTick);postTick=setInterval(()=>{const l=$('#kfpostline');if(!view.sheet||view.sheet.run!==run){clearInterval(postTick);return;}const t=POST.stageText(run,Date.now(),online,!!view.sheet.story);if(l&&l.textContent!==t)l.textContent=t;},1000);return run;}
+function stopPosting(s){clearInterval(postTick);const run=s&&s.run;if(run){POST.mark(run,'saved',Date.now());try{(window.__kfPost=window.__kfPost||[]).push({id:run.id,kb:run.kb,ms:run.marks.saved});}catch(e){}}if(s){s.posting=false;}}
+function postFailed(s,r){if(r&&r.cancelled)return;if(view.sheet!==s)return;clearInterval(postTick);s.posting=false;s.run=null;s.msg=(r&&r.msg)||'Couldn’t post. Your text is kept. Try again.';renderLayer();}
+let askingStop=false;
+async function askCancelPost(){const s=view.sheet;if(!s||!s.posting||askingStop)return; askingStop=true; let ok=false;
+  try{ ok=await confirmDialog({title:'Stop posting?',body:'Your post will not be shared.',confirmLabel:'Stop and discard',cancelLabel:'Keep posting',danger:true}); }finally{ askingStop=false; }
+  if(!ok)return; const run=s.run;
+  // It finished while the question was open: take it down again, the same as Undo (an achievement stays saved, and says so).
+  if(run&&run.done){ P2.undoPost(run.id,!!run.ach); return; }
+  // A post still being saved has no comments or views yet: the delete is queued at once, right behind the save, so it holds
+  // even if the app is closed straight after.
+  if(view.sheet!==s||!s.posting)return; POST.cancel(run,p=>fb.del(p)); clearInterval(postTick); busy.delete('win'); view.sheet=null; renderLayer(); toast('Post discarded. Nothing was shared.');}
+function postingHTML(s){return s&&s.posting?`<div class="kf-posting" role="status" aria-live="polite"><span class="kf-postspin" aria-hidden="true"></span><b>${s.story?'Adding to your story…':'Posting…'}</b><small id="kfpostline">${esc(POST.stageText(s.run,Date.now(),online,!!s.story))}</small><button type="button" class="kf-btn-text kf-press" data-act="postcancel">Cancel</button></div>`:'';}
+// After a post: go to where it now is (Kin top, or your profile for "Only me").
+function landOn(t){if(pageOpen()){render();return;}view.tab=t==='me'?'me':'home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);}
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
   ['dist','time','kg','reps','title','note'].forEach(k=>{const v=g('w'+k);if(v!==undefined)s[k]=v;});
@@ -2244,9 +2281,11 @@ let storyState=null, storyT=null;
 
 // ---------------- notifications ----------------
 function sendNotifStrict(to,id,data){return sendNotif(to,id,data,true);}
+// Paths of small documents you leave under other people's things (notices, story views, comment stamps). Account deletion deletes them all.
+function rememberSent(path){ if(!U||(S.sentN||[]).includes(path)) return; S.sentN=(S.sentN||[]).concat([path]); if(S.sentN.length>400){S.sentN=S.sentN.slice(-300);saveUser({sentN:S.sentN});} else saveUser({sentN:fb.arrAdd(path)}); }
 function sendNotif(to,id,data,strict){
   if(!U||deleting||!to||to===U.uid) return strict?Promise.reject(new Error('blocked')):Promise.resolve();
-  const path=`notifs/${to}/items/${id}`; if(!(S.sentN||[]).includes(path)){S.sentN=(S.sentN||[]).concat([path]); if(S.sentN.length>400){S.sentN=S.sentN.slice(-300);saveUser({sentN:S.sentN});} else saveUser({sentN:fb.arrAdd(path)});}
+  const path=`notifs/${to}/items/${id}`; rememberSent(path);
   const w=fb.set(path,Object.assign({from:U.uid,fromName:myName(),at:fb.now()},data)), pn=NP.pushFor(to,data); if(pn) w.then(()=>pushSend(pn)).catch(()=>{}); // v5.1.0
   return strict?w:w.catch(()=>{});
 }
@@ -2347,6 +2386,9 @@ let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
+  if(view.sheet&&view.sheet.posting){armBack();askCancelPost();return;}
+  if(SC.camOpen()){SC.closeCam(false);armBack();return;} // v6.2.0 (BUG-074): Back turns the camera off (playbook 17)
+  if(P2.storyOpen()&&!view.sheet&&!view.confirm){P2.closeStory();armBack();return;} // and closes an open story // v6.2.0: Back while posting asks, and Stop really stops it
   if(NAV.stopScan()){armBack();return;} // v6.1.0 (BUG-060): Back closes the code scanner and turns the camera off
   // v4.2.4: a post open on top of a full-screen page closes first, the same as Esc.
   if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
@@ -2428,7 +2470,7 @@ function bindLayerForms(){
     if(!hasPhoto&&!ach&&s.story&&s.post!==false){ err.textContent='A story needs a photo. Turn off Story to post words only.'; return; }
     // The caption keeps its text when a word is filtered (inline message, nothing is cleared).
     if(note&&hasBadWords(note)){ err.textContent=BAD_MSG; const wn=$('#wnote'); if(wn){wn.setAttribute('aria-invalid','true');wn.focus();} return; }
-    if(busy.has('win'))return; busy.add('win'); setTimeout(()=>busy.delete('win'),14000);
+    if(busy.has('win')||s.posting)return; busy.add('win'); setTimeout(()=>busy.delete('win'),14000);
     // ---- editing an existing achievement ----
     if(s.editId){
       const w=(S.wins||[]).find(x=>x.id===s.editId);
@@ -2460,20 +2502,22 @@ function bindLayerForms(){
       else {const ti=(s.title||'').trim().slice(0,80);if(!ti){err.textContent='Say what you did.';busy.delete('win');return;}w.title=ti;}
       // Post first: if it fails the form and text are kept (Retry), and nothing is saved twice.
       const aud=P2.chosenAud(s), posting=s.post!==false;
-      if(posting){const r=await P2.publishEvent('win-'+w.id,P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story),{dcity:P2.postCity(s).on?P2.postCity(s).name:''});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}}
+      let evd=null;
+      if(posting){evd=P2.asStory(P2.winEvent(w,{nums:!!s.showNums,aud,photo:hasPhoto?s.photo:null}),!!s.story);const run=startPosting(s,'win-'+w.id,evd);run.ach=true;const r=await P2.publishEvent('win-'+w.id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run}).catch(()=>({ok:false}));if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}stopPosting(s);}
       S.wins=(S.wins||[]).filter(x=>x.id!==w.id).concat([w]);saveUser({wins:fb.arrAdd(w)});
       if(w.sec&&['run','swim','cycle','walk'].includes(t)){const mn=Math.max(1,Math.round(w.sec/60));addAct(today(),{run:'Run',swim:'Swim',cycle:'Cycle',walk:'Walk'}[t],mn,'win-'+w.id);countArea(mn);}
       confetti();busy.delete('win');
-      if(posting){view.sheet=null;renderLayer();render();P2.afterPost('win-'+w.id,aud,true);}
+      if(posting){if(view.sheet===s){view.sheet=null;renderLayer();}P2.afterPost('win-'+w.id,aud,true,evd,!!(evd&&evd.kind==='story'));landOn(POST.landing({aud}));}
       else{view.sheet={type:'winshare',id:w.id,posted:false};renderLayer();render();}
     } else {
       // photo-only story (optional caption)
       // "Save without posting" on a photo keeps it on your profile with the audience Only me.
       const id=s.wid||(s.wid='p'+Date.now()), saveOnly=s.post===false, aud=saveOnly?'me':P2.chosenAud(s);
       if(saveOnly&&!online){err.textContent=(hasPhoto?'A photo':'A post')+' needs internet to be saved. Add an achievement to save it on this phone.';busy.delete('win');return;}
-      const r=await P2.publishEvent('win-'+id,P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto),{dcity:P2.postCity(s).on?P2.postCity(s).name:''});if(!r.ok){err.textContent=r.msg;busy.delete('win');return;}
-      busy.delete('win');view.sheet=null;renderLayer();render();
-      if(saveOnly){toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);} else P2.afterPost('win-'+id,aud,false);
+      const evd=P2.asStory(hasPhoto?P2.photoEvent(note,s.photo,aud):P2.textEvent(note,aud),!!s.story&&!saveOnly&&hasPhoto), run=startPosting(s,'win-'+id,evd);
+      const r=await P2.publishEvent('win-'+id,evd,{dcity:P2.postCity(s).on?P2.postCity(s).name:'',run}).catch(()=>({ok:false}));if(!r.ok||!POST.settle(run)){postFailed(s,r);if(!run.cancelled)busy.delete('win');return;}
+      stopPosting(s);busy.delete('win');if(view.sheet===s){view.sheet=null;renderLayer();}
+      if(saveOnly){render();toast('Saved to your profile. Only you can see it.');setTimeout(()=>{loadMyEvents(true);},600);landOn('me');} else {P2.afterPost('win-'+id,aud,false,evd,!!(evd&&evd.kind==='story'));landOn(POST.landing({aud}));}
     }});}
   // Auto-insert the colon as you type the time: 2730 -> 27:30, 13045 -> 1:30:45.
   const wtm=$('#wtime'); if(wtm&&!wtm._kb){wtm._kb=1;wtm.addEventListener('input',()=>{let d=wtm.value.replace(/\D/g,'').slice(0,6);let out=d;if(d.length>4)out=d.slice(0,d.length-4)+':'+d.slice(-4,-2)+':'+d.slice(-2);else if(d.length>2)out=d.slice(0,d.length-2)+':'+d.slice(-2);wtm.value=out;});}
@@ -2505,6 +2549,7 @@ async function onActClick(e){
   if(a==='kc'){ if(b.closest('.kf-create')&&view.sheet){ view.sheet=null; renderLayer(); } return P4.click(b.dataset.kc,b,e); } // v5.0.1: Event and Community in Create close the sheet first // v4.0.0-alpha.5: Crew and Chats
   if(a==='v6'){ return V6.dispatch(b,e); } // v6: ui6 modules
   if(a==='k3'){ return P3.click(b.dataset.k3,b,e); } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
+  if(a==='postcancel'||(a==='closesheet'&&view.sheet&&view.sheet.posting)){ if(a==='closesheet'&&b.classList.contains('sheet-back')&&e.target!==b) return; askCancelPost(); return; }
   if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
@@ -2657,7 +2702,7 @@ document.addEventListener('touchmove',e=>{if(e.touches.length>1&&!(e.target.clos
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
  document.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)<50)return;const i=view.welcome||0;view.welcome=dx<0?Math.min(2,i+1):Math.max(0,i-1);render();},{passive:true});}
 window.addEventListener('offline',()=>{online=false;try{P3.onNet();}catch(e){}render();});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){readWinForm();if(P2.composeDirty(view.sheet)){P2.confirmDiscard().then(ok=>{if(ok&&view.sheet&&view.sheet.type==='achieve'){view.sheet=null;renderLayer();}});return;}}if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'&&view.sheet&&view.sheet.posting){askCancelPost();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){readWinForm();if(P2.composeDirty(view.sheet)){P2.confirmDiscard().then(ok=>{if(ok&&view.sheet&&view.sheet.type==='achieve'){view.sheet=null;renderLayer();}});return;}}if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}}});
 // ---------------- phone notifications (web push through the kinnfit-push worker) ----------------
 // The worker checks each item in the database with the sender's own login, then pings the other person's phone.
 const PUSH_URL=String(CFG.pushUrl||'').replace(/\/$/,''), PUSH_KEY=CFG.pushKey||'';
@@ -2832,7 +2877,7 @@ function applyUpdate(){
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
 P2.init({activeOn,downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
-  av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
+  av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,rememberSent,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,
   deleteEvent:path=>delEventWithComments(path),sendDMQuiet,
@@ -2849,7 +2894,7 @@ P2.init({activeOn,downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,t
   headerIcons:()=>headIcons(),offlineBanner:()=>offlineBanner(),extraBanners:()=>homeBanners(),nav:NAV,blr:BLR /* v6 nav */});
 // ---- P1 (v4.0.0-alpha.3): hand the controller what it needs ----
 try{const nx=ls.get('kinn-auth-next');if(nx){view.authMode=nx;ls.del('kinn-auth-next');}}catch(e){}
-P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
+P1.init({openBlocked:()=>P4.openBlocked(),fb,CFG,VERSION,TERMS_VERSION,view,ls,announce,toast,render,renderLayer,saveUser,dayWrite,dayEdit,signOut,safeSignOut,deleteAccount,exportData,enablePush,pushOn,pushOK,pushNeedsInstall,pushKinds:PUSH_KINDS,isStandalone,isIOS,
   online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,getInstallEvt:()=>installEvt,installNow,targets,bmiOf,minHealthyKg,myName,badName,isAdminUser,
   changeUsername,claimFirstUsername,setPrivate,setBirthday,setTheme,setAway,waitPending,showBlocker,hideBlocker,checkVerified,forcePublish:()=>{lastPub='';publish();},afterConsent:()=>render(),
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
@@ -2866,9 +2911,9 @@ P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>onl
 // ---- P7 (v4.0.0-alpha.8): safety centre, report status, privacy checkup, owner queue and suspension live in ui4/p7*.js and ui4/safety.js. ----
 P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,VERSION,pushOn,setPrivate,setBirthday,setNudge,clearArea,suspendedNow,
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});
-V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,friendRows,timeLabel,hasBadWords,maskBad,badName,BAD_MSG,sendNotif,pushSend,saveUser,dayWrite,rid,planTime,ensurePubs,pickImage,shrinkImage,bumpC,openDM,openHudById,isAdminUser,makeMap,toastActionHTML}); // v6
+V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,friendRows,timeLabel,hasBadWords,maskBad,badName,BAD_MSG,sendNotif,pushSend,saveUser,dayWrite,dayEdit,rid,planTime,ensurePubs,pickImage,shrinkImage,bumpC,openDM,openHudById,isAdminUser,makeMap,toastActionHTML}); // v6
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
-  dayWrite,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
+  dayWrite,dayEdit,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,activity,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});
 if('serviceWorker' in navigator && !fb.isMock){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;if(liveFlow())return; /* the Reload banner stays up for after the run */reloading=true;location.reload();}); // another tab tapped Reload: a run or workout here is not cut off

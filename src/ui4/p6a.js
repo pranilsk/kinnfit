@@ -96,7 +96,7 @@ export function openNotice(n) {
   if (k === 'kcinvite') { const id = ref.startsWith('kclub:') ? ref.slice(6) : ''; if (id) A().openKClub(id); else toast('That club isn’t available any more.'); return true; }
   if (k === 'partner_end') { A().view.tab = 'couple'; A().render(); return true; }
   if (k === 'group_invite') { REG.clicks.algroups(); return true; }
-  if (k.startsWith('report')) { const rid = ref.startsWith('rep:') ? ref.slice(4) : ''; if (rid && REG.clicks.myrep) REG.clicks.myrep({dataset: {id: rid}}); return true; } // v4.0.0-alpha.8: open the report's status page
+  if (k.startsWith('report')) { const rid = ref.startsWith('rep:') ? ref.slice(4) : ''; if (rid && REG.clicks.myrep) REG.clicks.myrep({dataset: {id: rid}}); else toast('That report is no longer available.'); return true; } // v6.2.0 (BUG-078): never a tap that does nothing // v4.0.0-alpha.8: open the report's status page
   return false;
 }
 

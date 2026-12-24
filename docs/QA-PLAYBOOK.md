@@ -27,6 +27,13 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 | 18 | A notification | Give it its own tag when it is about a different person | A second request replaced the first (BUG-062) | Two people ask for the same thing |
 | 19 | A list with a limit | Show "more", and loop when deleting everything | Comments after 100 were never shown or deleted (BUG-064) | Seed 250 |
 | 20 | A button handler that waits (`await`) | Copy `b.dataset` first; a redraw reuses the same button for the next row | The double-tap guard on Add read the wrong person (BUG-049) | `npm run qa -- taps` |
+| 21 | A save that may still land (Firestore queues it) | Never say "failed" on a time limit; wait for the real answer with a Cancel that deletes what was sent | A post said "Couldn't post", then appeared anyway, also after Discard (6.2.0 request) | `npm run qa -- speed` |
+| 22 | A new action name (`data-k2`, `data-act`) | Check the name is not already used in the same handler; the first `case` wins | "Show more comments" opened a comment's menu instead (BUG-073) | the duplicate-case test in `tests/unit/v620.test.js` |
+| 23 | A full-screen layer (story, camera, viewer) | Close it on the phone's Back and on Esc, before anything underneath reacts | Back left a story open and the camera on (BUG-074) | Open it, press Back |
+| 24 | A full-screen layer over a page that scrolls | Pin the page (`lockScroll`) and put its place back on close | Swiping a story scrolled the feed behind it (6.2.0 request) | Open a story on a long feed, swipe, close |
+| 25 | A remove or Undo | Say "removed" and drop the row only after the delete really succeeded; on failure keep it and say so | Undo said "Post removed." when the delete failed (BUG-080, 6.2.0) | Undo with the network off, then reload |
+| 26 | Giving focus back after a layer closes | `focus({preventScroll:true})`, so the page stays where it was put back | Closing a story jumped Kin to the top (BUG-085, 6.2.0) | Scroll down, open and close a story, read `scrollY` |
+| 27 | A note added to code written on one line | Use `/* */` or put the note on its own line; a `//` hides everything after it on that line | "Edit set" stopped closing (BUG-086, 6.2.0); twice more caught by the syntax check | `git diff main -- src` lines with code after `//`; run `npm run check` after every edit |
 
 ## Decided by the owner (not bugs)
 
@@ -41,3 +48,4 @@ bug's cause is not covered yet. Keep it under 60 rows; merge rows that say the s
 - A button that is already selected, or Send with no text, does nothing: correct.
 - Slow opening while 8 or more copies run on one PC is the PC, not the app.
 - Maps, the push Worker and analytics are blocked in the robots' copy, so those parts look empty there.
+- "Second post within 30 s … got yes" from the rules robot: the local emulator sometimes gives two quick requests the same time, so the 30-second stamp does not change. The robot now retries those a second later (proved 24 Dec 2026; real Firestore never repeats a time).

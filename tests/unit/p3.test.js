@@ -85,7 +85,7 @@ test('addRoutine: never drops a routine, stops at 30 with a clear message (LC-22
   const over = L.addRoutine(list, { id: 'tx', name: 'One more', ex: ['bench'] });
   assert.equal(over.ok, false); assert.equal(over.list.length, 30); assert.equal(over.msg, 'You can keep 30 routines. Delete one to add another.');
   assert.ok(over.list.some(t => t.id === 't0'));                         // the oldest is still there
-  assert.equal(L.addRoutine(list, { id: 'zz', name: 'r0', ex: ['squat'] }).ok, true);   // same name replaces, so it is allowed at the limit
+  assert.equal(L.addRoutine(list, { id: 'zz', name: 'r0', ex: ['squat'] }).ok, false);  // v6.2.0 (BUG-093, owner): a name already used is refused, never silently replaced
   assert.equal(L.addRoutine(list, { id: 't3', name: 'Renamed', ex: ['x'] }, 't3').list.find(t => t.id === 't3').name, 'Renamed');
   assert.equal(L.routineRoom(list), 0);
 });

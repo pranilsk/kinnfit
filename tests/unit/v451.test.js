@@ -41,7 +41,7 @@ test('every host the service worker fetches from is allowed by connect-src (the 
 });
 
 test('Share a win says what a post needs before you press Post', () => {
-  assert.match(lift(src('app.js'), 'function achieveSheet(s){'), /Add a photo or an achievement to post\./);
+  assert.match(lift(src('app.js'), 'function achieveSheet(s){'), /Write something, or add a photo or an achievement\./); // v6.2.0 (SP-E3): words alone also post, so the hint says so
 });
 
 test('a quick tap on a different emoji counts; a double press on the same one counts once', async () => {

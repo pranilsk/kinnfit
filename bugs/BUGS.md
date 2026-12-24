@@ -192,6 +192,166 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Proof:** measured
 - **Status:** fixed in 6.1.0, not live yet (`tests/unit/v610.test.js`, Worker tests, rules tests, `npm run qa -- two`). Reopening costs about 25% to 55% fewer reads; a Kin feed with 300 friends 990 instead of 3,090.
 
+### BUG-073: "Show more comments" did nothing
+- **Severity:** high
+- **Repro:** open a post with more than 100 comments, tap Show more comments. Nothing happens; comments after 100 never show.
+- **Where:** `src/ui4/p2.js` had two handlers named `cmtmore` (a comment's menu and "show more"); the first always won. "Show more" is now `cmtloadmore`. The 6.1.0 fix for BUG-064 never worked on screen.
+- **Proof:** read in code (overnight check, 24 Dec 2026)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-074: The phone's Back left a story open and the camera on
+- **Severity:** high
+- **Repro:** open a story on Kin and press the phone's Back: the tab underneath changed and the story stayed up, with the page behind locked. Open the Post camera and press Back: the camera stayed on.
+- **Where:** `src/app.js` `onPopBack` did not know about the story viewer or the camera. Back now closes the camera (off at once) and the story first.
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-075: Double taps sent a story reply twice, declined or blocked twice, or made two groups
+- **Severity:** medium
+- **Repro:** tap Send twice fast on a story reply; tap Decline or Block twice on a group invite; press Enter twice on Create group.
+- **Where:** `src/ui4/p2.js` `sendReply`, `src/ui4/p4m.js` `ginvdecline`, `ginvblock`, `mkgroup` had no busy guard (playbook rule 2).
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-076: After a camera photo the screen showed nothing for a moment
+- **Severity:** low
+- **Repro:** take a post or story photo. The camera closes at once and nothing shows until the editor opens (up to a few seconds on a big photo).
+- **Where:** `src/app.js` `openPostCam`: now says "Preparing your photo…".
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-077: Editing a food entry or a set is saved in two halves
+- **Severity:** medium
+- **Repro:** edit a logged food's amount or a set's reps. The old entry is removed in one save and the new one added in a second. If only the first lands (the second refused, or the old copy on this phone is out of date), the entry is lost or doubled. Offline both wait and land in order, so day-to-day use is fine.
+- **Where:** `src/ui4/p3f.js` (edit food, and its Undo) and `src/ui4/p3w.js` (edit set) call `dayWrite` twice. Fix: write both halves in one batch (`fb.batch`, two merge writes to the same day), proven on the emulator with the day-log rules.
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet: new `dayEdit` writes both halves in one batch (`tests/unit/v620.test.js`, and the emulator test in `tests/rules/core.test.js` shows the day-log rules accept it and still refuse another person).
+
+### BUG-078: Small taps that did nothing or asked twice
+- **Severity:** low
+- **Repro:** press Enter twice on a weight with a big change: two "Is this right?" questions. Tap an Inbox notice about a report that is gone: nothing happens.
+- **Where:** `src/ui4/p3f.js` `saveWeight` (one at a time now), `src/ui4/p6a.js` report notice (now says it is no longer available).
+- **Proof:** read in code (overnight check)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-079: "Who viewed" said nobody when the list could not load
+- **Severity:** medium
+- **Repro:** open your own story on a weak connection and tap the eye. If reading the viewers fails, the sheet stayed on "Loading…" and then said "Nobody has opened this story yet".
+- **Where:** `src/ui4/p2.js` `loadViews` (failure now marks the list as failed and redraws), `viewsSheetHTML` ("Couldn't load who viewed it." with Try again).
+- **Proof:** read in code (QA team, 24 Dec 2026)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-080: Undo said "Post removed." even when the delete failed
+- **Severity:** medium
+- **Repro:** post, lose the connection, tap Undo (or "Stop and discard" just after the save finished). The post vanished from the screen with "Post removed." but stayed up for your crew.
+- **Where:** `src/ui4/p2.js` `undoPost` swallowed the error. Now it keeps the post and says "Couldn't remove it. Check your connection and try again."
+- **Proof:** read in code (QA team)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-081: "Past walks and runs" said "No walks or runs yet" while older days were still loading, and stopped at 80
+- **Severity:** medium
+- **Repro:** open it straight after starting the app: empty page although you have runs. Someone with more than 80 activities saw only 80, with no way to see more.
+- **Where:** `src/ui4/p3r.js` `historyPage`: shows "Loading your walks and runs…" until older days arrive (at most 30 s), and "Show more" adds 80 at a time.
+- **Proof:** read in code (QA team)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-082: A cancelled post answering late could let a double tap post twice
+- **Severity:** low
+- **Repro:** start a slow post, Cancel, start a new one. When the first save answers, the double-tap guard of the new post was switched off.
+- **Where:** `src/app.js` posting: a cancelled run no longer clears the guard (Cancel already did).
+- **Proof:** read in code (QA team)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-083: A story posted again under the same id could show the old story's viewers
+- **Severity:** low
+- **Repro:** share an achievement as a story, delete it (the viewer records may not all go: deleted one by one, errors ignored), share it again.
+- **Where:** `src/ui4/p2.js` `viewersOf` now ignores views from before the story was posted. Only the owner can read these records, so nothing leaked.
+- **Proof:** read in code (QA team)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-084: The "Public in {city}" switch on a post does nothing (owner question)
+- **Severity:** medium
+- **Repro:** post with "Public in <your city>" on. The post never shows on Discover; Discover's empty screen still tells people to use that switch.
+- **Where:** `src/ui4/p2.js` `publishEvent` makes the city copy only when `o.city` is set, and neither caller in `src/app.js` passes it (same in 6.1.0, so this is not new). Since v5.2.2 `publishDiscover` is empty on purpose.
+- **Owner question:** is the city feed meant to be on? If yes: pass `city:P2.postCity(s).on` in both calls, and make Cancel also delete the city copy (`src/ui6/post.js` `cancel`). If no: hide the switch and change the Discover empty text.
+- **Proof:** read in code (QA team, checked against the 6.1.0 code)
+- **Status:** open, waiting for the owner's choice.
+
+### BUG-085: Closing a story jumped the feed back to the top
+- **Severity:** medium
+- **Repro:** scroll Kin down, open a story from the row at the top, close it. The page was put back in place, then jumped to the top, because the story ring got the focus back and focusing scrolls it into view.
+- **Where:** `src/ui4/p2.js` `closeStory`: focus now uses `{preventScroll:true}`.
+- **Proof:** seen in the browser on the local copy (24 Dec 2026): 600 px down before, 0 after; with the fix 600 after.
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-086: "Edit set" saved but stayed open, so a second tap saved again
+- **Severity:** high
+- **Repro:** open a past day's workout, Edit set, change reps, Save changes. The change saved, but the sheet stayed open with no "Set updated."; tapping Save again ran the edit a second time.
+- **Where:** `src/ui4/p3w.js` edit set: the BUG-077 change put a `//` comment in front of `g.sheet = null; draw(); A().toast('Set updated.');` on the same line, hiding them. Introduced tonight, never live.
+- **Proof:** read in code (QA reviewer, 24 Dec 2026), confirmed on the line
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`). Every `//` comment added in 6.2.0 was checked for the same slip: none other.
+
+### BUG-087: While posting, focus stayed behind the "Posting…" screen, and screen readers repeated it every second
+- **Severity:** low
+- **Where:** `src/app.js` `startPosting`: Cancel now gets the focus, and the status line changes only when its words change.
+- **Proof:** read in code (QA reviewer)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-088: Blocking from a group invite could leave the Block button switched off with no message
+- **Severity:** low
+- **Where:** `src/ui4/p4m.js` `ginvblock`: if blocking fails, the button comes back and says "Couldn't block. Try again."
+- **Proof:** read in code (QA reviewer)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-089: Without internet, Block on a group invite hung; small posting safety gaps
+- **Severity:** medium
+- **Repro:** airplane mode, open a group invite, tap Block: the button switched off and nothing happened (the decline waited for the server, so the block never ran).
+- **Where:** `src/ui4/p4m.js` `ginvblock` now says "Needs internet." like Decline. Also: `src/app.js` the post save can never leave "Posting…" up if it throws; `src/ui4/p2.js` `undoPost` runs once per post even if Undo and "Stop and discard" both answer.
+- **Proof:** read in code (final code review, 24 Dec 2026)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-090: A story reply stayed in the box after "Reply sent", so a second tap sent it again
+- **Severity:** high
+- **Repro:** open a friend's story, type a reply, Send: the toast says "Reply sent" and the text stays; tap Send again and it goes twice.
+- **Where:** `src/ui4/p2.js` `sendReply`: the redraw read the old text back from the box. The box is now emptied first. Same in 6.1.0.
+- **Proof:** seen live in the second pass (experience audit, local copy)
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-091: Setup "A little about you": "See my targets" did nothing, with no message
+- **Severity:** high
+- **Repro:** goal "Lose fat", height 175, weight 50, tap "See my targets": nothing (the message was drawn only on the goal step). The same with no stored date of birth (that message was drawn nowhere).
+- **Where:** `src/ui4/setup.js` body step now shows both messages.
+- **Proof:** read in code, second pass
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-092: A run restored after the app closed stopped counting distance after Resume
+- **Severity:** high
+- **Repro:** start a GPS run, close the app, reopen, Resume: it says Live and the clock runs, but GPS never restarts.
+- **Where:** `src/ui4/p3r.js` `resume2` starts GPS again; the first fix after it adds no distance (the closed time is not counted, so neither is the way walked meanwhile).
+- **Proof:** read in code, second pass
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-093: A new routine with the name of an old one silently replaced it
+- **Severity:** high
+- **Repro:** Workout > New routine, name it like an existing one (any letter case), Save: "Saved", and the old routine is gone.
+- **Where:** `src/ui4/log.js` `addRoutine` refuses the name with "You already have a routine called …", shown at the name field (`src/ui4/p3w.js` `saveTpl`). `tests/unit/p3.test.js` expected the old replacing; that line now expects the refusal (owner's request).
+- **Proof:** read in code, second pass
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`, `tests/unit/p3.test.js`).
+
+### BUG-094: Back in the routine builder threw away a half-built routine without asking
+- **Severity:** high
+- **Repro:** New routine, type a name, add exercises, press Back: all gone.
+- **Where:** `src/ui4/p3w.js` `leaveBuilder` asks "Leave without saving?" when the routine was started or changed; an unchanged one leaves at once.
+- **Proof:** read in code, second pass
+- **Status:** fixed in 6.2.0, not live yet (`tests/unit/v620.test.js`).
+
+### BUG-095: 18+ was only checked when a profile was made, not when someone reached other people
+- **Severity:** high
+- **Repro:** an account made outside the app (no private document, so no date of birth) could send friend requests, start chats, comment, host or join events and join communities.
+- **Where:** `src/firestore.rules` new `notMinor()` on those 9 writes: your own private document must exist (it can only be created with an adult date) and must not hold a child's date. Older documents with no date still pass, so nobody using the app is locked out. The rules tests now give their made-up people a private document.
+- **Proof:** read in code and rules, second pass; rules test fails on the old rules, passes on the new
+- **Status:** fixed in 6.2.0, not live yet (`tests/rules/core.test.js`). **Rules publish needed: yes.**
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)
@@ -468,3 +628,40 @@ Blockers and most high items were fixed in commit "Phase E7: review fixes". Thes
 | LEGAL-2 | medium | Policy | privacy.html, terms.html | The Grievance Officer is "the KinnFit team"; the rules ask for a name | Owner chooses the name to publish | open, owner |
 | TS-09 | medium | Club chat | p8.js `kcmsgreport` | A reported club message is not copied into the report, so its sender can delete the proof | Put the message text in the report | fixed in v4.6.0 |
 | COST-1 | medium | Clubs | p8.js `loadInside` | Opening a club reads up to 300 members plus 60 chat messages; a 1,000-person club would pass the free daily reads on its own | Load members only on their tab; keep the name on the message; page the list | fixed in v4.6.0: about 53 reads to open a community and its chat, 200 members at most |
+
+## Second test pass of 6.2.0 (24 Dec 2026): found, not fixed
+Full list with all 120 items, the lows and what was not covered: `docs/test-reports/2026-12-24-second-pass.md`. "checked" = repeated in the code by hand; the others are agent code reading.
+
+| ID | Severity | Area | Where | Problem | Fix | Status |
+|---|---|---|---|---|---|---|
+| SP-E1 | high | Story | p2.js:950, 1037 | A story reply stays in the box after "Reply sent"; a second tap sends it again (seen live; same in 6.1.0) | Clear the input before the redraw | fixed in 6.2.0 (BUG-090) |
+| SP-G1 | high | Gym | log.js:128-129 | A new routine with an existing name silently replaces it | Refuse or ask on a duplicate name | fixed in 6.2.0 (BUG-093) |
+| SP-G2 | high | Gym | p3w.js:106 | Back in the routine builder discards it without asking | Confirm like leaveMeal | fixed in 6.2.0 (BUG-094) |
+| SP-F1 | medium | Friends | p4.js:152 | Send request to someone who asked you says "You are now friends" even when the accept failed | acceptReq returns ok | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-F3 | medium | Friends | app.js:1186 | Remove friend fails silently and they come back | Let the friends delete throw | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-F5 | low | Friends | app.js:584 | An expired outgoing request auto-friends on their new request | Check reqExpired and declined | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-S1 | high | Setup | p1.js:311-313, setup.js:60-72 | "Lose fat" with a low BMI (or no stored date of birth): "See my targets" does nothing, no message (errors drawn only on the goal step) | Draw e.goal and e.dob on the body step | fixed in 6.2.0 (BUG-091) |
+| SP-T1 | high | Track | p3r.js:92, 267 | Restored run, then Resume: says Live but GPS never restarts, distance frozen, no GPS-lost warning | Call watch() in resume2 when no watch is running | fixed in 6.2.0 (BUG-092) |
+| SP-TS1 | high | Age | firestore.rules 549, 608, 841, 484, 1176, 1314 | 18+ checked only on users/public create; requests, chats, events, comments, community joins, Discover have none (widens E-04) | Add myDobAdult() to those creates | fixed in 6.2.0 (BUG-095) |
+| SP-TS4 | medium | Events | p5h.js:122, clubs.js:165 | "Use my location" pin saved to about 1 m and readable by anyone who joins an open event | Owner choice: coarser pin, pin near start time, or approve each | parked for the owner |
+| SP-TS2 | high | People you may know | newp.js:78-99, rules 355 | Private accounts listed by default and the list can be paged; public card readable by strangers | Owner choice (defaults-on rule) | parked for the owner |
+| SP-TS3 | high | Moderation | p7x.js:162, rules 836-839 | Suspend leaves the person's events and communities live; owner cannot list them | Admin list + close on suspend | parked for the owner (new admin list) |
+| SP-P1 | high | Privacy | privacy.html, p2.js:963 | "Who viewed my story" (6.2.0) is not in the privacy page | Add a line and bump legalUpdated | parked for the owner (privacy wording) |
+| SP-P2 | high | Deletion | app.js:1245-1322 | Your views/{me} and clast/{me} on others' posts stay after account deletion | Track and delete them | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-P3 | high | Stories | p2.js:170 | Stories deleted only when the poster reopens the app; policy says 24 h | TTL policy or wording | parked for the owner |
+| SP-P4 | medium | Track (6.2.0) | p3r.js:300 | Run outline built from the untrimmed route, ignores "Hide start and end" (owner-only, not shared) | Use spts when hide is on | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-X1 | medium | Communities | rules 841-846, 304-312 | Any member can add a community event despite the host setting, then notify all members repeatedly | kMay check on create and in kcNoteRel | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`, rules tests) |
+| SP-X2 | medium | Notices | rules 238 | A stranger can write unlimited fake reaction notices with own text to any public account | Check the cheer exists | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`, rules tests) |
+| SP-K6 | medium | Kin | p2.js:842 | Double tap on audience Save saves twice | busyStart guard | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-K5 | low | Story | p2.js:1027 | Esc discards a typed story reply | First Esc blurs the reply | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-T4 | medium | Food | p3f.js:530, 538 | Edit or delete of an own dish offline is two writes; a closed app can lose the dish | One batch | open, checked |
+| SP-C4 | medium | Communities | p8.js:295-298, 564 | Leaving deletes posts before the leave batch; a failed leave keeps you in without them | Check online first; leave first | open, checked |
+| SP-C2 | medium | Block | p4.js:369-381, 346 | Blocking does not touch communities, though the block screen says they won't see your posts | Leave/remove on block | parked for the owner |
+| SP-S3 | medium | Camera | storycam.js:140 | After "Camera is off", the Post/Story switch removes the message and leaves a dead shutter | Pass st.err in setMode | open, checked |
+| SP-S4 | medium | Camera | storycam.js:135-136 | Gallery pick keeps the camera warm 60 s | closeCam(false) on a picked file | open, checked |
+| SP-K1, K2, S2, S5, T2, T3, T5, C1, C3, C5, A1, A3, D6, TS6, TS8, P5-P7 | medium | various | see report section 4 | Agent-read medium findings | see report | open, not checked |
+| SP-lows | low | various | see report section 5 | 40 low findings | see report | open, not checked |
+| SP-E2 to E12 | medium to low | Live audit | see report section 7b | Focus lost after posting; two Cancels under "Posting…"; Viewed-by buttons 36 px; host gets "You're in"; small tap targets; story crop | see report | open, not checked |
+| SP-E3, E4, E6, E9, E11, F2 | low to medium | Posting, stories, events, friends | see report section 0b | Live-audit and third-round items | see report | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-G3 to G10, F2, F4, F6 to F8, W2 to W7 | medium to low | Gym, challenges, Inbox, communities, push Worker | see report section 5a | Third-round agent findings | see report | open, not checked |
+| SP-L1 to L10 | medium to low | Growth and limits | see report section 5b | Free plan runs out at about 160 busy visits a day; push Worker cap of 40 phones a run; no error reporting; hot area counter; Discover 40 reads per open | see report | open, not checked |

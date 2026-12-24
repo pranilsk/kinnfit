@@ -2,13 +2,13 @@
 //   npm run qa                        quick: permissions, 20 people, fast taps, awkward input (about 10 minutes)
 //   npm run qa -- full                everything, 100 people and every button (about 45 minutes)
 //   npm run qa -- buttons kin,track   only the buttons of some areas (names in buttons.mjs)
-//   npm run qa -- rules | users 50 | taps | hard | two | rush
+//   npm run qa -- rules | users 50 | taps | hard | two | rush | speed (photo post timing on a phone-like connection)
 // Details go to .qa-runs/<time>/. It never touches kinnfit.com, and every step has a time limit.
 import { spawn, spawnSync } from 'node:child_process'; import { mkdirSync, openSync, readFileSync, writeFileSync, existsSync } from 'node:fs'; import { join, relative } from 'node:path'; import { fileURLToPath } from 'node:url'; import net from 'node:net';
 const here = fileURLToPath(new URL('.', import.meta.url)), top = join(here, '..', '..'), [mode = 'quick', arg] = process.argv.slice(2), MIN = 60000;
-const S = { rules: ['rules.mjs', [], 5], users: n => ['users.mjs', [n, 8, Math.max(300, n * 9)], Math.max(8, n * 0.2)], taps: ['taps.mjs', [], 5], hard: ['hard.mjs', [], 6], two: ['two.mjs', [], 5], rush: ['rush.mjs', [], 6], buttons: (a, s) => ['buttons.mjs', [a, s], s / 60 + 3] };
-const plans = { quick: [S.rules, S.users(20), S.taps, S.hard, S.two], full: [S.rules, S.users(100), S.taps, S.hard, S.two, S.rush, S.buttons('all', 1200)], rules: [S.rules], users: [S.users(+arg || 100)], taps: [S.taps], hard: [S.hard], two: [S.two], rush: [S.rush], buttons: [S.buttons(arg || 'all', arg ? Math.min(1200, 300 * Math.ceil(arg.split(',').length / 4)) : 1200)] };
-const plan = plans[mode]; if (!plan) { console.error('Unknown: ' + mode + '. Use quick, full, rules, users, taps, hard, two, rush or buttons.'); process.exit(2); }
+const S = { rules: ['rules.mjs', [], 5], users: n => ['users.mjs', [n, 8, Math.max(300, n * 9)], Math.max(8, n * 0.2)], taps: ['taps.mjs', [], 5], hard: ['hard.mjs', [], 6], two: ['two.mjs', [], 5], rush: ['rush.mjs', [], 6], speed: ['postspeed.mjs', [3], 8], buttons: (a, s) => ['buttons.mjs', [a, s], s / 60 + 3] };
+const plans = { quick: [S.rules, S.users(20), S.taps, S.hard, S.two], full: [S.rules, S.users(100), S.taps, S.hard, S.two, S.rush, S.speed, S.buttons('all', 1200)], rules: [S.rules], users: [S.users(+arg || 100)], taps: [S.taps], hard: [S.hard], two: [S.two], speed: [S.speed], rush: [S.rush], buttons: [S.buttons(arg || 'all', arg ? Math.min(1200, 300 * Math.ceil(arg.split(',').length / 4)) : 1200)] };
+const plan = plans[mode]; if (!plan) { console.error('Unknown: ' + mode + '. Use quick, full, rules, users, taps, hard, two, rush, speed or buttons.'); process.exit(2); }
 const busy = port => new Promise(r => { const s = net.connect(port, '127.0.0.1'); s.once('connect', () => { s.destroy(); r(true); }); s.once('error', () => r(false)); });
 for (const p of [8080, 5182]) if (await busy(p)) { console.error(`Port ${p} is in use: another test run is open. Wait for it or close it, then try again.`); process.exit(2); }
 const d = new Date(), OUT = join(top, '.qa-runs', new Date(d - d.getTimezoneOffset() * MIN).toISOString().slice(0, 19).replace(/[:T]/g, '-') + '-' + mode), T0 = Date.now(); mkdirSync(OUT, { recursive: true });

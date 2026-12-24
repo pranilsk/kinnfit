@@ -98,6 +98,7 @@ test('ordinary users cannot read the reports inbox', async () => {
 
 // v3.12.0: blocking enforced on the server (TS-06) and owner content removal (TS-17)
 const owner = () => env.authenticatedContext('owner', { email: 'khandelwalpranil86@gmail.com', email_verified: true }).firestore();
+const adults = (...ids) => Promise.all(ids.map(u => env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'users/' + u), { dob: adultDob }); })));
 const seed = async (path, data) => env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), path), data); });
 const friends = async (a, b) => seed(`friends/${a < b ? a + '_' + b : b + '_' + a}`, { members: [a, b], at: 1 });
 const request = (from, to) => ({ from, to, fromName: 'X', toName: 'Y', at: serverTimestamp() });
@@ -110,6 +111,7 @@ const inviteTo = (uid, chat, to, cur, extra = {}) => {
 };
 
 test('TS-06: a blocked person cannot send a friend request to the person who blocked them', async () => {
+  await adults('alice', 'carol'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seed('users/bob', { blocked: ['alice'] });
   await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), request('alice', 'bob')));
   await assertSucceeds(setDoc(doc(verified('carol'), 'requests/carol_bob'), request('carol', 'bob')));
@@ -221,6 +223,7 @@ test('TS-08: reserved usernames cannot be claimed', async () => {
 });
 // P5 (4.0.0-alpha.6): the old-shape create is closed on purpose (SEC-04), so this test now checks the new shape (see the P5 tests at the end of the file).
 test('STORE-02: new Clubs cannot be women-only or charge a fee', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertFails(createClub('alice', 'h1', { women: true }));
   await assertFails(createClub('alice', 'h2', { fee: 200, pay: 'cash' }));
   await assertSucceeds(createClub('alice', 'h3'));
@@ -244,6 +247,7 @@ test('STORE-02: photos only in 1-to-1 chats, not group chats', async () => {
 // v3.13.1: LC-05 forced friendship, LC-06 partner over-sharing
 const partners = async (a, b) => { await friends(a, b); await seed('partners/' + (a < b ? a + '_' + b : b + '_' + a), { members: [a, b], status: 'active', from: a, at: 1 }); };
 test('LC-05: friend requests cannot carry the auto-accept invite flag', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), { ...request('alice', 'bob'), inv: true }));
   await assertSucceeds(setDoc(doc(verified('alice'), 'requests/alice_bob'), request('alice', 'bob')));
 });
@@ -390,6 +394,7 @@ test('P2: friends react only to posts they are allowed to see', async () => {
   await assertFails(react('bob', 'c3'));
 });
 test('P2: comments follow the post audience (read and write)', async () => {
+  await adults('alice', 'bob', 'carol'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await friends('alice', 'bob'); await friends('alice', 'carol');
   await seed('public/alice/events/c2', evt({ aud: 'close' }));
   await seed('public/alice/events/c2/comments/k1', { from: 'alice', name: 'Alice', text: 'hi', at: 1 });
@@ -605,6 +610,7 @@ test('P4 invites: the owner can only switch a link off; nobody else can edit it'
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'invites/' + TOK)));
 });
 test('P4 invites: opening a live link sends a normal request and raises the use count by 1', async () => {
+  await adults('alice', 'bob'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seed('invites/' + TOK, inviteDoc());
   await assertSucceeds(useLink('bob', 'alice'));
   const snap = await seedGet('invites/' + TOK);
@@ -642,6 +648,7 @@ test('P4 invites: a blocked person cannot use the owner\'s link, in either direc
   await assertFails(useLink('bob', 'alice'));
 });
 test('P4 invites: using a link never makes friends; the receiver still has to accept', async () => {
+  await adults('alice', 'bob'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seed('invites/' + TOK, inviteDoc());
   await assertSucceeds(useLink('bob', 'alice'));
   await assertFails(setDoc(doc(verified('bob'), 'friends/alice_bob'), friendDoc)); // the sender can't self-accept
@@ -680,12 +687,14 @@ const seedGroup = async (o = {}) => seed('chats/g1', { type: 'group', name: 'Cre
 const gid = (label) => (label + 'Z'.repeat(20)).slice(0, 20);
 const gcard = (to, o = {}) => ({ chat: 'g1', to, by: 'alice', byName: 'Alice', gname: 'Crew', n: 1, at: ago(1), ...o });
 test('P4 groups: a new group can only start with its creator and no invited list', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   const g = { type: 'group', name: 'Crew', members: ['alice'], names: { alice: 'Alice' }, admins: ['alice'], createdBy: 'alice', lastText: '', lastAt: 1, lastBy: '', at: 1 };
   await assertSucceeds(setDoc(doc(verified('alice'), 'chats/' + gid('g1')), g));
   await assertFails(setDoc(doc(verified('alice'), 'chats/' + gid('g2')), { ...g, invited: ['bob'] }));
   await assertFails(setDoc(doc(verified('alice'), 'chats/' + gid('g3')), { ...g, members: ['alice', 'bob'] }));
 });
 test('v4.4.0 audit security 3: a group cannot take a 1-to-1 chat id (or any id that is not 20 letters and digits); the owner can delete a chat', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   const g = { type: 'group', name: 'Crew', members: ['alice'], names: { alice: 'Alice' }, admins: ['alice'], createdBy: 'alice', lastText: '', lastAt: 1, lastBy: '', at: 1 };
   await assertFails(setDoc(doc(verified('alice'), 'chats/bob_carol'), g));   // would block Bob and Carol's chat
   await assertFails(setDoc(doc(verified('alice'), 'chats/alice_bob'), g));
@@ -896,6 +905,7 @@ const seedClub = async (hid, pub = {}, priv = {}) => {
 const joinBatch = (uid, hid, going, names, n) => { const db = verified(uid), b = writeBatch(db); b.update(doc(db, DET(hid)), { going, names }); b.update(doc(db, 'huddles/' + hid), { n }); return b.commit(); };
 
 test('P5: a Club is created as a public summary plus a private detail plus a host slot, all together', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertSucceeds(createClub('alice', 'h1'));
   const db = verified('alice'), b = writeBatch(db); // the detail alone, or the summary alone, is refused
   b.set(doc(db, 'huddles/h2'), pubClub()); b.set(doc(db, 'hostslots/alice'), { b: 'h2' }, { merge: true });
@@ -904,6 +914,7 @@ test('P5: a Club is created as a public summary plus a private detail plus a hos
   await assertFails(c.commit());
 });
 test('P5 SEC-04: the public summary carries no exact spot, names or going list, and coordinates are rounded to 0.01', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertFails(createClub('alice', 'h1', { place: 'Cubbon Park main gate' }));
   await assertFails(createClub('alice', 'h2', { going: ['alice'], names: { alice: 'Alice' } }));
   await assertFails(createClub('alice', 'h3', { lat: 12.9716, cell: '51_310' }));
@@ -956,6 +967,7 @@ test('P5 transition: old-shape Clubs stay usable for their people until they exp
   await assertSucceeds(updateDoc(doc(verified('alice'), 'huddles/o1'), { going: ['bob'], names: { bob: 'Bob' } })); // leave
 });
 test('P5 SEC-09: a host can hold at most 3 upcoming Clubs; ended or cancelled Clubs free a slot', async () => {
+  await adults('alice', 'bob'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertSucceeds(createClub('alice', 'h1', {}, {}, 'a'));
   await assertSucceeds(createClub('alice', 'h2', {}, {}, 'b'));
   await assertSucceeds(createClub('alice', 'h3', {}, {}, 'c'));
@@ -970,6 +982,7 @@ test('P5 SEC-09: a host can hold at most 3 upcoming Clubs; ended or cancelled Cl
   await assertFails(createClub('alice', 'h6', {}, {}, 'c')); // h3 live
 });
 test('P5: joining an open Club moves the name and the count together; full, blocked and removed people are refused', async () => {
+  await adults('bob', 'hank'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedClub('h1', { cap: 2 });
   await assertSucceeds(joinBatch('bob', 'h1', ['alice', 'bob'], { alice: 'alice', bob: 'Bob' }, 2));
   await assertFails(joinBatch('carol', 'h1', ['alice', 'bob', 'carol'], { alice: 'alice', bob: 'Bob', carol: 'C' }, 3)); // over the cap
@@ -990,6 +1003,7 @@ test('P5: joining an open Club moves the name and the count together; full, bloc
   await assertFails(updateDoc(doc(verified('hank'), 'huddles/h5'), { n: 2 })); // and the count alone cannot move
 });
 test('P5: a full Club has a waitlist; the first in line is promoted by the person who leaves, with a notice', async () => {
+  await adults('alice', 'bob', 'carol', 'dave'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedClub('h1', { cap: 2 }, { going: ['alice', 'bob'], names: { alice: 'A', bob: 'Bob' } });
   const wait = (uid, going, wl, wn) => { const db = verified(uid), b = writeBatch(db); b.update(doc(db, DET('h1')), { waitlist: wl, ['wnames.' + uid]: uid.toUpperCase() }); b.update(doc(db, 'huddles/h1'), { wn }); return b.commit(); };
   await assertSucceeds(wait('carol', null, ['carol'], 1));
@@ -1003,6 +1017,7 @@ test('P5: a full Club has a waitlist; the first in line is promoted by the perso
   await assertSucceeds(b.commit());
 });
 test('P5: waitlist rules: only when full and open, promote only the head, leave the line freely', async () => {
+  await adults('alice', 'bob', 'carol', 'dave', 'erin', 'zed'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedClub('h1', { cap: 3 }); // not full
   const wl = (uid, hid, list, wn) => { const db = verified(uid), b = writeBatch(db); b.update(doc(db, DET(hid)), { waitlist: list, ['wnames.' + uid]: 'X' }); b.update(doc(db, 'huddles/' + hid), { wn }); return b.commit(); };
   await assertFails(wl('carol', 'h1', ['carol'], 1)); // there is room: just join
@@ -1028,6 +1043,7 @@ test('P5: waitlist rules: only when full and open, promote only the head, leave 
   await assertSucceeds(wl('erin', 'h4', ['erin'], 1));
 });
 test('P5: approve mode: a request, then the host lets the person in (only people who asked)', async () => {
+  await adults('alice', 'bob', 'carol', 'dan'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedClub('h1', { mode: 'ask' });
   await assertSucceeds(setDoc(doc(verified('bob'), 'huddles/h1/asks/bob'), { name: 'Bob', at: serverTimestamp() }));
   await assertSucceeds(getDoc(doc(verified('alice'), 'huddles/h1/asks/bob')));
@@ -1518,17 +1534,18 @@ test('P7 suspended: only the owner writes suspended/{uid}; the person reads thei
 // Each case runs as a person in good standing (must succeed) and as a suspended person (zed, must fail), then zed is let back in (must succeed).
 const bothWays = async (setup, op, good = 'alice') => {
   await env.clearFirestore();
-  await seed('suspended/zed', { at: 1 });
+  await seed('suspended/zed', { at: 1 }); await adults('alice', 'bob', 'carol', 'zed', good); // v6.2.0 (BUG-095)
   await setup();
   await assertSucceeds(op(good));
   await env.clearFirestore();
-  await seed('suspended/zed', { at: 1 });
+  await seed('suspended/zed', { at: 1 }); await adults('alice', 'bob', 'carol', 'zed', good); // v6.2.0 (BUG-095)
   await setup();
   await assertFails(op('zed'));
   await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'suspended/zed')); });
   await assertSucceeds(op('zed'));
 };
 test('P7 suspended: posts, comments, reactions and comment counts are refused (a count can still go down)', async () => {
+  await adults('zed'); // v6.2.0 (BUG-095): people who reach others have their own private document
   const bobPost = () => Promise.all([friends('alice', 'bob'), friends('zed', 'bob'), seed('public/bob/events/e1', { kind: 'win', text: 'x', at: 1, nc: 1 })]);
   await bothWays(async () => {}, (u) => setDoc(doc(verified(u), `public/${u}/events/e9`), evt()));
   await bothWays(bobPost, (u) => setDoc(doc(verified(u), 'public/bob/events/e1/comments/c' + u), { from: u, name: u, text: 'hi', at: serverTimestamp() }));
@@ -1538,6 +1555,7 @@ test('P7 suspended: posts, comments, reactions and comment counts are refused (a
   await assertSucceeds(updateDoc(doc(verified('zed'), 'public/bob/events/e1'), { nc: 0 })); // taking a comment away (account deletion) is allowed
 });
 test('P7 suspended: chats, messages, plans, group invites, requests and friendships are refused', async () => {
+  await adults('alice', 'bob', 'carol', 'zed'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await bothWays(async () => {}, (u) => setDoc(doc(verified(u), 'chats/' + gid('g' + u)), { type: 'group', name: 'Crew', members: [u], admins: [u], createdBy: u }));
   const dm = (u) => `chats/${u < 'bob' ? u + '_bob' : 'bob_' + u}`;
   const dms = () => Promise.all([friends('alice', 'bob'), friends('zed', 'bob'), seed('chats/alice_bob', { type: 'dm', members: ['alice', 'bob'] }), seed('chats/bob_zed', { type: 'dm', members: ['bob', 'zed'] })]);
@@ -1554,6 +1572,7 @@ test('P7 suspended: chats, messages, plans, group invites, requests and friendsh
     (u) => setDoc(doc(verified(u), 'friends/' + (u < 'bob' ? u + '_bob' : 'bob_' + u)), { members: [u, 'bob'], at: serverTimestamp() }));
 });
 test('P7 suspended: notices and Club writes (create, join, join the line, ask, chat) are refused', async () => {
+  await adults('alice', 'bob', 'carol', 'zed'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await bothWays(() => Promise.all([friends('alice', 'bob'), friends('zed', 'bob')]), (u) => setDoc(doc(verified(u), `notifs/bob/items/n1_${u}`), note({ from: u })));
   await bothWays(async () => {}, (u) => createClub(u, 'h' + u));
   await bothWays(() => seedClub('h1', { cap: 5 }), (u) => joinBatch(u, 'h1', ['alice', u], { alice: 'alice', [u]: 'X' }, 2), 'carol');
@@ -1701,6 +1720,7 @@ test('REV age gate: a public card can only be created when your private document
   await assertSucceeds(updateDoc(doc(verified('gina'), 'public/gina'), { streak: 3 }));
 });
 test('REV notices: fromName must pass the name rule on friend, Club and challenge notices; comment names too', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await friends('alice', 'bob');
   const fr = (fromName) => setDoc(doc(verified('alice'), 'notifs/bob/items/n1_alice'), note({ fromName }));
   await assertSucceeds(fr('Alice'));
@@ -1805,6 +1825,7 @@ test('E1: only the host checks people in, only people going, only from an hour b
 
 // ===== Phase E2 (v2 reskin, spec 30/39): pace groups. The host lists up to 4 paces on the summary; each member picks one on the detail. =====
 test('E2: a Club may list up to 4 paces from the fixed list; a member sets only their own pace, only to a listed one', async () => {
+  await adults('alice', 'bob', 'carol', 'dave', 'erin'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertSucceeds(createClub('alice', 'p1', { paces: ['5:30', '6:00', '6:30'] }));
   await assertFails(createClub('bob', 'p2', { paces: ['2:00'] }));
   await assertFails(createClub('carol', 'p3', { paces: ['4:30', '5:00', '5:30', '6:00', '6:30'] }));
@@ -1846,6 +1867,7 @@ const joinK = async (uid, cid, n) => { const kg = await kgOf(cid), db = verified
 const leaveK = (uid, cid, n) => { const db = verified(uid), b = writeBatch(db); b.delete(doc(db, KMEM(cid, uid))); b.update(doc(db, 'clubs/' + cid), { n }); return b.commit(); };
 
 test('E5: a club is created with its meeting point and the owner as first member; at most 3 per person; names are checked', async () => {
+  await adults('alice', 'bob'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertSucceeds(createK('alice', 'alice_1'));
   await assertFails(createK('alice', 'bob_1'));             // someone else's id
   await assertFails(createK('alice', 'alice_4'));           // only _1, _2, _3
@@ -1858,6 +1880,7 @@ test('E5: a club is created with its meeting point and the owner as first member
 });
 
 test('v5.0.2: community names are unique, reserved with the club; search reads the index', async () => {
+  await adults('alice', 'bob', 'carol', 'dave'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertFails(createK('alice', 'alice_1', {}, {}, true, false));                       // no reservation
   await assertSucceeds(createK('alice', 'alice_1'));                                          // Cubbon Park Runners
   await assertFails(createK('bob', 'bob_1', { name: 'cubbon  park RUNNERS' }));               // same name, other spacing and case
@@ -1876,6 +1899,7 @@ test('v5.0.2: community names are unique, reserved with the club; search reads t
 });
 
 test('v5.0.2: communities and events may carry a cover photo (an image, at most 90 000 characters)', async () => {
+  await adults('alice', 'bob'); // v6.2.0 (BUG-095): people who reach others have their own private document
   const img = 'data:image/jpeg;base64,' + 'A'.repeat(1000);
   await assertSucceeds(createK('alice', 'alice_1', { name: 'Cover Club', cover: img }));
   await assertSucceeds(updateDoc(doc(verified('alice'), 'clubs/alice_1'), { cover: 'data:image/jpeg;base64,BBBB' }));
@@ -1900,6 +1924,7 @@ test('E5: anyone signed in reads the summary; only members read the meeting poin
 });
 
 test('E5: open clubs: join and leave with the count; the count only moves with your own membership', async () => {
+  await adults('alice', 'bob', 'carol'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedK('alice_1');
   await assertFails(joinK('bob', 'alice_1', 1));  // count not raised
   await assertFails(joinK('bob', 'alice_1', 3));  // raised by two
@@ -1911,6 +1936,7 @@ test('E5: open clubs: join and leave with the count; the count only moves with y
 });
 
 test('E5: ask and invite clubs, removal and blocking', async () => {
+  await adults('alice', 'bob', 'carol', 'dave', 'erin'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedK('alice_1', { mode: 'ask' });
   await assertFails(joinK('carol', 'alice_1', 2));
   await assertSucceeds(setDoc(doc(verified('carol'), 'clubs/alice_1/asks/carol'), { name: 'Carol', at: serverTimestamp() }));
@@ -1980,6 +2006,7 @@ test('E6: signed-in people read city posts in pages of 30; only the author or th
 
 // ===== E7: review fixes (security review of Phase E) =====
 test('E7: the owner deletes a club completely; leftover members of an old club in the same slot cannot see the new one', async () => {
+  await adults('alice', 'bob'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedK('alice_1', {}, ['alice', 'bob']);
   const adb = verified('alice');
   await assertFails(deleteDoc(doc(verified('bob'), KDET('alice_1'))));
@@ -1997,6 +2024,7 @@ test('E7: the owner deletes a club completely; leftover members of an old club i
   await assertSucceeds(getDoc(doc(verified('bob'), KDET('alice_1'))));
 });
 test('E7: a join may clear its own request or invite in the same write; a member document must carry the club generation', async () => {
+  await adults('carol', 'dave'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedK('alice_1', { mode: 'ask' });
   await seed('clubs/alice_1/asks/carol', { name: 'Carol', at: 1, ok: true });
   const db = verified('carol'), b = writeBatch(db);
@@ -2011,6 +2039,7 @@ test('E7: a join may clear its own request or invite in the same write; a member
 // Every join was refused in the live app; the older tests missed it because they seed "at" as a number.
 const joinMs = async (uid, cid, n, kg) => { const ms = kg || (await kgOf(cid)).toMillis(), db = verified(uid), b = writeBatch(db); b.set(doc(db, KMEM(cid, uid)), { name: 'Me', role: 'member', at: serverTimestamp(), kg: ms }); b.update(doc(db, 'clubs/' + cid), { n }); return b.commit(); };
 test('v5.0.5: joining works with the start time the app sends (milliseconds), and the member then sees and leaves the community', async () => {
+  await adults('alice', 'bob', 'carol'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertSucceeds(createK('alice', 'alice_1'));
   await assertFails(joinMs('bob', 'alice_1', 2, 1234567890123)); // another generation
   await assertFails(getDoc(doc(verified('bob'), KDET('alice_1'))));
@@ -2066,6 +2095,7 @@ test('E7: a Discover copy needs your matching crew post, and the city key must m
 });
 
 test('v4.4.0 security review: a new 1-to-1 chat starts empty with no admins; only group admins or the owner cancel plans by other people', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await friends('alice', 'bob');
   const dm = { type: 'dm', name: '', members: ['alice', 'bob'], names: { alice: 'Alice', bob: 'Bob' }, admins: [], createdBy: 'alice', lastText: '', lastAt: 1, lastBy: '', at: 1 };
   await assertFails(setDoc(doc(verified('alice'), 'chats/alice_bob'), { ...dm, admins: ['alice'] }));
@@ -2259,6 +2289,7 @@ test('v4.6: only the owner gives roles; admins moderate, pin and add events but 
   await seed('clubs/alice_1/messages/m1', { from: 'bob', text: 'x', at: 1 }); await assertSucceeds(deleteDoc(doc(verified('amy'), 'clubs/alice_1/messages/m1')));
 });
 test('v4.6: the app’s own create write passes; ten events fit in one save, and so does every setting', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   const { build, createOps } = await import('../../src/ui4/kclub.js');
   const b = build({ name: 'Jayanagar Runners', kind: 'run', about: 'x', mode: 'open', lat: 12.93, lng: 77.59, areaName: 'Near Jayanagar, Bengaluru', place: 'Gate' }, { me: 'alice', name: 'Alice K' });
   const db = verified('alice'), w = writeBatch(db); for (const o of createOps('alice_1', b, 'alice', { now: serverTimestamp })) w.set(doc(db, o.path), o.data);
@@ -2268,6 +2299,7 @@ test('v4.6: the app’s own create write passes; ten events fit in one save, and
   await assertSucceeds(updateDoc(doc(db, 'clubs/alice_1'), { rules: 'a', post: 'mentors', talk: 'all', photos: true, links: true, slow: false, about: 'y' }));
 });
 test('v4.6: a community holds 200 people', async () => {
+  await adults('alice', 'bob', 'carol'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedK('alice_1', { n: 199 }); await assertSucceeds(joinK('bob', 'alice_1', 200)); await assertFails(joinK('carol', 'alice_1', 201));
 });
 test('v4.6: claps are your own; three reports hide a post or a chat message; nobody can fake it', async () => {
@@ -2300,6 +2332,7 @@ test('v5.0.2: a full-quality post photo is allowed while the post is new; after 
 
 // ===== v5.0.4: cheers and comments on public accounts' posts (Discover) =====
 test('v5.0.4: anyone verified cheers and comments on a public crew post; private, close-only and blocked are refused', async () => {
+  await adults('zed'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seed('public/alice', { ...card('Alice'), private: false });
   await seed('public/pat', { ...card('Pat'), private: true });
   await seed('public/alice/events/d1', evt({ aud: 'crew', nc: 0 }));
@@ -2335,7 +2368,7 @@ test('v5.0.4: anyone verified cheers and comments on a public crew post; private
 test('v5.0.4: someone who is not a friend notifies the author only of their own cheer or comment on a public post', async () => {
   await seed('public/alice', { ...card('Alice'), private: false });
   await seed('public/pat', { ...card('Pat'), private: true });
-  await seed('public/alice/events/d1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/d1', evt({ aud: 'crew', reactions: { zed: '🔥' } })); // v6.2.0 (SP-X2): zed's cheer is really there
   await seed('public/alice/events/d1/comments/cabc', { from: 'zed', name: 'zed', text: 'hi', at: 1 });
   const zed = verified('zed'), at = serverTimestamp();
   await assertSucceeds(setDoc(doc(zed, 'notifs/alice/items/rx_d1_zed'), { from: 'zed', fromName: 'Zed', kind: 'reaction', emoji: '🔥', ref: 'd1', at }));
@@ -2415,7 +2448,8 @@ test('v5.1.0: newcomers: only I announce myself, once, first name only; lists ar
 
 // ===== v5.6.1: community events (Club phase 2). kc / mo on the event, who may add events, notices to members. =====
 test('v5.6.1: an event can name its community only if the host is in it; members-only needs a community; neither can change later', async () => {
-  await seedK('alice_1', {}, ['alice', 'bob']);
+  await adults('bob'); // v6.2.0 (BUG-095): people who reach others have their own private document
+  await seedK('alice_1', { host: 'all' }, ['alice', 'bob']); // v6.2.0 (SP-X1): a member hosts only where the owner lets everyone host
   await assertSucceeds(createClub('bob', 'h1', { kc: 'alice_1', mo: true }));
   await assertFails(createClub('carol', 'h2', { kc: 'alice_1' }));            // not a member
   await assertFails(createClub('carol', 'h3', { mo: true }));                // members-only with no community
@@ -2425,6 +2459,7 @@ test('v5.6.1: an event can name its community only if the host is in it; members
 });
 
 test('v5.6.1: only current members join or ask for a members-only event; an open community event takes anyone', async () => {
+  await adults('bob', 'carol'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedK('alice_1', {}, ['alice', 'bob']);
   await seedClub('m1', { kc: 'alice_1', mo: true });
   await assertFails(joinBatch('carol', 'm1', ['alice', 'carol'], { alice: 'alice', carol: 'Carol' }, 2));
@@ -2475,12 +2510,14 @@ const createKAs = (db, uid, cid, name) => { const b = writeBatch(db), p = pubK({
   b.set(doc(db, KDET(cid)), { place: 'Main gate', plat: 12.9716, plng: 77.5946 });
   b.set(doc(db, KMEM(cid, uid)), { name: 'Host', role: 'owner', at: serverTimestamp(), kg: serverTimestamp() }); return b.commit(); };
 test('v5.6.2: only the owner account may run more than 3 communities (up to 30)', async () => {
+  await adults('alice', ADMIN); // v6.2.0 (BUG-095): people who reach others have their own private document
   await assertSucceeds(createKAs(adminDb(), ADMIN, ADMIN + '_4', 'Seed Four'));
   await assertSucceeds(createKAs(adminDb(), ADMIN, ADMIN + '_30', 'Seed Thirty'));
   await assertFails(createKAs(adminDb(), ADMIN, ADMIN + '_31', 'Seed Thirty One'));
   await assertFails(createKAs(verified('alice'), 'alice', 'alice_4', 'Alice Four'));
 });
 test('v5.6.2: the owner account hosts events without a host slot; others still need one', async () => {
+  await adults('alice', ADMIN); // v6.2.0 (BUG-095): people who reach others have their own private document
   const db = adminDb(), b = writeBatch(db);
   b.set(doc(db, 'huddles/ho1'), pubClub({ by: ADMIN })); b.set(doc(db, DET('ho1')), privClub({ by: ADMIN, going: [ADMIN], names: { [ADMIN]: 'Host' } }));
   await assertSucceeds(b.commit());
@@ -2500,6 +2537,7 @@ test('v5.7.0: names may contain admin or support inside a word, never as a word'
 });
 
 test('v5.7.0: a comment may name the comment it replies to; nothing else new', async () => {
+  await adults('alice'); // v6.2.0 (BUG-095): people who reach others have their own private document
   const al = verified('alice');
   await assertSucceeds(setDoc(doc(al, 'public/alice/events/e1'), { t: 'run', at: serverTimestamp(), aud: 'crew' }).catch(() => {}));
   const c = (o = {}) => ({ from: 'alice', name: 'Alice', text: 'Nice run', at: serverTimestamp(), ...o });
@@ -2532,6 +2570,7 @@ test('v5.7.0: join codes: the owner makes a short code for their own community; 
 });
 
 test('v6.1.0 (BUG-048): join requests, approvals, roles and removals can be told; nobody else can fake them', async () => {
+  await adults('alice', 'bob', 'carol'); // v6.2.0 (BUG-095): people who reach others have their own private document
   await seedK('alice_1', { mode: 'ask' }, ['alice', 'bob']);
   const n = (from, kind, ref = 'kclub:alice_1') => ({ from, fromName: 'Someone', kind, text: 'asked to join Runners', ref, at: serverTimestamp() });
   const put = (from, to, kind, id) => setDoc(doc(verified(from), `notifs/${to}/items/${id || kind + '_alice_1_' + from}`), n(from, kind));
@@ -2558,4 +2597,116 @@ test('v6.1.0 (BUG-048): join requests, approvals, roles and removals can be told
   await assertFails(getDoc(doc(verified('bob'), 'notifs/carol/items/club_kcok_alice_1_alice')));
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'notifs/carol/items/old_alice'), { from: 'alice', kind: 'nudge', at: Timestamp.fromMillis(Date.now() - 6e5) }); });
   await assertFails(getDoc(doc(verified('alice'), 'notifs/carol/items/old_alice')));
+});
+
+// v6.2.0 (owner): who viewed my story. Only the owner reads the list; a viewer adds only themselves, once, with only the time.
+test('v6.2.0: story views - a friend adds only themselves, once, and only the owner reads the list', async () => {
+  await friends('bob', 'alice'); await friends('bob', 'carol'); await friends('bob', 'dan');
+  await seed('public/bob/events/s1', { kind: 'story', text: 'Morning', at: Timestamp.now(), aud: 'crew' });
+  await seed('public/bob/events/p1', { kind: 'win', text: 'A post', at: 1, aud: 'crew' });
+  await seed('public/bob/events/s2', { kind: 'story', text: 'Close only', at: Timestamp.now(), aud: 'close' });
+  const v = (who, ev, id, data) => setDoc(doc(verified(who), `public/bob/events/${ev}/views/${id || who}`), data || { at: serverTimestamp() });
+  await assertSucceeds(v('alice', 's1'));
+  await assertFails(v('alice', 's1'));                                      // once: no second write, no changing the time
+  await assertFails(v('carol', 's1', 'dan'));                              // only yourself
+  await assertFails(v('carol', 's1', 'carol', { at: serverTimestamp(), name: 'Bob' })); // only the time
+  await assertFails(v('carol', 's1', 'carol', { at: Timestamp.fromMillis(5) })); // the real time, not a chosen one
+  await assertFails(v('carol', 'p1'));                                      // posts have no list
+  await assertFails(v('carol', 's2'));                                      // a close-friends story you cannot see
+  await assertFails(v('bob', 's1'));                                        // the owner is not a viewer
+  await seed('public/bob/events/s3', { kind: 'story', text: 'Yesterday', at: Timestamp.fromMillis(Date.now() - 27 * 3600e3), aud: 'crew' });
+  await assertFails(v('carol', 's3'));                                      // a story that is over
+  await seed('public/bob/events/s4', { kind: 'story', text: 'Only me', at: Timestamp.now(), aud: 'me' });
+  await assertFails(v('carol', 's4'));                                      // an "Only me" story
+  await assertFails(v('carol', 'gone'));                                    // a story that does not exist
+  await seed('public/bob/close/carol', { at: 1 }); await assertSucceeds(v('carol', 's2')); // a close friend sees close-friends stories
+  await friends('bob', 'erin'); await seed('suspended/erin', { at: 1 }); await assertFails(v('erin', 's1')); // a suspended account
+  await assertFails(v('stranger', 's1'));                                   // not a friend of a private account
+  await assertFails(setDoc(doc(unverified('carol'), 'public/bob/events/s1/views/carol'), { at: serverTimestamp() }));
+  // Only the owner reads it: not the viewer, not another friend.
+  await assertSucceeds(getDocs(collection(verified('bob'), 'public/bob/events/s1/views')));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/bob/events/s1/views/alice')));
+  await assertFails(getDocs(collection(verified('carol'), 'public/bob/events/s1/views')));
+  await assertFails(getDoc(doc(verified('alice'), 'public/bob/events/s1/views/alice')));
+  // The owner or the viewer can remove an entry; nobody else.
+  await assertFails(deleteDoc(doc(verified('carol'), 'public/bob/events/s1/views/alice')));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/bob/events/s1/views/alice')));
+  await assertSucceeds(v('dan', 's1')); await assertSucceeds(deleteDoc(doc(verified('bob'), 'public/bob/events/s1/views/dan')));
+});
+test('v6.2.0: story views - nothing for blocked people, either way; a public account takes views from anyone it does not block', async () => {
+  await friends('bob', 'alice'); await friends('bob', 'carol');
+  await seed('public/bob/events/s1', { kind: 'story', text: 'Morning', at: Timestamp.now(), aud: 'crew' });
+  await seed('users/bob', { blocked: ['alice'] });
+  await seed('users/carol', { blocked: ['bob'] });
+  await assertFails(setDoc(doc(verified('alice'), 'public/bob/events/s1/views/alice'), { at: serverTimestamp() })); // blocked by the owner
+  await assertFails(setDoc(doc(verified('carol'), 'public/bob/events/s1/views/carol'), { at: serverTimestamp() })); // has blocked the owner
+  await seed('public/eve', card('Eve')); await seed('public/eve/events/s1', { kind: 'story', text: 'Hi', at: Timestamp.now(), aud: 'crew' }); await seed('users/eve', { blocked: ['zed'] });
+  await assertSucceeds(setDoc(doc(verified('stranger'), 'public/eve/events/s1/views/stranger'), { at: serverTimestamp() }));
+  await assertFails(setDoc(doc(verified('zed'), 'public/eve/events/s1/views/zed'), { at: serverTimestamp() }));
+  await assertFails(getDocs(collection(verified('stranger'), 'public/eve/events/s1/views')));
+});
+test('v6.2.0: a story no longer takes the "seen" field everyone can read; a post still does, and cheers on stories still work', async () => {
+  await friends('bob', 'alice');
+  await seed('public/bob/events/s1', { kind: 'story', text: 'Morning', at: Timestamp.now(), aud: 'crew' });
+  await seed('public/bob/events/p1', { kind: 'win', text: 'A post', at: 1, aud: 'crew' });
+  await assertFails(updateDoc(doc(verified('alice'), 'public/bob/events/s1'), { 'seen.alice': serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'public/bob/events/s1'), { 'reactions.alice': '🔥' }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'public/bob/events/p1'), { 'seen.alice': serverTimestamp() }));
+});
+test('v6.2.0 (BUG-077): editing a logged entry is one batch (old out, new in) that the day-log rules accept', async () => {
+  await seed('users/alice/days/2026-12-20', { food: [{ id: 'f1', qty: 1 }, { id: 'f2', qty: 2 }] });
+  const db = verified('alice'), d = doc(db, 'users/alice/days/2026-12-20'), b = writeBatch(db);
+  b.set(d, { food: arrayRemove({ id: 'f1', qty: 1 }) }, { merge: true }); b.set(d, { food: arrayUnion({ id: 'f1', qty: 3 }) }, { merge: true });
+  await assertSucceeds(b.commit());
+  const got = (await getDoc(d)).data().food; assert.deepEqual(got, [{ id: 'f2', qty: 2 }, { id: 'f1', qty: 3 }]);
+  const same = writeBatch(db); same.set(d, { food: arrayRemove({ id: 'f2', qty: 2 }) }, { merge: true }); same.set(d, { food: arrayUnion({ id: 'f2', qty: 2 }) }, { merge: true });
+  await assertSucceeds(same.commit()); assert.equal((await getDoc(d)).data().food.length, 2, 'saving without a change keeps the entry');
+  const bob = verified('bob'), other = writeBatch(bob); other.set(doc(bob, 'users/alice/days/2026-12-20'), { food: arrayUnion({ id: 'x' }) }, { merge: true });
+  await assertFails(other.commit());
+});
+
+test('v6.2.0 (BUG-095): reaching other people needs your own private document with no child date; older documents with no date still work', async () => {
+  // An account made outside the app, with no private document: no requests, chats, events, event joins or community joins
+  await assertFails(setDoc(doc(verified('kid'), 'requests/kid_alice'), request('kid', 'alice')));
+  await assertFails(setDoc(doc(verified('kid'), 'chats/' + gid('gkid')), { type: 'group', name: 'Crew', members: ['kid'], admins: ['kid'], createdBy: 'kid' }));
+  await assertFails(createClub('kid', 'hk'));
+  await seedClub('h1', { cap: 5 });
+  await assertFails(joinBatch('kid', 'h1', ['alice', 'kid'], { alice: 'alice', kid: 'Kid' }, 2));
+  await seedK('alice_1');
+  await assertFails(joinK('kid', 'alice_1', 2));
+  // A child's date (written past the rules, as no update could) is refused too
+  await seed('users/kid', { dob: minorDob });
+  await assertFails(setDoc(doc(verified('kid'), 'requests/kid_alice'), request('kid', 'alice')));
+  await assertFails(joinBatch('kid', 'h1', ['alice', 'kid'], { alice: 'alice', kid: 'Kid' }, 2));
+  // An older document that never had a date: still works, so nobody already using the app is locked out
+  await seed('users/old', { settings: {} });
+  await assertSucceeds(setDoc(doc(verified('old'), 'requests/old_alice'), request('old', 'alice')));
+  await assertSucceeds(joinBatch('old', 'h1', ['alice', 'old'], { alice: 'alice', old: 'Old' }, 2));
+  // An adult date: works
+  await adults('bob');
+  await assertSucceeds(setDoc(doc(verified('bob'), 'requests/bob_alice'), request('bob', 'alice')));
+  await assertSucceeds(joinK('bob', 'alice_1', 2));
+});
+
+test('v6.2.0 (SP-X1): a community event and its notices to members only from someone the community lets host', async () => {
+  await adults('alice', 'bob');
+  await seedK('alice_1', {}, ['alice', 'bob']);                                   // host setting missing = owner and admins
+  await assertFails(createClub('bob', 'h1', { kc: 'alice_1' }));                    // a plain member may not add one
+  await assertSucceeds(createClub('alice', 'h2', { kc: 'alice_1' }));               // the owner may
+  await seedClub('n1', { by: 'bob', kc: 'alice_1', at: Timestamp.now() }, { by: 'bob', going: ['bob'], names: { bob: 'bob' } });
+  const note = (from, ref) => ({ from, fromName: 'Bob', kind: 'club_kcev', text: 'New event', ref, at: serverTimestamp() });
+  await assertFails(setDoc(doc(verified('bob'), 'notifs/alice/items/kcev_n1_bob'), note('bob', 'hud:n1'))); // and cannot ring the members
+  await seed('clubs/alice_1', pubK({ at: 1, n: 2, host: 'all' }));
+  await assertSucceeds(createClub('bob', 'h3', { kc: 'alice_1' }));                 // once everyone may host
+  await assertSucceeds(setDoc(doc(verified('bob'), 'notifs/alice/items/kcev_n1_bob'), note('bob', 'hud:n1')));
+});
+
+test('v6.2.0 (SP-X2): someone who is not a friend can tell you only about a cheer they really gave', async () => {
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/alice/events/d1', evt({ aud: 'crew' }));
+  const zed = verified('zed'), n = ref => ({ from: 'zed', fromName: 'Zed', kind: 'reaction', emoji: '🔥', ref, at: serverTimestamp() });
+  await assertFails(setDoc(doc(zed, 'notifs/alice/items/rx_d1_zed'), n('d1')));          // no cheer on the post
+  await assertFails(setDoc(doc(zed, 'notifs/alice/items/rx_fake1_zed'), n('fake1')));    // no such post
+  await seed('public/alice/events/d1', evt({ aud: 'crew', reactions: { zed: '🔥' } }));
+  await assertSucceeds(setDoc(doc(zed, 'notifs/alice/items/rx_d1_zed'), n('d1')));
 });

@@ -30,7 +30,10 @@ function content(c,o){
 }
 function footMine(c,o){
   if(o.confirmDel) return `<div class="k-sv-confirm" role="alertdialog" aria-labelledby="k2sdt"><b id="k2sdt">Delete this story?</b><span>${c.nc?'Its '+c.nc+(c.nc===1?' comment':' comments')+' will be deleted too.':'This can’t be undone.'}</span><div class="k-sv-row"><button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="storydelno">Keep story</button><button type="button" class="k-btn k-btn--danger" data-act="k2" data-k2="storydelyes">Delete story</button></div></div>`;
-  return `<div class="k-sv-row k-sv-row--wrap"><button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="post" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}">${icon('chat',18)}${c.nc?c.nc+(c.nc===1?' comment':' comments'):'Comments'}</button>
+  // v6.2.0 (owner): who viewed your story, first in the row.
+  const v=o.views, n=v&&v.list?v.list.length:0;
+  const seen=v?`<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="storyviews" aria-haspopup="dialog" aria-label="${n?'Viewed by '+n+(n===1?' person':' people')+'. See who':'Who viewed your story'}">${icon('eye',18)}${n?n:v.loaded?'0':'…'}</button>`:'';
+  return `<div class="k-sv-row k-sv-row--wrap">${seen}<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="post" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}">${icon('chat',18)}${c.nc?c.nc+(c.nc===1?' comment':' comments'):'Comments'}</button>
     ${c.canShare?`<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="sharepic" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}">${icon('share',18)}Share picture</button>`:''}<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="storydel">${icon('trash',18)}Delete</button></div>`;
 }
 function footFriend(c,o){
