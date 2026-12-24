@@ -71,7 +71,7 @@ export function onPending() { F.refreshSync(); W.refreshSync(); R.refreshSync();
 // SP-T5: a connection change redraws the open page; whatever you were typing (and where) is put back.
 export function keepTyped(draw) {
   const d = typeof document !== 'undefined' ? document : null, a = d && d.activeElement;
-  const vals = d ? [...d.querySelectorAll('#k3page input[id], #k3page textarea[id]')].filter(e => e.type !== 'checkbox' && e.type !== 'radio' && e.type !== 'file').map(e => [e.id, e.value]) : [];
+  const vals = d ? [...d.querySelectorAll('#k3page input[id], #k3page textarea[id], #k3sheet input[id], #k3sheet textarea[id]') /* v6.2.2 (recheck): sheets too (amount, weight, past workout) */].filter(e => e.type !== 'checkbox' && e.type !== 'radio' && e.type !== 'file').map(e => [e.id, e.value]) : [];
   const focusId = a && a.id && vals.some(v => v[0] === a.id) ? a.id : '';
   draw();
   if (!d) return;

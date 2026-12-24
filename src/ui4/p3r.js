@@ -385,7 +385,7 @@ function actTitle(a) { return a.dist > 0 ? `${L.kmStr(a.dist)} ${kindName(String
 // v6.2.0 (owner): "there is no history of walks and runs". History is now on the start page too, and each walk, run or ride shows
 // its route as an outline. New ones carry a small outline in the day log (raw.o, at most 40 points). Older ones get theirs from
 // the saved route once (10 at a time, kept on this phone); a timed or hand-logged activity has no route.
-const OUT_KEY = () => uk('kinn-rto'), outMem = {};
+const OUT_KEY = () => uk('kinn-rto2'), outMem = {}; // v6.2.2: was kinn-rto, whose outlines were drawn from the untrimmed route
 function outlineOf(a) {
   if (Array.isArray(a.o) && a.o.length >= 4) return L.unflatRoute(a.o);
   if (outMem[a.id]) return outMem[a.id];
@@ -396,10 +396,10 @@ export const outlineSVG = (pts, size = 56) => { const d = L.routePath(pts, size,
 let outBusy = false;
 async function fetchOutlines(list) {
   if (outBusy || !online()) return; const need = list.filter(a => a.dist > 0 && !outlineOf(a) && !(a.id in outMem)).slice(0, 10); if (!need.length) return;
-  outBusy = true; let got = 0;
+  outBusy = true; let got = 0; lsDel(uk('kinn-rto')); // the old untrimmed outlines go
   try {
     for (const a of need) {
-      let pts = null; try { const d = await A().fb.get(`users/${U().uid}/routes/${a.id}`); pts = d ? L.unflatRoute(d.path) : (Array.isArray(a.path) ? L.unflatRoute(a.path) : null); } catch (e) { if (!online()) break; outMem[a.id] = null; continue; } // refused or missing: tried, no route
+      let pts = null; try { const d = await A().fb.get(`users/${U().uid}/routes/${a.id}`); pts = d ? L.unflatRoute(Array.isArray(d.spath) ? d.spath : d.path) : (Array.isArray(a.path) ? L.unflatRoute(a.path) : null); /* v6.2.2 (recheck, SP-P4): older runs too follow "Hide start and end" (spath is the shared, trimmed copy) */ } catch (e) { if (!online()) break; outMem[a.id] = null; continue; } // refused or missing: tried, no route
       const o = pts && pts.length > 1 ? L.outline(pts) : null; outMem[a.id] = o; if (o) got++;
       try { const m = JSON.parse(lsGet(OUT_KEY()) || '{}'); m[a.id] = o ? L.flatRoute(o) : []; /* no route: remembered, so it is not read again */ const ks = Object.keys(m); ks.slice(0, Math.max(0, ks.length - 150)).forEach(k => delete m[k]); lsSet(OUT_KEY(), JSON.stringify(m)); } catch (e) { /* full */ }
     }

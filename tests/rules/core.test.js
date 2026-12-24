@@ -656,6 +656,7 @@ test('P4 invites: using a link never makes friends; the receiver still has to ac
 });
 
 test('P4 requests: a request older than 30 days can no longer be accepted; a fresh one can', async () => {
+  await adults('alice'); // v6.2.2 (BUG-097): accepting a request needs your own private document
   await seed('requests/bob_alice', { ...request('bob', 'alice'), at: ago(31) });
   await assertFails(setDoc(doc(verified('alice'), 'friends/alice_bob'), friendDoc));
   await seed('requests/carol_alice', { ...request('carol', 'alice'), at: ago(29) });
@@ -2716,4 +2717,48 @@ test('v6.2.1 (SP-X3): a friend request cannot claim to come from KinnFit or its 
   await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), { ...request('alice', 'bob'), fromName: 'KinnFit Support' }));
   await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), { ...request('alice', 'bob'), fromName: 'Admin' }));
   await assertSucceeds(setDoc(doc(verified('alice'), 'requests/alice_bob'), { ...request('alice', 'bob'), fromName: 'Alice' }));
+});
+
+test('v6.2.2 (recheck of BUG-095): accepting a friend request also needs your own adult private document', async () => {
+  await seed('requests/alice_kid', { ...request('alice', 'kid'), at: Timestamp.now() });   // an adult asks an account made outside the app
+  await assertFails(setDoc(doc(verified('kid'), 'friends/alice_kid'), { members: ['alice', 'kid'], at: serverTimestamp() })); // no private document
+  await seed('users/kid', { dob: minorDob });                                              // a child's date (written past the rules)
+  await assertFails(setDoc(doc(verified('kid'), 'friends/alice_kid'), { members: ['alice', 'kid'], at: serverTimestamp() }));
+  await seed('requests/alice_old', { ...request('alice', 'old'), at: Timestamp.now() });
+  await seed('users/old', { settings: {} });                                               // an older document with no date: still works
+  await assertSucceeds(setDoc(doc(verified('old'), 'friends/alice_old'), { members: ['alice', 'old'], at: serverTimestamp() }));
+  await seed('requests/alice_bob', { ...request('alice', 'bob'), at: Timestamp.now() });
+  await adults('bob');
+  await assertSucceeds(setDoc(doc(verified('bob'), 'friends/alice_bob'), { members: ['alice', 'bob'], at: serverTimestamp() }));
+});
+
+test('v6.2.2 (SP-X3): a group, and a group invite, cannot claim to come from KinnFit or its team', async () => {
+  await adults('alice', 'bob'); await friends('alice', 'bob');
+  const g = (name) => ({ type: 'group', name, members: ['alice'], names: { alice: 'Alice' }, admins: ['alice'], createdBy: 'alice', lastText: '', lastAt: serverTimestamp(), lastBy: '', at: serverTimestamp() });
+  await assertFails(setDoc(doc(verified('alice'), 'chats/' + gid('gks')), g('KinnFit Support')));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'chats/' + gid('gok')), g('Sunday runners')));
+  await assertFails(updateDoc(doc(verified('alice'), 'chats/' + gid('gok')), { name: 'Official KinnFit team' })); // renaming too
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/' + gid('gok')), { name: 'Monday runners' }));
+  await seed('chats/' + gid('gold'), { type: 'group', name: 'Support crew', members: ['alice'], admins: ['alice'], createdBy: 'alice' }); // an older name stays usable
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'chats/' + gid('gold')), { goal: 50 }));
+  await assertFails(inviteTo('alice', gid('gok'), 'bob', [], { byName: 'KinnFit Support' }));  // the invite's sender name
+  await assertSucceeds(inviteTo('alice', gid('gok'), 'bob', [], { byName: 'Alice' }));
+});
+
+test('v6.2.2 (recheck of BUG-095): a stranger\'s cheer on a public account\'s post needs your own adult private document; friends unchanged', async () => {
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/alice/events/d1', evt({ aud: 'crew' }));
+  await assertFails(updateDoc(doc(verified('kid'), 'public/alice/events/d1'), { 'reactions.kid': '🔥' }));   // an account made outside the app
+  await adults('zed');
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'public/alice/events/d1'), { 'reactions.zed': '🔥' }));
+  await friends('alice', 'old');                                                                            // a friend with an older account: unchanged
+  await assertSucceeds(updateDoc(doc(verified('old'), 'public/alice/events/d1'), { 'reactions.old': '👏' }));
+});
+
+test('v6.2.2 (recheck review): a group invite still needs a count between 1 and 30', async () => {
+  await adults('alice', 'bob', 'carol', 'dave'); await friends('alice', 'bob'); await friends('alice', 'carol'); await friends('alice', 'dave');
+  await seed('chats/' + gid('gn'), { type: 'group', name: 'Crew', members: ['alice'], admins: ['alice'], createdBy: 'alice', invited: [] });
+  await assertFails(inviteTo('alice', gid('gn'), 'bob', [], { n: 0 }));
+  await assertFails(inviteTo('alice', gid('gn'), 'bob', [], { n: 31 }));
+  await assertSucceeds(inviteTo('alice', gid('gn'), 'carol', [], { n: 30 }));
 });

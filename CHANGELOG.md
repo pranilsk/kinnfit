@@ -2,6 +2,17 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 6.2.2 - Recheck of every 6.2.0 and 6.2.1 fix (branch fix/v6.2.2, not live)
+Owner's "go through all the bug fixes again", 24 Dec 2026. 67 items checked: 59 fixed, 7 only partly or not at all (now finished), BUG-084 still the owner's question. Report: docs/test-reports/2026-12-24-recheck.md. Each fix has a test (tests/unit/v622.test.js; rules tests in tests/rules/core.test.js).
+- Friends: a remove that could not be saved now says "Couldn't remove" and the friend comes back; the 6.2.0 fix never triggered on screen (BUG-096).
+- 18+: accepting a friend request and cheering a stranger's post now need your own adult private document, like the other ways of reaching people (BUG-097, rules).
+- History: older walks and runs draw their outline from the trimmed route when "Hide start and end" was on (BUG-098).
+- Track, Food, Gym: a connection change keeps what you typed in an open sheet as well as on the page (BUG-099).
+- Names: a new or renamed group, and a group invite's sender, can't be called "KinnFit Support" or similar; the screen says why (BUG-100, rules).
+- Interval timer: "Custom" keeps the numbers you typed (BUG-101).
+- Posting: only one Cancel shows under "Posting…" (BUG-103).
+Rules publish: YES (friends create, stranger cheers, group names, invite sender name). Push Worker deploy: no.
+
 ## 6.2.1 - Remaining fixes from the second test pass (branch fix/v6.2.1, not live)
 Owner's "fix remaining bugs", 24 Dec 2026. Each fix has a test (tests/unit/v621.test.js; rules tests in tests/rules/core.test.js).
 - Food: editing, deleting or bringing back one of your own dishes is one save, so a closed app can't lose it (T4).
