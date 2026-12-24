@@ -254,7 +254,7 @@ REG.clicks.kctab = b => { const t = top(); if (t && t.p === 'kclub') { t.tab = b
 function actionBlock(c, s) {
   const a = KC.ACTION[s]; if (!a) return '';
   const note = s === 'asked' ? banner('', 'clock', `Request sent. ${esc(first(c.byName))} will look at it.`) : s === 'approved' ? banner('', 'check', 'You’re approved. Join when you’re ready.') : s === 'invited' ? banner('', 'users', `<b>${esc(first((ks.my[c.id].invite || {}).byName || c.byName))}</b> invited you.`) : s === 'removed' ? banner('warn', 'ban', 'You can’t join this community.') : '';
-  if (a.off) return note || `<p class="k-help">${esc(a.label)}.${s === 'full' ? '' : ' Ask the owner for an invite.'}</p>`;
+  if (a.off) return note || `<p class="k-help">${esc(a.label)}.${s === 'full' || s === 'closed' ? '' : ' Ask the owner for an invite.'}</p>`;
   return note + `<div class="k4-stack">${btn(a.label, a.key, { d: { id: c.id }, dis: !online(), cls: a.ghost ? 'k-btn--ghost' : 'k-btn--primary' })}${!online() ? '<p class="k-help">Needs internet.</p>' : ''}<p class="k-help">Members see your first name, photo and what you post. Never your phone number, email or weight.</p></div>`;
 }
 REG.clicks.kccopy = async b => { const d = ks.det[b.dataset.id]; if (d) toast(await copyText(d.place + ' (' + d.plat + ', ' + d.plng + ')') ? 'Copied the meeting point.' : 'Couldn’t copy.'); };
@@ -565,6 +565,24 @@ REG.clicks.kcremove = async b => {
   try { await CH6.dropScores(c.id, u); await fb().batch(KC.removeOps(c.id, u, fb())); ks.mems[c.id] = (ks.mems[c.id] || []).filter(m => m.id !== u); c.n = Math.max(1, c.n - 1); tellOne(u, 'club_kcout', c, 'removed you from ' + c.name); toast(n + ' was removed.'); } catch (e) { toast('Couldn’t remove. Try again.'); }
   draw();
 };
+// v6.3.0 (C2): blocking someone takes them out of every community you own, as the block screen says (they can't see your
+// posts or join your Clubs). They are not told and get no "can't join again" note: the block itself stops them rejoining.
+export const ownedIds = (list, uid) => (list || []).filter(id => typeof id === 'string' && id.startsWith(uid + '_'));
+export async function dropBlocked(uid) {
+  let n = 0;
+  for (const id of ownedIds(S().kclubs, me())) {
+    try {
+      const c = await fb().get(P(id)); if (!c || c.by !== me()) continue;
+      const m = await fb().get(`${P(id)}/members/${uid}`); if (!m || KC.staleMember(m, c)) continue;
+      await CH6.dropScores(id, uid).catch(() => {});
+      await fb().batch(KC.leaveOps(id, uid, fb()));
+      if (ks.mems[id]) ks.mems[id] = ks.mems[id].filter(x => x.id !== uid);
+      if (ks.byId[id]) ks.byId[id].n = Math.max(1, (ks.byId[id].n || 1) - 1);
+      n++;
+    } catch (e) { /* try the next one */ }
+  }
+  return n;
+}
 // v5.7.0 (owner): Invite, from the community page. Everyone in it can share a link; the owner also gets a short join code
 // (friends type it in Club search) and can invite friends directly (they get a notice).
 REG.clicks.kcinvite = async b => {
@@ -658,7 +676,7 @@ function chatBody(t) {
   return (t.more && t.lim < 300 ? `<button type="button" class="kl-seeall kc-earlier" data-key="m:earlier" ${act('kcearlier')}>Show earlier messages</button>` : '') + list.map(m => {
     if ((m.hide === true && m.from !== me() && !mod) || fl.has(`${P(t.id)}/messages/${m.id}`)) return `<div class="k4-msg" data-key="m:${esc(m.id)}"><span class="k4-collapsed">${m.hide === true ? 'Hidden after reports.' : 'You reported this message.'}</span></div>`;
     if (blocked().includes(m.from)) return `<div class="k4-msg" data-key="m:${esc(m.id)}"><span class="k4-collapsed">Message from someone you blocked.</span></div>`;
-    const mine = m.from === me(), who = m.name || nameOf(c, m.from), tag = KC.roleLabel(m.role) || (m.from === c.by ? 'Owner' : ''), fail = m.out && m.out.failed, at = KC.ms_(m.at);
+    const mine = m.from === me(), who = m.name || nameOf(c, m.from), tag = KC.roleLabel(CO.tagRole(c, m.from, m.role)) || (m.from === c.by ? 'Owner' : ''), fail = m.out && m.out.failed, at = KC.ms_(m.at);
     return `<div class="k4-msg ${mine ? 'mine' : 'theirs'}" data-key="m:${esc(m.id)}">${mine ? '' : `<span class="k4-from">${esc(who)}${tag ? ' · ' + tag : ''}</span>`}<button type="button" class="k4-bub${mine ? ' mine' : ''}" ${act('kcmsg', { id: m.id })} aria-label="${esc((mine ? 'You' : who) + ': ' + String(m.text).slice(0, 80) + '. Message actions')}">${esc(mine ? m.text : A().maskBad(m.text))}<span class="k4-t">${esc(at ? tclock(at) : '')}</span></button>${fail ? `<span class="k4-fail"><button type="button" class="k-linkbtn" ${act('kcretry', { id: m.id })}>${icon('alert', 14)} Not sent. Tap to retry</button></span>` : ''}${mine && !fail && t.out.some(o => o.id === m.id && !o.failed) ? `<span class="k4-state">${icon('clock', 14)} ${online() ? 'Sending' : 'Sends when you’re back online'}</span>` : ''}</div>`;
   }).join('');
 }

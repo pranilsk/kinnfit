@@ -374,7 +374,8 @@ service cloud.firestore {
       allow get: if isAdmin() || (verified() && (me() == uid || !blockedBy(uid)));
       allow create: if verified() && me() == uid && myDobAdult() && cardOk();
       allow update: if verified() && me() == uid && cardOk();
-      function cardOk() { return newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away', 'bio', 'link', 'pals'])
+      function cardOk() { return newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away', 'bio', 'link', 'pals', 'strOff'])
+        && (!('strOff' in newData()) || newData().strOff is bool) // v6.3.0 (TS8): true = people who aren't friends can't comment or cheer
         && (!('avatar' in newData()) || str(newData().avatar, 24))
         && (!('photo' in newData()) || okPhoto(newData().photo, 60000))
         && (!('bday' in newData()) || (str(newData().bday, 5) && newData().bday.matches('^[01][0-9]-[0-3][0-9]$')))
@@ -410,6 +411,10 @@ service cloud.firestore {
         // v5.0.4 (owner): anyone verified may cheer and comment on a public account's crew posts (what Discover shows),
         // unless either has blocked the other. Friends keep their own rules below.
         function publicCrew(a, hidden) { return !isFriend(uid) && profilePublic(uid) && a == 'crew' && hidden != true && !blockedEither(uid); }
+        // v6.3.0 (TS8, owner): a public account can turn off comments and cheers from people who aren't friends (strOff on its card).
+        // The same card document profilePublic reads, so no extra read. Reading, and taking back your own cheer, stay open.
+        function strangerTalk() { return get(/databases/$(database)/documents/public/$(uid)).data.get('strOff', false) != true; }
+        function noNewCheer() { return newData().get('reactions', {}).get(me(), '') == '' || newData().get('reactions', {}).get(me(), '') == resource.data.get('reactions', {}).get(me(), ''); }
         // v4.3.0 (R10-01): someone the owner blocked can no longer read their posts either (the card was already hidden).
         allow read: if verified() && (me() == uid
           || (resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)) && !blockedBy(uid))
@@ -430,7 +435,9 @@ service cloud.firestore {
         function canSee() { return !blockedBy(uid) && ((resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)))
           || (resource.data.get('aud', 'crew') == 'close' && closeMember())); }
         allow create, update: if verified() && notSusp() && me() == uid && modKeep()
-          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud', 'nf', 'hide', 'ok'])
+          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud', 'nf', 'hide', 'ok', 'exp'])
+          // v6.3.0 (P3): a story's expiry for the Firestore TTL policy. Stories only, a timestamp, at most 48 hours ahead (phone clocks drift).
+          && (!('exp' in newData()) || (newData().get('kind', '') == 'story' && newData().exp is timestamp && newData().exp < request.time + duration.value(48, 'h')))
           && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
           // v5.0.2 (owner): a full-quality photo (up to 700 000 characters) while the post is under 26 hours old, or left as it was;
           // after a day the author's app saves it again at the everyday size (220 000).
@@ -440,7 +447,7 @@ service cloud.firestore {
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
           && (!('aud' in newData()) || newData().aud in ['crew', 'close', 'me'])
           && str(newData().text, 120) && str(newData().kind, 20);
-        allow update: if verified() && notSusp() && ((isFriend(uid) && !blockedEither(uid) && audSees(resource.data.get('aud', 'crew'))) || (publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)) && notMinor())) // v6.2.2: a stranger's cheer is reaching someone too (BUG-095)
+        allow update: if verified() && notSusp() && ((isFriend(uid) && !blockedEither(uid) && audSees(resource.data.get('aud', 'crew'))) || (publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)) && notMinor() && (strangerTalk() || noNewCheer()))) // v6.2.2: a stranger's cheer is reaching someone too (BUG-095); v6.3.0 (TS8)
           && changed().hasOnly(['reactions', 'seen'])
           // v6.2.0: a story's viewers go to its owner-only views list; the "seen" field (readable by every viewer) is for posts only.
           && (!('seen' in changed()) || resource.data.get('kind', '') != 'story')
@@ -449,7 +456,7 @@ service cloud.firestore {
           && (!(me() in newData().get('reactions', {})) || str(newData().reactions[me()], 8))
           && (!(me() in newData().get('seen', {})) || newData().seen[me()] is timestamp);
         // Comment count: the owner or a friend who can see the post can only add or remove 1 at a time.
-        allow update: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(resource.data.get('aud', 'crew'))) || publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)))
+        allow update: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(resource.data.get('aud', 'crew'))) || (publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)) && (strangerTalk() || newData().nc == resource.data.get('nc', 0) - 1)))
           && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
           && ((newData().nc == resource.data.get('nc', 0) + 1 && notSusp()) || newData().nc == resource.data.get('nc', 0) - 1);
         allow delete: if (signedIn() && me() == uid) || isAdmin();
@@ -490,7 +497,7 @@ service cloud.firestore {
           allow get: if isAdmin(); // P7: one reported comment by id
           allow create: if verified() && notSusp() && notMinor() && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud()))
             // v5.0.4: someone who is not a friend waits 30 seconds between comments on one post (their clast/{me} stamp).
-            || (publicCrew(parentAud(), parentHidden()) && getAfter(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me())).data.p == request.time
+            || (publicCrew(parentAud(), parentHidden()) && strangerTalk() && getAfter(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me())).data.p == request.time
               && (!exists(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me()))
                 || get(/databases/$(database)/documents/public/$(uid)/events/$(eid)/clast/$(me())).data.p < request.time - duration.value(30, 's'))))
             && newData().keys().hasOnly(['from', 'name', 'text', 'at', 're']) && newData().from == me()
@@ -610,6 +617,11 @@ service cloud.firestore {
     // A group starts with just its creator. Admins INVITE people one at a time (invited list, only their own friends, up to 20 pending); the invitee moves
     // themself into members, or declines. Nobody can be put straight into members (SEC-17). An invitee can't read the chat, only their ginvites card.
     match /chats/{chatId} {
+      // v6.3.0 (C3, owner): only the group's creator takes away someone's admin role (with or without removing them), and nobody
+      // removes the creator. Once the creator has left, any admin may (so a group is never stuck). Anyone may give up their own role.
+      function gCreatorOrGone() { return me() == resource.data.get('createdBy', '') || !(resource.data.get('createdBy', '') in resource.data.members); }
+      function gAdminsLost() { return resource.data.get('admins', []).toSet().difference(newData().get('admins', []).toSet()); }
+      function gRemoved() { return resource.data.members.toSet().difference(newData().members.toSet()); }
       allow read: if verified() && me() in resource.data.members;
       allow get: if isAdmin(); // P7: the owner opens one reported group by id
 
@@ -653,7 +665,11 @@ service cloud.firestore {
           && changed().hasOnly(['members', 'admins'])
           && resource.data.members.toSet().difference(newData().members.toSet()).size() == 1
           && newData().members.toSet().difference(resource.data.members.toSet()).size() == 0
-          && newData().get('admins', []).size() >= 1 && newData().members.hasAll(newData().admins))
+          && newData().get('admins', []).size() >= 1 && newData().members.hasAll(newData().admins)
+          && !(resource.data.get('createdBy', '') in gRemoved())
+          && resource.data.get('admins', []).toSet().hasAll(newData().get('admins', []).toSet())
+          && gAdminsLost().difference(gRemoved()).size() == 0
+          && (gAdminsLost().size() == 0 || gCreatorOrGone()))
         ||
         // group admins: make another member an admin, rename, set the group goal
         (resource.data.type == 'group' && me() in resource.data.admins && notSusp()
@@ -661,7 +677,8 @@ service cloud.firestore {
           && newData().members.hasAll(newData().admins) && newData().admins.size() >= 1
           && (!('goal' in newData()) || (newData().goal is int && newData().goal >= 0 && newData().goal <= 20000))
           && str(newData().name, 40) && newData().name.size() > 0
-          && (!('name' in changed()) || okName(newData().name))) // v6.2.2 (SP-X3): renaming too; older names stay as they are
+          && (!('name' in changed()) || okName(newData().name)) // v6.2.2 (SP-X3): renaming too; older names stay as they are
+          && (gAdminsLost().difference([me()].toSet()).size() == 0 || gCreatorOrGone()))
       );
       // Invitations (SEC-17). Separate statements, so each has its own evaluation budget.
       allow update: if verified() && notSusp() && resource.data.type == 'group' && me() in resource.data.admins
@@ -847,6 +864,10 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []).size() <= 9
         && resource.data.cell in get(/databases/$(database)/documents/users/$(me())).data.get('hcells', []);
       allow list: if verified() && request.query.limit <= 50 && me() in resource.data.going;
+      // v6.3.0 (TS3, owner): the KinnFit owner account lists a suspended person's events and closes them (status off, cause other).
+      allow list: if isAdmin() && request.query.limit <= 20;
+      allow update: if isAdmin() && resource.data.get('v', 1) == 2 && resource.data.status == 'on' && changed().hasOnly(['status', 'cx', 'cxat'])
+        && newData().status == 'off' && newData().cx == 'other' && newData().cxat == request.time;
       // New Clubs (v 2) are created together with their private detail and a free host slot. The old shape is closed (SEC-04).
       allow create: if verified() && notSusp() && notMinor() && hudOk2(newData()) && newData().by == me()
         && newData().n == 1 && newData().wn == 0 && newData().status == 'on' && newData().edited == false
@@ -1171,6 +1192,10 @@ service cloud.firestore {
         && ((newData().n == resource.data.n + 1 && newData().n <= 200 && !exists(kMem(cid, me())) && existsAfter(kMem(cid, me())))
           || (newData().n == resource.data.n - 1 && kCur(cid, me()) && !existsAfter(kMem(cid, me()))));
       allow delete: if (verified() && resource.data.by == me()) || isAdmin();
+      // v6.3.0 (TS3, owner): the KinnFit owner account lists a suspended person's communities and closes them (status off),
+      // or opens them again when the suspension is lifted. A closed community takes no new members or requests.
+      allow list: if isAdmin() && request.query.limit <= 30;
+      allow update: if isAdmin() && changed().hasOnly(['status']) && newData().status in ['on', 'off'];
 
       match /private/detail {
         allow get: if (verified() && kSeeInside(cid)) || isAdmin();
@@ -1186,7 +1211,7 @@ service cloud.firestore {
         allow create: if verified() && notSusp() && notMinor() && uid == me()
           && newData().keys().hasOnly(['name', 'role', 'at', 'kg']) && str(newData().name, 20) && okName(newData().name) && newData().at == request.time
           && ((newData().role == 'owner' && !exists(kPath(cid)) && kAfter(cid).by == me() && newData().kg == request.time)
-            || (newData().role == 'member' && exists(kPath(cid)) && kOf(cid).by != me() && kGen(newData().kg, cid)
+            || (newData().role == 'member' && exists(kPath(cid)) && kOf(cid).by != me() && kGen(newData().kg, cid) && kOf(cid).get('status', 'on') == 'on'
               && kAfter(cid).n == kOf(cid).n + 1
               && !exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(me())) && !blockedEither(kOf(cid).by)
               && (kOf(cid).mode == 'open'
@@ -1204,7 +1229,7 @@ service cloud.firestore {
       match /asks/{uid} {
         allow get: if verified() && (uid == me() || kOwner(cid));
         allow list: if verified() && kOwner(cid);
-        allow create: if verified() && notSusp() && notMinor() && uid == me() && kOf(cid).mode == 'ask' && kOf(cid).by != me() && !kMember(cid)
+        allow create: if verified() && notSusp() && notMinor() && uid == me() && kOf(cid).mode == 'ask' && kOf(cid).by != me() && !kMember(cid) && kOf(cid).get('status', 'on') == 'on'
           && !exists(/databases/$(database)/documents/clubs/$(cid)/nope/$(me())) && !blockedEither(kOf(cid).by)
           && newData().keys().hasOnly(['name', 'at']) && str(newData().name, 20) && okName(newData().name) && newData().at == request.time;
         allow update: if verified() && kOwner(cid) && changed().hasOnly(['ok']) && newData().ok == true;
@@ -1479,6 +1504,13 @@ service cloud.firestore {
         && newData().keys().hasOnly(['by', 'email', 'type', 'text', 'version', 'screen', 'online', 'ua', 'at'])
         && str(newData().text, 2000) && newData().text.size() > 0 && str(newData().type, 30)
         && str(newData().email, 200) && str(newData().ua, 200);
+    }
+    // v6.3.0 (L3, owner): app error reports. Anyone signed in adds one; nobody but the owner reads, lists or deletes them, and nobody
+    // changes one. Small fixed fields with nothing about the person: m = the message (300), src = file:line (120), v = app version.
+    match /errs/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if signedIn() && newData().keys().hasOnly(['m', 'src', 'v', 'at']) && newData().keys().hasAll(['m', 'v', 'at'])
+        && str(newData().m, 300) && newData().m.size() > 0 && str(newData().get('src', ''), 120) && str(newData().v, 12) && newData().at == request.time;
     }
 
     // Everything else is closed.

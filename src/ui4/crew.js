@@ -112,6 +112,9 @@ export function bucketPlans(items, now) {
 
 // ---------- groups ----------
 export const isAdmin = (c, uid) => !!c && (c.admins || []).includes(uid);
+// v6.3.0 (C3, owner): nobody removes the group's creator, and only the creator removes an admin (any admin may, once the creator has left).
+export const canRemove = (c, me, uid) => !!c && uid !== me && uid !== c.createdBy && isAdmin(c, me)
+  && (!isAdmin(c, uid) || me === c.createdBy || !(c.members || []).includes(c.createdBy));
 export const isMember = (c, uid) => !!c && (c.members || []).includes(uid);
 export const groupRoom = c => Math.max(0, GROUP_MAX - (c.members || []).length - (c.invited || []).length);
 export const canInviteMore = c => (c.invited || []).length < GINV_MAX && groupRoom(c) > 0;

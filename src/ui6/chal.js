@@ -41,6 +41,12 @@ export function board(rows, o = {}) {
   let rank = 0, prev = null; l.forEach((x, i) => { if (x.total !== prev) { rank = i + 1; prev = x.total; } x.rank = rank; });
   return l;
 }
+// v6.3.0 (G7, owner): when you have joined but are not in the top 50 loaded, a "You" row shows your total with the place "50+".
+// An exact place would need a count query (not in fb.js) or reading every score; "50+" is honest and costs nothing extra.
+export function youRow(rows, o = {}) {
+  if (!o.isIn || o.mine == null || !o.full || (rows || []).some(r => r.uid === o.me)) return null;
+  return { uid: o.me, name: 'You', total: +o.mine || 0, rank: BOARD + '+' };
+}
 export const leftText = (c, day) => { if (day < c.start) return 'Starts 1 ' + monthName(c.id); if (day > c.end) return 'Finished'; const n = CH.daysLeft(c, day); return n === 1 ? 'Last day' : n + ' days left'; };
 
 // ---------------- data ----------------
@@ -142,10 +148,10 @@ const roleIn = cid => { const c = ks.byId[cid]; return !c ? '' : c.by === me() ?
 REG.views.kcchal = t => {
   const c = goal(t.id, t.ym); if (!c) return page('Challenge', empty('trophy', 'This challenge is gone', 'An admin may have removed it.', `<div class="k4-stack">${ghost('Back', 'back')}</div>`));
   const x = scores[t.id + '/' + t.ym] || { list: [] }, day = today(), live = day >= c.start && day <= c.end, isIn = joined(t.id, t.ym), mine = isIn ? (live ? myTotal(c) : box(t.id).mine[t.ym]) : null, goalN = CH.targetStored(c), d = { id: t.id, ym: t.ym };
-  const rows = board(x.list, { blocked: blocked(), me: me(), mine }), done = rows.filter(r => r.total >= goalN).length, pct = isIn ? Math.min(100, Math.round(mine / goalN * 100)) : 0;
+  const rows = board(x.list, { blocked: blocked(), me: me(), mine }), you = youRow(rows, { isIn, mine, me: me(), full: (x.list || []).length >= BOARD }), done = rows.filter(r => r.total >= goalN).length, pct = isIn ? Math.min(100, Math.round(mine / goalN * 100)) : 0;
   const list = x.err ? banner('error', 'alert', esc(x.err), small('Try again', 'kcchalretry', { d })) : !x.at && online() ? '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>' : !x.at ? '<p class="k-help">Needs internet to load the leaderboard.</p>'
     : !rows.length ? `<p class="k-help">${live ? 'Nobody has joined yet. Be the first.' : 'Nobody joined this one.'}</p>`
-    : `<ol class="v6-board">${rows.map(r => `<li class="${r.uid === me() ? 'is-me' : ''}"><span class="v6-board-n" aria-label="Place ${r.rank}">${r.rank}</span>${face(r.uid, 36, r.name)}<span class="v6-board-w">${esc(r.uid === me() ? 'You' : r.name)}${r.total >= goalN ? `<span class="v6-board-ok">${icon('check', 14)}<span class="k-sr">reached the goal</span></span>` : ''}</span><b>${esc(CH.valueText(c.metric, r.total))}</b></li>`).join('')}</ol>`;
+    : `<ol class="v6-board">${rows.map(r => `<li class="${r.uid === me() ? 'is-me' : ''}"><span class="v6-board-n" aria-label="Place ${r.rank}">${r.rank}</span>${face(r.uid, 36, r.name)}<span class="v6-board-w">${esc(r.uid === me() ? 'You' : r.name)}${r.total >= goalN ? `<span class="v6-board-ok">${icon('check', 14)}<span class="k-sr">reached the goal</span></span>` : ''}</span><b>${esc(CH.valueText(c.metric, r.total))}</b></li>`).join('')}${you ? `<li class="is-me"><span class="v6-board-n" aria-label="Place ${you.rank}">${you.rank}</span>${face(you.uid, 36, 'You')}<span class="v6-board-w">You</span><b>${esc(CH.valueText(c.metric, you.total))}</b></li>` : ''}</ol>`;
   return page('Challenge', `<section class="v6-chalhero"><span class="v6-chal-ic" aria-hidden="true">${icon('trophy', 26)}</span><h2>${esc(c.title)}</h2><p>${esc((ks.byId[t.id] || {}).name || '')} · ${esc(leftText(c, day))}</p>
       ${isIn ? `<div class="v6-chal-me"><b>${esc(CH.valueText(c.metric, mine))}</b><span>of ${esc(CH.valueText(c.metric, goalN))}</span></div>${bar(pct, 'Your progress')}` : ''}</section>
     ${!isIn && live ? btn('Join the challenge', 'kcchaljoin', { d, dis: !online() }) + '<p class="k-help">If you join, members see your first name and this one total. Nothing else from your logs is shown. You can leave any time.</p>' : ''}

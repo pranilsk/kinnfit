@@ -153,7 +153,7 @@ export async function removeWithStrike(path, author, refId) {
     const cur = await fb().get('strikes/' + author).catch(() => null), s = SF.nextStrikes(cur, SF.strikeRef(path));
     const sk = {op: 'set', path: 'strikes/' + author, data: {n: s.n, refs: s.refs, at: fb().now()}};
     // SP-D6: the strike and the ban are one save, so they are recorded together or not at all.
-    if (s.ban) { await fb().batch([sk, {op: 'set', path: 'suspended/' + author, data: {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), ban: true}}]); await fb().del('public/' + author).catch(() => {}); await dropDiscover(author); }
+    if (s.ban) { await fb().batch([sk, {op: 'set', path: 'suspended/' + author, data: {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), ban: true}}]); await fb().del('public/' + author).catch(() => {}); await dropDiscover(author); await closeTheirs(author, false); }
     else await fb().set(sk.path, sk.data);
     return {ok: true, n: s.n, ban: s.ban};
   } catch (e) { toast('Removed, but couldn’t record the strike (' + ((e && e.code) || 'error') + ').'); return {ok: true, n: 0, ban: false}; }
@@ -161,15 +161,25 @@ export async function removeWithStrike(path, author, refId) {
 export async function suspendedDoc(uid) { try { return await fb().get('suspended/' + uid); } catch (e) { return undefined; } }
 export async function markSuspended(uid, refId, ban) {
   if (!SF.uidOk(uid)) { toast('That is not a user id.'); return false; }
-  try { await fb().set('suspended/' + uid, Object.assign({at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}, ban ? {ban: true} : {})); await fb().del('public/' + uid).catch(() => {}); await dropDiscover(uid); return true; }   // review fix: also remove their public card (the rules let the owner delete it)
+  try { await fb().set('suspended/' + uid, Object.assign({at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}, ban ? {ban: true} : {})); await fb().del('public/' + uid).catch(() => {}); await dropDiscover(uid); await closeTheirs(uid, false); return true; }   // review fix: also remove their public card (the rules let the owner delete it)
   catch (e) { toast('Couldn’t mark them (' + ((e && e.code) || 'error') + ').'); return false; }
+}
+// v6.3.0 (TS3, owner): suspending someone closes their upcoming events (cancelled, cause "other") and their communities
+// (status off: no new members). Lifting it opens the communities again; a cancelled event stays cancelled. Returns how many changed.
+export async function closeTheirs(uid, open) {
+  let n = 0; const now = Date.now(), ms = v => (v && v.toMillis) ? v.toMillis() : +v || 0;
+  if (!open) {
+    try { for (const h of await fb().list('huddles', {where: [['by', '==', uid]], limit: 20})) if (h.v === 2 && h.status === 'on' && ms(h.when) > now) { try { await fb().update('huddles/' + h.id, {status: 'off', cx: 'other', cxat: fb().now()}); n++; } catch (e) { /* next */ } } } catch (e) { /* none listed */ }
+  }
+  try { for (const c of await fb().list('clubs', {where: [['by', '==', uid]], limit: 30})) if (c.status === (open ? 'off' : 'on')) { try { await fb().update('clubs/' + c.id, {status: open ? 'on' : 'off'}); n++; } catch (e) { /* next */ } } } catch (e) { /* none listed */ }
+  return n;
 }
 // v4.5.0: their Discover posts go too (the owner may delete them).
 async function dropDiscover(uid) {
   try { for (let i = 0; i < 25; i++) { const rows = await fb().list('discover', {where: [['by', '==', uid]], limit: 40}); if (!rows.length) break; for (const r of rows) await fb().del('discover/' + r.id); } } catch (e) { /* the copies expire in 30 days */ }
 }
 // Lifting a ban also clears the strikes, so the account starts again from 0.
-export async function unsuspend(uid) { try { await fb().del('suspended/' + uid); await fb().del('strikes/' + uid).catch(() => {}); return true; } catch (e) { toast('Couldn’t lift it (' + ((e && e.code) || 'error') + ').'); return false; } }
+export async function unsuspend(uid) { try { await fb().del('suspended/' + uid); await fb().del('strikes/' + uid).catch(() => {}); await closeTheirs(uid, true); return true; } catch (e) { toast('Couldn’t lift it (' + ((e && e.code) || 'error') + ').'); return false; } }
 
 // Is this signed-in person suspended? Called by app.js at sign-in (it passes the document it already read) and, while the app is open, at most every 20 minutes.
 let watchT = null, onVis = null;

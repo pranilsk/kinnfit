@@ -358,9 +358,10 @@ export async function doBlock(uid, o) {
   st.blockedNames[uid] = name;
   try { if (A().removeFriend) await A().removeFriend(uid); } catch (e) { /* the friend doc goes with the block anyway */ }
   fb.del('requests/' + uid + '_' + me).catch(() => {}); fb.del('requests/' + me + '_' + uid).catch(() => {});
-  if (o.groups) for (const c of SO().chats.filter(x => x.type === 'group' && C.isAdmin(x, me) && C.isMember(x, uid))) { try { await fb.update('chats/' + c.id, { members: fb.arrDel(uid), admins: fb.arrDel(uid) }); } catch (e) { /* not an admin any more */ } }
+  if (o.groups) for (const c of SO().chats.filter(x => x.type === 'group' && C.isAdmin(x, me) && C.isMember(x, uid) && C.canRemove(x, me, uid))) { try { await fb.update('chats/' + c.id, { members: fb.arrDel(uid), admins: fb.arrDel(uid) }); } catch (e) { /* not an admin any more */ } }
   closeAll(); A().render();
   const left = await clubsAfterBlock(uid, first(name));
+  try { if (A().kcDropBlocked) await A().kcDropBlocked(uid); } catch (e) { /* v6.3.0 (C2): out of my communities; a failure leaves them in */ }
   A().toastAction('Blocked ' + first(name) + '.' + (left ? ' You left ' + left + ' Club' + (left > 1 ? 's' : '') + ' they host.' : ''), 'Undo', () => unblock(uid, true), 8000);
   if (o.report) openReportLater({ title: 'Report ' + name, chat: 'profile', msg: uid, about: uid, text: 'Profile: ' + name + (pub.username ? ' (@' + pub.username + ')' : '') });
 }
