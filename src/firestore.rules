@@ -756,7 +756,8 @@ service cloud.firestore {
       allow read: if verified() && (resource.data.to == me() || resource.data.by == me());
       allow create: if verified() && notSusp() && newData().keys().hasOnly(['chat', 'to', 'by', 'byName', 'gname', 'n', 'at'])
         && newData().by == me() && id == newData().chat + '_' + newData().to
-        && str(newData().byName, 40) && okName(newData().byName) && str(newData().gname, 40) && newData().n is int // v6.2.2 (SP-X3): nor can the person inviting && newData().n >= 1 && newData().n <= 30
+        && str(newData().byName, 40) && okName(newData().byName) // v6.2.2 (SP-X3): nor can the person inviting
+        && str(newData().gname, 40) && newData().n is int && newData().n >= 1 && newData().n <= 30
         && newData().at == request.time
         && get(/databases/$(database)/documents/chats/$(newData().chat)).data.type == 'group'
         && me() in get(/databases/$(database)/documents/chats/$(newData().chat)).data.admins

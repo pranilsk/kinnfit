@@ -2754,3 +2754,11 @@ test('v6.2.2 (recheck of BUG-095): a stranger\'s cheer on a public account\'s po
   await friends('alice', 'old');                                                                            // a friend with an older account: unchanged
   await assertSucceeds(updateDoc(doc(verified('old'), 'public/alice/events/d1'), { 'reactions.old': '👏' }));
 });
+
+test('v6.2.2 (recheck review): a group invite still needs a count between 1 and 30', async () => {
+  await adults('alice', 'bob', 'carol', 'dave'); await friends('alice', 'bob'); await friends('alice', 'carol'); await friends('alice', 'dave');
+  await seed('chats/' + gid('gn'), { type: 'group', name: 'Crew', members: ['alice'], admins: ['alice'], createdBy: 'alice', invited: [] });
+  await assertFails(inviteTo('alice', gid('gn'), 'bob', [], { n: 0 }));
+  await assertFails(inviteTo('alice', gid('gn'), 'bob', [], { n: 31 }));
+  await assertSucceeds(inviteTo('alice', gid('gn'), 'carol', [], { n: 30 }));
+});
