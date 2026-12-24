@@ -290,9 +290,10 @@ REG.clicks.kcunask = async b => {
   listDel('kasks', c.id); await loadMy(c.id); toast('Request cancelled.'); draw();
 };
 REG.clicks.kcleave = async b => {
-  const c = ks.byId[b.dataset.id]; if (!c) return; st.sheet = null;
+  const c = ks.byId[b.dataset.id]; if (!c) return; if (!online()) { toast('Needs internet.'); return; } /* SP-C4: never delete your posts and then fail to leave */ st.sheet = null;
   if (!(await confirmDialog({ title: 'Leave ' + c.name + '?', body: c.mode === 'open' ? 'You can join again later.' : 'To come back you’ll need to ask or be invited again.', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true }))) { draw(); return; }
   const wipe = await confirmDialog({ title: 'Delete what you wrote too?', body: 'Your posts and chat messages can stay or go. Deleting them can’t be undone.', confirmLabel: 'Delete them', cancelLabel: 'Keep them' });
+  if (!online()) { toast('Needs internet.'); draw(); return; } // SP-C4: the connection went while you chose
   if (wipe) await deleteMyStuff(c.id); // before leaving: only members can read what they wrote
   await CH6.dropScores(c.id, me()); // v5.1.0: my challenge totals go too, before leaving (only members can find them)
   try { await fb().batch(KC.leaveOps(c.id, me(), fb())); } catch (e) { toast('Couldn’t leave. Try again.'); return; }

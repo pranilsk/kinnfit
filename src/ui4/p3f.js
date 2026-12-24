@@ -527,7 +527,7 @@ function saveCustom(form) {
   const fd = { id: 'c' + Date.now(), name: nd.name.slice(0, 60), serving: nd.serving.slice(0, 30), kcal: nd.kcal, p: nd.p, c: nd.c, f: nd.f };
   const ed = sh.edit ? S().custom.find(x => x.id === sh.edit) : null;
   S().custom.push(fd);
-  if (ed) { const hid = Object.assign({}, ed, { hidden: true }); S().custom = S().custom.map(x => x === ed ? hid : x); A().saveUser({ custom: A().fb.arrDel(ed) }).then(() => A().saveUser({ custom: A().fb.arrAdd(hid, fd) })); f.sheet = null; draw(); A().toast('Updated ' + fd.name + '.'); return; }
+  if (ed) { const hid = Object.assign({}, ed, { hidden: true }); S().custom = S().custom.map(x => x === ed ? hid : x); A().saveUser({ custom: S().custom }); /* SP-T4: one write, so a closed app cannot lose the dish */ f.sheet = null; draw(); A().toast('Updated ' + fd.name + '.'); return; }
   A().saveUser({ custom: A().fb.arrAdd(fd) });
   if (f.page === 'meal' && f.meal) { f.sheet = null; setDish(f.meal.at < 0 ? 0 : f.meal.at, fd.id); return; }
   openPortion(fd.id);
@@ -535,9 +535,9 @@ function saveCustom(form) {
 function deleteDish(id) {
   const fd = (S().custom || []).find(x => x.id === id); if (!fd) return;
   const hid = Object.assign({}, fd, { hidden: true });
-  S().custom = S().custom.map(x => x === fd ? hid : x); A().saveUser({ custom: A().fb.arrDel(fd) }).then(() => A().saveUser({ custom: A().fb.arrAdd(hid) }));
+  S().custom = S().custom.map(x => x === fd ? hid : x); A().saveUser({ custom: S().custom }); /* SP-T4: one write */
   PG.patch('k3res', resultsHTML());
-  A().toastAction(`Removed ${fd.name} from search. Past logs keep it.`, 'Undo', () => { S().custom = S().custom.map(x => x === hid ? fd : x); A().saveUser({ custom: A().fb.arrDel(hid) }).then(() => A().saveUser({ custom: A().fb.arrAdd(fd) })); if (f) PG.patch('k3res', resultsHTML()); }, 8000);
+  A().toastAction(`Removed ${fd.name} from search. Past logs keep it.`, 'Undo', () => { S().custom = S().custom.map(x => x === hid ? fd : x); A().saveUser({ custom: S().custom }); if (f) PG.patch('k3res', resultsHTML()); }, 8000);
 }
 function quickAdd(form) {
   const sh = f.sheet; if (!sh) return;
