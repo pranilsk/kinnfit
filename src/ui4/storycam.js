@@ -110,7 +110,7 @@ async function setZoom(z) {
   repaintZoom();
 }
 function paint(err) {
-  if (!st) return;
+  if (!st) return; st.err = err; // SP-S3: kept, so the Post/Story switch draws it again
   const wrap = document.createElement('div'); wrap.innerHTML = camHTML({ err, front: st.facing === 'user', mode: st.mode, fixed: st.o.fixed });
   const el = wrap.firstElementChild; st.el.replaceWith(el); st.el = el; bind();
 }
@@ -132,11 +132,12 @@ async function shoot() {
   c.toBlob(b => { if (!b || st !== me2) return; closeCam(false); o.onFile(new File([b], 'photo.jpg', { type: 'image/jpeg' }), me2.mode); }, 'image/jpeg', 0.95); // a photo was taken: the camera turns off now
 }
 
-function gallery() { const o = st.o, m = st.mode; o.pick(f => { closeCam(); o.onFile(f, m); }, {}); }
+function gallery() { const o = st.o, m = st.mode; o.pick(f => { closeCam(false); o.onFile(f, m); }, {}); } // SP-S4: a picked photo turns the camera off now
 function native() { const o = st.o, m = st.mode; o.pick(f => { closeCam(); o.onFile(f, m); }, { camera: true }); }
 // Switch Post / Story without restarting the camera: only the labels, the square guide and the rail change.
 function setMode(m) {
   if (!st) return; st.mode = camMode(m);
+  if (st.err) { paint(st.err); return; } // SP-S3: no camera: keep "Camera is off" and the gallery, never a dead shutter
   const wrap = document.createElement('div'); wrap.innerHTML = camHTML({ mode: st.mode, front: st.facing === 'user', fixed: st.o.fixed, stops: st.stops, zoom: st.zoom });
   const fresh = wrap.firstElementChild, v = st.el.querySelector('video');
   fresh.querySelector('video').replaceWith(v); st.el.replaceWith(fresh); st.el = fresh; bind(); if (v.play) v.play().catch(() => {}); // moving the video can pause it

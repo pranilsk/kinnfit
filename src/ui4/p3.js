@@ -68,7 +68,17 @@ function submit(name, form, e) {
 
 // ---------------- offline queue and banners ----------------
 export function onPending() { F.refreshSync(); W.refreshSync(); R.refreshSync(); }
-export function onNet() { if (F.isOpen()) F.draw(); else if (W.isOpen()) W.draw(); else if (R.isOpen()) R.draw(); }
+// SP-T5: a connection change redraws the open page; whatever you were typing (and where) is put back.
+export function keepTyped(draw) {
+  const d = typeof document !== 'undefined' ? document : null, a = d && d.activeElement;
+  const vals = d ? [...d.querySelectorAll('#k3page input[id], #k3page textarea[id]')].filter(e => e.type !== 'checkbox' && e.type !== 'radio' && e.type !== 'file').map(e => [e.id, e.value]) : [];
+  const focusId = a && a.id && vals.some(v => v[0] === a.id) ? a.id : '';
+  draw();
+  if (!d) return;
+  vals.forEach(([id, v]) => { const e = d.getElementById(id); if (e && e.value !== v) e.value = v; });
+  if (focusId) { const e = d.getElementById(focusId); if (e && d.activeElement !== e) try { e.focus({ preventScroll: true }); } catch (x) { /* gone */ } }
+}
+export function onNet() { if (F.isOpen()) keepTyped(F.draw); else if (W.isOpen()) keepTyped(W.draw); else if (R.isOpen()) keepTyped(R.draw); }
 // A line on Home when logs are waiting to sync (also shows the count), plus the workout and run resume banners.
 export function banners() {
   const s = syncInfo(), q = s.n > 0 ? `<div class="k-banner" role="status">${icon(online() ? 'refresh' : 'wifi-off', 20)}<span class="k-banner-main"><span><b>${esc(s.text)}</b>${online() ? '' : '. They are saved on this phone and upload by themselves when you are back online.'}</span></span></div>` : '';

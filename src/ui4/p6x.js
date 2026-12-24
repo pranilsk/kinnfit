@@ -70,7 +70,9 @@ export function markRead(n, read) {
 export async function markAllRead() {
   S().notifSeenAt = Date.now(); A().saveUser({notifSeenAt: S().notifSeenAt});
   const flagged = notifs().filter(n => n.rd === false); flagged.forEach(n => { n.rd = true; });
-  if (flagged.length) await fb().batch(flagged.slice(0, 400).map(n => ({op: 'update', path: `notifs/${me()}/items/${n.id}`, data: {rd: true}}))).catch(() => {});
+  // SP-F8: says whether it worked (true) or not (false), and a failed save puts the unread marks back.
+  if (flagged.length) { try { await fb().batch(flagged.slice(0, 400).map(n => ({op: 'update', path: `notifs/${me()}/items/${n.id}`, data: {rd: true}}))); } catch (e) { flagged.forEach(n => { n.rd = false; }); return false; } }
+  return true;
 }
 // Delete with Undo: the notice is hidden at once and removed after 8 seconds unless undone (the owner can't recreate a notice, so nothing is deleted early).
 export function hideWithUndo(n) {

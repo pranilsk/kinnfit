@@ -2,6 +2,19 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 6.2.1 - Remaining fixes from the second test pass (branch fix/v6.2.1, not live)
+Owner's "fix remaining bugs", 24 Dec 2026. Each fix has a test (tests/unit/v621.test.js; rules tests in tests/rules/core.test.js).
+- Food: editing, deleting or bringing back one of your own dishes is one save, so a closed app can't lose it (T4).
+- Communities: leaving checks the connection before anything of yours is deleted (C4); settings save only what you changed, so another phone's older copy can't undo changes (W5).
+- Camera: "Camera is off" stays when you switch Post/Story (S3); picking from the gallery turns the camera off at once (S4).
+- Focus and size: after posting, focus goes to the new post (E2); a sheet that replaces another gets the focus, and the story buttons are 44 px with Delete apart (E5); cheer, comment, "Share my week", "Edit goals", Mark read and the story + are at least 44 px (E7); the story viewer keeps focus on the same button (K1).
+- Track and gym: the rope chip says "Skipping" (E12); the live run's Back says to tap Finish (T11); a second Finish does nothing (T7); a connection change keeps what you typed (T5); closing Workout ends the interval timer and its awake lock (G3); a past workout keeps what you typed and refuses a time still to come (G8, G9).
+- The phone Back closes the streak celebration (G4); challenge Leave and Delete ignore a second tap and Delete closes only its own page (G5).
+- Inbox: Mark read says when requests still wait, and says when it failed (F6, F8).
+- Account: deletion finds every comment, not only the last 300 (A1); a failed "Private" write is retried and says so (A3); data download adds bio, link, who you blocked, stories you viewed and run outlines (P5).
+- Moderation: the second strike and the ban are saved together (D6). Rules: a friend request can't come from "KinnFit Support" or "Admin" (X3).
+Rules publish: YES (X3, one line). Push Worker deploy: no.
+
 ## 6.2.0 - Posting, stories, who viewed my story, walk and run history (branch claude/fix-v6-2-0-750403, not live)
 Owner's voice request, 23 Dec 2026, and the overnight check that followed.
 - Posting: after Post a clear "Posting…" screen stays until the post is really saved, then you land on Kin (or your profile for "Only me") with the new post at the top. Cancel, the close button, Esc or Back while it saves asks "Stop posting?"; Stop really stops it, also a post still waiting without internet. A slow connection says so and keeps waiting; it no longer says "Couldn't post" while the post was still on its way (that is why cancelled posts appeared later).

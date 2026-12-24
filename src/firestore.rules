@@ -557,7 +557,7 @@ service cloud.firestore {
         && newData().keys().hasOnly(['from', 'to', 'fromName', 'toName', 'fromCode', 'at', 'inv'])
         && newData().from == me() && newData().to != me()
         && id == me() + '_' + newData().to && !blockedEither(newData().to)
-        && str(newData().fromName, 40) && str(newData().toName, 40)
+        && okName(newData().fromName) && str(newData().toName, 40) // v6.2.1 (SP-X3): a request can't come from "KinnFit Support"
         && (!('fromCode' in newData()) || str(newData().fromCode, 12))
         && (!('inv' in newData()) || (str(newData().inv, 40) && inviteLive(newData().inv, newData().to)))
         && newData().at == request.time;

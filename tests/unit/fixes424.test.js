@@ -81,7 +81,7 @@ test('S3: Trends range chips wrap instead of running off the screen', () => {
   assert.match(src('mono.css'), /\.kx-range \.kx-sub\{[^}]*flex-wrap:wrap[^}]*overflow:visible/); // v5.9.0: text choices, still wrapping
 });
 test('B2: the phone back gesture closes a post on top of a page before the page under it', () => {
-  const app = src('app.js'), i = app.indexOf('function onPopBack(){'), body = app.slice(i, i + 900);
+  const app = src('app.js'), i = app.indexOf('function onPopBack(){'), body = app.slice(i, app.indexOf('\n}', i)); // v6.2.1: the whole function (a line added before it, SP-G4, pushed it past 900 characters)
   const over = body.indexOf("classList.contains('over-k3')"), p4 = body.indexOf('if(P4.isOpen())');
   assert.ok(over > 0 && p4 > over, 'over-k3 is checked before the page stack');
   assert.match(app, /full=!!L\.querySelector\('\.k-page'\)\|\|!!\(kp&&kp\.firstElementChild\)/, 'the screen behind stays inert while a page is open');

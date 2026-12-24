@@ -2710,3 +2710,10 @@ test('v6.2.0 (SP-X2): someone who is not a friend can tell you only about a chee
   await seed('public/alice/events/d1', evt({ aud: 'crew', reactions: { zed: '🔥' } }));
   await assertSucceeds(setDoc(doc(zed, 'notifs/alice/items/rx_d1_zed'), n('d1')));
 });
+
+test('v6.2.1 (SP-X3): a friend request cannot claim to come from KinnFit or its support team', async () => {
+  await adults('alice');
+  await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), { ...request('alice', 'bob'), fromName: 'KinnFit Support' }));
+  await assertFails(setDoc(doc(verified('alice'), 'requests/alice_bob'), { ...request('alice', 'bob'), fromName: 'Admin' }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'requests/alice_bob'), { ...request('alice', 'bob'), fromName: 'Alice' }));
+});

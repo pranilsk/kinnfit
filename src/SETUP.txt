@@ -1,3 +1,7 @@
+UPDATING TO v6.2.1 (not live yet) - remaining fixes from the second test pass
+Rules publish: YES (one line: a friend request's sender name is checked like every other name). The deploy workflow publishes them.
+Push Worker deploy: no. Deploy the site and rules only. After the deploy, close and reopen the app once.
+
 UPDATING TO v6.2.0 (not live yet) - posting, stories, who viewed my story, walk and run history, overnight and second-pass fixes
 Rules publish: YES. New: who viewed a story (only the story's owner reads the list); 18+ when reaching others (requests, chats,
 comments, events, communities need your own private profile, made only with an adult date of birth; older accounts with no date

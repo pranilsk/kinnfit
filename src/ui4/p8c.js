@@ -131,7 +131,7 @@ REG.clicks.kcpostgo = async () => {
 };
 
 // ---------------- community settings (owner) ----------------
-REG.clicks.kcset = b => { const c = ks.byId[b.dataset.id]; if (!c || c.by !== me()) return; ks.sf = Object.assign({ id: c.id, about: c.about || '' }, KC.settingsOf(c)); push({ p: 'kcset', id: c.id }); };
+REG.clicks.kcset = b => { const c = ks.byId[b.dataset.id]; if (!c || c.by !== me()) return; ks.sf = Object.assign({ id: c.id, about: c.about || '' }, KC.settingsOf(c)); ks.sf.orig = Object.assign({ about: c.about || '' }, KC.settingsOf(c)); /* SP-W5 */ push({ p: 'kcset', id: c.id }); };
 REG.inputs.ks_rules = v => { if (ks.sf) ks.sf.rules = v; };
 REG.inputs.ks_about = v => { if (ks.sf) ks.sf.about = v; };
 REG.clicks.kcsetw = b => { if (ks.sf) { ks.sf[b.dataset.k] = b.dataset.v; draw(); } };
@@ -152,7 +152,10 @@ REG.clicks.kcsetsave = async () => {
   const g = (id, k) => { const el = document.getElementById(id); if (el) f[k] = el.value.trim(); }; g('ksrules', 'rules'); g('ksabout', 'about');
   f.err = A().hasBadWords(f.rules + ' ' + f.about) ? A().BAD_MSG : KC.hasPhone(f.rules + ' ' + f.about) ? 'Please don’t put phone numbers here. Everyone nearby can see this.' : KC.hasMoney(f.rules + ' ' + f.about) ? KC.MONEY_MSG : ''; if (f.err) { draw(); return; }
   f.busy = true; draw();
-  const d = { post: f.post, talk: f.talk, host: f.host, photos: f.photos, links: f.links, slow: f.slow, rules: f.rules, about: f.about };
+  const all = { post: f.post, talk: f.talk, host: f.host, photos: f.photos, links: f.links, slow: f.slow, rules: f.rules, about: f.about }, o = f.orig || {};
+  // SP-W5: only what you changed is saved, so an older copy on another phone never undoes changes made elsewhere.
+  const d = {}; Object.keys(all).forEach(k => { if (!f.orig || all[k] !== o[k]) d[k] = all[k]; });
+  if (!Object.keys(d).length) { ks.sf = null; pop(); toast('Nothing changed.'); return; }
   try { await fb().update(P(c.id), d); Object.assign(c, d); ks.sf = null; pop(); toast('Saved.'); } catch (e) { f.busy = false; f.err = 'Couldn’t save. Try again.'; draw(); }
 };
 export const rulesHTML = c => { const l = KC.settingsOf(c).rules.split('\n').map(x => x.trim()).filter(Boolean); return l.length ? `<section class="k-card kc-rules" aria-labelledby="kcrh"><h3 class="k-group-title" id="kcrh">House rules</h3><ol>${l.map(x => `<li>${esc(A().maskBad(x))}</li>`).join('')}</ol></section>` : ''; };

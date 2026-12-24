@@ -110,7 +110,7 @@ test('strikes: each removal is one strike per item; the 2nd bans', () => {
   assert.match(rw, /if \(!cur0\) \{ toast\('It was already removed\.'\); return \{ok: false, gone: true\}; \}/);
   assert.match(rw, /SF\.nextStrikes\(cur, SF\.strikeRef\(path\)\)/);
   const x = src('ui4/p7x.js');
-  assert.match(lift(x, 'export async function removeWithStrike(path, author, refId) {'), /if \(s\.ban\) await markSuspended\(author, refId, true\);/);
+  assert.match(lift(x, 'export async function removeWithStrike(path, author, refId) {'), /if \(s\.ban\) \{ await fb\(\)\.batch\(\[sk, \{op: 'set', path: 'suspended\/' \+ author/); // v6.2.1 (SP-D6): the 2nd still bans, now in the same save as the strike
   assert.match(src('ui4/auth.js'), /This account is banned/);
   // the other copy of a post goes with it, and comes back with it
   const ctx = {}; vm.runInNewContext(lift(x, 'export function twinOf(path) {').replace('export ', '') + '\nthis.t=twinOf;', ctx);

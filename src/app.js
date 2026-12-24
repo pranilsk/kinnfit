@@ -39,7 +39,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '6.2.0';
+const VERSION = '6.2.1';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -364,7 +364,8 @@ function publish(){
   if(S.bio) body.bio=S.bio; if(S.link) body.link=S.link; // v4.2: profile bio and link (anyone who opens your profile can see them)
   const key=JSON.stringify(Object.assign({},body,{lastAt:0,photo:S.photo?'y':''}))+'|'+today();
   if(key===lastPub) return; lastPub=key;
-  fb.set(`public/${U.uid}`, Object.assign(body,{updatedAt:fb.now()})).catch(()=>{});
+  // SP-A3: a refused or failed write is tried again on the next publish, and "Private" never stands while the card stays public.
+  fb.set(`public/${U.uid}`, Object.assign(body,{updatedAt:fb.now()})).catch(()=>{ if(lastPub===key) lastPub=''; if(body.private===true&&S.private===true) toast('Couldn’t make your public card private yet. KinnFit tries again when you’re online.'); });
   if([3,7,14,30,50,100].includes(a.streak)&&a.lastActive===today()){const k='kinn-ms-'+U.uid+'-'+a.streak+'-'+today();if(!ls.get(k)){ls.set(k,'1');setTimeout(()=>{toast('🔥 '+a.streak+'-day streak! Keep it going.');confetti();},400);}}
   scheduleStats();
 }
@@ -1114,6 +1115,7 @@ function renderLayer(){
   const leaving=had&&!html?L.firstElementChild:null; // v5.3.1: a closing sheet fades out (150 ms, quicker than it came in) instead of vanishing
   if(had&&html&&key&&key===lastLayer&&view.sheet&&view.sheet.type!=='avcrop'){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
   if(leaving) fadeOut(leaving);
+  const swapped=had&&!!html&&!!key&&!!lastLayer&&key!==lastLayer; // SP-E5: one sheet replaced by another (the story, then "Viewed by")
   lastLayer=html?key:'';;
   bindLayerForms();
   // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
@@ -1122,7 +1124,7 @@ function renderLayer(){
   const sh=L.querySelector('.sheet,.k-page');
   // A full-screen settings page makes the screen behind it inert, so keyboard focus and screen readers stay inside it.
   try{const kp=document.getElementById('k3page'),full=!!L.querySelector('.k-page')||!!(kp&&kp.firstElementChild);const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
-  if(sh&&!had){layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
+  if(sh&&(!had||swapped)){if(!had)layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
   else if(!sh&&had){const o=layerOpener;layerOpener=null;if(o&&o.isConnected&&o.focus&&!view.sheet){try{o.focus({preventScroll:true});}catch(e){}}}
 }
 
@@ -1379,6 +1381,12 @@ async function exportData(){
     const g=(GOALS.find(x=>x[0]===p.goal)||[])[1]; if(g) L.push('Goal: '+g);
     try{const T=targets(); if(T){L.push('Daily calorie target: '+fmt(T.kLo)+'–'+fmt(T.kHi)+' kcal'); if(T.p!=null) L.push('Protein target: '+T.p+' g');}}catch(e){}
   }
+  // SP-P5: the rest of what is stored about you: bio and link, who you blocked, stories you saw, run outlines.
+  if(S.bio||S.link){ H('Public profile'); if(S.bio) L.push('Bio: '+S.bio); if(S.link) L.push('Link: '+S.link); }
+  if((S.blocked||[]).length){ H('Blocked ('+S.blocked.length+')'); S.blocked.forEach(b=>L.push('• '+(((social.pubs||{})[b]||{}).name||'Someone')+' ('+b+')')); }
+  const seenSt=(S.sentN||[]).filter(x=>/\/views\/[^/]+$/.test(x));
+  if(seenSt.length){ H('Stories you viewed ('+seenSt.length+')'); seenSt.forEach(x=>{const o=x.split('/')[1];L.push('• a story by '+(((social.pubs||{})[o]||{}).name||'someone'));}); }
+  const withO=(S.acts||[]).filter(a=>a&&(a.o||(a._raw&&a._raw.o))).length; if(withO) L.push('','Run outlines kept with your history: '+withO+' (shown only to you).');
 
   const wk=Object.keys(S.weights||{}).sort();
   if(wk.length){ H('Weight log ('+wk.length+' days)'); wk.forEach(k=>L.push(dk(k)+': '+S.weights[k]+' kg')); }
@@ -1520,7 +1528,7 @@ async function postComment(uid,id,text,input){
     if(input) input.value='';
     if(ev) ev.nc=(ev.nc||0)+1;
     const list=cmtCache[uid+'/'+id]; if(list) list.push({id:cid,from:U.uid,name:firstName(myName()),text,at:Date.now()});
-    S.myCmts=(S.myCmts||[]).concat([path]).slice(-300); saveUser({myCmts:fb.arrAdd(path)});
+    S.myCmts=(S.myCmts||[]).concat([path]); saveUser({myCmts:fb.arrAdd(path)}); // SP-A1: the whole list, as saved, so account deletion finds every comment
     if(uid!==U.uid){ sendNotif(uid,'cm_'+cid+'_'+U.uid,{kind:'comment',text:text.slice(0,140),ref:id}); pushSend({t:'cmt',owner:uid,ev:id,c:cid}); bumpC('react'); bumpStat('reacts'); }
     else { // tell friends who commented on your post that you replied
       const others=[...new Set((cmtCache[uid+'/'+id]||[]).map(c=>c.from).filter(f=>f!==U.uid&&social.friends.includes(f)))].slice(0,10);
@@ -1977,7 +1985,8 @@ async function askCancelPost(){const s=view.sheet;if(!s||!s.posting||askingStop)
   if(view.sheet!==s||!s.posting)return; POST.cancel(run,p=>fb.del(p)); clearInterval(postTick); busy.delete('win'); view.sheet=null; renderLayer(); toast('Post discarded. Nothing was shared.');}
 function postingHTML(s){return s&&s.posting?`<div class="kf-posting" role="status" aria-live="polite"><span class="kf-postspin" aria-hidden="true"></span><b>${s.story?'Adding to your story…':'Posting…'}</b><small id="kfpostline">${esc(POST.stageText(s.run,Date.now(),online,!!s.story))}</small><button type="button" class="kf-btn-text kf-press" data-act="postcancel">Cancel</button></div>`:'';}
 // After a post: go to where it now is (Kin top, or your profile for "Only me").
-function landOn(t){if(pageOpen()){render();return;}view.tab=t==='me'?'me':'home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);}
+// SP-E2: after posting, keyboard and screen-reader focus goes to the new post (Kin) or the page (profile), not lost at the top.
+function landOn(t){if(pageOpen()){render();return;}view.tab=t==='me'?'me':'home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);setTimeout(()=>{if(view.sheet)return;const a=(view.tab==='home'&&document.querySelector('.k-feed article.k-post'))||$('#app');if(!a)return;if(!a.hasAttribute('tabindex'))a.setAttribute('tabindex','-1');try{a.focus({preventScroll:true});}catch(e){}},80);}
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
   ['dist','time','kg','reps','title','note'].forEach(k=>{const v=g('w'+k);if(v!==undefined)s[k]=v;});
@@ -2387,6 +2396,7 @@ function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
   if(view.sheet&&view.sheet.posting){armBack();askCancelPost();return;}
+  if(LAP.closeParty()){armBack();return;} // SP-G4: Back closes the streak celebration
   if(SC.camOpen()){SC.closeCam(false);armBack();return;} // v6.2.0 (BUG-074): Back turns the camera off (playbook 17)
   if(P2.storyOpen()&&!view.sheet&&!view.confirm){P2.closeStory();armBack();return;} // and closes an open story // v6.2.0: Back while posting asks, and Stop really stops it
   if(NAV.stopScan()){armBack();return;} // v6.1.0 (BUG-060): Back closes the code scanner and turns the camera off

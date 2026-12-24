@@ -29,7 +29,7 @@ export function thinRoute(pts, max = 6000) {
   for (let i = 0; i < max; i++) out.push(pts[Math.round(i * step)]);
   return out;
 }
-const KINDS = [['run', 'Run', 'run'], ['walk', 'Walk', 'run'], ['cycle', 'Cycle', 'run'], ['skip', 'Skip', 'timer']];
+const KINDS = [['run', 'Run', 'run'], ['walk', 'Walk', 'run'], ['cycle', 'Cycle', 'run'], ['skip', 'Skipping', 'timer'] /* SP-E12: "Skip" read like "skip this step" */];
 const kindName = k => (KINDS.find(x => x[0] === k) || [k, String(k).charAt(0).toUpperCase() + String(k).slice(1)])[1];
 const MET = { walk: 3.8, run: 9.8, cycle: 7.5, skip: 12.3 };
 const priv = () => (L.ROUTE_PRIVACY.includes(S().routePriv) ? S().routePriv : L.ROUTE_DEFAULT);
@@ -245,7 +245,7 @@ function livePage() {
       <button type="button" class="kf-roundbtn kf-roundbtn--dark k3-hold k3-finish" id="k3finish" data-act="k3" data-k3="r.finish" aria-describedby="k3finhelp" aria-label="Finish">${icon('stop', 24)}</button></div>
     <p class="k-help k3-finhelp" id="k3finhelp">Hold to save it now, or tap to check first.</p>
     ${run.locked ? lockOverlay() : ''}</div>`;
-  return K.page(kindName(run.kind), body, { back: 'back', backLabel: 'Back. Your run keeps going', dark: true });
+  return K.page(kindName(run.kind), body, { back: 'back', backLabel: 'Back. Tap Finish first to end your run' /* SP-T11: Back does not leave a live run */, dark: true });
 }
 function lockOverlay() { return `<div class="k3-lock" role="dialog" aria-modal="true" aria-label="Screen locked"><p>Screen locked</p><button type="button" class="k-btn k-btn--volt k3-hold" id="k3hold" data-hold="1"><span>Hold to unlock</span></button><p class="k-help">Taps are ignored until you hold the button.</p></div>`; }
 let holdT = null, finHeld = false;
@@ -283,9 +283,10 @@ async function finishTap() {
   const sec = elapsedS(), gps = run.src === 'gps', short = gps ? run.dist < L.SHORT_RUN_M : sec < L.SHORT_RUN_SEC;
   if (short) { r.sheet = { type: 'short' }; draw(); return; }
   const ok = await confirmDialog({ title: `Finish your ${kindName(run.kind).toLowerCase()}?`, body: gps ? `${L.kmStr(run.dist)} in ${L.mmss(sec)}` : L.mmss(sec) + ' of activity', confirmLabel: 'Finish', cancelLabel: 'Keep going' });
-  if (ok) saveRun(false);
+  if (ok && run && run.status !== 'saved') saveRun(false); // SP-T7: a second Finish (or the hold) may have saved it meanwhile
 }
 async function discardRun() {
+  if (!run) return;
   const ok = await confirmDialog({ title: `Discard this ${kindName(run.kind).toLowerCase()}?`, body: 'Nothing will be saved. This cannot be undone.', confirmLabel: 'Discard', cancelLabel: 'Keep it', danger: true });
   if (!ok) return;
   stopRun(); r.sheet = null; r.page = 'start'; draw(); refreshPerm(); A().toast('Run discarded.');

@@ -362,7 +362,7 @@ export async function postComment(form){
     k.lastC=Date.now(); mineC.pending=false; if(stranger){ strangerAt[key]=Date.now(); if(A.rememberSent) A.rememberSent(`public/${uid}/events/${id}/clast/${u.uid}`); } /* SP-P2 */
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
     const list=A.cmtCache()[key]; if(list&&!list.some(c=>c.id===cid)) list.push(mineC); // the list may have reloaded meanwhile
-    const s=S(); s.myCmts=(s.myCmts||[]).concat([path]).slice(-300); A.saveUser({myCmts:A.fb.arrAdd(path)});
+    const s=S(); s.myCmts=(s.myCmts||[]).concat([path]); /* SP-A1: never cut, account deletion uses it */ A.saveUser({myCmts:A.fb.arrAdd(path)});
     if(uid!==u.uid){ A.sendNotif(uid,'cm_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:id}); A.pushSend({t:'cmt',owner:uid,ev:id,c:cid}); A.bumpC('react'); A.bumpStat('reacts'); }
     else {
       const others=[...new Set((list||[]).map(c=>c.from).filter(f=>f!==u.uid&&SO().friends.includes(f)))].slice(0,10);
@@ -948,9 +948,11 @@ function paintStory(focus){
     if(uid!==U().uid&&online()) markViewed(uid,ev.id); }
   if(uid===U().uid&&!removed) loadViews(ev.id);
   const reply=document.getElementById('k2sr'); if(reply) st.reply=reply.value;
+  const fa=document.activeElement, keep=fa&&fa!==L&&L.contains(fa)?(fa.id?'#'+fa.id:fa.dataset&&fa.dataset.k2?'[data-k2="'+fa.dataset.k2+'"]':''):''; /* SP-K1: the redraw keeps focus on the same button */
   L.innerHTML=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed,views:c.mine?viewsOf(c.id,live||ev):null});
   bindHold(L);
   if(focus){ const t=L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus();}catch(e){} }
+  else if(keep){ let t=null; try{ t=L.querySelector(keep); }catch(e){} t=t||L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus({preventScroll:true});}catch(e){} }
 }
 // ---------------- v6.2.0 (owner): who viewed my story ----------------
 // One document per viewer under the story (public/{owner}/events/{id}/views/{viewer}, only "at"). The viewer writes their own,
