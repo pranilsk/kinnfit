@@ -22,6 +22,37 @@
 
 **Rules publish needed: yes** (BUG-095). Push Worker deploy needed: no. Checks: all pass (lint, syntax 84 of 84 files, 927 of 927 tests including the rules tests). Robots: rules (1,597 tries), 20 people, fast taps, awkward input and two people: all clean, nothing new.
 
+## 0b. "Fix all the bugs" (owner, night of 24 Dec): what got done before the stop
+Fixed, each with a test that fails before and passes after (tests/unit/v620b.test.js, rules tests in tests/rules/core.test.js):
+- F1 "Send request" to someone who asked you says "You are now friends" only when it really saved.
+- F2 Accept stops when the save failed; a second tap while saving does nothing.
+- F3 A remove friend that could not be saved says "Couldn't remove" and the friend comes back, instead of failing silently.
+- F5 An expired or declined request of yours no longer makes you friends when they ask.
+- K5 The first Esc in a typed story reply keeps the text. K6 A double tap on the audience Save saves once.
+- E3 The empty post hint says "Write something, or add a photo or an achievement." (words alone post fine).
+- E4 While posting, only the overlay's Cancel shows. E6 The host no longer gets "You're in" for their own event.
+- E9 A story says "Adding to your story…" and "Added to your story." E11 Undo keeps the usual toast time (the unused 5000 removed).
+- P4 The run outline in History follows "Hide start and end".
+- P2 Account deletion now removes your story views and comment stamps on other people's posts.
+- X1 Community events, and their notices to members, only from someone the community lets host (rules).
+- X2 Someone who is not a friend can send a cheer notice only for a cheer they really gave (rules).
+- Checks after this round: gates pass (lint, syntax, 942 of 942 tests); quick robots clean (rules 1,597 tries, 20 people, fast taps, awkward input, two people), nothing new.
+- Three older tests checked the old exact text or the old behaviour (the post hint, the outline from the untrimmed route, the comment stamp line); they now check the new one with the same purpose.
+
+Not fixed (the 06:30 stop came first; still open, nothing parked about them): T4 dish edit offline, C4 community leave order, S3 and S4 camera, E2 focus after posting, E5 "Viewed by" focus and sizes, E7 small tap targets, E12, the agent-read mediums in section 4, the lows in section 5, G3 to G10, F4, F6 to F8, W2 to W7.
+
+## Parked for the owner (product choices or new features, not built)
+- "Show numbers" switch on a new post is off by default: keep it, or turn it on like every other sharing switch?
+- TS2 People you may know lists private accounts by default: hide private accounts, or keep the defaults-on rule?
+- TS4 "Use my location" event pin is exact to about 1 m: coarser pin, pin shown near start time, or approve each joiner?
+- TS3 Suspending someone leaves their events and communities live: needs a new admin list and a close-on-suspend step.
+- P3 Stories are deleted only when the poster reopens the app: a server clean-up (TTL policy, a Firebase setting) or change the 24 h wording.
+- P1 "Who viewed my story" is not on the privacy page: the wording and the "last updated" date are yours to approve.
+- C2 Blocking does not touch communities though the block screen says they won't see your posts: remove them from your communities, or change the words?
+- E8 The story viewer crops photos that are not tall: fit the whole photo (bars) or keep filling the screen?
+- E10 "Cancel event" as a visible button next to Edit: move it into a menu?
+- L1 to L10 Growth and limits (free plan runs out at about 160 busy visits a day, push Worker phone cap, no error reporting, Discover reads): plan and cost choices.
+
 ## 1. How this pass was different
 - Last night: robots plus a QA team reading only the 6.2.0 changes.
 - Tonight: each agent took one part of the app and followed what a person does, end to end:

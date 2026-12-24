@@ -6,7 +6,7 @@
 - Bugs found overnight: 17. Fixed: 16. Open: 1 (needs your choice: the "Public in city" switch does nothing). Then a second test pass (its own report): its 6 high bugs are fixed too (BUG-090 to 095).
 - Posting time on a slow phone: getting the photo ready about 3.4 s → about 2.2 s (middle of several runs); saving about 3.2 s (unchanged, it is the upload).
 - Rules publish needed: **yes** (who viewed a story; 18+ check on reaching others). Push Worker deploy needed: **no**.
-- All checks pass (lint, syntax, 927 tests). Your steps for the morning are at the end.
+- All checks pass (lint, syntax, 942 tests). Your steps for the morning are at the end.
 
 ---
 
@@ -140,7 +140,7 @@
 - **Final code review** of the whole change: nothing blocking. It found BUG-089 (fixed) and two notes placed on the wrong line (moved, no code lost). Its point about "Loading" in history was already handled.
 - **QA team** (a lead plus a screens specialist and a data specialist) read all the 6.2.0 changes: 6 findings, 5 fixed (BUG-079 to 083), 1 is your choice (BUG-084).
 - **Code review and security review** of the four requests: all findings fixed. Security: pass.
-- **All checks** (`loops/run-gates.ps1`): pass: lint, syntax check 84 of 84 files, and 927 of 927 tests (including the database rules tests on the emulator).
+- **All checks** (`loops/run-gates.ps1`): pass: lint, syntax check 84 of 84 files, and 942 of 942 tests (including the database rules tests on the emulator).
 
 ## 4. What was not tested
 - Real phones (iPhone, Android): the story page-lock, camera, Back button and posting bar were only tested in a desktop browser and by reading code.

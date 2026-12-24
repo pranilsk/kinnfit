@@ -1,5 +1,8 @@
-UPDATING TO v6.2.0 (not live yet) - posting, stories, who viewed my story, walk and run history, overnight fixes
-Rules publish: YES (new: who viewed a story; only the story's owner can read the list). The deploy workflow publishes them.
+UPDATING TO v6.2.0 (not live yet) - posting, stories, who viewed my story, walk and run history, overnight and second-pass fixes
+Rules publish: YES. New: who viewed a story (only the story's owner reads the list); 18+ when reaching others (requests, chats,
+comments, events, communities need your own private profile, made only with an adult date of birth; older accounts with no date
+still work); community events and their notices only from people the community lets host; cheer notices from non-friends only
+for a real cheer. The deploy workflow publishes them.
 Push Worker deploy: no. Deploy the site and rules only.
 
 UPDATING TO v6.1.0 (not live yet) - 24 bug fixes: notifications, fewer reads, small slips

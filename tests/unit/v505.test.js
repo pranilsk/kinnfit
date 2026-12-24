@@ -53,7 +53,7 @@ test('a new caption also updates the Discover copy, and deleting a post that was
 test('commenting again too soon on a stranger\'s post says to wait, and deleting a comment lowers the count on Discover posts', () => {
   const p2 = read('ui4/p2.js');
   assert.ok(p2.includes('You can comment here again in about 30 seconds. Your text is kept.'));
-  assert.ok(p2.includes('if(stranger) strangerAt[key]=Date.now();'));
+  assert.ok(p2.includes('if(stranger){ strangerAt[key]=Date.now();')); // v6.2.0 (SP-P2): the same stamp, now also remembered for account deletion
   assert.ok(p2.includes('if(ev&&n&&ev.nc===n){ ev.nc=n-1;'));
   assert.ok(p2.includes('commit:go}'), 'also when the delete is finished early');
 });
