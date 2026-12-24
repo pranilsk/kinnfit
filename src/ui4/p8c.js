@@ -13,6 +13,7 @@ import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
 import {REG, X as PX, S, act, btn, ghost, small, ibtn, banner, navRow, page, sheet, swRow, chip, push, pop, draw, top, openSheet, closeSheet, openReport,
   face, first, blocked, online, lsJson} from './p4x.js';
 import {cs, A, me, toast} from './p5x.js';
+import * as PX5 from './p5x.js';
 import {ks, loadNear, nearClubs} from './p8.js';
 
 const fb = () => A().fb, P = id => 'clubs/' + id;
@@ -30,7 +31,7 @@ export function tagRole(c, from, stamped) {
   const cur = curRole(c.id, from);
   if (cur === undefined && (stamped === 'admin' || stamped === 'mentor') && from !== c.by && !roleAsk.has(c.id + '/' + from)) {
     roleAsk.add(c.id + '/' + from);
-    fb().get(`${P(c.id)}/members/${from}`).then(m => { (roleNow[c.id] = roleNow[c.id] || {})[from] = m && !KC.staleMember(m, c) ? (m.role || 'member') : ''; draw(); }).catch(() => {});
+    fb().get(`${P(c.id)}/members/${from}`).then(m => { (roleNow[c.id] = roleNow[c.id] || {})[from] = m && !KC.staleMember(m, c) ? (m.role || 'member') : ''; PX5.redraw(); }).catch(() => {}); // the app and any open page; a bare draw() closed open sheets
   }
   return KC.shownRole(stamped, from, c, cur);
 }

@@ -102,6 +102,7 @@ test('8 (W7): the Admin label follows the sender\'s role now, once it is known',
   assert.equal(KC.shownRole('owner', 'own', c, ''), 'owner');
   assert.ok(read('ui4/p8.js').includes("tag = KC.roleLabel(CO.tagRole(c, m.from, m.role))"));
   assert.ok(read('ui4/p8c.js').includes('${roleTag(tagRole(c, p.from, p.role))}'));
+  assert.match(lift(read('ui4/p8c.js'), 'export function tagRole(', '\n}'), /PX5\.redraw\(\)/, 'redraws the app, never a bare draw() that closes an open sheet (robots: water after food)');
 });
 
 // 9. Only the creator removes an admin; nobody removes the creator.
