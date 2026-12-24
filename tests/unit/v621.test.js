@@ -33,3 +33,25 @@ test('SP-S3: "Camera is off" stays when you switch Post and Story (no dead shutt
 test('SP-S4: picking from the gallery turns the camera off now, not 60 s later', () => {
   assert.match(read('ui4/storycam.js'), /function gallery\(\) \{ const o = st\.o, m = st\.mode; o\.pick\(f => \{ closeCam\(false\);/);
 });
+
+// ---------------- Batch B: live audit (focus, tap targets, words) ----------------
+test('SP-E5: a sheet that replaces another (the story, then "Viewed by") gets the focus; the story buttons are 44 px', () => {
+  const app = read('app.js'), rl = lift(app, 'function renderLayer(){', '\n}\n');
+  assert.match(rl, /const swapped=had&&!!html&&!!key&&!!lastLayer&&key!==lastLayer;/);
+  assert.match(rl, /if\(sh&&\(!had\|\|swapped\)\)\{if\(!had\)layerOpener=document\.activeElement;/);
+  assert.ok(rl.indexOf('const swapped') < rl.indexOf("lastLayer=html?key:''"), 'compared before lastLayer changes');
+  const css = read('style.css'); assert.match(css, /html:root:root \.k-sv-row \.k-btn--small\{min-height:44px!important\}/); assert.match(css, /\[data-k2="storydel"\]\{margin-left:auto\}/);
+});
+test('SP-E7: cheer, comment, "Share my week", "Edit goals", Mark read and the story + are at least 44 px (measured on the local copy)', () => {
+  const css = read('style.css');
+  assert.match(css, /html:root:root :is\(\.k-react,\.kf-cheer,\.kf-cmtpill,\.kx-text\)\{min-width:44px!important/);
+  assert.match(css, /html:root:root \.kf-markread\{min-height:44px!important/);
+  assert.match(css, /\.k-story-plus::after\{content:'';position:absolute;inset:-11px\}/);
+});
+test('SP-E2: after posting, focus goes to the new post (or the page), not lost', () => {
+  const s = lift(read('app.js'), 'function landOn(t){', '\nfunction readWinForm');
+  assert.match(s, /document\.querySelector\('\.k-feed article\.k-post'\)\)\|\|\$\('#app'\)/); assert.match(s, /a\.focus\(\{preventScroll:true\}\)/);
+});
+test('SP-E12 and SP-T11: the rope chip says "Skipping"; the live run\'s Back says what it does', () => {
+  const s = read('ui4/p3r.js'); assert.match(s, /\['skip', 'Skipping', 'timer'\]/); assert.doesNotMatch(s, /Your run keeps going/);
+});

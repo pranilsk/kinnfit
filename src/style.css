@@ -2794,3 +2794,11 @@ html.kf-locked .k-page{overflow:hidden}
 .k3-hout{flex:0 0 56px;width:56px;height:56px;display:flex;align-items:center;justify-content:center;color:var(--k-primary,currentColor)}
 .k3-hout--none{color:var(--k-muted,currentColor);opacity:.6}
 .kf-runhist{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto 0;min-height:44px}
+
+/* v6.2.1 (SP-E5): the buttons under your own story are 44 px high, and Delete sits apart at the end of the row */
+html:root:root .k-sv-row .k-btn--small{min-height:44px!important}
+.k-sv-row--wrap [data-k2="storydel"]{margin-left:auto}
+/* v6.2.1 (SP-E7): every tap target at least 44 px: cheer, comment, "Share my week", "Edit goals", Mark read, the story + */
+html:root:root :is(.k-react,.kf-cheer,.kf-cmtpill,.kx-text){min-width:44px!important;justify-content:center}
+html:root:root .kf-markread{min-height:44px!important;display:inline-flex;align-items:center}
+.k-story-plus::after{content:'';position:absolute;inset:-11px}

@@ -1114,6 +1114,7 @@ function renderLayer(){
   const leaving=had&&!html?L.firstElementChild:null; // v5.3.1: a closing sheet fades out (150 ms, quicker than it came in) instead of vanishing
   if(had&&html&&key&&key===lastLayer&&view.sheet&&view.sheet.type!=='avcrop'){try{morph(L,html);}catch(e){L.innerHTML=html;}} else L.innerHTML=html;
   if(leaving) fadeOut(leaving);
+  const swapped=had&&!!html&&!!key&&!!lastLayer&&key!==lastLayer; // SP-E5: one sheet replaced by another (the story, then "Viewed by")
   lastLayer=html?key:'';;
   bindLayerForms();
   // v4.2.4: a post opened from a full-screen page (a friend's profile) used to open behind that page. When a page is open,
@@ -1122,7 +1123,7 @@ function renderLayer(){
   const sh=L.querySelector('.sheet,.k-page');
   // A full-screen settings page makes the screen behind it inert, so keyboard focus and screen readers stay inside it.
   try{const kp=document.getElementById('k3page'),full=!!L.querySelector('.k-page')||!!(kp&&kp.firstElementChild);const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
-  if(sh&&!had){layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
+  if(sh&&(!had||swapped)){if(!had)layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
   else if(!sh&&had){const o=layerOpener;layerOpener=null;if(o&&o.isConnected&&o.focus&&!view.sheet){try{o.focus({preventScroll:true});}catch(e){}}}
 }
 
@@ -1977,7 +1978,8 @@ async function askCancelPost(){const s=view.sheet;if(!s||!s.posting||askingStop)
   if(view.sheet!==s||!s.posting)return; POST.cancel(run,p=>fb.del(p)); clearInterval(postTick); busy.delete('win'); view.sheet=null; renderLayer(); toast('Post discarded. Nothing was shared.');}
 function postingHTML(s){return s&&s.posting?`<div class="kf-posting" role="status" aria-live="polite"><span class="kf-postspin" aria-hidden="true"></span><b>${s.story?'Adding to your story…':'Posting…'}</b><small id="kfpostline">${esc(POST.stageText(s.run,Date.now(),online,!!s.story))}</small><button type="button" class="kf-btn-text kf-press" data-act="postcancel">Cancel</button></div>`:'';}
 // After a post: go to where it now is (Kin top, or your profile for "Only me").
-function landOn(t){if(pageOpen()){render();return;}view.tab=t==='me'?'me':'home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);}
+// SP-E2: after posting, keyboard and screen-reader focus goes to the new post (Kin) or the page (profile), not lost at the top.
+function landOn(t){if(pageOpen()){render();return;}view.tab=t==='me'?'me':'home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);setTimeout(()=>{if(view.sheet)return;const a=(view.tab==='home'&&document.querySelector('.k-feed article.k-post'))||$('#app');if(!a)return;if(!a.hasAttribute('tabindex'))a.setAttribute('tabindex','-1');try{a.focus({preventScroll:true});}catch(e){}},80);}
 function readWinForm(){
   const s=view.sheet, g=id=>{const el=$('#'+id);return el?el.value:undefined;};
   ['dist','time','kg','reps','title','note'].forEach(k=>{const v=g('w'+k);if(v!==undefined)s[k]=v;});
