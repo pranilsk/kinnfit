@@ -17,7 +17,7 @@ Owner steps (once, in the consoles; nothing here is done by the deploy):
    Only stories carry exp; posts never do, so posts are never deleted by it. Google deletes a story usually within a day after
    its exp time. Stories posted before 6.3.0 have no exp: the poster's app still deletes those, as before. The policy deletes
    only the story itself: when it gets there before the poster's app, the story's comments and "who viewed" entries stay behind
-   (only the poster can still read them; small, but not deleted). If the console asks for billing, do step 1 first.
+   (only the poster can still read them; small, but not deleted). Needs billing first: Google refused it on 24 Dec 2026 with "billing disabled", so do step 1 before this.
 3. App errors: the Owner dashboard (You > Settings > Owner dashboard) lists the latest 20 under "App errors". They are also in
    Firebase console > Firestore Database > errs. Each holds only the message (no names, emails, ids or links), the file and line,
    the app version and the time; delete old ones there whenever you like.
