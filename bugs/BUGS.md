@@ -390,6 +390,12 @@ Full table: `docs/test-reports/2026-12-24-recheck.md`. Each fix has a test that 
 - **Where:** `src/ui4/p3w.js` `w.ivpreset`: Custom now keeps the typed work, rest and rounds.
 - **Status:** fixed in 6.2.2 (`tests/unit/v622.test.js`).
 
+### BUG-103: Under "Posting…" a second, dimmed Cancel (and the x and Post) still showed (SP-E4 gap)
+- **Severity:** low
+- **Repro:** write a post, tap Post on a slow connection: behind "Posting…" the sheet's own Cancel at the bottom and the x and Post at the top still show, dimmed (seen on the local copy, 24 Dec 2026). Only the overlay's Cancel can be pressed.
+- **Where:** `src/style.css`: 6.2.0 hid only the form; now every part of the sheet except the overlay is hidden while posting.
+- **Status:** fixed in 6.2.2 (`tests/unit/v622.test.js`; checked again live: only one Cancel shows).
+
 ### BUG-102: Your list of comments in your private document now grows without a limit (side effect of SP-A1)
 - **Severity:** low (far away: about 12,000 comments before the 1 MB document limit)
 - **Repro:** none today. Since 6.2.1 every comment you write adds its path to `myCmts` and nothing is ever cut (it used to keep the last 300, which made account deletion miss older comments).

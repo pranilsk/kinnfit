@@ -656,6 +656,7 @@ test('P4 invites: using a link never makes friends; the receiver still has to ac
 });
 
 test('P4 requests: a request older than 30 days can no longer be accepted; a fresh one can', async () => {
+  await adults('alice'); // v6.2.2 (BUG-097): accepting a request needs your own private document
   await seed('requests/bob_alice', { ...request('bob', 'alice'), at: ago(31) });
   await assertFails(setDoc(doc(verified('alice'), 'friends/alice_bob'), friendDoc));
   await seed('requests/carol_alice', { ...request('carol', 'alice'), at: ago(29) });

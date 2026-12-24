@@ -62,3 +62,10 @@ test('SP-T5 (recheck): a connection change also keeps what you typed in an open 
   ctx.keep(() => { page.value = ''; sheetIn.value = ''; });
   assert.equal(page.value, 'dal'); assert.equal(sheetIn.value, '150', 'the sheet field is put back'); assert.match(asked, /#k3sheet input\[id\]/);
 });
+
+// SP-E4 was only partly fixed: seen live on the local copy, the sheet's own "Cancel" (and x, Post) still showed, dimmed, under "Posting…".
+test('SP-E4 (recheck): while posting, nothing of the sheet but the overlay shows (one Cancel)', () => {
+  const css = read('style.css');
+  assert.match(css, /\.sheet:has\(> \.kf-posting\) > :not\(\.kf-posting\)\{visibility:hidden\}/);
+  assert.match(read('app.js'), /<\/form>\$\{postingHTML\(s\)\}`;/, 'the overlay is a direct part of the sheet');
+});

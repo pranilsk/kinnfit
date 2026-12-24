@@ -2780,6 +2780,8 @@ img,video{-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-user-select:
 .kf-posting b{font:600 1.25rem/1.3 var(--kf-font-display,inherit)}
 /* SP-E4: while posting, the editor under the overlay is hidden, so only the overlay's Cancel shows */
 form:has(+ .kf-posting){visibility:hidden}
+/* v6.2.2 (recheck, SP-E4): the sheet's own top row (x, Post) and its bottom Cancel were still visible, dimmed, under the overlay: hide every part but the overlay */
+.sheet:has(> .kf-posting) > :not(.kf-posting){visibility:hidden}
 .kf-posting small{font-size:.9375rem;opacity:.85;max-width:28ch}
 .kf-posting .kf-btn-text{color:#fff;min-height:44px;min-width:88px;margin-top:8px}
 .kf-postspin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin .9s linear infinite}

@@ -41,6 +41,9 @@ Fixed, each with a test that fails before and passes after (tests/unit/v620b.tes
 
 Not fixed (the 06:30 stop came first; still open, nothing parked about them): T4 dish edit offline, C4 community leave order, S3 and S4 camera, E2 focus after posting, E5 "Viewed by" focus and sizes, E7 small tap targets, E12, the agent-read mediums in section 4, the lows in section 5, G3 to G10, F4, F6 to F8, W2 to W7.
 
+## 0d. Recheck (24 Dec 2026, branch fix/v6.2.2)
+Every fix above was checked again: F3 did not work on screen; BUG-095, E4, P4, T5, G8 and X3 were only partly done. All seven are finished in 6.2.2 (BUG-096 to BUG-101, BUG-103). Details: `docs/test-reports/2026-12-24-recheck.md`.
+
 ## Parked for the owner (product choices or new features, not built)
 - W7 A removed member's posts and messages stay (still marked "admin" if they were one): delete them on removal, or keep them?
 - C3 A group admin can remove another admin, even the creator: intended, or creator-only?
