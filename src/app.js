@@ -364,7 +364,8 @@ function publish(){
   if(S.bio) body.bio=S.bio; if(S.link) body.link=S.link; // v4.2: profile bio and link (anyone who opens your profile can see them)
   const key=JSON.stringify(Object.assign({},body,{lastAt:0,photo:S.photo?'y':''}))+'|'+today();
   if(key===lastPub) return; lastPub=key;
-  fb.set(`public/${U.uid}`, Object.assign(body,{updatedAt:fb.now()})).catch(()=>{});
+  // SP-A3: a refused or failed write is tried again on the next publish, and "Private" never stands while the card stays public.
+  fb.set(`public/${U.uid}`, Object.assign(body,{updatedAt:fb.now()})).catch(()=>{ if(lastPub===key) lastPub=''; if(body.private===true&&S.private===true) toast('Couldn’t make your public card private yet. KinnFit tries again when you’re online.'); });
   if([3,7,14,30,50,100].includes(a.streak)&&a.lastActive===today()){const k='kinn-ms-'+U.uid+'-'+a.streak+'-'+today();if(!ls.get(k)){ls.set(k,'1');setTimeout(()=>{toast('🔥 '+a.streak+'-day streak! Keep it going.');confetti();},400);}}
   scheduleStats();
 }
@@ -1380,6 +1381,12 @@ async function exportData(){
     const g=(GOALS.find(x=>x[0]===p.goal)||[])[1]; if(g) L.push('Goal: '+g);
     try{const T=targets(); if(T){L.push('Daily calorie target: '+fmt(T.kLo)+'–'+fmt(T.kHi)+' kcal'); if(T.p!=null) L.push('Protein target: '+T.p+' g');}}catch(e){}
   }
+  // SP-P5: the rest of what is stored about you: bio and link, who you blocked, stories you saw, run outlines.
+  if(S.bio||S.link){ H('Public profile'); if(S.bio) L.push('Bio: '+S.bio); if(S.link) L.push('Link: '+S.link); }
+  if((S.blocked||[]).length){ H('Blocked ('+S.blocked.length+')'); S.blocked.forEach(b=>L.push('• '+(((social.pubs||{})[b]||{}).name||'Someone')+' ('+b+')')); }
+  const seenSt=(S.sentN||[]).filter(x=>/\/views\/[^/]+$/.test(x));
+  if(seenSt.length){ H('Stories you viewed ('+seenSt.length+')'); seenSt.forEach(x=>{const o=x.split('/')[1];L.push('• a story by '+(((social.pubs||{})[o]||{}).name||'someone'));}); }
+  const withO=(S.acts||[]).filter(a=>a&&(a.o||(a._raw&&a._raw.o))).length; if(withO) L.push('','Run outlines kept with your history: '+withO+' (shown only to you).');
 
   const wk=Object.keys(S.weights||{}).sort();
   if(wk.length){ H('Weight log ('+wk.length+' days)'); wk.forEach(k=>L.push(dk(k)+': '+S.weights[k]+' kg')); }
@@ -1521,7 +1528,7 @@ async function postComment(uid,id,text,input){
     if(input) input.value='';
     if(ev) ev.nc=(ev.nc||0)+1;
     const list=cmtCache[uid+'/'+id]; if(list) list.push({id:cid,from:U.uid,name:firstName(myName()),text,at:Date.now()});
-    S.myCmts=(S.myCmts||[]).concat([path]).slice(-300); saveUser({myCmts:fb.arrAdd(path)});
+    S.myCmts=(S.myCmts||[]).concat([path]); saveUser({myCmts:fb.arrAdd(path)}); // SP-A1: the whole list, as saved, so account deletion finds every comment
     if(uid!==U.uid){ sendNotif(uid,'cm_'+cid+'_'+U.uid,{kind:'comment',text:text.slice(0,140),ref:id}); pushSend({t:'cmt',owner:uid,ev:id,c:cid}); bumpC('react'); bumpStat('reacts'); }
     else { // tell friends who commented on your post that you replied
       const others=[...new Set((cmtCache[uid+'/'+id]||[]).map(c=>c.from).filter(f=>f!==U.uid&&social.friends.includes(f)))].slice(0,10);

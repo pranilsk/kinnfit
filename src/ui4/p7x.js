@@ -151,8 +151,10 @@ export async function removeWithStrike(path, author, refId) {
   if (!SF.uidOk(author) || author === me()) return {ok: true, n: 0, ban: false};
   try {
     const cur = await fb().get('strikes/' + author).catch(() => null), s = SF.nextStrikes(cur, SF.strikeRef(path));
-    await fb().set('strikes/' + author, {n: s.n, refs: s.refs, at: fb().now()});
-    if (s.ban) await markSuspended(author, refId, true);
+    const sk = {op: 'set', path: 'strikes/' + author, data: {n: s.n, refs: s.refs, at: fb().now()}};
+    // SP-D6: the strike and the ban are one save, so they are recorded together or not at all.
+    if (s.ban) { await fb().batch([sk, {op: 'set', path: 'suspended/' + author, data: {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), ban: true}}]); await fb().del('public/' + author).catch(() => {}); await dropDiscover(author); }
+    else await fb().set(sk.path, sk.data);
     return {ok: true, n: s.n, ban: s.ban};
   } catch (e) { toast('Removed, but couldn’t record the strike (' + ((e && e.code) || 'error') + ').'); return {ok: true, n: 0, ban: false}; }
 }

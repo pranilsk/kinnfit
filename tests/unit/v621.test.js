@@ -55,3 +55,38 @@ test('SP-E2: after posting, focus goes to the new post (or the page), not lost',
 test('SP-E12 and SP-T11: the rope chip says "Skipping"; the live run\'s Back says what it does', () => {
   const s = read('ui4/p3r.js'); assert.match(s, /\['skip', 'Skipping', 'timer'\]/); assert.doesNotMatch(s, /Your run keeps going/);
 });
+
+// ---------------- Batch C: section 4 mediums ----------------
+test('SP-A1: your comment list is never cut to 300, so account deletion finds every comment', () => {
+  assert.doesNotMatch(read('app.js'), /myCmts=\(S\.myCmts\|\|\[\]\)\.concat\(\[path\]\)\.slice\(-300\)/);
+  assert.doesNotMatch(read('ui4/p2.js'), /myCmts=\(s\.myCmts\|\|\[\]\)\.concat\(\[path\]\)\.slice\(-300\)/);
+});
+test('SP-A3: a failed public card write is tried again and says so when you went Private', () => {
+  const s = lift(read('app.js'), 'function publish(){', '\nfunction lastMovedDay');
+  assert.match(s, /\.catch\(\(\)=>\{ if\(lastPub===key\) lastPub='';/); assert.match(s, /Couldn’t make your public card private yet/);
+});
+test('SP-D6: the second strike and the ban are saved in one batch', async () => {
+  const s = read('ui4/p7x.js'), code = lift(s, 'export async function ', '\n// Lifting a ban');
+  assert.match(code, /if \(s\.ban\) \{ await fb\(\)\.batch\(\[sk, \{op: 'set', path: 'suspended\/' \+ author/);
+  assert.doesNotMatch(code, /if \(s\.ban\) await markSuspended\(author, refId, true\);/);
+});
+test('SP-P5: data download has your bio and link, who you blocked, stories you viewed and run outlines', () => {
+  const s = read('app.js');
+  for (const t of ["H('Public profile')", "H('Blocked ('", "H('Stories you viewed ('", 'Run outlines kept with your history']) assert.ok(s.includes(t), t);
+});
+test('SP-K1: the story viewer keeps focus on the same button after Next, Previous or a cheer', () => {
+  const s = lift(read('ui4/p2.js'), 'function paintStory(focus){', '\n// ---------------- v6.2.0 (owner): who viewed');
+  assert.match(s, /keep=fa&&fa!==L&&L\.contains\(fa\)/); assert.match(s, /else if\(keep\)\{ let t=null; try\{ t=L\.querySelector\(keep\); \}/);
+});
+test('SP-T5: a connection change puts back what you were typing', async () => {
+  const code = lift(read('ui4/p3.js'), 'export function keepTyped(draw) {', '\nexport function onNet').replace('export function', 'function');
+  const els = { w: { id: 'w', type: 'number', value: '72' }, n: { id: 'n', type: 'text', value: 'felt good' } };
+  let focused = els.n;
+  const document = { get activeElement() { return focused; }, querySelectorAll: () => Object.values(els), getElementById: id => els[id] };
+  const ctx = { document }; vm.runInNewContext(code + '\nthis.keep = keepTyped;', ctx);
+  {
+    ctx.keep(() => { els.w = { id: 'w', type: 'number', value: '' }; els.n = { id: 'n', type: 'text', value: '', focus() { focused = els.n; } }; focused = null; });
+    assert.equal(els.w.value, '72'); assert.equal(els.n.value, 'felt good'); assert.equal(focused, els.n);
+  }
+  assert.match(read('ui4/p3.js'), /if \(F\.isOpen\(\)\) keepTyped\(F\.draw\)/);
+});
