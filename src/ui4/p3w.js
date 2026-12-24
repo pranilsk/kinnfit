@@ -509,7 +509,7 @@ export function click(name, b) {
     case 'w.interval': g.sheet = { type: 'interval', v: { work: 30, rest: 15, rounds: 8 } }; draw(); return;
     case 'w.ivpause': if (iv) { if (iv.paused) { iv.end = Date.now() + iv.left * 1000; iv.paused = false; } else { iv.left = Math.max(0, Math.ceil((iv.end - Date.now()) / 1000)); iv.paused = true; } draw(); } return;
     case 'w.ivstop': stopIv(); g.sheet = null; draw(); return;
-    case 'w.ivpreset': { const v = L.presetValues(b.dataset.p); if (v && g.sheet && g.sheet.type === 'interval') { g.sheet.v = v; g.sheet.err = ''; g.sheet.custom = false; draw(); } else if (g.sheet && g.sheet.type === 'interval') { g.sheet.custom = true; draw(); const el = document.getElementById('k3iw'); if (el) el.focus(); } return; }
+    case 'w.ivpreset': { const v = L.presetValues(b.dataset.p); if (v && g.sheet && g.sheet.type === 'interval') { g.sheet.v = v; g.sheet.err = ''; g.sheet.custom = false; draw(); } else if (g.sheet && g.sheet.type === 'interval') { g.sheet.custom = true; const tv = id => { const e = document.getElementById(id); return e ? e.value : ''; }; g.sheet.v = { work: tv('k3iw'), rest: tv('k3ir'), rounds: tv('k3in') }; /* v6.2.2 (SP-G8): Custom keeps the numbers you typed */ draw(); const el = document.getElementById('k3iw'); if (el) el.focus(); } return; }
     case 'w.restset': g.sheet = { type: 'restset' }; draw(); return;
     case 'w.restlen': S().restSec = +d.v; A().saveUser({ restSec: S().restSec }); draw(); return;
     case 'w.restsound': lsSet('kinn-rest-sound', lsGet('kinn-rest-sound') === '0' ? '1' : '0'); draw(); return;

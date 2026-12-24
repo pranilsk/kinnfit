@@ -103,7 +103,7 @@ REG.views.newgroup = () => {
 REG.submits.mkgroup = async () => {
   if (st.f.gbusy) return; // v6.2.0 (BUG-075): Enter twice made two groups
   const name = String(st.f.gname || '').trim().slice(0, 40), ids = picked('gm_');
-  st.f.gnameErr = !name ? 'Give the group a name.' : A().hasBadWords(name) ? A().BAD_MSG : ''; st.f.gfriendsErr = !ids.length ? 'Pick at least one friend.' : ids.length > C.GINV_MAX ? 'You can invite up to 20 people at a time.' : '';
+  st.f.gnameErr = !name ? 'Give the group a name.' : A().hasBadWords(name) ? A().BAD_MSG : A().badName(name) ? 'Pick another name. Group names can’t sound like KinnFit or its team.' : ''; /* v6.2.2 (SP-X3): the rules refuse these */ st.f.gfriendsErr = !ids.length ? 'Pick at least one friend.' : ids.length > C.GINV_MAX ? 'You can invite up to 20 people at a time.' : '';
   if (st.f.gnameErr || st.f.gfriendsErr) { draw(); return; }
   if (!online()) { toast('Needs internet.'); return; }
   st.f.gbusy = true; st.f.gerr = ''; draw();
@@ -356,7 +356,7 @@ REG.views.ginfo = t => {
     ${(c.invited || []).length ? `<div class="kcr-sechead"><h2>Invited</h2></div><div class="kcr-list kf-ginfo-list">${inv}</div>` : ''}
     <div class="kcr-list kf-ginfo-list"><button type="button" class="kcr-row kf-press" ${act('groupreport', { id: c.id })}><span class="kf-ginfo-ic" aria-hidden="true">${icon('flag', 20)}</span><span class="kcr-pt"><b>Report group</b></span></button><button type="button" class="kcr-row kf-press kf-danger-row" ${act('gleave', { id: c.id })}><span class="kf-ginfo-ic" aria-hidden="true">${icon('logout', 20)}</span><span class="kcr-pt"><b>Leave group</b></span></button></div>${offlineNote()}`, { right: `<button type="button" class="kf-nppost kf-press" ${act('gedit')} aria-pressed="${edit}">${edit ? 'Done' : 'Edit'}</button>` });
 };
-REG.clicks.renamego = async b => { const c = chatDoc(b.dataset.id), n = String(st.f.rname != null ? st.f.rname : c.name).trim().slice(0, 40); if (!n) { toast('Give the group a name.'); return; } if (A().hasBadWords(n)) { toast(A().BAD_MSG); return; } if (!online()) { toast('Needs internet.'); return; } try { await A().fb.update('chats/' + c.id, { name: n }); toast('Group renamed.'); st.f.rname = null; } catch (e) { toast('Only admins can rename the group.'); } };
+REG.clicks.renamego = async b => { const c = chatDoc(b.dataset.id), n = String(st.f.rname != null ? st.f.rname : c.name).trim().slice(0, 40); if (!n) { toast('Give the group a name.'); return; } if (A().hasBadWords(n)) { toast(A().BAD_MSG); return; } if (n !== c.name && A().badName(n)) { toast('Pick another name. Group names can’t sound like KinnFit or its team.'); return; } /* v6.2.2 (SP-X3) */ if (!online()) { toast('Needs internet.'); return; } try { await A().fb.update('chats/' + c.id, { name: n }); toast('Group renamed.'); st.f.rname = null; } catch (e) { toast('Only admins can rename the group.'); } };
 REG.clicks.nickgo = async b => { const v = String(st.f.nick || '').trim().slice(0, 20); if (v && A().badName(v)) { toast('Pick a different nickname.'); return; } try { await A().fb.update('chats/' + b.dataset.id, { ['nicks.' + U().uid]: v ? v : A().fb.delField() }); toast(v ? 'Nickname saved.' : 'Nickname removed.'); } catch (e) { toast('Couldn’t save the nickname.'); } };
 REG.submits.rename = () => REG.clicks.renamego({ dataset: { id: top().id } });
 REG.submits.nick = () => REG.clicks.nickgo({ dataset: { id: top().id } });

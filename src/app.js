@@ -1190,7 +1190,9 @@ async function removeFriend(uid){
   try{await fb.del('partners/'+pd);}catch(e){}
   if(social.partner===uid){social.partner=null;social.partnerData=null;social.partnerDoc=null;}
   // SP-F3: a friendship that could not be removed says so (the caller puts the friend back and shows "Couldn't remove").
-  try{await fb.del('friends/'+pd);}catch(e){if(social.friends.includes(uid))throw e;}
+  // v6.2.2 (recheck): the Remove screen takes the friend off the list first, so the old "still in the list" test never threw. Every
+  // failure now throws, except "refused", which here can only mean the friendship is already gone (the other person removed it).
+  try{await fb.del('friends/'+pd);}catch(e){if(!(e&&(e.code==='permission-denied'||e.code==='not-found')))throw e;}
   fb.del(`requests/${U.uid}_${uid}`).catch(()=>{}); fb.del(`requests/${uid}_${U.uid}`).catch(()=>{});
   social.friends=social.friends.filter(x=>x!==uid); P2.onUnfriend(uid); render();
 }

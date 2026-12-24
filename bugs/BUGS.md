@@ -350,7 +350,51 @@ Report: https://claude.ai/artifact/GGaPKuuNJHYvnHPEbnbMjk
 - **Repro:** an account made outside the app (no private document, so no date of birth) could send friend requests, start chats, comment, host or join events and join communities.
 - **Where:** `src/firestore.rules` new `notMinor()` on those 9 writes: your own private document must exist (it can only be created with an adult date) and must not hold a child's date. Older documents with no date still pass, so nobody using the app is locked out. The rules tests now give their made-up people a private document.
 - **Proof:** read in code and rules, second pass; rules test fails on the old rules, passes on the new
-- **Status:** fixed in 6.2.0, not live yet (`tests/rules/core.test.js`). **Rules publish needed: yes.**
+- **Status:** fixed in 6.2.0 (`tests/rules/core.test.js`). Recheck: accepting a request and cheering strangers were still open; closed in 6.2.2 (BUG-097). **Rules publish needed: yes.**
+
+## Recheck of 6.2.0 and 6.2.1 (24 Dec 2026): found and fixed in 6.2.2
+Full table: `docs/test-reports/2026-12-24-recheck.md`. Each fix has a test that fails on the 6.2.1 code (`tests/unit/v622.test.js`, rules tests in `tests/rules/core.test.js`).
+
+### BUG-096: Removing a friend could still fail without a word (SP-F3 fix did not work on screen)
+- **Severity:** medium
+- **Repro:** Friends > a friend > Remove friend > Remove. The friend vanishes at once and is removed 8 s later. If that save fails (a server error), nothing is said and the friend is back after a reload.
+- **Where:** `src/app.js` `removeFriend` threw only when the friend was still in the list, but `src/ui4/p4.js` takes them off the list before the save, so it never threw. Now every failure throws (the screen puts the friend back and says "Couldn't remove. Try again."), except "refused", which here means the other person already removed the friendship.
+- **Status:** fixed in 6.2.2 (`tests/unit/v622.test.js`).
+
+### BUG-097: An account made outside the app could still accept friend requests and cheer strangers (BUG-095 gap)
+- **Severity:** high (safety)
+- **Repro:** an account with no private document (so no checked date of birth) makes an invite link (allowed), an adult uses it and sends a request, the account accepts it (friends create had no 18+ check), and then they can chat. The same account could also cheer public accounts' posts, which rings their phone.
+- **Where:** `src/firestore.rules` `friends` create and the stranger branch of the post cheer update now need `notMinor()`. Friends' cheers are unchanged.
+- **Status:** fixed in 6.2.2 (rules tests). **Rules publish needed: yes.**
+
+### BUG-098: Older walks and runs drew their History outline from the full route, ignoring "Hide start and end" (SP-P4 gap)
+- **Severity:** low (owner-only screen, never shared)
+- **Repro:** a run saved before 6.2.0 with "Hide start and end" on: Past walks and runs shows its outline including the start and end near home.
+- **Where:** `src/ui4/p3r.js` `fetchOutlines` read `path` (untrimmed) from the saved route; now `spath` (the trimmed copy) when there is one. The outlines kept on the phone from 6.2.0/6.2.1 are dropped (`kinn-rto` → `kinn-rto2`) so they are drawn again.
+- **Status:** fixed in 6.2.2 (`tests/unit/v622.test.js`).
+
+### BUG-099: A connection change still threw away what you typed in an open sheet (SP-T5 gap)
+- **Severity:** low
+- **Repro:** Food > a food > type an amount in the sheet, then turn the connection off or on: the amount goes back to what it was.
+- **Where:** `src/ui4/p3.js` `keepTyped` put back fields of the page only; the sheet (`#k3sheet`) is redrawn too. Now both.
+- **Status:** fixed in 6.2.2 (`tests/unit/v622.test.js`).
+
+### BUG-100: A group, or a group invite, could still be called "KinnFit Support" (SP-X3 gap)
+- **Severity:** low
+- **Repro:** New group named "KinnFit Support", invite a friend: the invite says it comes from "KinnFit Support". The invite's sender name was not checked either.
+- **Where:** `src/firestore.rules` group create and rename (only when the name changes, so older groups keep working) and `ginvites.byName` now use `okName`. `src/ui4/p4m.js` says why on screen instead of "Couldn't create the group. Check your connection."
+- **Status:** fixed in 6.2.2 (rules tests, `tests/unit/v622.test.js`). **Rules publish needed: yes.**
+
+### BUG-101: Interval timer: tapping "Custom" threw away the numbers you had typed (SP-G8 gap)
+- **Severity:** low
+- **Where:** `src/ui4/p3w.js` `w.ivpreset`: Custom now keeps the typed work, rest and rounds.
+- **Status:** fixed in 6.2.2 (`tests/unit/v622.test.js`).
+
+### BUG-102: Your list of comments in your private document now grows without a limit (side effect of SP-A1)
+- **Severity:** low (far away: about 12,000 comments before the 1 MB document limit)
+- **Repro:** none today. Since 6.2.1 every comment you write adds its path to `myCmts` and nothing is ever cut (it used to keep the last 300, which made account deletion miss older comments).
+- **Fix idea:** find your comments at deletion time with a query over all comments by `from` (needs a collection-group index and rule), then cap the list again. A design choice, not built.
+- **Status:** open.
 
 ## Open
 
@@ -638,7 +682,7 @@ Full list with all 120 items, the lows and what was not covered: `docs/test-repo
 | SP-G1 | high | Gym | log.js:128-129 | A new routine with an existing name silently replaces it | Refuse or ask on a duplicate name | fixed in 6.2.0 (BUG-093) |
 | SP-G2 | high | Gym | p3w.js:106 | Back in the routine builder discards it without asking | Confirm like leaveMeal | fixed in 6.2.0 (BUG-094) |
 | SP-F1 | medium | Friends | p4.js:152 | Send request to someone who asked you says "You are now friends" even when the accept failed | acceptReq returns ok | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
-| SP-F3 | medium | Friends | app.js:1186 | Remove friend fails silently and they come back | Let the friends delete throw | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-F3 | medium | Friends | app.js:1186 | Remove friend fails silently and they come back | Let the friends delete throw | fixed in 6.2.0, but it never threw on screen; really fixed in 6.2.2 (BUG-096) |
 | SP-F5 | low | Friends | app.js:584 | An expired outgoing request auto-friends on their new request | Check reqExpired and declined | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
 | SP-S1 | high | Setup | p1.js:311-313, setup.js:60-72 | "Lose fat" with a low BMI (or no stored date of birth): "See my targets" does nothing, no message (errors drawn only on the goal step) | Draw e.goal and e.dob on the body step | fixed in 6.2.0 (BUG-091) |
 | SP-T1 | high | Track | p3r.js:92, 267 | Restored run, then Resume: says Live but GPS never restarts, distance frozen, no GPS-lost warning | Call watch() in resume2 when no watch is running | fixed in 6.2.0 (BUG-092) |
@@ -649,7 +693,7 @@ Full list with all 120 items, the lows and what was not covered: `docs/test-repo
 | SP-P1 | high | Privacy | privacy.html, p2.js:963 | "Who viewed my story" (6.2.0) is not in the privacy page | Add a line and bump legalUpdated | parked for the owner (privacy wording) |
 | SP-P2 | high | Deletion | app.js:1245-1322 | Your views/{me} and clast/{me} on others' posts stay after account deletion | Track and delete them | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
 | SP-P3 | high | Stories | p2.js:170 | Stories deleted only when the poster reopens the app; policy says 24 h | TTL policy or wording | parked for the owner |
-| SP-P4 | medium | Track (6.2.0) | p3r.js:300 | Run outline built from the untrimmed route, ignores "Hide start and end" (owner-only, not shared) | Use spts when hide is on | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |
+| SP-P4 | medium | Track (6.2.0) | p3r.js:300 | Run outline built from the untrimmed route, ignores "Hide start and end" (owner-only, not shared) | Use spts when hide is on | fixed in 6.2.0 for new runs; older runs in 6.2.2 (BUG-098) |
 | SP-X1 | medium | Communities | rules 841-846, 304-312 | Any member can add a community event despite the host setting, then notify all members repeatedly | kMay check on create and in kcNoteRel | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`, rules tests) |
 | SP-X2 | medium | Notices | rules 238 | A stranger can write unlimited fake reaction notices with own text to any public account | Check the cheer exists | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`, rules tests) |
 | SP-K6 | medium | Kin | p2.js:842 | Double tap on audience Save saves twice | busyStart guard | fixed in 6.2.0 (fix-all, `tests/unit/v620b.test.js`) |

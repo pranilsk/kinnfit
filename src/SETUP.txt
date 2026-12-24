@@ -1,3 +1,8 @@
+UPDATING TO v6.2.2 (not live yet) - recheck of every 6.2.0 and 6.2.1 fix
+Rules publish: YES (accepting a friend request and cheering a stranger's post need an adult private profile, like the other ways of
+reaching people; group names and group invite senders can't sound like KinnFit). The deploy workflow publishes them.
+Push Worker deploy: no. Deploy the site and rules only. After the deploy, close and reopen the app once.
+
 UPDATING TO v6.2.1 (not live yet) - remaining fixes from the second test pass
 Rules publish: YES (one line: a friend request's sender name is checked like every other name). The deploy workflow publishes them.
 Push Worker deploy: no. Deploy the site and rules only. After the deploy, close and reopen the app once.

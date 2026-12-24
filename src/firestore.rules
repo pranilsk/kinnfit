@@ -440,7 +440,7 @@ service cloud.firestore {
           && (!('nc' in newData()) || (newData().nc is int && newData().nc >= 0))
           && (!('aud' in newData()) || newData().aud in ['crew', 'close', 'me'])
           && str(newData().text, 120) && str(newData().kind, 20);
-        allow update: if verified() && notSusp() && ((isFriend(uid) && !blockedEither(uid) && audSees(resource.data.get('aud', 'crew'))) || publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)))
+        allow update: if verified() && notSusp() && ((isFriend(uid) && !blockedEither(uid) && audSees(resource.data.get('aud', 'crew'))) || (publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)) && notMinor())) // v6.2.2: a stranger's cheer is reaching someone too (BUG-095)
           && changed().hasOnly(['reactions', 'seen'])
           // v6.2.0: a story's viewers go to its owner-only views list; the "seen" field (readable by every viewer) is for posts only.
           && (!('seen' in changed()) || resource.data.get('kind', '') != 'story')
@@ -594,7 +594,8 @@ service cloud.firestore {
     // Friendships: id is the two uids sorted and joined with "_". Only the person who received a request can create it.
     match /friends/{id} {
       allow read: if verified() && me() in resource.data.members;
-      allow create: if verified() && notSusp()
+      // v6.2.2 (recheck of BUG-095): accepting a request is reaching someone too (it opens chats), so it needs your own adult document.
+      allow create: if verified() && notSusp() && notMinor()
         && newData().keys().hasOnly(['members', 'at'])
         && newData().members.size() == 2 && me() in newData().members
         && id == pairId(newData().members[0], newData().members[1])
@@ -624,7 +625,7 @@ service cloud.firestore {
             && newData().get('names', {}).keys().hasOnly(newData().members))
           ||
           (newData().type == 'group' && newData().members == [me()] && newData().admins == [me()]
-            && str(newData().name, 40) && newData().name.size() > 0
+            && str(newData().name, 40) && newData().name.size() > 0 && okName(newData().name) // v6.2.2 (SP-X3): a group can't be called "KinnFit Support"
             && chatId.matches('^[A-Za-z0-9]{20}$')) // v4.4.0 (audit security 3): a group can't take two people's 1-to-1 chat id
         );
       allow delete: if isAdmin(); // v4.4.0: the owner can remove a chat (for example one made to block two people's 1-to-1 chat)
@@ -659,7 +660,8 @@ service cloud.firestore {
           && changed().hasOnly(['name', 'admins', 'goal'])
           && newData().members.hasAll(newData().admins) && newData().admins.size() >= 1
           && (!('goal' in newData()) || (newData().goal is int && newData().goal >= 0 && newData().goal <= 20000))
-          && str(newData().name, 40) && newData().name.size() > 0)
+          && str(newData().name, 40) && newData().name.size() > 0
+          && (!('name' in changed()) || okName(newData().name))) // v6.2.2 (SP-X3): renaming too; older names stay as they are
       );
       // Invitations (SEC-17). Separate statements, so each has its own evaluation budget.
       allow update: if verified() && notSusp() && resource.data.type == 'group' && me() in resource.data.admins
@@ -754,7 +756,7 @@ service cloud.firestore {
       allow read: if verified() && (resource.data.to == me() || resource.data.by == me());
       allow create: if verified() && notSusp() && newData().keys().hasOnly(['chat', 'to', 'by', 'byName', 'gname', 'n', 'at'])
         && newData().by == me() && id == newData().chat + '_' + newData().to
-        && str(newData().byName, 40) && str(newData().gname, 40) && newData().n is int && newData().n >= 1 && newData().n <= 30
+        && str(newData().byName, 40) && okName(newData().byName) && str(newData().gname, 40) && newData().n is int // v6.2.2 (SP-X3): nor can the person inviting && newData().n >= 1 && newData().n <= 30
         && newData().at == request.time
         && get(/databases/$(database)/documents/chats/$(newData().chat)).data.type == 'group'
         && me() in get(/databases/$(database)/documents/chats/$(newData().chat)).data.admins
