@@ -97,7 +97,7 @@ export function open() {
   A().armBack(); if (w && !tick) startTick(); draw();
 }
 export function openLive() { if (!w) { open(); return; } g = { page: 'live', sheet: null }; A().armBack(); startTick(); draw(); }
-export function close() { g = null; PG.close(); if (!w) stopTick(); }
+export function close() { if (iv) stopIv(); /* SP-G3: the interval timer and its screen-awake lock end with the page */ g = null; PG.close(); if (!w) stopTick(); }
 export function back() {
   if (!g) return false;
   if (g.sheet) { if (g.sheet.type === 'ivrun' && iv) { stopIv(); } g.sheet = null; draw(); return true; }
@@ -557,8 +557,10 @@ export function submit(name, form) {
   if (name === 'w.editset') return saveEditSet(form);
   if (name === 'w.past') {
     const day = form.elements.day.value, tm = form.elements.time.value;
-    if (!day || day > today() || day < addDays(today(), -365)) { g.sheet.err = 'Pick a date in the last year.'; g.sheet.day = day; draw(); return; }
+    g.sheet.day = day; g.sheet.time = tm; // SP-G8: a message never throws away what you typed
+    if (!day || day > today() || day < addDays(today(), -365)) { g.sheet.err = 'Pick a date in the last year.'; draw(); return; }
     const [hh, mm] = (tm || '18:00').split(':').map(Number), st = new Date(day + 'T00:00'); st.setHours(hh || 0, mm || 0, 0, 0);
+    if (st.getTime() > Date.now()) { g.sheet.err = 'That time is still to come. Pick an earlier time.'; draw(); return; } // SP-G9
     if (w) { A().toast('Finish or discard your current workout first.'); return; }
     g.sheet = null; newWorkout('Workout', [], { past: true, day, startedAt: st.getTime() }); return;
   }

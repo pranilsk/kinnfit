@@ -85,7 +85,7 @@ REG.clicks.alsettings = () => openSettings();
 // v5.0.1: Settings > Notifications opens this page straight away; Back returns to Settings.
 REG.clicks.alsetfromset = () => { openSettings(); const t = st.stack[st.stack.length - 1]; if (t && t.p === 'alset') t.fromSet = 1; };
 REG.leaves.alset = t => { if (t && t.fromSet) setTimeout(() => { const v = A().view; v.sheet = {type: 'settings4', sec: 'home', st: {}, stack: []}; try { A().renderLayer(); } catch (e) { /* none */ } }, 0); };
-REG.clicks.almarkall = async () => { await X.markAllRead(); A().render(); toast('All caught up.'); };
+REG.clicks.almarkall = async () => { const ok = await X.markAllRead(); A().render(); const n = needsYou().length; /* SP-F6, SP-F8 */ toast(!ok ? 'Couldn’t mark them read. Try again.' : n ? 'Marked read. ' + n + (n === 1 ? ' request still needs' : ' requests still need') + ' your answer.' : 'All caught up.'); };
 // Called when an alert row is tapped (app.js notifopen): mark it read, then open the right place for the new kinds. Returns true when handled here.
 export function openNotice(n) {
   if (n.rd !== true && AL.isUnread(n, S().notifSeenAt || 0)) X.markRead(n, true);

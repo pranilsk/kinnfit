@@ -160,13 +160,23 @@ REG.clicks.kcchaljoin = async b => {
   catch (e) { console.warn('join challenge', e); toast('Couldn’t join. Check your connection and try again.'); }
   x.busy = false; redraw();
 };
+// SP-G5: a second tap while Leave or Delete is on its way does nothing; Delete closes only this challenge's page; a failed
+// delete reloads, so you see what is really left.
+const going = new Set();
 REG.clicks.kcchalleave = async b => {
-  const { id, ym } = b.dataset; if (!(await confirmDialog({ title: 'Leave this challenge?', body: 'Your total comes off the leaderboard. Your logs stay. You can join again this month.', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true }))) return;
-  try { await fb().del(`${path(id, ym)}/scores/${me()}`); delete box(id).mine[ym]; await loadBoard(id, ym, true); toast('You left the challenge.'); } catch (e) { toast('Couldn’t leave. Try again.'); } redraw();
+  const { id, ym } = b.dataset, k = 'leave' + id + ym; if (going.has(k)) return; going.add(k);
+  try {
+    if (!(await confirmDialog({ title: 'Leave this challenge?', body: 'Your total comes off the leaderboard. Your logs stay. You can join again this month.', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true }))) return;
+    try { await fb().del(`${path(id, ym)}/scores/${me()}`); delete box(id).mine[ym]; await loadBoard(id, ym, true); toast('You left the challenge.'); } catch (e) { toast('Couldn’t leave. Try again.'); } redraw();
+  } finally { going.delete(k); }
 };
 REG.clicks.kcchaldel = async b => {
-  const { id, ym } = b.dataset; if (!(await confirmDialog({ title: 'Delete this challenge?', body: 'The goal and the leaderboard go for everyone. This can’t be undone.', confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true }))) return;
-  try { await wipe(id, ym); delete scores[id + '/' + ym]; pop(); toast('Challenge deleted.'); load(id, true); } catch (e) { toast('Couldn’t delete it. Try again.'); }
+  const { id, ym } = b.dataset, k = 'del' + id + ym; if (going.has(k)) return; going.add(k);
+  try {
+    if (!(await confirmDialog({ title: 'Delete this challenge?', body: 'The goal and the leaderboard go for everyone. This can’t be undone.', confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true }))) return;
+    try { await wipe(id, ym); delete scores[id + '/' + ym]; const t = top(); if (t && t.p === 'kcchal' && t.id === id) pop(); toast('Challenge deleted.'); load(id, true); }
+    catch (e) { toast('Couldn’t delete it. Try again.'); delete scores[id + '/' + ym]; loadBoard(id, ym, true).catch(() => {}).then(() => redraw()); }
+  } finally { going.delete(k); }
 };
 
 // ---------------- start one (owner and admins) ----------------

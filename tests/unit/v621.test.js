@@ -90,3 +90,36 @@ test('SP-T5: a connection change puts back what you were typing', async () => {
   }
   assert.match(read('ui4/p3.js'), /if \(F\.isOpen\(\)\) keepTyped\(F\.draw\)/);
 });
+
+// ---------------- Batch D: gym, challenges, Inbox, communities ----------------
+test('SP-G4: the phone Back closes the streak celebration', () => {
+  const lap = read('ui6/lap.js'); assert.match(lap, /export function closeParty\(\) \{ if \(!closeNow\) return false; closeNow\(\); return true; \}/);
+  assert.match(lap, /closeNow = close;/); assert.match(lap, /const close = \(\) => \{ closeNow = null;/);
+  assert.match(lift(read('app.js'), 'function onPopBack(){', '\n}'), /if\(LAP\.closeParty\(\)\)\{armBack\(\);return;\}/);
+});
+test('SP-G5: challenge Leave and Delete ignore a second tap and Delete closes only its own page', () => {
+  const s = read('ui6/chal.js');
+  assert.match(lift(s, 'REG.clicks.kcchalleave', '\n};'), /if \(going\.has\(k\)\) return; going\.add\(k\);/);
+  const del = lift(s, 'REG.clicks.kcchaldel', '\n};');
+  assert.match(del, /if \(going\.has\(k\)\) return;/); assert.match(del, /if \(t && t\.p === 'kcchal' && t\.id === id\) pop\(\);/); assert.match(del, /loadBoard\(id, ym, true\)/);
+});
+test('SP-G3: closing Workout ends the interval timer and its screen-awake lock', () => {
+  assert.match(read('ui4/p3w.js'), /export function close\(\) \{ if \(iv\) stopIv\(\);/);
+});
+test('SP-G8 and SP-G9: a past workout keeps what you typed and refuses a time still to come', () => {
+  const s = lift(read('ui4/p3w.js'), "if (name === 'w.past') {", "\n  if (name === 'w.interval')");
+  assert.match(s, /g\.sheet\.day = day; g\.sheet\.time = tm;/); assert.match(s, /if \(st\.getTime\(\) > Date\.now\(\)\) \{ g\.sheet\.err = 'That time is still to come/);
+});
+test('SP-F6 and SP-F8: Mark read says when requests still wait, and says when it failed', async () => {
+  const code = lift(read('ui4/p6x.js'), 'export async function markAllRead() {', '\n}').replace('export async function', 'async function') + '\n}';
+  const n = [{ id: 'a', rd: false }], S = {};
+  const ctx = { S: () => S, A: () => ({ saveUser: () => {} }), notifs: () => n, me: () => 'me', fb: () => ({ batch: () => Promise.reject(new Error('off')) }) };
+  vm.runInNewContext(code + '\nthis.go = markAllRead;', ctx);
+  assert.equal(await ctx.go(), false); assert.equal(n[0].rd, false, 'unread again after a failed save');
+  ctx.fb = () => ({ batch: () => Promise.resolve() }); assert.equal(await ctx.go(), true); assert.equal(n[0].rd, true);
+  assert.match(read('ui4/p6a.js'), /'Couldn’t mark them read\. Try again\.' : n \? 'Marked read\. '/);
+});
+test('SP-W5: community settings save only what you changed', () => {
+  const s = read('ui4/p8c.js'); assert.match(s, /ks\.sf\.orig = Object\.assign/);
+  assert.match(lift(s, 'REG.clicks.kcsetsave', '\n};'), /Object\.keys\(all\)\.forEach\(k => \{ if \(!f\.orig \|\| all\[k\] !== o\[k\]\) d\[k\] = all\[k\]; \}\);/);
+});

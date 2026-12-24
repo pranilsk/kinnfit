@@ -2396,6 +2396,7 @@ function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
 function onPopBack(){
   if(deleting) return;
   if(view.sheet&&view.sheet.posting){armBack();askCancelPost();return;}
+  if(LAP.closeParty()){armBack();return;} // SP-G4: Back closes the streak celebration
   if(SC.camOpen()){SC.closeCam(false);armBack();return;} // v6.2.0 (BUG-074): Back turns the camera off (playbook 17)
   if(P2.storyOpen()&&!view.sheet&&!view.confirm){P2.closeStory();armBack();return;} // and closes an open story // v6.2.0: Back while posting asks, and Stop really stops it
   if(NAV.stopScan()){armBack();return;} // v6.1.0 (BUG-060): Back closes the code scanner and turns the camera off

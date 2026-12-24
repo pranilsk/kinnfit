@@ -92,13 +92,16 @@ export function partyHTML(n) {
     <div class="lap-party-mid" id="lapn">${icon('fire', 48)}<b class="lap-party-n">${n}</b><span>days in a row</span></div>
     <div class="lap-party-act"><button type="button" class="k-btn k-btn--primary" data-lap="share">Share</button><button type="button" class="k-btn lap-party-x" data-lap="close">Keep going</button></div></div>`;
 }
+let closeNow = null;
+// SP-G4: the phone's Back closes the celebration, like Esc and Keep going.
+export function closeParty() { if (!closeNow) return false; closeNow(); return true; }
 export function party(n, onShare) {
   if (document.querySelector('.lap-party')) return false;
   const back = document.activeElement, box = document.createElement('div'); box.id = 'lapparty'; box.innerHTML = partyHTML(n); document.body.appendChild(box);
   const app = document.getElementById('app'), bar = document.querySelector('.k-tabbar'); [app, bar].forEach(e => e && (e.inert = true));
-  const close = () => { document.removeEventListener('keydown', key, true); [app, bar].forEach(e => e && (e.inert = false)); box.remove(); try { back && back.focus && back.focus(); } catch (e) { /* gone */ } };
+  const close = () => { closeNow = null; document.removeEventListener('keydown', key, true); [app, bar].forEach(e => e && (e.inert = false)); box.remove(); try { back && back.focus && back.focus(); } catch (e) { /* gone */ } };
   const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-  document.addEventListener('keydown', key, true);
+  document.addEventListener('keydown', key, true); closeNow = close;
   box.addEventListener('click', e => { const share = e.target.closest('[data-lap="share"]'); e.stopPropagation(); close(); if (share && onShare) onShare(); }); // a tap anywhere closes it
   try { box.querySelector('[data-lap="close"]').focus({preventScroll: true}); } catch (e) { /* fine */ }
   return true;
