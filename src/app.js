@@ -2281,9 +2281,11 @@ let storyState=null, storyT=null;
 
 // ---------------- notifications ----------------
 function sendNotifStrict(to,id,data){return sendNotif(to,id,data,true);}
+// Paths of small documents you leave under other people's things (notices, story views, comment stamps). Account deletion deletes them all.
+function rememberSent(path){ if(!U||(S.sentN||[]).includes(path)) return; S.sentN=(S.sentN||[]).concat([path]); if(S.sentN.length>400){S.sentN=S.sentN.slice(-300);saveUser({sentN:S.sentN});} else saveUser({sentN:fb.arrAdd(path)}); }
 function sendNotif(to,id,data,strict){
   if(!U||deleting||!to||to===U.uid) return strict?Promise.reject(new Error('blocked')):Promise.resolve();
-  const path=`notifs/${to}/items/${id}`; if(!(S.sentN||[]).includes(path)){S.sentN=(S.sentN||[]).concat([path]); if(S.sentN.length>400){S.sentN=S.sentN.slice(-300);saveUser({sentN:S.sentN});} else saveUser({sentN:fb.arrAdd(path)});}
+  const path=`notifs/${to}/items/${id}`; rememberSent(path);
   const w=fb.set(path,Object.assign({from:U.uid,fromName:myName(),at:fb.now()},data)), pn=NP.pushFor(to,data); if(pn) w.then(()=>pushSend(pn)).catch(()=>{}); // v5.1.0
   return strict?w:w.catch(()=>{});
 }
@@ -2875,7 +2877,7 @@ function applyUpdate(){
 }
 // ---- P2 (v4.0.0-alpha.3): Home, feed, stories, audience. The controller gets what it needs; it never reads app.js internals. ----
 P2.init({activeOn,downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,toast,toastAction,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,
-  av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
+  av,myName,timeLabel,hasBadWords,BAD_MSG,maskBad,sendNotif,sendNotifStrict,rememberSent,pushSend,bumpC,bumpStat,busyStart,busyEnd,saveUser,
   loadComments,deleteComment,cmtCache:()=>cmtCache,loadMyEvents,readWinForm,rxKeys,storyWhen,WIN_BG,winSummary,winEmoji,exOf,
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,
   deleteEvent:path=>delEventWithComments(path),sendDMQuiet,

@@ -239,7 +239,8 @@ service cloud.firestore {
         return verified() && me() != uid && !blockedEither(uid)
           && nid.matches('.*_' + me())
           // v5.0.4: someone who is not a friend may tell the author only about their own cheer or comment on a public account's post.
-          && (isFriend(uid) || (profilePublic(uid) && ((newData().kind == 'reaction' && nid == 'rx_' + newData().ref + '_' + me())
+          && (isFriend(uid) || (profilePublic(uid) && ((newData().kind == 'reaction' && nid == 'rx_' + newData().ref + '_' + me()
+              && get(/databases/$(database)/documents/public/$(uid)/events/$(newData().ref)).data.get('reactions', {}).get(me(), '') != '') // v6.2.0 (SP-X2): only about a cheer you really gave
             || (newData().kind == 'comment' && nid.matches('^cm_[a-z0-9]+_' + me() + '$')
               && get(/databases/$(database)/documents/public/$(uid)/events/$(newData().ref)/comments/$(nid.split('_')[1])).data.from == me()))))
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
@@ -313,7 +314,7 @@ service cloud.firestore {
           && nid == 'kcev_' + newData().ref.split(':')[1] + '_' + me()
           && !blockedEither(uid) && kcNoteRel(get(/databases/$(database)/documents/huddles/$(newData().ref.split(':')[1])).data);
       }
-      function kcNoteRel(m) { return m.by == me() && m.status == 'on' && 'kc' in m && m.at > request.time - duration.value(30, 'm') && kCur(m.kc, uid); }
+      function kcNoteRel(m) { return m.by == me() && m.status == 'on' && 'kc' in m && m.at > request.time - duration.value(30, 'm') && kCur(m.kc, uid) && kMay(m.kc, kOf(m.kc).get('host', 'admins')); } // v6.2.0 (SP-X1): only someone the community lets host
       // v6.1.0 (BUG-048, BUG-063): a community's owner hears about a request to join; the person hears they are approved, got another role, or were removed.
       function kcPeopleRel(cid, k) {
         return k == 'club_kcask' ? (kOf(cid).by == uid && kOf(cid).mode == 'ask' && exists(/databases/$(database)/documents/clubs/$(cid)/asks/$(me())))
@@ -330,7 +331,9 @@ service cloud.firestore {
           && nid == newData().kind + '_' + newData().ref.split(':')[1] + '_' + me()
           && !blockedEither(uid) && kcPeopleRel(newData().ref.split(':')[1], newData().kind);
       }
-      allow create: if ((noteOk() || clubNoteOk() || chalNoteOk() || kcNoteOk() || kcPeopleOk()) && notSusp()) || ownerNoteOk();
+      // v6.2.0 (SP-X1): a new community event's notice goes straight to its own check (the others never allow club_kcev), so the
+      // added host check stays inside the rules' budget of 1000 steps.
+      allow create: if ((newData().kind == 'club_kcev' ? kcNoteOk() : (noteOk() || clubNoteOk() || chalNoteOk() || kcPeopleOk())) && notSusp()) || ownerNoteOk();
       // A new approval, role or removal replaces the old notice about it.
       allow update: if kcPeopleOk() && notSusp() && resource.data.from == me() && newData().kind in ['club_kcok', 'club_kcrole', 'club_kcout'] && resource.data.kind == newData().kind;
       allow update: if noteOk() && notSusp() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';
@@ -845,7 +848,7 @@ service cloud.firestore {
       allow create: if verified() && notSusp() && notMinor() && hudOk2(newData()) && newData().by == me()
         && newData().n == 1 && newData().wn == 0 && newData().status == 'on' && newData().edited == false
         && !('tchg' in newData()) && newData().when > request.time + duration.value(25, 'm') && newData().at == request.time
-        && (slotHeld(hid) || isAdmin()) && (!('kc' in newData()) || kSeeInside(newData().kc)) // v5.6.2: the owner account has no 3-event cap // v5.6.1: only a member can put an event in a community
+        && (slotHeld(hid) || isAdmin()) && (!('kc' in newData()) || (kSeeInside(newData().kc) && kMay(newData().kc, kOf(newData().kc).get('host', 'admins')))) // v5.6.2: the owner account has no 3-event cap // v5.6.1: only a member can put an event in a community; v6.2.0 (SP-X1): and only one the community lets host
         && existsAfter(detPath(hid)) && getAfter(detPath(hid)).data.by == me() && getAfter(detPath(hid)).data.going == [me()]
         && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng);
       // The host: edit, change the time (with a time-change stamp), cancel (with a reason) or change the counts together with the detail.

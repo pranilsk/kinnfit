@@ -359,7 +359,7 @@ export async function postComment(form){
   try{
     await A.fb.batch([{op:'set',path,data:Object.assign({from:u.uid,name:first(A.myName()),text,at:A.fb.now()},re?{re}:{})},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]
       .concat(stranger?[{op:'set',path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}}]:[]));
-    k.lastC=Date.now(); mineC.pending=false; if(stranger) strangerAt[key]=Date.now();
+    k.lastC=Date.now(); mineC.pending=false; if(stranger){ strangerAt[key]=Date.now(); if(A.rememberSent) A.rememberSent(`public/${uid}/events/${id}/clast/${u.uid}`); } /* SP-P2 */
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
     const list=A.cmtCache()[key]; if(list&&!list.some(c=>c.id===cid)) list.push(mineC); // the list may have reloaded meanwhile
     const s=S(); s.myCmts=(s.myCmts||[]).concat([path]).slice(-300); A.saveUser({myCmts:A.fb.arrAdd(path)});
@@ -960,6 +960,7 @@ function markViewed(uid,id){
   const me=U().uid; if(!viewed||viewed.uid!==me){ let l=[]; try{ l=JSON.parse(A.ls.get('kinn-svw-'+me)||'[]'); }catch(e){} viewed={uid:me,set:new Set(Array.isArray(l)?l:[])}; }
   const k=uid+'/'+id, v=viewed; if(v.set.has(k)) return; v.set.add(k);
   const keep=()=>{ if(viewed===v) A.ls.set('kinn-svw-'+me,JSON.stringify([...v.set].slice(-300))); };
+  if(A.rememberSent) A.rememberSent(`public/${uid}/events/${id}/views/${me}`); /* SP-P2: account deletion removes your views too */
   A.fb.set(`public/${uid}/events/${id}/views/${me}`,{at:A.fb.now()},false).then(keep,e=>{ if(isDenied(e)) keep(); else v.set.delete(k); }); // refused = already counted, or not allowed
 }
 // The owner's list: read when the story is shown (at most once a minute), names fetched for people not in the crew.

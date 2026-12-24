@@ -2368,7 +2368,7 @@ test('v5.0.4: anyone verified cheers and comments on a public crew post; private
 test('v5.0.4: someone who is not a friend notifies the author only of their own cheer or comment on a public post', async () => {
   await seed('public/alice', { ...card('Alice'), private: false });
   await seed('public/pat', { ...card('Pat'), private: true });
-  await seed('public/alice/events/d1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/d1', evt({ aud: 'crew', reactions: { zed: '🔥' } })); // v6.2.0 (SP-X2): zed's cheer is really there
   await seed('public/alice/events/d1/comments/cabc', { from: 'zed', name: 'zed', text: 'hi', at: 1 });
   const zed = verified('zed'), at = serverTimestamp();
   await assertSucceeds(setDoc(doc(zed, 'notifs/alice/items/rx_d1_zed'), { from: 'zed', fromName: 'Zed', kind: 'reaction', emoji: '🔥', ref: 'd1', at }));
@@ -2449,7 +2449,7 @@ test('v5.1.0: newcomers: only I announce myself, once, first name only; lists ar
 // ===== v5.6.1: community events (Club phase 2). kc / mo on the event, who may add events, notices to members. =====
 test('v5.6.1: an event can name its community only if the host is in it; members-only needs a community; neither can change later', async () => {
   await adults('bob'); // v6.2.0 (BUG-095): people who reach others have their own private document
-  await seedK('alice_1', {}, ['alice', 'bob']);
+  await seedK('alice_1', { host: 'all' }, ['alice', 'bob']); // v6.2.0 (SP-X1): a member hosts only where the owner lets everyone host
   await assertSucceeds(createClub('bob', 'h1', { kc: 'alice_1', mo: true }));
   await assertFails(createClub('carol', 'h2', { kc: 'alice_1' }));            // not a member
   await assertFails(createClub('carol', 'h3', { mo: true }));                // members-only with no community
@@ -2686,4 +2686,27 @@ test('v6.2.0 (BUG-095): reaching other people needs your own private document wi
   await adults('bob');
   await assertSucceeds(setDoc(doc(verified('bob'), 'requests/bob_alice'), request('bob', 'alice')));
   await assertSucceeds(joinK('bob', 'alice_1', 2));
+});
+
+test('v6.2.0 (SP-X1): a community event and its notices to members only from someone the community lets host', async () => {
+  await adults('alice', 'bob');
+  await seedK('alice_1', {}, ['alice', 'bob']);                                   // host setting missing = owner and admins
+  await assertFails(createClub('bob', 'h1', { kc: 'alice_1' }));                    // a plain member may not add one
+  await assertSucceeds(createClub('alice', 'h2', { kc: 'alice_1' }));               // the owner may
+  await seedClub('n1', { by: 'bob', kc: 'alice_1', at: Timestamp.now() }, { by: 'bob', going: ['bob'], names: { bob: 'bob' } });
+  const note = (from, ref) => ({ from, fromName: 'Bob', kind: 'club_kcev', text: 'New event', ref, at: serverTimestamp() });
+  await assertFails(setDoc(doc(verified('bob'), 'notifs/alice/items/kcev_n1_bob'), note('bob', 'hud:n1'))); // and cannot ring the members
+  await seed('clubs/alice_1', pubK({ at: 1, n: 2, host: 'all' }));
+  await assertSucceeds(createClub('bob', 'h3', { kc: 'alice_1' }));                 // once everyone may host
+  await assertSucceeds(setDoc(doc(verified('bob'), 'notifs/alice/items/kcev_n1_bob'), note('bob', 'hud:n1')));
+});
+
+test('v6.2.0 (SP-X2): someone who is not a friend can tell you only about a cheer they really gave', async () => {
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/alice/events/d1', evt({ aud: 'crew' }));
+  const zed = verified('zed'), n = ref => ({ from: 'zed', fromName: 'Zed', kind: 'reaction', emoji: '🔥', ref, at: serverTimestamp() });
+  await assertFails(setDoc(doc(zed, 'notifs/alice/items/rx_d1_zed'), n('d1')));          // no cheer on the post
+  await assertFails(setDoc(doc(zed, 'notifs/alice/items/rx_fake1_zed'), n('fake1')));    // no such post
+  await seed('public/alice/events/d1', evt({ aud: 'crew', reactions: { zed: '🔥' } }));
+  await assertSucceeds(setDoc(doc(zed, 'notifs/alice/items/rx_d1_zed'), n('d1')));
 });

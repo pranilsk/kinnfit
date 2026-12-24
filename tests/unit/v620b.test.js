@@ -83,3 +83,18 @@ test('SP-F5: an expired request of yours does not make you friends when they ask
   vm.runInNewContext(code + '\nthis.go = autoMatchRequests;', ctx);
   await ctx.go(); assert.deepEqual(acc, ['bob']);
 });
+
+// ---------------- Batch 2: privacy and inbox spam ----------------
+test('SP-P2: your story views and comment stamps on others\' posts are remembered, so account deletion removes them', async () => {
+  const code = lift(read('ui4/p2.js'), 'function markViewed(uid,id){', '\n}') + '\n}';
+  const kept = [], sets = [];
+  const ctx = { viewed: null, U: () => ({ uid: 'me' }), isDenied: () => false, JSON,
+    A: { ls: { get: () => null, set: () => {} }, rememberSent: p => kept.push(p), fb: { now: () => 1, set: p => { sets.push(p); return Promise.resolve(); } } } };
+  vm.runInNewContext('let viewed=null;\n' + code + '\nthis.mv = markViewed;', ctx);
+  ctx.mv('ann', 's1');
+  assert.deepEqual(kept, ['public/ann/events/s1/views/me']); assert.deepEqual(sets, kept);
+  assert.match(read('ui4/p2.js'), /if\(stranger\)\{ strangerAt\[key\]=Date\.now\(\); if\(A\.rememberSent\) A\.rememberSent\(`public\/\$\{uid\}\/events\/\$\{id\}\/clast\/\$\{u\.uid\}`\); \}/);
+  const app = read('app.js');
+  assert.match(app, /for\(const sp of \(S\.sentN\|\|\[\]\)\)\{try\{await fb\.del\(sp\);\}catch\(e\)\{\}\}/, 'account deletion deletes every remembered path');
+  assert.match(app, /sendNotifStrict,rememberSent,/);
+});
