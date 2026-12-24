@@ -11,8 +11,7 @@ Owner steps (once, in the consoles; nothing here is done by the deploy):
    b. Google Cloud console (console.cloud.google.com) > Billing > Budgets & alerts > Create budget.
       Name: KinnFit monthly. Projects: kinn-d90ff. Services: all. Budget type: Specified amount, Rs 500 a month.
       Alert thresholds: 50%, 90% and 100% of actual spend. Tick "Email alerts to billing admins and users". Finish.
-2. Let the server delete old stories (Firestore time-to-live). DONE BY THE DEPLOY since 24 Dec 2026: firestore.indexes.json
-   carries the policy (events / exp), so no console step is needed. For reference, the console route is:
+2. Let the server delete old stories (Firestore time-to-live):
    Firebase console > Firestore Database > Time-to-live (TTL) tab (in the Google Cloud console it is Firestore > Time-to-live)
    > Create policy. Collection group: events. Timestamp field: exp. Create. It takes a few minutes to turn on.
    Only stories carry exp; posts never do, so posts are never deleted by it. Google deletes a story usually within a day after
