@@ -18,6 +18,7 @@ const ORIGINS = ['https://kinnfit.com', 'https://www.kinnfit.com', 'https://kinn
 const CONTACT = 'mailto:pranilkhandelwal@gmail.com';
 const FRESH_MS = 3 * 60 * 1000;   // the item must have been saved in the last 3 minutes
 const MAX_DEVICES = 5;
+const MAX_NEW_PHONES_DAY = 3;     // D-09: new phones one person may add in a day (each costs 2-3 KV writes on a plan that allows 1,000 a day)
 const MAX_PHONES = 40;            // v5.1.0: outgoing pushes in one run
 const MAX_BODY = 16384;           // v4: no request body over 16 KB (a subscription, a status or an alerts record is far smaller)
 const STALE_ROW_MS = 30 * 86400e3; // v4: reminder rows of people who have not opened the app for 30 days are removed (reminders look back 22 days)
@@ -48,6 +49,7 @@ export default {
     try {
       if (url.pathname === '/sub' && !rateOk(uid)) return out({ error: 'slow down' }, 429);
       if (url.pathname === '/sub') return out(await subscribe(env, token, uid, body));
+      if (url.pathname === '/unsub' && !rateOk(uid)) return out({ error: 'slow down' }, 429);
       if (url.pathname === '/unsub') return out(await unsubscribe(env, token, uid, body));
       if (url.pathname === '/status') { if (!rateOk(uid)) return out({ error: 'slow down' }, 429); return out(await saveStatus(env, uid, body)); }
       if (url.pathname === '/send') {
@@ -93,12 +95,19 @@ async function subscribe(env, token, uid, b) {
   const s = b && b.sub;
   if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string') throw httpErr(400, 'bad subscription');
   if (!okPushHost(s.endpoint)) throw httpErr(400, 'unknown push service');
-  const rec = await getRec(env, uid), before = JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts]);
+  const rec = await getRec(env, uid), before = JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts, rec.ne]);
+  // D-09: a phone this person has not registered yet counts against a daily limit, checked before any `e:` write. The counter lives in the `u:` record.
+  const isNew = !rec.subs.some((x) => x.endpoint === s.endpoint), today = new Date(Date.now()).toISOString().slice(0, 10);
+  if (isNew) {
+    const n = rec.ne && rec.ne.d === today ? rec.ne.n : 0;
+    if (n >= MAX_NEW_PHONES_DAY) throw httpErr(429, 'busy');
+    rec.ne = { d: today, n: n + 1 };
+  }
   // v6.1.0 (BUG-061): a phone belongs to the last person who signed in on it. 'e:<hash>' remembers who that is.
   const ek = 'e:' + await topicOf(s.endpoint), was = await env.SUBS.get(ek);
   if (was && was !== uid) {
-    const old = await getRec(env, was); old.subs = old.subs.filter((x) => x.endpoint !== s.endpoint);
-    if (old.subs.length) await env.SUBS.put('u:' + was, JSON.stringify(old)); else await env.SUBS.delete('u:' + was);
+    const old = await getRec(env, was), had0 = old.subs.length; old.subs = old.subs.filter((x) => x.endpoint !== s.endpoint);
+    if (old.subs.length) await env.SUBS.put('u:' + was, JSON.stringify(old)); else if (had0) await env.SUBS.delete('u:' + was); // D-09: no write for a record that is not there
   }
   if (was !== uid) await env.SUBS.put(ek, uid);
   const had = rec.subs.findIndex((x) => x.endpoint === s.endpoint), full = had < 0 && rec.subs.length >= MAX_DEVICES;
@@ -109,7 +118,7 @@ async function subscribe(env, token, uid, b) {
   if (Array.isArray(b.off)) rec.off = b.off.filter((k) => KINDS.includes(k));
   mergeAlerts(rec, b.alerts, undefined);   // v4 apps send `alerts`; /sub has no time zone, so the one from /status is kept
   // v6.1.0: the app checks in once a day. Nothing changed = nothing written (the free plan allows 1,000 writes a day).
-  if (JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts]) !== before) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
+  if (JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts, rec.ne]) !== before) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
   return { ok: true, devices: rec.subs.length, full };
 }
 // v4: validate the app's `alerts` and keep them in the same KV record as the subscription. Absent field (3.x apps) leaves the stored alerts alone.
@@ -131,7 +140,9 @@ async function unsubscribe(env, token, uid, b) {
   if (b && b.all) rec.subs = [];
   else rec.subs = rec.subs.filter((x) => x.endpoint !== (b && b.endpoint));
   // {all:true}, or the last phone going: the whole entry goes, alert settings included, and the reminder row with it.
+  const capHit = rec.ne && rec.ne.d === new Date(Date.now()).toISOString().slice(0, 10) && rec.ne.n >= MAX_NEW_PHONES_DAY;
   if (rec.subs.length) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
+  else if (capHit) await env.SUBS.put('u:' + uid, JSON.stringify({ subs: [], off: [], alerts: null, ne: rec.ne }), { expirationTtl: 172800 }); // D-09: only the day's counter stays, so sign-out cannot reset it
   else { await env.SUBS.delete('u:' + uid); if (env.DB) { await ensureDb(env); await env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(uid).run(); } }
   // v5.1.0: {all:true} is sent when an account is deleted: they are no longer announced as new.
   if (b && b.all && env.DB) { await ensureDb(env); await env.DB.prepare('DELETE FROM newp WHERE uid = ?').bind(uid).run(); }
@@ -141,9 +152,9 @@ async function getRec(env, uid) {
   const raw = await env.SUBS.get('u:' + uid);
   try {
     const r = JSON.parse(raw || 'null');
-    if (r && Array.isArray(r.subs)) return { subs: r.subs, off: Array.isArray(r.off) ? r.off : [], alerts: r.alerts && typeof r.alerts === 'object' ? r.alerts : null };
+    if (r && Array.isArray(r.subs)) return { subs: r.subs, off: Array.isArray(r.off) ? r.off : [], alerts: r.alerts && typeof r.alerts === 'object' ? r.alerts : null, ne: r.ne && typeof r.ne.d === 'string' && Number.isFinite(r.ne.n) ? { d: r.ne.d.slice(0, 10), n: r.ne.n } : null };
   } catch (e) {}
-  return { subs: [], off: [], alerts: null };
+  return { subs: [], off: [], alerts: null, ne: null };
 }
 // v4: one place for "may this person get a phone notification right now". `kind` is the legacy push kind (msg, cmt, req, hud, rem).
 const mayPush = (rec, kind, from, now, chat) => shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind, from, chat, nowMs: now }).push;

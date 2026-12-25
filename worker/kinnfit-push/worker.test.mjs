@@ -441,7 +441,8 @@ test('v6.1.0: checking in again with nothing new writes nothing; a sixth phone i
   reset(); const p = await phone('w1'); await call('/sub', { sub: p, off: [], alerts: AL0 }, 'bob');
   const put0 = SUBS.put; let writes = 0; SUBS.put = async (...a) => { writes++; return put0(...a); };
   try { await call('/sub', { sub: p, off: [], alerts: AL0 }, 'bob'); assert.equal(writes, 0); } finally { SUBS.put = put0; }
-  for (let i = 2; i <= 5; i++) assert.equal((await call('/sub', { sub: await phone('w' + i), off: [] }, 'bob')).json.full, false);
+  // D-09: a person may add 3 new phones a day, so the other four are seeded straight into the store
+  const seeded = rec('bob'); for (let i = 2; i <= 5; i++) seeded.subs.push({ endpoint: (await phone('w' + i)).endpoint, keys: p.keys, at: Date.now() }); kvMap.set('u:bob', JSON.stringify(seeded));
   const six = await call('/sub', { sub: await phone('w6'), off: [] }, 'bob'); assert.equal(six.json.full, true); assert.equal(rec('bob').subs.length, 5);
 });
 test('v6.1.0 BUG-063: a post by the owner or an admin reaches members; an ordinary member’s post does not', async () => {
@@ -552,4 +553,39 @@ test('D-08: the reminder table has an index on `opened` and a failure count is l
   try { const ps = []; await fresh.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); } finally { console.log = l0; pushStatus = null; }
   assert.ok(sql.some((s) => /CREATE INDEX IF NOT EXISTS \w+ ON rem ?\(opened\)/.test(s.q)));
   assert.ok(logs.some((l) => /reminders/.test(l) && /"pushFailed":1/.test(l)), logs.join('|'));
+});
+
+// ---- D-09: a person cannot burn the free KV writes with endless new phones, and /unsub is rate limited ----
+const eKeys = () => [...kvMap.keys()].filter((k) => k.startsWith('e:'));
+test('D-09: 10 /sub with new endpoints from one person -> at most 3 `e:` writes, then 429; the same phones again are fine', async () => {
+  reset(); const ps = []; const r = [];
+  for (let i = 0; i < 10; i++) { const p = await phone('abuse' + i); ps.push(p); r.push((await call('/sub', { sub: p, off: [] }, 'mal')).status); }
+  assert.deepEqual(r, [200, 200, 200, 429, 429, 429, 429, 429, 429, 429]);
+  assert.equal(eKeys().length, 3);
+  assert.equal((await call('/sub', { sub: ps[0], off: [] }, 'mal')).status, 200, 'a phone already registered still checks in');
+});
+test('D-09: signing out of everything does not reset the daily count (a tombstone with only the counter is kept once the cap is hit)', async () => {
+  reset();
+  for (let i = 0; i < 3; i++) await call('/sub', { sub: await phone('tomb' + i), off: [] }, 'mal2');
+  await call('/unsub', { all: true }, 'mal2');
+  assert.equal(eKeys().length, 0);
+  assert.equal((await call('/sub', { sub: await phone('tomb9'), off: [] }, 'mal2')).status, 429);
+});
+test('D-09: the counter starts again the next day', async () => {
+  reset(); const d0 = Date.now; 
+  for (let i = 0; i < 3; i++) await call('/sub', { sub: await phone('day' + i), off: [] }, 'dd');
+  assert.equal((await call('/sub', { sub: await phone('day9'), off: [] }, 'dd')).status, 429);
+  Date.now = () => d0() + 26 * 3600e3;
+  try { assert.equal((await call('/sub', { sub: await phone('day10'), off: [] }, 'dd')).status, 200); } finally { Date.now = d0; }
+});
+test('D-09: /unsub is rate limited like /sub', async () => {
+  reset(); let last = 0;
+  for (let i = 0; i < 125; i++) last = (await call('/unsub', { endpoint: 'https://fcm.googleapis.com/x' + i }, 'spam')).status;
+  assert.equal(last, 429);
+});
+test('D-09: moving a phone to a person whose old record is empty does not write a delete for a record that was never there', async () => {
+  reset(); const p = await phone('hand'); kvMap.set('e:' + await topicOf(p.endpoint), 'ghost');
+  const del0 = SUBS.delete; const dels = []; SUBS.delete = async (k) => { dels.push(k); return del0(k); };
+  try { await call('/sub', { sub: p, off: [] }, 'new1'); } finally { SUBS.delete = del0; }
+  assert.ok(!dels.includes('u:ghost'), dels.join(','));
 });
