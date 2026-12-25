@@ -120,6 +120,10 @@ export const joinOps = (cid, uid, name, f, o) => [{ op: 'set', path: P(cid) + '/
 export const staleMember = (m, c) => !!m && (!c || !m.kg || ms(m.kg) !== ms(c.at));
 export const leaveOps = (cid, uid, f) => [{ op: 'delete', path: P(cid) + '/members/' + uid }, { op: 'update', path: P(cid), data: { n: f.inc(-1) } }];
 // The owner removes someone: they leave, and a "nope" note stops them joining again.
+// D-04: a person's live events in one community (on, theirs, not more than 6 hours past the start). Leaving is blocked while
+// there are any; removing someone cancels them (the owner may set status off with cx/cxm/cxat only).
+export const liveHosted = (list, cid, uid, now) => (list || []).filter(h => h && h.kc === cid && h.by === uid && h.status === 'on' && ms(h.when) > now - 6 * 3600e3);
+export const hostOffOps = (list, f) => (list || []).map(h => ({ op: 'update', path: 'huddles/' + h.id, data: { status: 'off', cx: 'other', cxm: 'The host left the community.', cxat: f.now() } }));
 export const removeOps = (cid, uid, f) => leaveOps(cid, uid, f).concat([{ op: 'set', path: P(cid) + '/nope/' + uid, data: { at: f.now() } }]);
 // Deleting a club clears everything under it first. Member documents must go too: the owner can reuse the id for a new club.
 export const SUBS = ['messages', 'posts', 'last', 'asks', 'invites', 'nope', 'members'];
