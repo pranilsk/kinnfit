@@ -2936,7 +2936,7 @@ P5.init({isAdminUser,tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastA
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
 P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,
   dayTotals,activeOn,movedOn,targets,exOf,loadDaysRange,loadPartner,shareApply,clearShare,coupleSummaries,requestPartner,acceptPartner,bdayCard:bdayAlertCard,pushInfo,pushRefresh,
-  openClub:id=>openHudById(id),openKClub:id=>P5.openKClub(id),openQuick:q=>P3.click('log',{dataset:{q}},null),moreNotifs:()=>{notifLimit=Math.min(500,notifLimit+100);watchNotifs();}});
+  openClub:id=>openHudById(id),openKClub:id=>P5.openKClub(id),openQuick:q=>P3.click('log',{dataset:{q}},null),retryNotifs:()=>watchNotifs(),moreNotifs:()=>{notifLimit=Math.min(500,notifLimit+100);watchNotifs();}});
 // ---- P7 (v4.0.0-alpha.8): safety centre, report status, privacy checkup, owner queue and suspension live in ui4/p7*.js and ui4/safety.js. ----
 P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,VERSION,pushOn,setPrivate,setBirthday,setNudge,clearArea,suspendedNow,
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});

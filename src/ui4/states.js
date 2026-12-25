@@ -55,3 +55,8 @@ export function updateBanner(){
 export function offlineBanner(){
   return `<div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main"><b>You're offline</b><span>Logs save on this phone and sync when you're back.</span></span></div>`;
 }
+// D-15: one Retry banner for "this list could not be read". A failed read must never look like "none": the screen shows this
+// instead of "No requests" or "You're all caught up". `button` is the caller's own Try again button (it owns the click name).
+export function retryBanner(msg,button){
+  return `<div class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><span>${esc(msg)}</span>${button?`<span class="k-banner-actions">${button}</span>`:''}</span></div>`;
+}

@@ -5,6 +5,7 @@ import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {pageTabsHTML, subTabsHTML} from './shell.js';
 import {confirmDialog} from './core/dialog.js';
+import {retryBanner} from './states.js';
 import * as C from './crew.js';
 import * as K from './clubs.js';
 import {AREAS, searchAreas} from './areas.js';
@@ -357,7 +358,8 @@ REG.views.club = t => {
   const s = stateOf(h), host = h.by === me(), member = s === 'in' || host || (['ended', 'cancelled'].includes(s) && (S().hMine || []).includes(h.id)), det = member ? detOf(h) || cs.det[h.id] || null : detOf(h), k = K.kindOf(h.kind), left = K.spotsLeft(h);
   const inv = !member && s === 'open' || s === 'ask' ? invitedBy(h) : '';
   let tchg = '';
-  if (member && !host && h.tchg && h.status !== 'off' && (+ls.get('kinn-hack-' + h.id) || 0) < h.tchg) tchg = banner('warn', 'clock', `<b>Time changed to ${esc(A().planTime(h.when))}.</b> Still going?`, `${small('I’m still in', 'clack', { d: { id: h.id } })}${small('Leave', 'clleave', { d: { id: h.id } })}`);
+  if (member && cs.detOk[h.id] === false) tchg = retryBanner('Couldn’t load the place and who’s going.', small('Try again', 'cldetretry', { d: { id: h.id } })); // D-15: a failed read is not "nobody"
+  if (member && !host && h.tchg && h.status !== 'off' && (+ls.get('kinn-hack-' + h.id) || 0) < h.tchg) tchg += banner('warn', 'clock', `<b>Time changed to ${esc(A().planTime(h.when))}.</b> Still going?`, `${small('I’m still in', 'clack', { d: { id: h.id } })}${small('Leave', 'clleave', { d: { id: h.id } })}`);
   const tag = s === 'cancelled' ? 'Cancelled' : s === 'ended' ? 'Ended' : host ? 'You’re hosting' : member ? 'You’re in' : s === 'asked' ? 'Request sent' : s === 'waitlisted' ? 'On the waiting list' : s === 'cancelled' ? 'Cancelled' : s === 'ended' ? 'Ended' : '';
   // v5.0 Monochrome (Figma 7.3): picture band, big title, when · length · kind, then I'm in / Chat / Calendar for members.
   const pill = (ic, l, key, cls) => `<button type="button" class="kf-pill ${cls} kf-press" ${act(key, { id: h.id })}>${icon(ic, 16)}<span>${l}</span></button>`;
@@ -461,6 +463,7 @@ function afterCard(h) {
   if (cs.answered[h.id] === true) return banner('ok', 'check', 'Thanks. Your answer is private.');
   return `<div class="k-card"><h3 class="k-group-title">How was ${esc(h.title)}?</h3><p class="k-help">Only you see your answer. The host never does.</p>${btn('Answer in 10 seconds', 'clafter', { d: { id: h.id } })}</div>`;
 }
+REG.clicks.cldetretry = async b => { const id = b.dataset.id; await X.getDet(id); if (top() && top().id === id) draw(); };
 REG.clicks.clack = b => { const h = cs.byId[b.dataset.id]; if (h) { ls.set('kinn-hack-' + h.id, String(h.tchg || Date.now())); draw(); } };
 REG.clicks.clcal = b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (!h || !d) return; const ev = K.calEvent(h, d); if (download(C.icsName(ev), C.icsText({ id: ev.id, title: ev.title, place: ev.place, when: ev.when }, { reminder: 60, durMin: ev.durMin }), 'text/calendar')) toast('Calendar file saved. Open it to add the event.'); else toast('Couldn’t make the calendar file.'); };
 REG.clicks.clcopy = async b => { const h = cs.byId[b.dataset.id], d = h && detOf(h); if (d) toast(await copyText(d.place + ' (' + d.plat + ', ' + d.plng + ')') ? 'Copied the meeting point.' : 'Couldn’t copy.'); };
