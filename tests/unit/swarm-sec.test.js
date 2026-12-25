@@ -120,3 +120,35 @@ test('D-01: a deleting:true snapshot from another phone stops this one and shows
   assert.equal(ctx.view.finishDelete, true); assert.equal(ctx.view.screen, 'auth');
   assert.ok(ctx.calls.stop >= 2, 'listeners stopped'); assert.ok(ctx.calls.cancel >= 1, 'timers stopped');
 });
+
+// ---------- D-02: couple-sharing clear keeps every pending key until it is really cleared ----------
+function shareCtx() {
+  const store = {}, st = { fail: false };
+  const ctx = { U: { uid: 'me' }, social: { partner: 'p' }, deleting: false, shareFullDone: true, st, store,
+    ls: { get: (k) => store[k] ?? null, set: (k, v) => { store[k] = v; }, del: (k) => { delete store[k]; } },
+    fb: { list: async () => { if (st.fail) throw new Error('down'); return [{ id: 'd1', food: 1, water: 1 }]; }, batch: async () => { if (st.fail) throw new Error('down'); }, del: async () => { if (st.fail) throw new Error('down'); }, delField: () => 'DEL' },
+    toast() {}, shareMeta: () => ({}), addDays: () => 'k', today: () => 't', syncShareOnce() {}, Array, JSON, Set };
+  vm.runInNewContext(lift(APP, 'async function shareApply(purgeKeys,resync){') + '\n' + lift(APP, 'async function clearShare(uid){') + '\nthis.apply=shareApply;this.clear=clearShare;', ctx);
+  ctx.pending = () => JSON.parse(store['kinn-share-purge-me'] || '[]');
+  return ctx;
+}
+test('D-02: a failed clear then an unrelated success keeps the pending key', async () => {
+  const c = shareCtx();
+  c.st.fail = true; assert.equal(await c.apply(['food'], false), false);
+  c.st.fail = false; assert.equal(await c.apply([], false), true);
+  assert.deepEqual(c.pending(), ['food']);
+});
+test('D-02: two failed clears keep both keys; a success removes only the keys it cleared', async () => {
+  const c = shareCtx();
+  c.st.fail = true; await c.apply(['food'], false); await c.apply(['water'], false);
+  assert.deepEqual(c.pending().sort(), ['food', 'water']);
+  c.st.fail = false; await c.apply(['food'], false);
+  assert.deepEqual(c.pending(), ['water']);
+  await c.apply(['water'], false); assert.equal(c.store['kinn-share-purge-me'], undefined);
+});
+test('D-02: clearShare says whether it worked, and unlinking waits for it', async () => {
+  const c = shareCtx();
+  assert.equal(await c.clear('me'), true);
+  c.st.fail = true; assert.equal(await c.clear('me'), false);
+  assert.match(src('ui4/p6c.js'), /await A\(\)\.clearShare\(me\(\)\)/);
+});

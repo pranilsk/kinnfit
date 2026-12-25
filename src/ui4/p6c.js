@@ -166,18 +166,18 @@ REG.clicks.cpcat = async b => {
 REG.clicks.cppause = async () => {
   const was = paused(), before = myCats();
   S().sharePaused = !was; A().saveUser({sharePaused: !was}); draw();
-  await A().shareApply(!was ? CO.purgeKeys(before, before, true) : [], was);
-  toast(was ? 'Sharing resumed.' : 'Sharing paused. What you shared was cleared.');
+  const ok = await A().shareApply(!was ? CO.purgeKeys(before, before, true) : [], was);
+  if (ok !== false) toast(was ? 'Sharing resumed.' : 'Sharing paused. What you shared was cleared.'); // QA swarm D-02: on a failure shareApply already said it will try again
 };
 REG.clicks.cpunlink = async () => {
   const n = partnerName(), ok = await confirmDialog({title: `Stop partner sharing with ${n}?`, body: `You’ll both stop seeing each other’s logs. ${n} will see that sharing ended. You stay friends.`, confirmLabel: 'Stop sharing', cancelLabel: 'Keep sharing', danger: true});
   if (!ok) return;
   const d = SO().partnerDoc, other = SO().partner; if (!d) return;
   try {
-    await A().fb.del('partners/' + d.id); A().clearShare(me()); SO().partnerData = null; SO().partner = null; SO().partnerDoc = null;
+    await A().fb.del('partners/' + d.id); const cleared = await A().clearShare(me()); SO().partnerData = null; SO().partner = null; SO().partnerDoc = null;
     S().shareCats = CO.noCats(); S().sharePaused = false; A().saveUser({shareCats: S().shareCats, sharePaused: false});
     A().sendNotif(other, 'pend_' + me(), {kind: 'partner_end', text: ''});
-    closeAll(); A().view.tab = 'me'; A().view.trackSeg = 'profile'; A().render(); toast('Partner sharing ended. ' + n + ' will see a neutral notice.');
+    closeAll(); A().view.tab = 'me'; A().view.trackSeg = 'profile'; A().render(); toast('Partner sharing ended. ' + n + ' will see a neutral notice.' + (cleared === false ? ' Some shared logs couldn’t be removed yet. Email us if this keeps happening.' : '')); // QA swarm D-02: say so when the copy is not gone
   } catch (e) { toast('Couldn’t unlink. Check your connection and try again.'); }
 };
 // Called by app.js loadPartner with the partner's share document and recent days.

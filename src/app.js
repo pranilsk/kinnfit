@@ -2372,20 +2372,23 @@ function syncShareOnce(){
   try{const pk=JSON.parse(ls.get('kinn-share-purge-'+U.uid)||'null');if(pk&&pk.length)shareApply(pk,false);}catch(e){} // a clear that did not finish last time
   if(shareFullDone) return; shareFullDone=true;flushShare(true);
 }
-async function clearShare(uid){try{const ds=await fb.list(`share/${uid}/days`,{});for(let i=0;i<ds.length;i+=400)await fb.batch(ds.slice(i,i+400).map(d=>({op:'delete',path:`share/${uid}/days/${d.id}`})));await fb.del('share/'+uid);}catch(e){}shareFullDone=false;}
+async function clearShare(uid){let ok=true;try{const ds=await fb.list(`share/${uid}/days`,{});for(let i=0;i<ds.length;i+=400)await fb.batch(ds.slice(i,i+400).map(d=>({op:'delete',path:`share/${uid}/days/${d.id}`})));await fb.del('share/'+uid);}catch(e){ok=false;console.warn('clearShare',e);}shareFullDone=false;return ok;} // QA swarm D-02: true only when the copy is gone
 // Change what is shared: write the new switches and clear the categories that went off (or everything, when paused) from the days already written, so the
 // partner's copy is gone, not just hidden. If it fails it is remembered and retried at the next sync.
 async function shareApply(purgeKeys,resync){
-  if(!U||!social.partner||deleting) return;
+  if(!U||!social.partner||deleting) return false;
+  // QA swarm D-02: the retry note on this phone is merged, never overwritten, and a success removes only the keys it cleared.
+  const LK='kinn-share-purge-'+U.uid, pend=()=>{try{const x=JSON.parse(ls.get(LK)||'null');return Array.isArray(x)?x:[];}catch(e){return [];}};
   try{
     const rows=purgeKeys.length?(await fb.list(`share/${U.uid}/days`,{})).filter(d=>purgeKeys.some(k=>d[k]!==undefined)):[];
     const data={};purgeKeys.forEach(k=>{data[k]=fb.delField();});
     const ops=rows.map(d=>({op:'update',path:`share/${U.uid}/days/${d.id}`,data:data}));
     await fb.batch([{op:'set',path:`share/${U.uid}`,data:shareMeta(Array.from({length:8},(_,i)=>addDays(today(),-i)))}].concat(ops.slice(0,399)));
     for(let i=399;i<ops.length;i+=400) await fb.batch(ops.slice(i,i+400));
-    ls.del('kinn-share-purge-'+U.uid);
-  }catch(e){ if(purgeKeys.length) ls.set('kinn-share-purge-'+U.uid,JSON.stringify(purgeKeys)); toast('Couldn’t update what you share. It will try again.'); return; }
+    const left=pend().filter(k=>!purgeKeys.includes(k)); if(left.length) ls.set(LK,JSON.stringify(left)); else ls.del(LK);
+  }catch(e){ if(purgeKeys.length) ls.set(LK,JSON.stringify([...new Set(pend().concat(purgeKeys))])); toast('Couldn’t update what you share. It will try again.'); return false; }
   if(resync){shareFullDone=false;syncShareOnce();}
+  return true;
 }
 let partnerAt=0;
 async function loadPartner(force){
