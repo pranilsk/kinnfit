@@ -411,9 +411,10 @@ function deleteComment(uid,id,cid){
   // v5.0.5: the app lowers the count on crew posts; a post opened from Discover is a separate copy, so lower it here too.
   const go=async()=>{ const ev=findEv(uid,id), n=ev&&ev.nc; await A.deleteComment(uid,id,cid,true); if(ev&&n&&ev.nc===n){ ev.nc=n-1; A.render(); A.renderLayer(); } };
   k.cHide.add(key); A.renderLayer();
-  const t=setTimeout(async()=>{ delete k.pending[key]; try{ await go(); }catch(e){ k.cHide.delete(key); A.renderLayer(); A.toast('Couldn’t delete the comment. Try again.'); } },8000);
-  k.pending[key]={t,commit:go};
-  A.toastAction('Comment deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];k.cHide.delete(key);A.renderLayer();},8000);
+  noteDel(key,{k:'cmt',uid,id,cid}); // D-05: survives a closed tab; replayed at the next start
+  const t=setTimeout(async()=>{ delete k.pending[key]; try{ await go(); dropDel(key); }catch(e){ dropDel(key); k.cHide.delete(key); A.renderLayer(); A.toast('Couldn’t delete the comment. Try again.'); } },8000);
+  k.pending[key]={t,commit:()=>go().then(()=>dropDel(key))};
+  A.toastAction('Comment deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];dropDel(key);k.cHide.delete(key);A.renderLayer();},8000);
 }
 
 // ---------------- menus ----------------
@@ -436,11 +437,36 @@ async function deletePost(uid,id){
   const k=K(), key=evKey(uid,id);
   view().sheet=null; A.renderLayer();
   k.hide.add(key); A.render();
-  const commit=()=>{ delete k.pending[key]; if(uid===U().uid){ unpublishCity(id); unpublishDiscover(id); } return A.deleteEvent(`public/${uid}/events/${id}`).then(()=>{ const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; k.hide.delete(key); saveCache(); A.render(); }).catch(()=>{ k.hide.delete(key); A.render(); A.toast('Couldn’t delete the post. Try again.'); }); };
+  const commit=()=>{ delete k.pending[key]; if(uid===U().uid){ unpublishCity(id); unpublishDiscover(id); } return A.deleteEvent(`public/${uid}/events/${id}`).then(()=>{ dropDel(key); const so=SO(); so.feed=(so.feed||[]).filter(e=>!(e.uid===uid&&e.id===id)); if(so.myEv) delete so.myEv[id]; k.hide.delete(key); saveCache(); A.render(); }).catch(()=>{ dropDel(key); k.hide.delete(key); A.render(); A.toast('Couldn’t delete the post. Try again.'); }); };
+  noteDel(key,{k:'post',uid,id}); // D-05
   const t=setTimeout(commit,8000); k.pending[key]={t,commit};
-  A.toastAction('Post deleted.','Undo',()=>{ clearTimeout(t); delete k.pending[key]; k.hide.delete(key); A.render(); },8000);
+  A.toastAction('Post deleted.','Undo',()=>{ clearTimeout(t); delete k.pending[key]; dropDel(key); k.hide.delete(key); A.render(); },8000);
 }
 // A closing tab commits any delete that was still waiting for its Undo window.
+// D-05: pagehide does not wait for the network, so each waiting delete is also written to this phone (kinn-pdel-<uid>) when its
+// timer starts and removed on commit or Undo. Notes left over (tab killed, phone off) run once at the next start.
+const pdelKey=()=>'kinn-pdel-'+((U()||{}).uid||'');
+function pdelRead(){ try{ const o=JSON.parse(localStorage.getItem(pdelKey())||'{}'); return o&&typeof o==='object'?o:{}; }catch(e){ return {}; } }
+function pdelWrite(o){ try{ if(Object.keys(o).length) localStorage.setItem(pdelKey(),JSON.stringify(o)); else localStorage.removeItem(pdelKey()); }catch(e){} }
+export function noteDel(key,rec){ if(!U()) return; const o=pdelRead(); o[key]=Object.assign({at:Date.now()},rec); pdelWrite(o); }
+export function dropDel(key){ if(!U()) return; const o=pdelRead(); if(key in o){ delete o[key]; pdelWrite(o); } }
+export const pendingDeletes=()=>pdelRead();
+let pdelRun=null;
+export function replayPendingDeletes(){
+  if(pdelRun) return pdelRun; const u=U(); if(!u||!online()) return Promise.resolve(0);
+  const o=pdelRead(), keys=Object.keys(o).filter(key=>!(K().pending||{})[key]); if(!keys.length) return Promise.resolve(0);
+  pdelRun=(async()=>{ let n=0;
+    for(const key of keys){ const r=o[key]||{};
+      try{
+        if(r.k==='cmt'&&r.uid&&r.id&&r.cid) await A.deleteComment(r.uid,r.id,r.cid,true);
+        else if((r.k==='post'||r.k==='story')&&r.uid&&r.id){ if(r.k==='post'&&r.uid===u.uid){ unpublishCity(r.id); unpublishDiscover(r.id); } await A.deleteEvent(`public/${r.uid}/events/${r.id}`); }
+        dropDel(key); n++;
+      }catch(e){ if(isDenied(e)) dropDel(key); /* refused = already gone or not ours; other errors try again next start */ }
+    }
+    if(n){ const so=SO(); so.feed=(so.feed||[]).filter(e=>!keys.includes(evKey(e.uid,e.id))); A.render(); }
+    return n; })().finally(()=>{ pdelRun=null; });
+  return pdelRun;
+}
 function flushPending(){ const k=view().k2; if(!k||!k.pending) return; Object.keys(k.pending).forEach(key=>{const p=k.pending[key];clearTimeout(p.t);try{p.commit();}catch(e){}}); k.pending={}; }
 function mute(uid){
   const s=S(); if(isMuted(uid)) return;
@@ -683,7 +709,7 @@ export async function unpublishAllDiscover(uid){
   if(done){ try{ localStorage.removeItem(key); }catch(e){} }
   return done;
 }
-export function retryUnpublish(){ const u=U(); if(!u||!online()) return; let p=null; try{ p=localStorage.getItem('kinn-disc-unpub-'+u.uid); }catch(e){} if(p&&S().private!==false) unpublishAllDiscover(u.uid); }
+export function retryUnpublish(){ const u=U(); if(!u||!online()) return; replayPendingDeletes(); /* D-05 */ let p=null; try{ p=localStorage.getItem('kinn-disc-unpub-'+u.uid); }catch(e){} if(p&&S().private!==false) unpublishAllDiscover(u.uid); }
 // Someone who blocked you: their card can't be read (permission denied), so their Discover posts are left out. One read per
 // author an hour; friends' cards are already loaded.
 function checkAuthors(){
@@ -1087,9 +1113,10 @@ async function storyDelete(){
   if(!st) return; const uid=st.order[st.ui], ev=curEv(); if(!ev||uid!==U().uid){ st.confirmDel=false; paintStory(); return; }
   const key=evKey(uid,ev.id), k=K(); k.hide.add(key);
   closeStory(); A.render();
-  const t=setTimeout(()=>A.deleteEvent(`public/${uid}/events/${ev.id}`).then(()=>{const so=SO();so.feed=(so.feed||[]).filter(e=>!(e.uid===uid&&e.id===ev.id));if(so.myEv)delete so.myEv[ev.id];k.hide.delete(key);A.render();}).catch(()=>{k.hide.delete(key);A.render();A.toast('Couldn’t delete the story. Try again.');}),8000);
-  k.pending[key]={t,commit:()=>A.deleteEvent(`public/${uid}/events/${ev.id}`)};
-  A.toastAction('Story deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];k.hide.delete(key);A.render();},8000);
+  noteDel(key,{k:'story',uid,id:ev.id}); // D-05
+  const t=setTimeout(()=>{ delete k.pending[key]; A.deleteEvent(`public/${uid}/events/${ev.id}`).then(()=>{dropDel(key);const so=SO();so.feed=(so.feed||[]).filter(e=>!(e.uid===uid&&e.id===ev.id));if(so.myEv)delete so.myEv[ev.id];k.hide.delete(key);A.render();}).catch(()=>{dropDel(key);k.hide.delete(key);A.render();A.toast('Couldn’t delete the story. Try again.');}); },8000);
+  k.pending[key]={t,commit:()=>A.deleteEvent(`public/${uid}/events/${ev.id}`).then(()=>dropDel(key))};
+  A.toastAction('Story deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];dropDel(key);k.hide.delete(key);A.render();},8000);
 }
 
 // v4.0.0-alpha.5 (P4): the friend menu in Crew toggles Close friends and Mute with the same code as the Home screens.
