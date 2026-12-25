@@ -32,7 +32,7 @@ function deleteCtx(fb, extra = {}) {
     cancelTimers() {}, stopListeners() {}, disablePush: async () => {}, clearShare: async () => true,
     P2: { unpublishAllDiscover: async () => true, deleteAllClose: async () => {}, cleanCity: async () => {} },
     P5: { purgeMine: async () => {}, purgeKClubs: async () => {} }, P6: { purgeMine: async () => {} },
-    delEventWithComments: async (p) => fb.del(p), stopNearbyDoc: async () => {}, ls: { del() {}, set() {}, get() {} }, wipeLocal() {},
+    delEventWithComments: async (p) => fb.del(p), stopNearbyDoc: async () => {}, ls: { store: {}, del(k) { delete this.store[k]; }, set(k, v) { this.store[k] = v; }, get(k) { return this.store[k] ?? null; } }, wipeLocal() {}, delStarting: false,
     setTimeout, clearTimeout, Promise, console: { warn() {}, error() {}, log() {} }, String, Array, Set, Object, Error, Math, JSON }, extra);
 }
 async function runDelete(fb, extra) {
@@ -103,7 +103,7 @@ test('D-01: only a wrong password says "wrong password"', async () => {
 // startListeners with stand-ins: returns the callbacks it registered.
 function listenCtx(extra = {}) {
   const watches = {}, calls = { loadFeed: [], refreshPubs: 0, stop: 0, cancel: 0, render: 0 };
-  const ctx = Object.assign({ U: { uid: 'me' }, S: { blocked: [] }, deleting: false, unsubs: [], view: {}, calls, watches,
+  const ctx = Object.assign({ U: { uid: 'me' }, S: { blocked: [] }, deleting: false, delStarting: false, unsubs: [], view: {}, calls, watches,
     social: { friends: [], feed: [], reqOut: [] }, CR4: { reqInVisible: () => true },
     fb: { watch: (p, q, cb, err) => { watches[p] = { cb, err }; return () => {}; }, watchDoc: (p, cb, err) => { watches['doc:' + p] = { cb, err }; return () => {}; }, del: async () => {} },
     stopListeners() { calls.stop++; }, cancelTimers() { calls.cancel++; }, render() { calls.render++; }, renderSoon() {}, refreshPubs() { calls.refreshPubs++; }, loadFeed(f) { calls.loadFeed.push(f); },
@@ -303,4 +303,45 @@ test('D-47 (CE GAP-3): the phone-number check catches dots, brackets and number 
     assert.equal(hasPhone(t), true, t);
   for (const t of ['Meet at 6:30, 5 km easy', 'We ran 10 km in 55 min', 'Gate 2, 7am Sunday', 'Pace 5:45 for 21.1 km', ''])
     assert.equal(hasPhone(t), false, t);
+});
+
+// ---------- Review changes (fix-rev-sec, D-01) ----------
+test('D-01 review 1: the marker write\'s local echo does not flip this phone to the finish screen, even when the write fails', async () => {
+  // One context holds both the watcher and deleteAccount, so they share `deleting` and `delStarting` like app.js does.
+  const watches = {};
+  const fb = fakeFb({ fail: (k, p) => k === 'set' && p === 'users/me' });
+  const set0 = fb.set; fb.set = async (p, d, m) => { if (watches['doc:users/me']) watches['doc:users/me'].cb({ deleting: true, profile: {} }); return set0(p, d, m); }; // Firestore fires the local echo at once
+  fb.watch = (p, q, cb, err) => { watches[p] = { cb, err }; return () => {}; }; fb.watchDoc = (p, cb, err) => { watches['doc:' + p] = { cb, err }; return () => {}; };
+  const ctx = deleteCtx(fb, { unsubs: [], view: {}, social: { friends: [], feed: [], reqOut: [] }, CR4: { reqInVisible: () => true }, render() {}, renderSoon() {}, refreshPubs() {}, loadFeed() {},
+    autoMatchRequests() {}, watchNotifs() {}, watchPartner() {}, refreshAllPlans() {}, daysChanged: () => false, addDays: () => 'x', today: () => 'y', laterCode() {}, userSig: () => 's', applyUserDoc() {},
+    P4: { start: () => () => {} }, P7: { start: () => () => {} } });
+  ctx.P2.cleanCity = () => {}; ctx.P5.start = () => () => {}; ctx.P6.start = () => () => {};
+  vm.runInNewContext(lift(APP, 'function startListeners(){') + '\n' + lift(APP, 'async function deleteAccount(pw,onStep){') + '\nthis.listen=startListeners;this.del=deleteAccount;', ctx);
+  ctx.listen();
+  const r = await ctx.del('pw', () => {});
+  assert.match(r.err, /Nothing was deleted/);
+  assert.notEqual(ctx.view.finishDelete, true, 'this phone stays on the delete flow');
+  assert.equal(ctx.delStarting, false, 'the in-progress flag is cleared again');
+});
+test('D-01 review 2: a resumed run keeps the date of birth (loadAllNow sets it before the finish screen; deleteAccount falls back to the phone copy)', async () => {
+  const l = lift(APP, 'async function loadAllNow(forUid){');
+  assert.ok(l.indexOf('S.pendingDob=u.dob||null;') > -1 && l.indexOf('S.pendingDob=u.dob||null;') < l.indexOf('if(u.deleting===true){view.finishDelete=true'), 'dob kept before the resume return');
+  const fb = fakeFb({ fail: (k) => k === 'auth' });
+  const ctx = deleteCtx(fb, { S: { myCmts: [], hAsks: [], sentN: [], pendingDob: null } }); ctx.ls.store['kinn-dob-me'] = '1991-02-03';
+  vm.runInNewContext(lift(APP, 'async function deleteAccount(pw,onStep){') + '\nthis.run=deleteAccount;', ctx);
+  await ctx.run('pw', () => {});
+  const again = fb.log.findLast((x) => x[0] === 'set' && x[1] === 'users/me');
+  assert.equal(again[2].dob, '1991-02-03');
+});
+test('D-01 review 3: after the record is gone, a retry works without a new marker write (phone note), and the next open shows the finish screen', async () => {
+  // First run: the sign-in delete fails and even the marker re-set is refused. The phone keeps a note.
+  const fb1 = fakeFb({ fail: (k, p) => k === 'auth' || (k === 'set' && p === 'users/me' && fb1.log.some((x) => x[0] === 'del' && x[1] === 'users/me')) });
+  const c1 = deleteCtx(fb1); vm.runInNewContext(lift(APP, 'async function deleteAccount(pw,onStep){') + '\nthis.run=deleteAccount;', c1);
+  const r1 = await c1.run('pw', () => {}); assert.ok(r1.err); assert.equal(c1.ls.store['kinn-del-pending-me'], '1');
+  // Second run: the record is gone, so the marker write is refused; the note lets it go on and finish.
+  const fb2 = fakeFb({ fail: (k, p) => k === 'set' && p === 'users/me' });
+  const c2 = deleteCtx(fb2); c2.ls.store['kinn-del-pending-me'] = '1';
+  vm.runInNewContext(lift(APP, 'async function deleteAccount(pw,onStep){') + '\nthis.run=deleteAccount;', c2);
+  const r2 = await c2.run('pw', () => {}); assert.equal(r2.ok, true); assert.ok(fb2.log.some((x) => x[0] === 'auth'));
+  assert.match(lift(APP, 'async function loadAllNow(forUid){'), /if\(!u0&&ls\.get\('kinn-del-pending-'\+U\.uid\)==='1'\)\{view\.finishDelete=true;view\.screen='auth';render\(\);return;\}/);
 });

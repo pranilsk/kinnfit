@@ -316,7 +316,7 @@ let U = null;                 // signed-in user
 let S = emptyState();         // the user's own data
 let social = {friends:[], pubs:{}, pubsAt:0, reqIn:[], reqOut:[], chats:[], msgs:[], myCode:'', feed:[], feedLoaded:false, chatPlans:[], allPlans:[], admin:null};
 let view = {screen:'loading', authMode:'signin', authMsg:'', tab:'home', kinSeg:'feed', foodSlot:slotForNow(), search:'', exOpen:null, gW:null, gR:null, sheet:null, chat:null, msgAction:null};
-let deleting = false;          // true while the account is being deleted: no more saves
+let deleting = false; let delStarting = false; // delStarting: this phone is writing the deleting marker (QA swarm D-01 review)          // true while the account is being deleted: no more saves
 const busy = new Set();        // actions in progress, so a double tap can't run them twice
 async function once(key, fn){ if(busy.has(key)) return; busy.add(key); try{ return await fn(); } finally { setTimeout(()=>busy.delete(key),350); } }
 let unsubs = [], msgUnsub = null, pendingWrites = 0, online = navigator.onLine;
@@ -580,7 +580,7 @@ function startListeners(){
     if(deleting) return; const ch=daysChanged(rows); if(dayFirst||ch){dayFirst=false;renderSoon();}
   },err));
   unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;
-    if(u.deleting===true){cancelTimers();stopListeners();view.finishDelete=true;view.screen='auth';render();return;} // QA swarm D-01: the account is being deleted on another phone: stop here and offer to finish
+    if(u.deleting===true){if(delStarting)return; /* this phone's own marker (its local echo): stay on the delete flow */ cancelTimers();stopListeners();view.finishDelete=true;view.screen='auth';render();return;} // QA swarm D-01: the account is being deleted on another phone: stop here and offer to finish
     laterCode(u);const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))renderSoon();userFirst=false;},err));
 }
 let notifLimit=60;
@@ -1269,10 +1269,11 @@ async function deleteAccount(pw,onStep){
   const uid=U.uid, dob=(S&&(S.pendingDob||(S.profile&&S.profile.dob)))||null;
   // Mark the delete as started, so a run that stops half-way can be finished the next time the app opens (F1-10).
   // D-01: the marker must land first; without it nothing is deleted.
+  delStarting=true; // set before the write: Firestore echoes it to the watcher at once
   const marked=await Promise.race([fb.set(`users/${uid}`,{deleting:true},true).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),6000))]);
-  if(!marked) return {err:'Couldn’t start deleting your account. Nothing was deleted. Check your connection and try again.'};
+  if(!marked){ delStarting=false; return {err:'Couldn’t start deleting your account. Nothing was deleted. Check your connection and try again.'}; }
   // From here on nothing else can be saved.
-  deleting=true; cancelTimers(); step(0);
+  deleting=true; delStarting=false; cancelTimers(); step(0);
   // D-01: every failed step is counted. users/{uid} and the sign-in go only when the count is 0, and they go last.
   let fails=0;
   const miss=e=>{const c=String((e&&e.code)||'');if(c.includes('not-found'))return;fails++;console.warn('delete step',c||e);};
