@@ -347,7 +347,7 @@ async function submitSignup(){
     else if (c.includes('weak-password')) s.err = {pw: 'Use at least 8 characters for your password.'};
     else if (c.includes('network')) s.msg = 'No internet. Your details are still here.';
     else if (c.includes('too-many-requests')) s.msg = 'Too many tries. Wait a few minutes and try again. Your details are still here.';
-    else s.msg = 'Something went wrong (' + (c || 'unknown') + '). Your details are still here. Try again.';
+    else s.msg = 'Something went wrong. Your details are still here. Check your connection and try again.';
     A.render(); focusSoon('[aria-invalid="true"]');
   }
 }
@@ -522,7 +522,7 @@ async function useLocation(){
 async function joinGo(){
   const s = view().setup, j = s.j; if (!j || j.busy) return;
   const ids = Object.keys(j.sel).filter(id => j.sel[id]); if (!ids.length) return;
-  if (!online()) { A.toast('Needs internet.'); return; }
+  if (!online()) { A.toast('You’re offline. Connect, then try again.'); return; }
   j.busy = true; A.render(); await mods();
   const fb = A.fb, me = A.getU().uid, S = A.getS(), joined = [];
   for (const id of ids) {
@@ -588,7 +588,7 @@ async function addPerson(uid){
   const res = await P4.sendRequest(uid, p.name, p.tok || null);
   p.state = res === 'ok' || res === 'accepted' || res === 'pending' || res === 'friend' ? res : '';
   if (p.state && p.inviter) { A.ls.del('kinn-inv'); A.ls.del('kinn-add'); A.ls.del('kinn-inv-by'); try { sessionStorage.removeItem('kinn-add'); } catch (e) { /* none */ } }
-  const MSG = {ok: 'Request sent. You’ll be friends when ' + p.name.split(' ')[0] + ' accepts.', accepted: 'You are now friends.', pending: 'You already sent a request.', friend: 'You’re already friends.', limit: 'You’ve sent 20 requests today. Try again tomorrow.', offline: 'Needs internet.'};
+  const MSG = {ok: 'Request sent. You’ll be friends when ' + p.name.split(' ')[0] + ' accepts.', accepted: 'You are now friends.', pending: 'You already sent a request.', friend: 'You’re already friends.', limit: 'You’ve sent 20 requests today. Try again tomorrow.', offline: 'You’re offline. Connect, then try again.'};
   A.toast(MSG[res] || 'Couldn’t send the request. Try again.'); A.render();
 }
 function finish(){

@@ -1,5 +1,5 @@
 import * as fb from './fb.js';
-import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
+import {plural,esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
 import {pic, guardPhotos, cropKey} from './ui4/core/photo.js';
 import {$,ls,announce,layerInert,tabWrap,FOCUSABLE,dialogName} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
@@ -307,7 +307,7 @@ function authError(e){
   if(c.includes('user-disabled')){view.suspended=true;return 'This account is suspended.';}
   if(c.includes('network')) return 'No internet connection. Check it and try again.';
   if(c.includes('requires-recent-login')) return 'For safety, enter your password again.';
-  return 'Something went wrong ('+(c||'unknown')+'). Try again.';
+  return 'Something went wrong. Check your connection and try again.';
 }
 
 // ---------------- state ----------------
@@ -1004,7 +1004,7 @@ function vProgress(){
   // v5.9.0: one calm page. Goals you set once (birthday, achievements) and the report are rows that open on their own.
   const p=S.profile, nb=p&&p.dob?daysUntil(upcomingBday(p.dob.slice(5))):null, nw=(S.wins||[]).length;
   const more=[
-    ['Birthday goal',nb==null?'Add your birthday':S.bgoal&&S.bgoal.due>=today()?(nb===0?'Today':nb+(nb===1?' day to go':' days to go')):'Set a goal','data-act="sheet" data-sheet="bday"'],
+    ['Birthday goal',nb==null?'Add your birthday':S.bgoal&&S.bgoal.due>=today()?(nb===0?'Today':plural(nb,'day')+' to go'):'Set a goal','data-act="sheet" data-sheet="bday"'],
     ['Achievements',nw?nw+' saved':'Add your first','data-act="sheet" data-sheet="wins"']];
   return trackHead()+`<div class="kx-prog">${P6.progressTopHTML()}${recapCard()}${calendarCard()}${P6.prCard()}${P6.progressRowsHTML(more)}</div>`;
 }
@@ -1053,7 +1053,7 @@ function sheetHTML(){
     inner=`<h2>Add an activity</h2>
       <div class="chips" role="group" aria-label="Activity">${['Walk','Run','Cycle','Swim','Hike','Yoga','Sport','Dance'].map(x=>`<button class="chip" data-act="akind" data-kind="${x}" aria-pressed="${s.kind===x}">${x}</button>`).join('')}</div>
       <div class="row"><span class="label" style="width:80px">Minutes</span><div class="stepper"><button data-act="amin" data-d="-5" aria-label="Fewer minutes">−</button><span class="num">${s.min}</span><button data-act="amin" data-d="5" aria-label="More minutes">+</button></div></div>
-      <button class="cta" data-act="addact">Add ${s.min} minutes ${ICON.arrow}</button>`;
+      <button class="cta" data-act="addact">Add ${plural(s.min,'minute')} ${ICON.arrow}</button>`;
   } else if(s.type==='profile'||s.type==='onboard'){
     const p=s.draft;
     inner=`<h2>${s.type==='onboard'?'Let’s set your targets':'Edit profile'}</h2><span class="sub">${s.type==='profile'?'Only your name, bio and link are shared. Your body details stay private.':'Only your first name is shared with friends.'}</span>
@@ -1814,8 +1814,8 @@ function vAdmin(){
   <section class="card"><h2 style="font-size:17px">Members who opened KinnFit each day</h2>${chartSvg}</section>
   <section class="card"><div class="row between"><h2 style="font-size:17px">Feedback</h2><button class="linkbtn" style="font-size:12.5px" data-act="adminrefresh">Refresh</button></div>${fbList}</section>
   <section class="card"><h2 style="font-size:17px">App errors (latest 20)</h2>${errList}</section>
-  <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">The queue shows child-safety reports first, the stored content, and tells the reporter what you decided. To suspend someone, disable the account in Authentication → Users first.</span></section>
-  <p class="small-note">Numbers count members on version 2.2 or later. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
+  <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">The queue shows child-safety reports first, the stored content, and tells the reporter what you decided. To suspend someone, tap Mark as suspended on the report, then disable the account in the Firebase console.</span></section>
+  <p class="small-note">Numbers count members who have opened KinnFit since it started counting. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
 }
 
 // ---------------- faster food ----------------
@@ -2213,7 +2213,7 @@ function bgoalCard(){
   const nb=upcomingBday(p.dob.slice(5)), turning=ageOn(p.dob,nb), left=daysUntil(nb), g=S.bgoal;
   if(!g||g.due<today()){
     const last=g?`<span class="small-note">Last goal: ${esc(bgLine(g))} · ${bgProgress(g)>=1?'reached ✅':'you got '+Math.round((bgProgress(g)||0)*100)+'% of the way'}</span>`:'';
-    return `<section class="card bgcard"><div class="row between"><h2 style="font-size:17px">${gi('cake')} Birthday goal</h2><span class="label num">${left} days to go</span></div>
+    return `<section class="card bgcard"><div class="row between"><h2 style="font-size:17px">${gi('cake')} Birthday goal</h2><span class="label num">${plural(left,'day')} to go</span></div>
       <span style="font-weight:700">What do you want to reach by your ${turning}${ordSuffix(turning)} birthday on ${fmtMd(p.dob.slice(5))}?</span>${last}
       <button class="cta" data-act="sheet" data-sheet="bgoal">Set birthday goal ${ICON.arrow}</button></section>`;
   }
@@ -2250,7 +2250,7 @@ function saveBgoal(){
     if(t==='run'&&!(v>0&&v<=200)){toast('Enter a distance in km, for example 10.');return;}
     g.target=v; if(t==='lift') g.ex=$('#bgex').value; g.start=bgCurrent(g)||0;
     if(t==='weight'&&Math.abs(g.target-g.start)/Math.max(1,daysUntil(due)/7)>0.9){toast('That’s more than 0.9 kg a week. Pick a gentler target.');return;}}
-  S.bgoal=g; saveUser({bgoal:g}); view.sheet=null; renderLayer(); render(); toast('🎂 Birthday goal set. '+daysUntil(due)+' days to go!');
+  S.bgoal=g; saveUser({bgoal:g}); view.sheet=null; renderLayer(); render(); toast('🎂 Birthday goal set. '+plural(daysUntil(due),'day')+' to go!');
 }
 // Birthdays now surface in Notifications on the day only (no dedicated home section).
 function bdaysToday(){ const p=S.profile; const self=!!(p&&p.dob&&isBday(p.dob.slice(5))); const friends=friendRows().filter(x=>x.p&&x.p.bday&&isBday(x.p.bday)); return {self,friends}; }

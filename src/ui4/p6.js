@@ -165,7 +165,7 @@ function reportSummary(ym) {
 function reportCard() {
   const t = today(), ym = ps.repMonth || RP.prevMonth(t), s = reportSummary(ym), keys = RP.monthKeys(ym);
   const cur = ym === RP.thisMonth(t), range = `1–${cur ? +t.slice(8) : keys.length} ${RP.monthTitle(ym).slice(0, 3)}`;
-  const lines = [`Logged on ${s.logged} of ${cur ? 'the days so far' : s.days + ' days'}`, s.wChange != null ? `Weight ${s.wChange > 0 ? '+' : ''}${s.wChange} kg` : s.wStart != null ? `One weigh-in: ${s.wStart} kg` : 'No weight logged', `${s.workouts} workouts and activities${s.runs ? ' · ' + s.runKm + ' km run' : ''}`];
+  const lines = [`Logged on ${s.logged} of ${cur ? 'the days so far' : s.days + ' days'}`, s.wChange != null ? `Weight ${s.wChange > 0 ? '+' : ''}${s.wChange} kg` : s.wStart != null ? `One weigh-in: ${s.wStart} kg` : 'No weight logged', `${s.workouts} ${s.workouts === 1 ? 'workout or activity' : 'workouts and activities'}${s.runs ? ' · ' + s.runKm + ' km run' : ''}`];
   const seg = subTabsHTML({ options: [['p', RP.monthTitle(RP.prevMonth(t))], ['c', 'This month so far']], selected: cur ? 'c' : 'p', label: 'Report month', act: v => act('repmonth', { v: v === 'c' ? RP.thisMonth(t) : RP.prevMonth(t) }) });
   return `<div class="k4-body kx-report">${seg}<h2 class="kx-say">${esc(RP.monthTitle(ym))}</h2><p class="kx-note">${esc(range)} · weight, calories, protein, workouts, runs</p><ul class="kx-replines">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${btn('Download PDF', 'repdl', { icon: 'download', d: { v: ym } })}<p class="kf-lockline">${icon('lock', 16)}<span>Only you can see this. Your crew never sees weight or food.</span></p></div>`;
 }
