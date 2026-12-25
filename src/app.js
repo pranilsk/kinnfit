@@ -29,7 +29,7 @@ import * as LAP from './ui6/lap.js'; // The Lap: rings that close, the opening, 
 import * as NP from './ui6/newp.js'; // v5.1.0: new people, and which notices ring the phone
 import * as POST from './ui6/post.js'; // v6.2.0: one post being saved, with a real Cancel
 import {unflatRoute} from './ui4/log.js';
-import {usernameProblem} from './ui4/setup.js';
+import {usernameProblem,squash,IMPOSTER} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
 import {keepWipe} from './ui4/core/keep.js'; // v6.1.0
 import {isOpen as pageOpen,onClose as onPageClose} from './ui4/core/pages.js';
@@ -383,7 +383,8 @@ function hasBadWords(t){return new RegExp(BAD_SRC,'i').test(plainWords(t));}
 // plainWords keeps the length, so a match in the plain copy masks the same letters in the original.
 function maskBad(t){t=String(t||'');const plain=plainWords(t);if(!new RegExp(BAD_SRC,'i').test(plain))return t;const out=t.split(''),re=new RegExp(BAD_SRC,'gi');let m;while((m=re.exec(plain))){const st=m.index+m[1].length;for(let i=st;i<st+m[2].length;i++)out[i]='•';if(!m[0].length)re.lastIndex++;}return out.join('');}
 const BAD_MSG='That has words that aren’t allowed on KinnFit. Please reword it.';
-function badName(n){const l=String(n||'').toLowerCase();return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/.test(l)||hasBadWords(n);}
+function badName(n){const raw=String(n||''), l=raw.replace(/[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g,'').toLowerCase(), q=squash(raw), rtl=/[\u202A-\u202E\u2066-\u2069]/.test(raw);return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/.test(l)||IMPOSTER.test(q)||(rtl&&IMPOSTER.test([...q].reverse().join('')))||hasBadWords(n);} // D-03: invisible characters, separators, 1/l for i and reversed text no longer slip past
+const badBio=b=>{const q=squash(b);return IMPOSTER.test(q)||IMPOSTER.test([...q].reverse().join(''));}; // D-03: a bio can't pose as KinnFit
 
 // ---------------- loading ----------------
 // v5.3.0 (audit F1): one load at a time. Two auth events in a row used to run two loads and claim two friend codes at once.
@@ -2580,7 +2581,9 @@ function bindLayerForms(){
     const lk=$('#plink')?cleanLink($('#plink').value):'';
     if(!err&&lk===null){$('#perr').textContent='Enter a web link that starts with https://, for example https://yoursite.com.';$('#plink').focus();return;}
     if(err){$('#perr').textContent=err;return;}
-    if($('#pbio')){S.bio=cleanBio($('#pbio').value);S.link=lk;saveUser({bio:S.bio,link:S.link});}
+    const bio=$('#pbio')?cleanBio($('#pbio').value):'';
+    if(!err&&bio&&badBio(bio)){$('#perr').textContent='Your bio can’t sound like KinnFit or its team.';return;}
+    if($('#pbio')){S.bio=bio;S.link=lk;saveUser({bio:S.bio,link:S.link});}
     const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} if(!wSame) S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); if(!wSame) dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob-'+U.uid); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
   const bgf=$('#bgform'); if(bgf&&!bgf._kb){bgf._kb=1;bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
   const fbf=$('#fbform'); if(fbf&&!fbf._kb){fbf._kb=1;fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;

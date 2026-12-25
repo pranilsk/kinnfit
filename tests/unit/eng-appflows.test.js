@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { addDays, validDay, MON } from '../../src/ui4/core/format.js';
+import { squash, IMPOSTER } from '../../src/ui4/setup.js';
 
 const app = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 function lift(head) { // a top-level function, up to its matching brace
@@ -17,7 +18,7 @@ const line = head => { const i = app.indexOf(head); if (i < 0) throw new Error('
 const run = (code, ctx = {}) => { const c = vm.createContext(ctx); vm.runInContext(code, c); return c; };
 
 test('badName: team names and objectionable words are refused, normal names pass', () => {
-  const c = run([line('const BAD_WORDS='), line('const BAD_SRC='), lift('function plainWords('), lift('function hasBadWords('), lift('function badName('), 'this.f=badName;'].join('\n'));
+  const c = run([line('const BAD_WORDS='), line('const BAD_SRC='), lift('function plainWords('), lift('function hasBadWords('), lift('function badName('), 'this.f=badName;'].join('\n'), { squash, IMPOSTER }); // D-03: badName now squashes first
   for (const n of ['KinnFit', 'kinn', 'Admin Rahul', 'the official page', 'Support', 'fuck you']) assert.equal(c.f(n), true, n);
   for (const n of ['Asha', 'Ravi Kumar', 'Supporter', 'Kinnera']) assert.equal(c.f(n), false, n);
 });
