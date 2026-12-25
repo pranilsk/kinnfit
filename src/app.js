@@ -37,9 +37,10 @@ import * as TAP from './ui4/core/tap.js';
 import {watchKeyboard} from './ui4/core/keyboard.js';
 import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
+import {wirePinch} from './ui4/pinch.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '6.4.1';
+const VERSION = '6.4.2';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -2723,6 +2724,7 @@ const ZOOM_OK='.maplibregl-map,canvas,#cropcv,[data-pinch]';
 ['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>{if(!(e.target.closest&&e.target.closest(ZOOM_OK)))e.preventDefault();},{passive:false}));
 // The reaction picker (one emoji button) closes when you tap anywhere else or press Esc.
 document.addEventListener('click',e=>{document.querySelectorAll('.k-reactpick[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.k-react'))d.open=false;});});
+try{wirePinch(document);}catch(e){} // v6.4.2: pinch to zoom on post and story photos only
 guardPhotos(document); // v4.2.9: no save menu, right-click save or dragging on photos
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('.k-reactpick[open]');if(d){d.open=false;const s=d.querySelector('summary');if(s)s.focus();e.stopPropagation();}},true);
 document.addEventListener('touchmove',e=>{if(e.touches.length>1&&!(e.target.closest&&e.target.closest(ZOOM_OK)))e.preventDefault();},{passive:false});

@@ -2,7 +2,13 @@
 
 All notable changes to KinnFit. Newest first.
 
-## 6.4.1 - Comments: edit your own comment, replies with @name (25 Dec 2026)
+## 6.4.2 - Pinch to zoom on photos (25 Dec 2026)
+
+- Pinch any post or story photo (and photos in chats) with two fingers to zoom up to 4x and move it around; it springs back when you let go, like other social apps.
+- The rest of the app still never zooms (ADR 0003). Letting go never also counts as a tap, so a pinch on a story does not skip to the next one.
+- Rules publish: no. Push Worker deploy: no.
+
+## 6.4.1 - Comments: edit your own comment, replies with @name (live 25 Dec 2026)
 - Comments: edit your own comment. Open its menu (the three dots), tap Edit, change the words, Save (Esc or Cancel keeps the old words). It shows a small "edited" mark. Nobody is notified again. The post owner and the KinnFit owner can still delete any comment; they can't edit someone else's (rules).
 - Comments: replies show "@name" of the person answered. Replying to a reply stays in the same thread (one level, like Instagram) and names that person. The server now checks that a reply points at a real top comment on the same post (rules).
 - Comments: when a comment with replies is deleted, its replies stay, shown under "Comment deleted"; that thread takes no new replies. The comment count still counts every reply.

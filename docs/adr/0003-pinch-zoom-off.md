@@ -18,3 +18,8 @@ pinch zoom on for accessibility (WCAG 2.2 SC 1.4.4 Resize Text), and the store-r
   supported, AA contrast in light and dark. A text-size setting inside the app would restore most of the benefit.
 - App Store and Play accessibility reviews may flag it. Revisit before store submission.
 - To undo: remove the viewport additions, the three listeners in app.js and the touch-action rules.
+
+## Amendment (v6.4.2, 25 Dec 2026)
+
+The owner asked for pinch zoom on photos only. Post, story and chat photos now zoom with two fingers (src/ui4/pinch.js):
+a floating copy follows the fingers up to 4x and springs back on release. The page itself still never zooms.
