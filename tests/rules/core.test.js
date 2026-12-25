@@ -219,7 +219,7 @@ test('TS-05: 18+ is checked on the full date, not just the year', async () => {
 });
 test('TS-08: reserved usernames cannot be claimed', async () => {
   for (const n of ['admin', 'support', 'kinnfit_help', 'theofficial']) await assertFails(setDoc(doc(verified('alice'), 'usernames/' + n), { uid: 'alice' }));
-  await assertSucceeds(setDoc(doc(verified('alice'), 'usernames/alice_runs'), { uid: 'alice' }));
+  await adults('alice'); await assertSucceeds(claimU('alice', 'alice_runs')); // swarm D-12: claimed together with users/{me}.username
 });
 // P5 (4.0.0-alpha.6): the old-shape create is closed on purpose (SEC-04), so this test now checks the new shape (see the P5 tests at the end of the file).
 test('STORE-02: new Clubs cannot be women-only or charge a fee', async () => {
@@ -292,8 +292,7 @@ test('Profile bio and link: short text and an https link only', async () => {
 });
 test('P1: a first username can be set with no cooldown stamp', async () => {
   await seed('users/alice', { dob: adultDob });
-  await assertSucceeds(setDoc(doc(verified('alice'), 'usernames/alice_runs'), { uid: 'alice' }));
-  await assertSucceeds(updateDoc(doc(verified('alice'), 'users/alice'), { username: 'alice_runs' }));
+  await assertSucceeds(claimU('alice', 'alice_runs')); // swarm D-12: the claim and users/{me}.username in one batch
 });
 test('P1: changing a username must stamp usernameChangedAt with the server time', async () => {
   await seed('users/alice', { dob: adultDob, username: 'alice_runs' });
@@ -309,9 +308,9 @@ test('P1: usernameChangedAt cannot be forged, moved back or removed to dodge the
 });
 test('P1: a new username cannot be claimed within 30 days of the last change, but can after', async () => {
   await seed('users/alice', { dob: adultDob, username: 'alice_runs', usernameChangedAt: Timestamp.fromMillis(Date.now() - 5 * 864e5) });
-  await assertFails(setDoc(doc(verified('alice'), 'usernames/alice_new'), { uid: 'alice' }));
+  await assertFails(claimU('alice', 'alice_new', { usernameChangedAt: serverTimestamp() })); // swarm D-12: as a batch
   await seed('users/bob', { dob: adultDob, username: 'bob_runs', usernameChangedAt: Timestamp.fromMillis(Date.now() - 31 * 864e5) });
-  await assertSucceeds(setDoc(doc(verified('bob'), 'usernames/bob_new'), { uid: 'bob' }));
+  await assertSucceeds(claimU('bob', 'bob_new', { usernameChangedAt: serverTimestamp() }));
 });
 test('P1: the old username can always be released (delete) so it is free for others', async () => {
   await seed('usernames/alice_runs', { uid: 'alice' });
@@ -320,8 +319,8 @@ test('P1: the old username can always be released (delete) so it is free for oth
 test('P1: old apps still work: profile edits and the first username claim need no new fields', async () => {
   await seed('users/carol', { dob: adultDob });
   await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { profile: { name: 'Carol', weight: 60 }, termsVersion: '2026-10-23' }, { merge: true }));
-  await assertSucceeds(setDoc(doc(verified('carol'), 'usernames/carol1'), { uid: 'carol' }));
-  await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { username: 'carol1' }, { merge: true }));
+  await assertFails(setDoc(doc(verified('carol'), 'usernames/carol1'), { uid: 'carol' })); // swarm D-12: a claim alone (old apps) is refused now
+  await assertSucceeds(claimU('carol', 'carol1'));
 });
 
 // v4.0.0-alpha.3 (P2): post audience (aud), Close friends mirror, create-only notifications, one nudge per friend per day
@@ -2419,6 +2418,7 @@ test('v5.1.0: a member writes only their own total, under their own name, within
   await assertSucceeds(deleteDoc(doc(bob, p + '/scores/bob')));
 });
 test('v5.2.0: findme: only I add myself, first name and a mix number only; lists are capped; only I or the owner remove it', async () => {
+  await adults('alice', 'bob'); // swarm D-12: findme needs my own adult private document
   const al = verified('alice'), bob = verified('bob'), n = (o = {}) => ({ name: 'Alice', at: serverTimestamp(), r: 0.42, ...o });
   await assertFails(setDoc(doc(bob, 'findme/alice'), n()));
   await assertFails(setDoc(doc(al, 'findme/alice'), n({ city: 'Bengaluru' })));
@@ -2435,6 +2435,7 @@ test('v5.2.0: findme: only I add myself, first name and a mix number only; lists
   await assertSucceeds(deleteDoc(doc(al, 'findme/alice')));
 });
 test('v5.1.0: newcomers: only I announce myself, once, first name only; lists are short; old ones can be cleared', async () => {
+  await adults('alice', 'bob'); // swarm D-12: newcomers needs my own adult private document
   const al = verified('alice'), bob = verified('bob'), n = (o = {}) => ({ name: 'Alice', at: serverTimestamp(), ...o });
   await assertFails(setDoc(doc(bob, 'newcomers/alice'), n()));
   await assertFails(setDoc(doc(al, 'newcomers/alice'), n({ phone: '1' })));
@@ -2531,6 +2532,7 @@ test('v5.6.2: the owner account hosts events without a host slot; others still n
 
 // ===== v5.7.0: reserved words in names match whole words only (seed bug S1: "Badminton" contains "admin"). =====
 test('v5.7.0: names may contain admin or support inside a word, never as a word', async () => {
+  await adults('n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8'); // swarm D-12: newcomers needs my own adult private document
   for (const [uid, name] of [['n1', 'Badminton'], ['n2', 'Supporters'], ['n3', 'Sadmin']]) {
     const db = verified(uid); await assertSucceeds(setDoc(doc(db, 'newcomers/' + uid), { name, at: serverTimestamp() }));
   }
@@ -2924,6 +2926,8 @@ test('v6.4.0: a reply must point at an existing top comment on the same post; rt
 });
 
 // ===== Swarm 2026-12-25 fixes (fix-sys). Test names start with "SW " so they can be run alone (--test-name-pattern "^SW "). =====
+const claimU = (uid, name, extra = {}) => { const db = verified(uid), b = writeBatch(db); // swarm D-12: a handle is claimed with users/{me}.username
+  b.set(doc(db, 'usernames/' + name), { uid }); b.set(doc(db, 'users/' + uid), { username: name, ...extra }, { merge: true }); return b.commit(); };
 // D-10: the comment count moves only with a real comment (ncid = that comment's id, in the same batch).
 const cmtBatch = (db, owner, eid, cid, nc, data) => { const b = writeBatch(db);
   b.set(doc(db, `public/${owner}/events/${eid}/comments/${cid}`), data); b.update(doc(db, `public/${owner}/events/${eid}`), { nc, ncid: cid }); return b.commit(); };
@@ -2961,5 +2965,44 @@ test('SW D-34: users/{uid}/private/sent holds the full sent list; only the owner
   await assertFails(setDoc(doc(verified('alice'), 'users/alice/private/sent'), { paths, extra: 1 }));
   await assertFails(setDoc(doc(verified('alice'), 'users/alice/private/other'), { paths }));
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'users/alice/private/sent')));
+});
+
+// D-12: usernames tied to the users doc in one batch; suspended people can't claim handles, codes or cards; card username and numbers checked.
+test('SW D-12: a username is claimed only together with users/{me}.username in the same batch; a second handle fails', async () => {
+  await adults('alice');
+  const al = verified('alice');
+  await assertFails(setDoc(doc(al, 'usernames/alice_x'), { uid: 'alice' }));                // alone, not on the users doc
+  const b = writeBatch(al); b.set(doc(al, 'usernames/alice_x'), { uid: 'alice' }); b.update(doc(al, 'users/alice'), { username: 'alice_x' });
+  await assertSucceeds(b.commit());
+  await assertFails(setDoc(doc(al, 'usernames/alice_y'), { uid: 'alice' }));                // a second handle for the same person
+});
+test('SW D-12: suspended people cannot claim a username or friend code or write their public card', async () => {
+  await adults('zed'); await seed('suspended/zed', { at: 1 });
+  const z = verified('zed');
+  const b = writeBatch(z); b.set(doc(z, 'usernames/zed_x'), { uid: 'zed' }); b.update(doc(z, 'users/zed'), { username: 'zed_x' });
+  await assertFails(b.commit());
+  await assertFails(setDoc(doc(z, 'codes/ZEDX1234'), { uid: 'zed' }));
+  await assertFails(setDoc(doc(z, 'public/zed'), card('Zed')));
+  await seed('public/zed', card('Zed'));
+  await assertFails(updateDoc(doc(z, 'public/zed'), { lastActive: '2026-12-25' }));
+  await assertSucceeds(deleteDoc(doc(z, 'public/zed')));                                     // removing stays open
+});
+test('SW D-12: the card username must be my own handle; streak and week minutes are bounded', async () => {
+  await seed('users/alice', { dob: adultDob, username: 'alice_x' });
+  const al = verified('alice');
+  await assertFails(setDoc(doc(al, 'public/alice'), { ...card('Alice'), username: 'bob_x' }));
+  await assertSucceeds(setDoc(doc(al, 'public/alice'), { ...card('Alice'), username: 'alice_x' }));
+  await assertFails(updateDoc(doc(al, 'public/alice'), { streak: 100000 }));
+  await assertFails(updateDoc(doc(al, 'public/alice'), { streak: -1 }));
+  await assertFails(updateDoc(doc(al, 'public/alice'), { weekMin: 10081 }));
+  await assertSucceeds(updateDoc(doc(al, 'public/alice'), { streak: 3650, weekMin: 10080 }));
+});
+test('SW D-12: newcomers and findme need my own adult private document', async () => {
+  const kid = verified('kid'); // no users doc (made outside the app)
+  await assertFails(setDoc(doc(kid, 'newcomers/kid'), { name: 'Kid', at: serverTimestamp() }));
+  await assertFails(setDoc(doc(kid, 'findme/kid'), { name: 'Kid', at: serverTimestamp(), r: 0.5 }));
+  await adults('alice');
+  await assertSucceeds(setDoc(doc(verified('alice'), 'newcomers/alice'), { name: 'Alice', at: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'findme/alice'), { name: 'Alice', at: serverTimestamp(), r: 0.5 }));
 });
 

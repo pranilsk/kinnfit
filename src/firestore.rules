@@ -358,7 +358,7 @@ service cloud.firestore {
     match /newcomers/{uid} {
       allow get: if verified() && me() == uid;
       allow list: if verified() && request.query.limit <= 12;
-      allow create: if verified() && notSusp() && me() == uid && newData().keys().hasOnly(['name', 'at'])
+      allow create: if verified() && notSusp() && notMinor() && me() == uid && newData().keys().hasOnly(['name', 'at']) // swarm D-12: notMinor
         && str(newData().name, 20) && okName(newData().name) && newData().at == request.time;
       allow delete: if (signedIn() && me() == uid) || isAdmin() || (verified() && resource.data.at < request.time - duration.value(14, 'd'));
     }
@@ -368,7 +368,7 @@ service cloud.firestore {
     match /findme/{uid} {
       allow get: if verified() && me() == uid;
       allow list: if verified() && request.query.limit <= 30;
-      allow create, update: if verified() && notSusp() && me() == uid && newData().keys().hasOnly(['name', 'at', 'r'])
+      allow create, update: if verified() && notSusp() && notMinor() && me() == uid && newData().keys().hasOnly(['name', 'at', 'r']) // swarm D-12: notMinor
         && str(newData().name, 20) && okName(newData().name) && newData().at == request.time
         && newData().r is number && newData().r >= 0 && newData().r < 1;
       allow delete: if (signedIn() && me() == uid) || isAdmin();
@@ -380,8 +380,10 @@ service cloud.firestore {
     // reads users/{uid} (exists + get on the same document).
     match /public/{uid} {
       allow get: if isAdmin() || (verified() && (me() == uid || !blockedBy(uid)));
-      allow create: if verified() && me() == uid && myDobAdult() && cardOk();
-      allow update: if verified() && me() == uid && cardOk();
+      // swarm D-12: not while suspended; the @handle on the card must be my own (users/{me}.username, same batch allowed).
+      allow create: if verified() && notSusp() && me() == uid && myDobAdult() && cardOk();
+      allow update: if verified() && notSusp() && me() == uid && cardOk();
+      function cardHandleOk() { return !('username' in newData()) || newData().username == getAfter(/databases/$(database)/documents/users/$(me())).data.get('username', null); }
       function cardOk() { return newData().keys().hasOnly(['name', 'code', 'lastActive', 'lastAt', 'lastMoved', 'streak', 'weekMin', 'updatedAt', 'avatar', 'bday', 'noNudge', 'photo', 'username', 'private', 'away', 'bio', 'link', 'pals', 'strOff'])
         && (!('strOff' in newData()) || newData().strOff is bool) // v6.3.0 (TS8): true = people who aren't friends can't comment or cheer
         && (!('avatar' in newData()) || str(newData().avatar, 24))
@@ -399,7 +401,9 @@ service cloud.firestore {
         // Profile link: https only, no spaces, quotes or angle brackets, 100 characters at most.
         && (!('link' in newData()) || (str(newData().link, 100) && newData().link.matches('https://[A-Za-z0-9.-]+[.][A-Za-z]{2,}(/[!#-;=?-~]*)?')))
         && okName(newData().name) && str(newData().code, 12) && str(newData().lastActive, 10)
-        && newData().streak is int && newData().weekMin is int; }
+        && cardHandleOk() // swarm D-12: streak at most 10 years of days, week minutes at most a whole week
+        && newData().streak is int && newData().streak >= 0 && newData().streak <= 3650
+        && newData().weekMin is int && newData().weekMin >= 0 && newData().weekMin <= 10080; }
       allow delete: if (signedIn() && me() == uid) || isAdmin(); // P7-03: the owner can remove one public card when suspending
 
       // Close friends: the owner's list, mirrored here so rules can check it. Only the owner writes it, and only friends can be added.
@@ -569,14 +573,16 @@ service cloud.firestore {
     // To change your handle you delete your old one (frees it) then create the new one.
     match /usernames/{name} {
       allow get: if verified();
-      allow create: if verified() && newData().keys().hasOnly(['uid']) && newData().uid == me() && okUsername(name) && freeUsername(name) && usernameCooldownOver();
+      // swarm D-12: not while suspended, and only in the same batch that puts this handle on users/{me} (one handle per person).
+      allow create: if verified() && notSusp() && newData().keys().hasOnly(['uid']) && newData().uid == me() && okUsername(name) && freeUsername(name) && usernameCooldownOver()
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.get('username', '') == name;
       allow delete: if signedIn() && resource.data.uid == me();
     }
 
     // Friend codes: code -> uid. Create-only, so a code can never be taken over.
     match /codes/{code} {
       allow get: if verified();
-      allow create: if verified() && newData().keys().hasOnly(['uid']) && newData().uid == me()
+      allow create: if verified() && notSusp() && newData().keys().hasOnly(['uid']) && newData().uid == me() // swarm D-12: not while suspended
         && code.size() >= 6 && code.size() <= 12;
       allow delete: if signedIn() && resource.data.uid == me();
     }
