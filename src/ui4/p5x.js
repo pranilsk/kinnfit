@@ -193,6 +193,9 @@ export const askJoin = async h => {
   catch (e) { toast(denied(e) ? 'You can’t ask to join this event.' : 'Couldn’t send the request. Try again.'); return false; }
 };
 export const cancelAsk = async h => { try { await fb().del(`huddles/${h.id}/asks/${me()}`); } catch (e) { toast('Couldn’t cancel. Try again.'); return false; } listDel('hAsks', h.id); cs.askDoc[h.id] = null; toast('Request cancelled.'); return true; };
+// D-29: one write at a time per key (an event); extra taps while it runs are ignored (resolve undefined).
+const inflight = new Set();
+export async function once(key, fn) { if (inflight.has(key)) return undefined; inflight.add(key); try { return await fn(); } finally { inflight.delete(key); } }
 export async function joinOpen(h) {
   if (!online()) { toast('Needs internet.'); return false; }
   try {
