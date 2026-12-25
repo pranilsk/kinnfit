@@ -92,6 +92,23 @@ foreach ($m in ([regex]'([^{}]+)\{([^{}]*)\}').Matches($css)) {
 }
 if ($toastZ -gt $topZ) { Pass "Toast z-index $toastZ is above every layer ($topZ)" } else { Fail "Toast z-index $toastZ must be above the highest layer ($topZ): add '#toast>.k-toast' z-index in style.css" }
 
+# 10. D-32: TERMS_VERSION is not older than the newest date on any legal page, so a text change reaches people as a new agreement.
+$months = @{ January=1; February=2; March=3; April=4; May=5; June=6; July=7; August=8; September=9; October=10; November=11; December=12 }
+$tv = ([regex]"const TERMS_VERSION = '(\d{4}-\d{2}-\d{2})'").Match($app).Groups[1].Value
+$newest = ''; $newestAt = ''
+foreach ($f in 'privacy.html', 'terms.html', 'guidelines.html') {
+    $t = Read-Src $f
+    $para = [regex]::Match($t, 'Last updated[^<]*(<span[^>]*>[^<]*</span>)?[^<]*').Value
+    if ($f -ne 'privacy.html') { $para = $para + ' ' + ([regex]'legalUpdated:\s*"([^"]*)"').Match($cfg).Groups[1].Value }
+    foreach ($m in ([regex]'(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})').Matches($para)) {
+        $iso = '{0}-{1:00}-{2:00}' -f $m.Groups[3].Value, $months[$m.Groups[2].Value], [int]$m.Groups[1].Value
+        if ($iso -gt $newest) { $newest = $iso; $newestAt = $f }
+    }
+}
+if (-not $tv) { Fail 'app.js has no TERMS_VERSION constant' }
+elseif ($newest -and $newest -gt $tv) { Fail "Legal page $newestAt is dated $newest, newer than TERMS_VERSION $tv in app.js: bump TERMS_VERSION (or re-date the page)" }
+else { Pass "TERMS_VERSION $tv covers the newest legal date ($newest)" }
+
 # 8. Warnings only.
 if ($cfg -match 'appCheckKey:\s*""') { Warn 'App Check key is empty in config.js (bots can use your Firestore quota)' }
 
