@@ -2,7 +2,14 @@
 
 All notable changes to KinnFit. Newest first.
 
-## 6.4.0 - A forgiving streak (branch feature/v6.4.0-streak, not live)
+## 6.4.1 - Comments: edit your own comment, replies with @name (25 Dec 2026)
+- Comments: edit your own comment. Open its menu (the three dots), tap Edit, change the words, Save (Esc or Cancel keeps the old words). It shows a small "edited" mark. Nobody is notified again. The post owner and the KinnFit owner can still delete any comment; they can't edit someone else's (rules).
+- Comments: replies show "@name" of the person answered. Replying to a reply stays in the same thread (one level, like Instagram) and names that person. The server now checks that a reply points at a real top comment on the same post (rules).
+- Comments: when a comment with replies is deleted, its replies stay, shown under "Comment deleted"; that thread takes no new replies. The comment count still counts every reply.
+- Comments: opening another post forgets a reply you started on the last one (it could point at a comment on the wrong post).
+Tests: tests/unit/comments-er.test.js; rules tests at the end of tests/rules/core.test.js.
+
+## 6.4.0 - A forgiving streak (live 25 Dec 2026)
 Owner's request, 25 Dec 2026: people manage 2 or 3 days a week, so missing a day must not wipe the streak. Tests: tests/unit/v640.test.js and the v6.4.0 tests at the end of worker/kinnfit-push/worker.test.mjs.
 - The streak is the number of active days since it began (food, weight, a workout or an activity, as before). 3 days this week and 3 next week = 6.
 - It ends only after 3 days in a row with nothing logged. Missing 1 or 2 days keeps it.

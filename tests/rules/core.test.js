@@ -2862,3 +2862,61 @@ test('v6.3.0 (L3): app error reports: anyone signed in adds one with fixed small
   await assertFails(updateDoc(doc(owner(), 'errs/e1'), { m: 'changed' }));
   await assertSucceeds(deleteDoc(doc(owner(), 'errs/e1')));
 });
+
+// v6.4.0 (owner): edit your own comment, and replies that point at a real top comment on the same post.
+test('v6.4.0: only a comment\'s author edits its words, with the server time as "edited"; nothing else changes', async () => {
+  await adults('alice', 'bob', 'zed'); await friends('alice', 'bob');
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/alice/events/ce1', evt({ aud: 'crew', nc: 2 }));
+  await seed('public/alice/events/ce1/comments/b1', { from: 'bob', name: 'Bob', text: 'Nice', at: 1 });
+  await seed('public/alice/events/ce1/comments/a1', { from: 'alice', name: 'Alice', text: 'Thanks', at: 2 });
+  const P = 'public/alice/events/ce1/comments/';
+  const bob = verified('bob');
+  await assertSucceeds(updateDoc(doc(bob, P + 'b1'), { text: 'Nice run!', edited: serverTimestamp() }));
+  await assertFails(updateDoc(doc(bob, P + 'b1'), { text: 'Nice run!' }));                                        // no edited mark
+  await assertFails(updateDoc(doc(bob, P + 'b1'), { text: 'x', edited: Timestamp.fromMillis(1) }));               // a made-up time
+  await assertFails(updateDoc(doc(bob, P + 'b1'), { text: '', edited: serverTimestamp() }));                      // empty
+  await assertFails(updateDoc(doc(bob, P + 'b1'), { text: 'x'.repeat(281), edited: serverTimestamp() }));         // too long
+  await assertFails(updateDoc(doc(bob, P + 'b1'), { text: 'x', edited: serverTimestamp(), name: 'Bobby' }));      // other fields
+  await assertFails(updateDoc(doc(bob, P + 'b1'), { text: 'x', edited: serverTimestamp(), re: 'a1' }));
+  await assertFails(updateDoc(doc(verified('alice'), P + 'b1'), { text: 'Rude', edited: serverTimestamp() }));     // the post owner can't rewrite it
+  await assertFails(updateDoc(doc(verified('zed'), P + 'b1'), { text: 'Rude', edited: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(verified('alice'), P + 'a1'), { text: 'Thank you', edited: serverTimestamp() })); // the owner's own comment
+  await seed('suspended/bob', { at: 1 });
+  await assertFails(updateDoc(doc(bob, P + 'b1'), { text: 'Again', edited: serverTimestamp() }));                 // suspended
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'suspended/bob')); });
+  await seed('users/alice', { dob: adultDob, blocked: ['bob'] });
+  await assertFails(updateDoc(doc(bob, P + 'b1'), { text: 'Again', edited: serverTimestamp() }));                 // blocked
+  await assertSucceeds(deleteDoc(doc(verified('alice'), P + 'b1')));                                              // the owner still deletes
+});
+
+test('v6.4.0: a stranger edits their comment only while the account lets strangers talk', async () => {
+  await adults('alice', 'zed');
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/alice/events/ce2', evt({ aud: 'crew', nc: 1 }));
+  await seed('public/alice/events/ce2/comments/z1', { from: 'zed', name: 'Zed', text: 'Nice', at: 1 });
+  const zed = verified('zed'), P = 'public/alice/events/ce2/comments/z1';
+  await assertSucceeds(updateDoc(doc(zed, P), { text: 'Nice pace', edited: serverTimestamp() }));
+  await seed('public/alice', { ...card('Alice'), private: false, strOff: true });
+  await assertFails(updateDoc(doc(zed, P), { text: 'Nice pace!', edited: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(doc(zed, P)));                                                                   // deleting your own stays open
+});
+
+test('v6.4.0: a reply must point at an existing top comment on the same post; rt only on a reply', async () => {
+  await adults('alice', 'bob'); await friends('alice', 'bob');
+  await seed('public/alice/events/ce3', evt({ aud: 'crew', nc: 2 }));
+  await seed('public/alice/events/ce4', evt({ aud: 'crew' }));
+  await seed('public/alice/events/ce3/comments/t1', { from: 'alice', name: 'Alice', text: 'Top', at: 1 });
+  await seed('public/alice/events/ce3/comments/r1', { from: 'alice', name: 'Alice', text: 'Reply', at: 2, re: 't1' });
+  await seed('public/alice/events/ce4/comments/o1', { from: 'alice', name: 'Alice', text: 'Other post', at: 1 });
+  const bob = verified('bob'), P = 'public/alice/events/ce3/comments/';
+  const c = (o = {}) => ({ from: 'bob', name: 'Bob', text: 'Agreed', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(bob, P + 'b1'), c({ re: 't1' })));
+  await assertSucceeds(setDoc(doc(bob, P + 'b2'), c({ re: 't1', rt: 'r1' })));                                     // answering a reply: same thread
+  await assertFails(setDoc(doc(bob, P + 'b3'), c({ re: 'nope' })));                                               // no such comment
+  await assertFails(setDoc(doc(bob, P + 'b4'), c({ re: 'o1' })));                                                 // a comment on another post
+  await assertFails(setDoc(doc(bob, P + 'b5'), c({ re: 'r1' })));                                                 // a reply is not a thread
+  await assertFails(setDoc(doc(bob, P + 'b6'), c({ rt: 'r1' })));                                                 // rt without re
+  await assertFails(setDoc(doc(bob, P + 'b7'), c({ re: 't1', rt: 'x'.repeat(41) })));
+  await assertFails(setDoc(doc(bob, P + 'b8'), c({ re: 't1', rt: 5 })));
+});

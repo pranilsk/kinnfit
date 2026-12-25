@@ -288,24 +288,42 @@ export function reactorsHTML(s){
 
 
 // ---------- post detail with comments (F2-07) ----------
-export function commentHTML(c,o){
+export function commentHTML(c,o,x){
+  x=x||{};
   const mineC=c.from===o.myUid, collapsed=(o.blocked.includes(c.from)||o.hidden.has(c.id))&&!o.show.has(c.id);
   if(collapsed) return `<li class="k-cmt k-cmt--collapsed"><span>${o.blocked.includes(c.from)?'Comment from someone you blocked.':'You hid this comment.'}</span><button type="button" class="k-linkbtn" data-act="k2" data-k2="cmtshow" data-cid="${esc(c.id)}">Show</button></li>`;
-  if(c.pending) return `<li class="k-cmt is-pending">${o.face(c.from,c.name||'Friend')}<div class="k-cmt-main"><div class="k-cmt-bubble"><b>You</b> ${esc(c.text)}</div><span class="k-postmeta" role="status">Sending…</span></div></li>`;
+  const at=x.at?`<span class="kf-cmtat">@${esc(x.at)}</span> `:''; // v6.4.0: a reply names the person it answers
+  if(c.pending) return `<li class="k-cmt is-pending">${o.face(c.from,c.name||'Friend')}<div class="k-cmt-main"><div class="k-cmt-bubble"><b>You</b> ${at}${esc(c.text)}</div><span class="k-postmeta" role="status">Sending…</span></div></li>`;
   const open=o.open===c.id, d=` data-cid="${esc(c.id)}"`;
+  // v6.4.0 (owner): edit your own comment in place. Save or Cancel; Esc cancels (p2.js onKey).
+  if(mineC&&o.edit===c.id){ const v=o.editDraft==null?c.text:o.editDraft;
+    return `<li class="k-cmt k-cmt--editing">${o.face(c.from,c.name||'Friend')}<form class="k-cmt-main k-cmtedit" data-k2form="cmtedit"${d} novalidate><label class="k-sr" for="k2cedit">Edit your comment</label><input class="k-input" id="k2cedit" name="text" maxlength="280" autocomplete="off" value="${esc(v)}"${o.editErr?' aria-invalid="true" aria-describedby="k2ceditErr"':''}>${o.editErr?`<span class="k-error" id="k2ceditErr" role="alert">${icon('alert',16)}<span>${esc(o.editErr)}</span></span>`:''}<span class="k-cmtedit-row"><button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmteditno"${d}>Cancel</button><button type="submit" class="k-btn k-btn--primary k-btn--small is-auto"${o.editBusy?' disabled aria-busy="true"':''}>Save</button></span></form></li>`; }
   const acts=[];
+  if(mineC&&o.online!==false) acts.push(`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtedit"${d}>Edit</button>`);
   if(mineC||o.owner) acts.push(`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtdel"${d}>Delete</button>`);
   if(!mineC){ acts.push(`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtreport"${d}>Report</button>`,`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmthide"${d}>Hide</button>`,`<button type="button" class="k-btn k-btn--ghost k-btn--small is-auto" data-act="k2" data-k2="cmtblock"${d} data-uid="${esc(c.from)}">Block</button>`); }
-  return `<li class="k-cmt">${o.face(c.from,c.name||'Friend')}<div class="k-cmt-main"><div class="k-cmt-bubble"><b>${esc(mineC?'You':c.name||'A friend')}</b> ${esc(mineC?c.text:o.mask(c.text))}</div><span class="k-postmeta">${esc(o.when(c.at))}${!mineC&&o.online!==false?` · <button type="button" class="kf-cmtreply" data-act="k2" data-k2="cmtreply"${d}${c.re?` data-re="${esc(c.re)}"`:''} data-name="${esc(String(c.name||'').split(' ')[0])}" aria-label="Reply to ${esc(c.name||'this comment')}">Reply</button>`:''}</span>${open?`<div class="k-cmt-actions">${acts.join('')}</div>`:''}</div><button type="button" class="k-iconbtn" data-act="k2" data-k2="cmtmore"${d} aria-expanded="${open}" aria-label="Comment options">${icon('more',22)}</button></li>`;
+  const canReply=!mineC&&o.online!==false&&!x.orphan; // a thread whose top comment is gone takes no new replies
+  return `<li class="k-cmt">${o.face(c.from,c.name||'Friend')}<div class="k-cmt-main"><div class="k-cmt-bubble"><b>${esc(mineC?'You':c.name||'A friend')}</b> ${at}${esc(mineC?c.text:o.mask(c.text))}</div><span class="k-postmeta">${esc(o.when(c.at))}${c.edited?' · <span class="kf-cmtedited">edited</span>':''}${canReply?` · <button type="button" class="kf-cmtreply" data-act="k2" data-k2="cmtreply"${d}${c.re?` data-re="${esc(c.re)}"`:''} data-name="${esc(String(c.name||'').split(' ')[0])}" aria-label="Reply to ${esc(c.name||'this comment')}">Reply</button>`:''}</span>${open?`<div class="k-cmt-actions">${acts.join('')}</div>`:''}</div><button type="button" class="k-iconbtn" data-act="k2" data-k2="cmtmore"${d} aria-expanded="${open}" aria-label="Comment options">${icon('more',22)}</button></li>`;
 }
-// v5.7.0 (owner): replies sit under their comment, hidden until "View N replies" is tapped. A reply whose comment is gone shows on its own.
+// v6.4.0: the first name a reply answers: the reply named in rt when it is in the same thread, else the thread's top comment.
+export function replyTo(c,byId,myUid){
+  if(!c.re) return '';
+  const r=c.rt&&byId[c.rt], t=r&&(r.re===c.re||r.id===c.re)?r:byId[c.re];
+  if(!t||t.from===c.from) return '';
+  return t.from===myUid?'you':String(t.name||'').split(' ')[0];
+}
+// v5.7.0 (owner): replies sit under their comment, hidden until "View N replies" is tapped.
+// v6.4.0: replies whose top comment was deleted stay, shown open under "Comment deleted" (they can't be answered any more).
 export function threadHTML(cmts,o){
-  const ids=new Set(cmts.map(c=>c.id)), kids={}, tops=[];
-  for(const c of cmts){ if(c.re&&ids.has(c.re)&&c.re!==c.id) (kids[c.re]=kids[c.re]||[]).push(c); else tops.push(c); }
-  const open=o.threads||new Set();
-  return tops.map(c=>{ const r=kids[c.id]||[]; if(!r.length) return commentHTML(c,o);
+  const byId={}, kids={}, tops=[], lost={};
+  for(const c of cmts) byId[c.id]=c;
+  for(const c of cmts){ if(c.re&&c.re!==c.id){ if(byId[c.re]) (kids[c.re]=kids[c.re]||[]).push(c); else { if(!lost[c.re]){ lost[c.re]=[]; tops.push({gone:true,id:c.re}); } lost[c.re].push(c); } } else tops.push(c); }
+  const open=o.threads||new Set(), at=c=>({at:replyTo(c,byId,o.myUid)});
+  return tops.map(c=>{
+    if(c.gone) return `<li class="k-cmt k-cmt--gone"><span class="k-help">Comment deleted</span></li><li class="k-thread"><ul class="k-cmtlist k-cmtreplies">${lost[c.id].map(x=>commentHTML(x,o,Object.assign(at(x),{orphan:true}))).join('')}</ul></li>`;
+    const r=kids[c.id]||[]; if(!r.length) return commentHTML(c,o);
     const on=open.has(c.id), n=r.length, lab=on?'Hide replies':`View ${n} ${n===1?'reply':'replies'}`;
-    return commentHTML(c,o)+`<li class="k-thread"><button type="button" class="k-threadbtn" data-act="k2" data-k2="cmtthread" data-cid="${esc(c.id)}" aria-expanded="${on}" aria-controls="kth-${esc(c.id)}"><span class="k-threadline" aria-hidden="true"></span>${esc(lab)}</button>${on?`<ul class="k-cmtlist k-cmtreplies" id="kth-${esc(c.id)}">${r.map(x=>commentHTML(x,o)).join('')}</ul>`:''}</li>`;
+    return commentHTML(c,o)+`<li class="k-thread"><button type="button" class="k-threadbtn" data-act="k2" data-k2="cmtthread" data-cid="${esc(c.id)}" aria-expanded="${on}" aria-controls="kth-${esc(c.id)}"><span class="k-threadline" aria-hidden="true"></span>${esc(lab)}</button>${on?`<ul class="k-cmtlist k-cmtreplies" id="kth-${esc(c.id)}">${r.map(x=>commentHTML(x,o,at(x))).join('')}</ul>`:''}</li>`;
   }).join('');
 }
 // v4.2.6: the comment list and the comment box are shared by the full post page and the comments sheet.
