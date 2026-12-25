@@ -24,6 +24,7 @@ Put the result in the pull request: run folder name, counts, bugs fixed, bugs ac
    - `project.config.json` `version`
    - `src/config.js` `legalUpdated` only if privacy.html or terms.html changed
    - `src/firestore.rules` header comment, if the rules changed
+   - then run `node tools/csp-hash.mjs` (the import map changed, so its CSP hash in `src/_headers` must too; the gate fails otherwise)
 4. **Notes:** add a `CHANGELOG.md` entry, and an `UPDATING TO vX.Y.Z` block in `src/SETUP.txt` saying "Rules publish: yes/no" (the deploy workflow publishes rules automatically now).
 5. `powershell -File loops/run-gates.ps1` must exit 0.
 6. **Commit and push the branch**, then open a pull request: `gh pr create --base main --title "Release vX.Y.Z" --body "<what changed, rules publish yes/no, gate result>"`. End commit messages and the PR body with the attribution lines from the system reminder.
