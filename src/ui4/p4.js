@@ -4,6 +4,9 @@ import * as PG from './core/pages.js';
 import {icon} from './icons.js';
 import {esc, today, bioLinkHTML} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
+import {retryBanner} from './states.js';
+// D-15: the friends list could not be read (social.friendsErr, set by startListeners): say so instead of "Your crew starts here". Harmless when the flag is undefined.
+const friendsRetry = () => (SO().friendsErr ? retryBanner('Couldn’t load your crew.', small('Try again', 'crewretry')) : '');
 import * as C from './crew.js';
 import {qrSvg} from './qr.js';
 import * as P2 from './p2.js';
@@ -86,6 +89,7 @@ function friendsBody() {
   const now = list.filter(x => A().statusOf(x.p).on);
   const bd = C.birthdaysSoon(all.map(x => x.id), SO().pubs, today(), 14);
   const sh = `<div class="k4-actions">${small('Add friend', 'add', { icon: 'plus' })}${small('My code', 'mycode', { icon: 'qr' })}${small('Invite link', 'invites', { icon: 'link' })}</div>`;
+  if (!all.length && SO().friendsErr) return friendsRetry();
   if (!all.length) return empty('users', 'Your crew starts here', 'No crew yet. Add friends by @username or invite link.', `<div class="k4-stack">${btn('Add friend', 'add', { icon: 'plus' })}${ghost('Share my @username', 'shareuser', { icon: 'share' })}${ghost('Create invite link', 'invites', { icon: 'link' })}</div>`)
     + (pendingReq() ? banner('', 'users', `${pendingReq()} request${pendingReq() > 1 ? 's' : ''} waiting.`, small('See requests', 'seg', { d: { v: 'requests' } })) : '');
   return `${pendingReq() ? banner('', 'users', `${pendingReq()} request${pendingReq() > 1 ? 's are' : ' is'} waiting for you.`, small('See requests', 'seg', { d: { v: 'requests' } })) : ''}
@@ -116,6 +120,7 @@ function crewBody() {
   // v5.3.0 (audit F10, owner rule "one object, one place"): requests are answered in one place. Crew shows one row that opens them.
   const reqs = inn.length ? `<section class="kcr-sec" aria-label="Friend requests"><div class="kcr-list kcr-more">${navRow('users', inn.length === 1 ? '1 friend request' : inn.length + ' friend requests', inn.slice(0, 3).map(r => first(r.fromName || 'Someone')).join(', ') + (inn.length > 3 ? ' and ' + (inn.length - 3) + ' more' : ''), 'seg', { v: 'requests' })}</div></section>` : '';
   const search = NAV.crewSearchHTML(st.q), pymk = REG.pymk ? REG.pymk() : '';
+  if (!all.length && SO().friendsErr) return search + friendsRetry() + reqs;
   if (!all.length) return search + reqs + empty('users', 'Your crew starts here', 'Add friends by @username, your code or an invite link.', NAV.addMoreHTML()) + pymk;
   const qs = st.q.trim().toLowerCase().replace(/^@/, '');
   const moved = new Set(cv.active.map(x => x.id));
@@ -191,6 +196,7 @@ export function friendMatches(q) {
   const pubs = SO().pubs || {};
   return (SO().friends || []).filter(u => { const p = pubs[u] || {}; return String(p.name || '').toLowerCase().split(/\s+/).some(w => w.startsWith(q)) || String(p.name || '').toLowerCase().startsWith(q) || String(p.username || '').toLowerCase().startsWith(q); }).slice(0, 8);
 }
+REG.clicks.crewretry = () => { const a = A(); if (a.retryFriends) a.retryFriends(); else a.render(); };
 REG.clicks.add = () => { st.f.uname = ''; st.lk = { state: 'idle' }; push({ p: 'add' }); };
 REG.views.add = () => {
   const lk = st.lk, un = S().username;

@@ -18,11 +18,11 @@ function gate(edit) {
 }
 const sub = (f, a, b) => dir => { const p = join(dir, f), s = readFileSync(p, 'utf8'); writeFileSync(p, s.replace(a, b)); };
 
-test('legal date newer than TERMS_VERSION fails the gate; a current TERMS_VERSION passes', { skip: !ps }, () => {
+test('legal dates: a newer page only warns (Q1); an undated page fails', { skip: !ps }, () => {
   const old = gate(sub('app.js', /const TERMS_VERSION = '[\d-]+'/, "const TERMS_VERSION = '2026-01-01'"));
-  assert.match(old, /\[FAIL\] Legal page .* newer than TERMS_VERSION/);
-  const cur = gate(sub('app.js', /const TERMS_VERSION = '[\d-]+'/, "const TERMS_VERSION = '2099-12-31'"));
-  assert.match(cur, /\[PASS\] TERMS_VERSION 2099-12-31 covers/);
+  assert.match(old, /\[WARN\] Legal page .* newer than TERMS_VERSION/); assert.doesNotMatch(old, /\[FAIL\] Legal/);
+  const bad = gate(sub('privacy.html', /Last updated/, 'Updated'));
+  assert.match(bad, /\[FAIL\] Legal page without a readable date: privacy\.html/);
 });
 test('a toast z-index under a layer fails the gate', { skip: !ps }, () => {
   const out = gate(sub('style.css', 'z-index:1200}', 'z-index:20}'));

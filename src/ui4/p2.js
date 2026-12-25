@@ -255,7 +255,7 @@ export function homeHTML(){
       const all=shown.map(e=>({at:e.at||0,html:()=>F.feedCardHTML(vm(e),ctx)})).concat(mix.items.map(x=>({at:x.at,html:()=>x.html}))).sort((a,b)=>b.at-a.at); // v5.4: friends and communities in one feed
       const cardsH=all.slice(0,k.more).map(x=>x.html()), sug=REG.pymk?REG.pymk():''; // v5.0.5: People you may know after the 2nd post
       body+=`<div class="k-feed">${cardsH.slice(0,2).join('')}</div>${sug}${cardsH.length>2?`<div class="k-feed">${cardsH.slice(2).join('')}</div>`:''}`;
-      body+=all.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
+      body+=all.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML(all.length);
     }
   }
   const recap=F.weekLineHTML(recapData(),Array.from({length:7},(_,i)=>A.activeOn(addDays(today(),i-6)))); // v5.9.0: always there, one line; nothing logged = nothing shown

@@ -25,3 +25,8 @@ test('Alerts: a failed listener shows Retry and not "all caught up" or "No reque
 test('Event page: a failed detail read shows Retry', () => {
   const s = read('ui4/p5.js'); assert.match(s, /cs\.detOk\[h\.id\] === false\) tchg = retryBanner/); assert.match(s, /REG\.clicks\.cldetretry/);
 });
+test('Crew: a failed friends read (social.friendsErr) shows Retry, guarded when the flag is undefined', () => {
+  const s = read('ui4/p4.js');
+  assert.match(s, /SO\(\)\.friendsErr \? retryBanner\('Couldn’t load your crew\.'/); assert.match(s, /!all\.length && SO\(\)\.friendsErr/);
+  assert.match(s, /REG\.clicks\.crewretry/);
+});

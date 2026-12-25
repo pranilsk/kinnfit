@@ -92,22 +92,29 @@ foreach ($m in ([regex]'([^{}]+)\{([^{}]*)\}').Matches($css)) {
 }
 if ($toastZ -gt $topZ) { Pass "Toast z-index $toastZ is above every layer ($topZ)" } else { Fail "Toast z-index $toastZ must be above the highest layer ($topZ): add '#toast>.k-toast' z-index in style.css" }
 
-# 10. D-32: TERMS_VERSION is not older than the newest date on any legal page, so a text change reaches people as a new agreement.
+# 10. D-32: every legal page carries a readable date, and TERMS_VERSION is a well-formed date. A page newer than TERMS_VERSION is only a
+#     warning: whether to bump it (everyone accepts again) is the owner's call (Q1), so it never fails the gate.
 $months = @{ January=1; February=2; March=3; April=4; May=5; June=6; July=7; August=8; September=9; October=10; November=11; December=12 }
 $tv = ([regex]"const TERMS_VERSION = '(\d{4}-\d{2}-\d{2})'").Match($app).Groups[1].Value
-$newest = ''; $newestAt = ''
+$newest = ''; $newestAt = ''; $undated = @()
 foreach ($f in 'privacy.html', 'terms.html', 'guidelines.html') {
     $t = Read-Src $f
-    $para = [regex]::Match($t, 'Last updated[^<]*(<span[^>]*>[^<]*</span>)?[^<]*').Value
+    $para = [regex]::Match($t, 'Last updated[^<]*(<[^>]+>[^<]*)*').Value
     if ($f -ne 'privacy.html') { $para = $para + ' ' + ([regex]'legalUpdated:\s*"([^"]*)"').Match($cfg).Groups[1].Value }
+    $found = $false
     foreach ($m in ([regex]'(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})').Matches($para)) {
+        $found = $true
         $iso = '{0}-{1:00}-{2:00}' -f $m.Groups[3].Value, $months[$m.Groups[2].Value], [int]$m.Groups[1].Value
         if ($iso -gt $newest) { $newest = $iso; $newestAt = $f }
     }
+    if (-not $found) { $undated += $f }
 }
-if (-not $tv) { Fail 'app.js has no TERMS_VERSION constant' }
-elseif ($newest -and $newest -gt $tv) { Fail "Legal page $newestAt is dated $newest, newer than TERMS_VERSION $tv in app.js: bump TERMS_VERSION (or re-date the page)" }
-else { Pass "TERMS_VERSION $tv covers the newest legal date ($newest)" }
+if (-not $tv) { Fail 'app.js has no well-formed TERMS_VERSION (YYYY-MM-DD)' }
+elseif ($undated.Count) { Fail ("Legal page without a readable date: " + ($undated -join ', ')) }
+else {
+    Pass "Legal pages are dated (newest $newest); TERMS_VERSION ${tv}"
+    if ($newest -gt $tv) { Warn "Legal page $newestAt ($newest) is newer than TERMS_VERSION ${tv} - owner decision Q1 (bump = everyone accepts again)" }
+}
 
 # 11. D-48: small controls (shorter than 44 px) keep the invisible 44 px ring. The list below is the set that was missed before.
 $ringSel = ''
