@@ -111,3 +111,22 @@ Director: `qa-director` (Opus). Repro help: `qa-runner` (Haiku) runs one robot o
 - Whole swarm: at most `loop.totalBudgetMin` from `project.config.json` (120 min) for rounds 0-3. When a limit hits: write
   "TIMED OUT: <what>" and continue with what is done.
 - Real phones, real push notifications, sign-up emails, GPS runs and kinnfit.com itself are always "not covered" unless the owner tests them.
+
+
+## Fix team (round 4)
+
+After the director's `board/r3/decisions.md`, fixing runs as a team, not one person:
+
+| Role | Agent | Owns |
+|---|---|---|
+| Fix lead (Opus) | `fix-lead` | Writes `board/r4/assignments.md` (each bug to one fixer, no two fixers on one function), merges approved branches one at a time and re-runs the gates after each |
+| Experience fixer + reviewer | `fix-exp`, `fix-rev-exp` | CSS and screen drawing |
+| Flows fixer + reviewer | `fix-flw`, `fix-rev-flw` | Flow logic in ui4/ui6 and app.js |
+| Data fixer + reviewer | `fix-sys`, `fix-rev-sys` | `firestore.rules` and rules tests (only this fixer changes rules) |
+| Security fixer + reviewer | `fix-sec`, `fix-rev-sec` | Legal pages, safety and deletion code |
+| Performance fixer + reviewer | `fix-ops`, `fix-rev-ops` | Push Worker, `_headers`, `sw.js`, loading code |
+| Code-quality fixer + reviewer | `fix-eng`, `fix-rev-eng` | Shared helpers, unit tests, the test list |
+
+Each fixer works on its own branch in its own worktree, test first, one root cause per commit. Its reviewer must
+**approve** every commit before the lead merges it. Merge order: sys, eng, flw, sec, ops, exp. Owner decisions are never fixed by
+the team; they are listed for the owner. Any rules change ships with "Rules publish needed: yes".

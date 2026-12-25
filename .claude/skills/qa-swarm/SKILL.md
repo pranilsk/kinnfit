@@ -53,3 +53,12 @@ real devices, emails, GPS, kinnfit.com). Never claim "all fixed" without the gat
 - Robots never run twice at the same time (ports clash). Testers with Bash run only single-file `node --test` or `scale.mjs`/`postspeed.mjs`.
 - Never test on kinnfit.com or the live database. Never deploy. Merging and going live stay the owner's call unless they say so for that release.
 - Cost: a full swarm starts about 100 agents (31 testers, 62 sub-testers, 6 reviewers, 1 director). Use a department mode when only one area changed.
+
+
+## Round 4 - fix as a team
+1. Start `fix-lead` with the board folder and a fix branch name (`fix/swarm-<date>`); it writes `board/r4/assignments.md`.
+2. Start each fixer with work (`fix-<d>`) in the background with `isolation: "worktree"`, its branch `fix/swarm-<date>-<d>` and its bug list.
+   Fixers whose lists touch no shared function run at the same time; the rest wait.
+3. When a fixer reports, start its reviewer `fix-rev-<d>` on that branch. Changes-needed goes back to the same fixer (SendMessage).
+4. When every reviewer approves, send `fix-lead` back to merge in order and run the gates after each merge.
+5. Then round 5 (robots again and re-check by the testers whose bugs were fixed).
