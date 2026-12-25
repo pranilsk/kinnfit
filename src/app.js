@@ -477,7 +477,7 @@ async function loadOlderDays(){
   }catch(e){}
   S.olderDone=true; try{render();}catch(e){} // v4.0.0-alpha.7: streak passes are worked out once the 180 days are in
   pushStatusSoon(500); // D-30: the streak is right now, send it
-  try{P6.replayScores();}catch(e){} // D-31: a score update cut off by a closed tab is sent now
+  try{P6.replayScores();CH6.replaySync();}catch(e){} // D-31 (+ community goals): a score update cut off by a closed tab is sent now
 }
 // v4.0.0-alpha.7: the Progress one-year range loads older logs once, from this phone's saved copy when it can.
 async function loadDaysRange(from,to){
