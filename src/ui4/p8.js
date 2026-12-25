@@ -599,7 +599,7 @@ async function loadInviteCode(c) {
   const sh = s(); if (sh) { sh.code = code; sh.cbusy = false; draw(); }
 }
 REG.sheets.kcinvite = s => {
-  const c = ks.byId[s.id]; if (!c) return ''; const own = c.by === me(), link = KC.inviteLink(location.origin, c.id);
+  const c = ks.byId[s.id]; if (!c) return ''; const own = c.by === me(), link = KC.inviteLink((window.KNative?window.KNative.origin():location.origin), c.id);
   const share = `<section class="kc-inv" aria-labelledby="kcinvl"><h3 class="k-group-title" id="kcinvl">${icon('link', 16)} Share a link</h3><p class="k-help">Anyone with the link sees ${esc(c.name)} and can ${c.mode === 'open' ? 'join' : c.mode === 'ask' ? 'ask to join' : 'ask you for an invite'}.</p>
     <div class="kc-invlink"><span>${esc(link.replace(/^https?:\/\//, ''))}</span></div>
     <div class="k4-actions">${typeof navigator !== 'undefined' && navigator.share ? small('Share', 'kcinvshare', { icon: 'share', d: { id: c.id } }) : ''}${small('Copy link', 'kcinvcopy', { icon: 'copy', d: { id: c.id } })}</div></section>`;
@@ -609,8 +609,8 @@ REG.sheets.kcinvite = s => {
   const friends = `<section class="kc-inv" aria-labelledby="kcinvf"><h3 class="k-group-title" id="kcinvf">${icon('users', 16)} Invite friends directly</h3>${fr.length ? `<div class="k-list">${fr.map(x => `<div class="k-row k-row--static">${face(x.id, 40, x.p.name)}<span class="k-row-main">${esc(x.p.name)}</span>${small(sent.includes(x.id) ? 'Invited' : 'Invite', 'kcinv', { d: { id: c.id, uid: x.id }, dis: sent.includes(x.id) || !online() })}</div>`).join('')}</div><p class="k-help">They get a notice and can join straight away.</p>` : '<p class="k-help">No friends left to invite. Share the link or code instead.</p>'}</section>`;
   return sheet('Invite to ' + c.name, share + code + friends);
 };
-REG.clicks.kcinvcopy = async b => { const c = ks.byId[b.dataset.id]; if (c) toast(await copyText(KC.inviteLink(location.origin, c.id)) ? 'Link copied.' : 'Couldn’t copy.'); };
-REG.clicks.kcinvshare = async b => { const c = ks.byId[b.dataset.id]; if (!c) return; try { await navigator.share({ title: c.name + ' on KinnFit', text: 'Join ' + c.name + ' on KinnFit', url: KC.inviteLink(location.origin, c.id) }); } catch (e) { /* closed */ } };
+REG.clicks.kcinvcopy = async b => { const c = ks.byId[b.dataset.id]; if (c) toast(await copyText(KC.inviteLink((window.KNative?window.KNative.origin():location.origin), c.id)) ? 'Link copied.' : 'Couldn’t copy.'); };
+REG.clicks.kcinvshare = async b => { const c = ks.byId[b.dataset.id]; if (!c) return; try { await navigator.share({ title: c.name + ' on KinnFit', text: 'Join ' + c.name + ' on KinnFit', url: KC.inviteLink((window.KNative?window.KNative.origin():location.origin), c.id) }); } catch (e) { /* closed */ } };
 REG.clicks.kccodecopy = async () => { const s = st.sheet; if (s && s.code) toast(await copyText(s.code) ? 'Code copied.' : 'Couldn’t copy.'); };
 REG.clicks.kcinv = async b => {
   const s = st.sheet, c = ks.byId[b.dataset.id], u = b.dataset.uid; if (!s || !c) return;

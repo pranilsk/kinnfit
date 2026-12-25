@@ -224,7 +224,7 @@ async function startScan() {
     const det = new window.BarcodeDetector({ formats: ['qr_code'] });
     const tick = async () => {
       if (!scan) return;
-      try { const r = await det.detect(v); const hit = r.map(x => addCodeFrom(x.rawValue, location.origin, location.pathname)).find(Boolean); if (hit) { stopScan(); location.href = location.pathname + '?add=' + encodeURIComponent(hit); return; } } catch (e) { /* next frame */ }
+      try { const r = await det.detect(v); const hit = r.map(x => addCodeFrom(x.rawValue, (window.KNative?window.KNative.origin():location.origin), location.pathname)).find(Boolean); if (hit) { stopScan(); location.href = location.pathname + '?add=' + encodeURIComponent(hit); return; } } catch (e) { /* next frame */ }
       if (scan) scan.raf = requestAnimationFrame(tick);
     };
     tick();
