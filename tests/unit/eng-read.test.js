@@ -1,7 +1,7 @@
 // D-15: {ok, rows} read results. A throwing read is ok:false, never an empty "none".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readRows, readDoc } from '../../src/ui4/core/read.js';
+import { readRows, readDoc } from '../../src/ui4/core/format.js';
 import { X5, cs, getDet, loadAsks } from '../../src/ui4/p5x.js';
 
 test('readRows: ok with rows, ok:false when the read throws or rejects', async () => {

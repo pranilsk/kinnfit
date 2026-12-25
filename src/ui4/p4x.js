@@ -2,7 +2,7 @@
 // Screens draw into #k3layer through core/pages.js (one page plus one sheet). Every control is data-act="kc" data-kc="name".
 // The modules never reach into app.js internals; everything arrives through X.A (see P4.init in app.js).
 import * as PG from './core/pages.js';
-import {popIf as popIfCore} from './core/popif.js';
+import {popIfTop as popIfCore} from './core/format.js';
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {kinni, kinniFor, ownIcon} from './art.js';

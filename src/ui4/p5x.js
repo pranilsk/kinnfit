@@ -5,7 +5,7 @@ import {X as X4, st, REG, U, S, SO, online, ls, lsJson, push, pop, draw, top, cl
 import * as K from './clubs.js';
 import {AREAS} from './areas.js';
 import {confirmDialog} from './core/dialog.js';
-import {readRows, readDoc} from './core/read.js'; // D-15: a failed read is not "none"
+import {readRows, readDoc} from './core/format.js'; // D-15: a failed read is not "none"
 import * as NP from '../ui6/newp.js'; // v6.1.0: which notices ring a phone
 
 export const X5 = { A: null };

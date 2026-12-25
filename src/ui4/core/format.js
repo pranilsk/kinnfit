@@ -45,3 +45,19 @@ export function bioLinkHTML(bio,link){
   if(!b&&!l) return '';
   return `<div class="k-bio">${b?`<p class="k-bio-text">${esc(b)}</p>`:''}${l?`<a class="k-bio-link" href="${esc(l)}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(linkLabel(l))}<span class="k-sr"> (opens another site)</span></a>`:''}</div>`;
 }
+// KinnFit D-15: reads that say whether they worked. A read that fails must never be drawn as "none" or "caught up".
+// readRows(promise) -> { ok: true, rows } | { ok: false, rows: [], err }      (a list read: fb.list / fb.query)
+// readDoc(promise)  -> { ok: true, doc } | { ok: false, doc: null, err }      (a single document read: doc is null when it does not exist)
+// Pass the promise (or a function that returns one). Only the helper decides how a failure looks, so every screen answers the same way.
+const run = p => { try { return Promise.resolve(typeof p === 'function' ? p() : p); } catch (e) { return Promise.reject(e); } };
+export const readRows = p => run(p).then(r => ({ ok: true, rows: Array.isArray(r) ? r : [] }), err => ({ ok: false, rows: [], err }));
+export const readDoc = p => run(p).then(d => ({ ok: true, doc: d == null ? null : d }), err => ({ ok: false, doc: null, err }));
+// KinnFit D-39: close a page only if it is still the one on top. After an await the person may have pressed Back, and a plain
+// pop() would then close the page they went back to. popIf(top, pop, page, id) pops and returns true only when top().p === page
+// (and top().id === id when an id is given); otherwise it does nothing and returns false. p4x.js exports it bound as popIf(page, id).
+export function popIfTop(top, pop, page, id) {
+  const t = top();
+  if (!t || t.p !== page) return false;
+  if (id !== undefined && id !== null && t.id !== id) return false;
+  pop(); return true;
+}

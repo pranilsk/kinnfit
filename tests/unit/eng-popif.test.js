@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { popIf as core } from '../../src/ui4/core/popif.js';
+import { popIfTop as core } from '../../src/ui4/core/format.js';
 import { popIf, push, st, top, closeAll } from '../../src/ui4/p4x.js';
 
 test('core popIf: pops only the named page (and id)', () => {
