@@ -399,7 +399,7 @@ async function loadAllNow(forUid){
     let u=u0;
     // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
     let saved=!!u0; // v5.3.0 (security review): the account record exists (or was just recreated), so a friend code can be claimed
-    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob-'+U.uid); ls.del('kinn'+'-dob'); /* v5.3.1: the old one-for-every-account key is never read again */ if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
+    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), createdAt:fb.now()}; /* QA swarm D-12: adult only with a dob */ const d0=ls.get('kinn-dob-'+U.uid); ls.del('kinn'+'-dob'); /* v5.3.1: the old one-for-every-account key is never read again */ if(d0){u.dob=d0; u.adult=true; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
     if(gone())return;
     S=emptyState(); S.hasUserDoc=saved;
     applyUserDoc(u); S.sentP=(sentDoc&&Array.isArray(sentDoc.paths))?sentDoc.paths.slice():[];

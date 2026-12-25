@@ -253,3 +253,10 @@ test('D-15: the friends listener sets social.friendsErr on error and clears it o
   w.err(new Error('down')); assert.equal(ctx.social.friendsErr, true);
   w.cb([{ members: ['me', 'a'] }]); assert.equal(ctx.social.friendsErr, false);
 });
+
+// ---------- D-12 (app part): no adult:true without a date of birth ----------
+test('D-12: a recreated account record says adult only when a date of birth is there', () => {
+  const l = lift(APP, 'async function loadAllNow(forUid){'), line = l.split('\n').find((x) => x.includes('if(!u){u={termsVersion:TERMS_VERSION'));
+  assert.ok(line); assert.doesNotMatch(line.slice(0, line.indexOf('const d0')), /adult:true/, 'not in the empty record');
+  assert.match(line, /if\(d0\)\{u\.dob=d0; u\.adult=true;/);
+});
