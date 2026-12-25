@@ -3075,3 +3075,19 @@ test('SW D-13: a commenter cannot delete their own fresh clast stamp; an old one
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/events/d1/clast/zed'))); // the post's owner
 });
 
+// D-11: editing a comment needs the same visibility as writing one.
+test('SW D-11: a stranger cannot edit their old comment on a now-private or me-only post', async () => {
+  await adults('pat', 'zed', 'alice');
+  await seed('public/pat', { ...card('Pat'), private: true });
+  await seed('public/pat/events/p1', evt({ aud: 'crew' }));
+  await seed('public/pat/events/p1/comments/z1', { from: 'zed', name: 'Zed', text: 'Nice', at: 1 });
+  await assertFails(updateDoc(doc(verified('zed'), 'public/pat/events/p1/comments/z1'), { text: 'Edited', edited: serverTimestamp() }));
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/alice/events/m1', evt({ aud: 'me' }));
+  await seed('public/alice/events/m1/comments/z1', { from: 'zed', name: 'Zed', text: 'Nice', at: 1 });
+  await assertFails(updateDoc(doc(verified('zed'), 'public/alice/events/m1/comments/z1'), { text: 'Edited', edited: serverTimestamp() }));
+  await seed('public/alice/events/c1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/c1/comments/z1', { from: 'zed', name: 'Zed', text: 'Nice', at: 1 });
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'public/alice/events/c1/comments/z1'), { text: 'Edited', edited: serverTimestamp() }));
+});
+

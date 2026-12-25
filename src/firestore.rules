@@ -553,7 +553,9 @@ service cloud.firestore {
           // Not while suspended, not once either has blocked the other, and a stranger not after the account switched strangers off.
           allow update: if verified() && notSusp() && resource.data.from == me()
             && changed().hasOnly(['text', 'edited']) && cmtText(newData().text) && newData().edited == request.time
-            && (me() == uid || (!blockedEither(uid) && (isFriend(uid) || strangerTalk())));
+            // swarm D-11: the same who-may-see check as writing one: a friend who still sees the post, or a stranger on a public crew post.
+            && (me() == uid || (isFriend(uid) && !blockedEither(uid) && audSees(parentAud()))
+              || (publicCrew(parentAud(), parentHidden()) && strangerTalk() && notMinor()));
           allow delete: if (signedIn() && (resource.data.from == me() || me() == uid)) || isAdmin();
         }
       }
