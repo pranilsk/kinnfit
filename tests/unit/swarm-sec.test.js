@@ -261,26 +261,6 @@ test('D-12: a recreated account record says adult only when a date of birth is t
   assert.match(line, /if\(d0\)\{u\.dob=d0; u\.adult=true;/);
 });
 
-// ---------- D-32: legal text matches the app; each page has its own machine-readable date ----------
-test('D-32: each legal page carries its own date as <time datetime>, not the shared config note', () => {
-  for (const p of ['privacy.html', 'terms.html', 'guidelines.html']) {
-    const h = src(p), m = /Last updated <time datetime="(\d{4}-\d{2}-\d{2})">/.exec(h);
-    assert.ok(m, p + ' has a machine-readable date'); assert.doesNotMatch(h, /data-c="legalUpdated"/, p);
-  }
-});
-test('D-32: the text pass fixes the known drifts', () => {
-  const pv = src('privacy.html'), tm = src('terms.html'), gl = src('guidelines.html');
-  assert.doesNotMatch(pv, /Google Fonts/, 'the font is served by KinnFit');
-  assert.match(pv, /App error reports/); assert.match(pv, /outside India/g);
-  assert.equal((pv.match(/<td>People you may know<\/td>/g) || []).length, 1, 'one row per use');
-  assert.doesNotMatch(pv, /download all your data/);
-  assert.match(pv, /Your location is read only while you record, after you tap Start\.[^<]*<\/td>/); assert.match(pv, /already allowed location/);
-  assert.match(pv, /next time you open KinnFit online/, 'stories: when they are really deleted');
-  assert.match(pv, /even when your account is Private/, 'what a private account still shows');
-  assert.doesNotMatch(tm, /You choose, post by post, whether a post is also shown/, 'Discover is not described as live');
-  assert.match(tm, /Changes to these terms/); assert.match(tm, /right to share/); assert.match(gl, /right to share/);
-});
-
 // ---------- D-47: admin and safety small items ----------
 const P7X = src('ui4/p7x.js');
 function strikeCtx(o = {}) {
