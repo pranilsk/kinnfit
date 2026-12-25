@@ -379,12 +379,21 @@ async function sendNotes(env, token, me, b) {
       who = who || nameOf(token, me); const nm = first(await who);
       const tx = noteText(n.kind, nm, d.title || d.name, d.when, tzOf(rec.alerts || {}));
       const note = { ...tx, tag: n.kind === 'club_kcask' ? 'kcask-' + m[2] + '-' + me : (m[1] === 'hud' ? 'hud-' : 'kc-') + m[2], url: '/?go=' + (m[1] === 'hud' ? 'hud:' : 'club:') + m[2] };
-      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st >= 200 && st < 300) sent++; }
+      const dead = [];
+      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) dead.push(s.endpoint); }
+      await dropDead(env, to, rec, dead);
     } catch (e) { if (!(e && e.status)) console.warn('note', e && e.message); }
   }));
   return { ok: true, people: l.length, sent };
 }
 
+// D-44: a phone whose push service said 404/410 is gone for good: forget it (its e: row too), and the whole entry when it was the last one.
+async function dropDead(env, uid, rec, dead) {
+  if (!dead.length) return;
+  for (const x of dead) await env.SUBS.delete('e:' + await topicOf(x));
+  rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint));
+  if (rec.subs.length) await env.SUBS.put('u:' + uid, JSON.stringify(rec)); else await env.SUBS.delete('u:' + uid);
+}
 const nameOf = async (token, u) => (await fsGet(token, 'public/' + u).catch(() => ({}))).name;
 async function friendsOnly(token, me, to) {
   const f = await fsGet(token, 'friends/' + (me < to ? me + '_' + to : to + '_' + me));
@@ -415,7 +424,9 @@ export async function runNewPeople(env, now) {
       if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'joined', from: '', nowMs: now, tzMin: tzOf(r) }).push) continue;
       await env.DB.prepare('UPDATE rem SET np = ? WHERE uid = ?').bind(now, r.uid).run(); // marked first, so a cut-short run never sends twice
       phones += rec.subs.length;
-      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'low'); if (st >= 200 && st < 300) sent++; }
+      const dead = [];
+      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'low'); if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) dead.push(s.endpoint); }
+      await dropDead(env, r.uid, rec, dead);
     } catch (e) { console.warn('new people', e && e.message); }
   }
   return { sent };
@@ -607,7 +618,9 @@ export function pickReminder(r, now) {
     return { slot: 'last', title: fill(c[0], R), body: fill(c[1], R), url: '/?go=today' };
   }
   // No workout for 3+ days: one gentle comeback nudge in the evening, at most once per 3 days, 3 times per spell.
-  if (woGap >= 3 && L.min >= 19 * 60 && L.min < 20 * 60) {
+  // D-44: not when today's summary shows a meal, water or movement (they are using the app: "a few days off" would be wrong), and it counts toward the daily limit.
+  const logged = r.day === L.day && (String(r.meals || '').split(',').some(Boolean) || Number(r.water || 0) > 0 || !!r.moved);
+  if (woGap >= 3 && L.min >= 19 * 60 && L.min < 20 * 60 && !logged && sent.length < lim) {
     if (woGap <= 30 && Number(r.cbn || 0) < 3 && !(r.cb && now - r.cb < 3 * DAY)) {
       const c = COPY.comeback[(hashN(String(r.uid), 3) + Number(r.cbn || 0)) % COPY.comeback.length];
       return { slot: 'comeback', title: fill(c[0], r), body: fill(c[1], r), url: '/?go=today' };
@@ -668,7 +681,7 @@ async function runReminders(env, now) {
     const dead = []; let ok = 0;
     for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) { sent++; ok++; } else pushFailed++; }
     if (ok) {
-      if (p.slot === 'comeback') stmts.push(env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, last = ? WHERE uid = ?').bind(now, now, r.uid));
+      if (p.slot === 'comeback') stmts.push(env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, sday = ?, sent = ?, last = ? WHERE uid = ?').bind(now, L.day, prev.concat(['comeback']).join(','), now, r.uid));
       else stmts.push(env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid));
       if (stmts.length >= 25) await flush();
     }

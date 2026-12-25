@@ -614,3 +614,50 @@ test('D-13: a Club join and an invite are announced once too', async () => {
   assert.equal(await ask(worker, { t: 'inv', to: 'bob', k: 'club', id: 'al_d13' }, 'al'), 200); assert.equal(pushes.length, 2);
   assert.equal(await ask(w2, { t: 'inv', to: 'bob', k: 'club', id: 'al_d13' }, 'al'), 200); assert.equal(pushes.length, 2, 'invite announced once');
 });
+
+// ---- D-44 (Worker part): dead phones are cleaned by notices and the new-people push; the comeback reminder respects the daily limit and today's logs ----
+test('D-44: a notice to a phone that answers 410 removes that phone from the store', async () => {
+  reset(); await call('/sub', { sub: await phone('gone1'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  put('public/al', { name: 'Al Khan' }); put('huddles/h9', { by: 'al', title: 'Sunday run', when: new Date(), status: 'off' });
+  put('notifs/bob/items/dead_al', { from: 'al', kind: 'club_cancel', ref: 'hud:h9', text: 'x', at: new Date() });
+  pushStatus = () => 410;
+  try { await call('/send', { t: 'note', l: [['bob', 'dead_al']] }, 'al'); } finally { pushStatus = null; }
+  assert.equal(pushes.length, 1); assert.equal(kvMap.has('u:bob'), false, 'the dead phone is gone from u:bob');
+  assert.equal(eKeys().length, 0, 'and its e: row');
+});
+test('D-44: the new-people push removes a phone that answers 410', async () => {
+  const { runNewPeople } = await import('./worker.js'); reset();
+  const at = Date.UTC(2026, 11, 17, 11, 45);
+  const db = { prepare: (q) => ({ run: async () => ({}), bind: () => ({ run: async () => ({}), all: async () => ({ results: q.includes('FROM newp') ? [{ uid: 'new1', name: 'Asha', at: at - 1000 }] : [{ uid: 'bob', tz: 330, np: 0, opened: at }] }) }) }) };
+  await call('/sub', { sub: await phone('np-dead'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  pushStatus = () => 410;
+  try { await runNewPeople({ ...env, DB: db }, at); } finally { pushStatus = null; }
+  assert.equal(pushes.length, 1); assert.equal(kvMap.has('u:bob'), false);
+});
+const C_NOW = Date.UTC(2026, 11, 25, 19, 30);   // 19:30 UTC, and the person is on UTC
+const cb = (o) => Object.assign({ uid: 'cbp', name: 'Cy', tz: 0, lim: 2, day: '2026-12-25', meals: '', water: 0, moved: 0, streak: 0, prot: 90, opened: C_NOW - 3 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: C_NOW - 4 * 86400e3, la: '' }, o);
+test('D-44: no comeback nudge for someone who logged a meal, water or a walk today; one who logged nothing still gets it', async () => {
+  const { pickReminder } = await import('./worker.js');
+  assert.equal(pickReminder(cb({ meals: 'Breakfast,Lunch' }), C_NOW), null, 'meals logged today');
+  assert.equal(pickReminder(cb({ water: 4 }), C_NOW), null, 'water logged today');
+  assert.equal(pickReminder(cb({ moved: 1 }), C_NOW), null, 'moved today');
+  assert.equal(pickReminder(cb({}), C_NOW).slot, 'comeback');
+});
+test('D-44: the comeback nudge counts toward the daily limit', async () => {
+  const { pickReminder } = await import('./worker.js');
+  assert.equal(pickReminder(cb({ lim: 1, sday: '2026-12-25', sent: 'morning' }), C_NOW), null, 'limit 1 already used');
+  assert.equal(pickReminder(cb({ lim: 1 }), C_NOW).slot, 'comeback');
+  reset(); const { now, tz } = remNow(); await call('/sub', { sub: await phone('cbm'), off: [], alerts: AL0 }, 'cbm'); sql.length = 0;
+  rows = [Object.assign(remRow('cbm', 0, C_NOW), { lastwo: C_NOW - 4 * 86400e3 })];
+  const d0 = Date.now; Date.now = () => C_NOW;
+  try { await runCron(); } finally { Date.now = d0; }
+  const mark = sql.find((x) => /SET cb = \?/.test(x.q)); assert.ok(mark, 'comeback marked');
+  assert.match(mark.q, /sent = \?/, 'and saved in the day\'s sent list');
+});
+test('D-50: the reminder error log carries no person id', async () => {
+  reset(); const { now, tz } = remNow(); await call('/sub', { sub: await phone('logid'), off: [], alerts: AL0 }, 'logid');
+  rows = [remRow('logid', tz, now)]; const warns = []; const w0 = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  const get0 = SUBS.get; SUBS.get = async (k) => { if (k === 'u:logid') throw new Error('KV hiccup'); return get0(k); };
+  try { await runCron(); } finally { console.warn = w0; SUBS.get = get0; }
+  assert.ok(warns.some((w) => /reminder/.test(w)), warns.join('|')); assert.ok(!warns.some((w) => /logid/.test(w)), 'no uid in the log');
+});
