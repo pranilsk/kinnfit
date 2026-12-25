@@ -325,6 +325,9 @@ async function send(env, token, me, b) {
   } else throw httpErr(400, 'unknown type');
 
   to = [...new Set(to)].filter((u) => u && u !== me && ID.test(u));
+  // D-13: these four are announced once for good, not just for an hour (the in-memory and cache marks below forget): a person could undo and redo
+  // a cheer, a join or an invite and ring the same phone again and again. D1 keeps a row per thing for 30 days.
+  if (['rx', 'hjoin', 'hok', 'inv'].includes(t) && await announcedBefore(env, key, Date.now())) return { ok: true, people: to.length, sent: 0, gone: 0 };
   const wide = t === 'cchal' || t === 'kpost', many = to.length > 1;
   if (many && await seen(key)) return { ok: true, people: to.length, sent: 0, gone: 0 }; // once for everyone: a check per person would pass 50 calls
   let sent = 0, gone = 0, phones = 0;
@@ -418,6 +421,16 @@ export async function runNewPeople(env, now) {
   return { sent };
 }
 
+const ANNOUNCE_MS = 30 * 86400e3;
+// true when this thing was announced before (and records it now when not). Without D1 the caller falls back to the short-lived marks.
+async function announcedBefore(env, key, now) {
+  if (!env.DB) return false;
+  await ensureDb(env);
+  const r = await env.DB.prepare('SELECT at FROM announced WHERE k = ? AND at > ?').bind(key, now - ANNOUNCE_MS).all();
+  if ((r.results || []).length) return true;
+  await env.DB.prepare('INSERT OR REPLACE INTO announced (k, at) VALUES (?, ?)').bind(key, now).run();
+  return false;
+}
 // One notification per thing per person, even if the app asks twice.
 const memo = new Map();
 async function seen(k) {
@@ -474,6 +487,7 @@ async function ensureDb(env) {
   try { await env.DB.prepare('ALTER TABLE rem ADD COLUMN np INTEGER DEFAULT 0').run(); } catch (e) {} // v5.1.0: when they last heard about new people
   try { await env.DB.prepare(`ALTER TABLE rem ADD COLUMN la TEXT DEFAULT ''`).run(); } catch (e) {} // v6.4.0: their last active day, for the streak's last-chance reminder
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS newp (uid TEXT PRIMARY KEY, name TEXT, at INTEGER)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS announced (k TEXT PRIMARY KEY, at INTEGER)').run(); // D-13
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS rem_opened ON rem (opened)').run(); // D-08: the cron reads and purges by `opened`
   dbReady = true;
 }
@@ -625,6 +639,7 @@ async function runReminders(env, now) {
   await ensureDb(env);
   // v4: forget reminder rows of people who stopped opening the app (they were already ignored after 22 days); the app re-sends on its next open.
   await env.DB.prepare('DELETE FROM rem WHERE opened < ?').bind(now - STALE_ROW_MS).run();
+  await env.DB.prepare('DELETE FROM announced WHERE at < ?').bind(now - ANNOUNCE_MS).run(); // D-13
   const { results } = await env.DB.prepare('SELECT * FROM rem WHERE lim > 0 AND opened > ?').bind(now - 22 * DAY).all();
   // Speed 6.1: only people due in this 15-minute slot do any work (pickReminder needs no I/O); they are handled 25 at a
   // time instead of one after another (Cloudflare itself allows about 6 outgoing connections at once), and the reminder-row

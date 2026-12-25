@@ -31,7 +31,10 @@ async function phone(name) {
 const kvMap = new Map();
 const SUBS = { get: async (k) => kvMap.get(k) ?? null, put: async (k, v) => { kvMap.set(k, v); }, delete: async (k) => { kvMap.delete(k); } };
 const sql = []; let rows = [];
-const DB = { prepare: (q) => ({ run: async () => { sql.push({ q, a: [] }); return {}; }, bind: (...a) => ({ run: async () => { sql.push({ q, a }); return {}; }, all: async () => ({ results: rows }) }) }) };
+const announced = new Map();   // D-13: the fake `announced` table (key -> time)
+const DB = { prepare: (q) => ({ run: async () => { sql.push({ q, a: [] }); return {}; }, bind: (...a) => ({
+  run: async () => { sql.push({ q, a }); if (/INSERT OR REPLACE INTO announced/.test(q)) announced.set(a[0], a[1]); if (/DELETE FROM announced WHERE at < \?/.test(q)) for (const [k, t] of announced) if (t < a[0]) announced.delete(k); return {}; },
+  all: async () => /FROM announced/.test(q) ? { results: announced.has(a[0]) && announced.get(a[0]) > a[1] ? [{ at: announced.get(a[0]) }] : [] } : { results: rows } }) }) };
 // SEND_DETAIL: test-only switch so the older tests can still read how many phones were reached. Production leaves it unset,
 // and the v4.4.0 test below checks the plain answer.
 const env = { VAPID_JWK, SUBS, DB, SEND_DETAIL: '1', DEV_ORIGIN: 'http://localhost:4173' };
@@ -62,7 +65,7 @@ async function call(path, body, uid, extra = {}) {
   return { status: res.status, json: await res.json() };
 }
 const rec = (uid) => JSON.parse(kvMap.get('u:' + uid) || 'null');
-const reset = () => { kvMap.clear(); docs.clear(); pushes.length = 0; sql.length = 0; rows = []; };
+const reset = () => { announced.clear(); kvMap.clear(); docs.clear(); pushes.length = 0; sql.length = 0; rows = []; };
 const future = (ms) => new Date(Date.now() + ms);
 
 test('/sub stores the alerts the app sends (validated), /status adds the time zone, a 3.x /sub without alerts keeps them', async () => {
@@ -588,4 +591,26 @@ test('D-09: moving a phone to a person whose old record is empty does not write 
   const del0 = SUBS.delete; const dels = []; SUBS.delete = async (k) => { dels.push(k); return del0(k); };
   try { await call('/sub', { sub: p, off: [] }, 'new1'); } finally { SUBS.delete = del0; }
   assert.ok(!dels.includes('u:ghost'), dels.join(','));
+});
+
+// ---- D-13 (Worker part): a cheer, a Club join, a let-in or an invite is announced once, even when the app asks again hours later ----
+test('D-13: the same cheer 2 hours later (a new Worker copy, nothing in memory) sends 0 pushes; a different cheer still sends', async () => {
+  reset(); await call('/sub', { sub: await phone('bobR'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  put('public/al', { name: 'Al Khan' }); put('public/bob', { name: 'Bob' }); put('public/bob/events/d13a', { text: 'Ran', reactions: { al: '🔥' } }); put('public/bob/events/d13b', { text: 'Ran', reactions: { al: '🔥' } });
+  const ask = async (w, b) => { const res = await w.fetch(new Request('https://push.kinnfit.com/send', { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + await tokenFor('al'), 'Content-Type': 'application/json' }, body: JSON.stringify(b) }), env, {}); return res.status; };
+  assert.equal(await ask(worker, { t: 'rx', owner: 'bob', ev: 'd13a' }), 200); assert.equal(pushes.length, 1);
+  const w2 = (await import('./worker.js?d13-fresh')).default, d0 = Date.now;
+  Date.now = () => d0() + 2 * 3600e3;
+  try { assert.equal(await ask(w2, { t: 'rx', owner: 'bob', ev: 'd13a' }), 200); assert.equal(pushes.length, 1, 'same cheer 2 h later: nothing new'); assert.equal(await ask(w2, { t: 'rx', owner: 'bob', ev: 'd13b' }), 200); assert.equal(pushes.length, 2, 'another post still pings'); } finally { Date.now = d0; }
+});
+test('D-13: a Club join and an invite are announced once too', async () => {
+  reset(); await call('/sub', { sub: await phone('hostD'), off: [], alerts: AL0 }, 'host'); await call('/sub', { sub: await phone('bobD'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  put('huddles/h1', { status: 'on', when: Date.now() + 3600e3, by: 'host', title: 'Run', going: ['bob'], names: { bob: 'Bob' } });
+  put('public/al', { name: 'Al' }); put('friends/al_bob', { members: ['al', 'bob'] }, ['al', 'bob']); put('clubs/al_d13', { by: 'al', status: 'on', name: 'Joggers' });
+  const ask = async (w, b, u) => (await w.fetch(new Request('https://push.kinnfit.com/send', { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + await tokenFor(u), 'Content-Type': 'application/json' }, body: JSON.stringify(b) }), env, {})).status;
+  const w2 = (await import('./worker.js?d13-fresh2')).default;
+  assert.equal(await ask(worker, { t: 'hjoin', h: 'h1' }, 'bob'), 200); assert.equal(pushes.length, 1);
+  assert.equal(await ask(w2, { t: 'hjoin', h: 'h1' }, 'bob'), 200); assert.equal(pushes.length, 1, 'join announced once');
+  assert.equal(await ask(worker, { t: 'inv', to: 'bob', k: 'club', id: 'al_d13' }, 'al'), 200); assert.equal(pushes.length, 2);
+  assert.equal(await ask(w2, { t: 'inv', to: 'bob', k: 'club', id: 'al_d13' }, 'al'), 200); assert.equal(pushes.length, 2, 'invite announced once');
 });
