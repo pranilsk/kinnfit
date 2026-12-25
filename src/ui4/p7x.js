@@ -146,17 +146,25 @@ export async function removeWithStrike(path, author, refId) {
   // Read it fresh first: a second report about something already removed must not count as a new strike.
   let cur0 = null; try { cur0 = await fb().get(path); } catch (e) { toast('Couldn’t check it (' + ((e && e.code) || 'error') + ').'); return {ok: false}; }
   if (!cur0) { toast('It was already removed.'); return {ok: false, gone: true}; }
-  try { await fb().del(path); } catch (e) { toast('Couldn’t remove it (' + ((e && e.code) || 'error') + ').'); return {ok: false}; }
-  const twin = twinOf(path); if (twin) await fb().del(twin).catch(() => {});
-  if (!SF.uidOk(author) || author === me()) return {ok: true, n: 0, ban: false};
+  const del = {op: 'delete', path};
+  if (!SF.uidOk(author) || author === me()) {
+    try { await fb().del(path); } catch (e) { toast('Couldn’t remove it (' + ((e && e.code) || 'error') + ').'); return {ok: false}; }
+    const twin = twinOf(path); if (twin) await fb().del(twin).catch(() => {});
+    return {ok: true, n: 0, ban: false};
+  }
+  // QA swarm D-47 (ADM-4): the strike (and the ban) and the removal are one save: either all happen or nothing does, so a
+  // removed item always has its strike and a failed save can simply be tried again.
+  let s;
   try {
-    const cur = await fb().get('strikes/' + author).catch(() => null), s = SF.nextStrikes(cur, SF.strikeRef(path));
-    const sk = {op: 'set', path: 'strikes/' + author, data: {n: s.n, refs: s.refs, at: fb().now()}};
-    // SP-D6: the strike and the ban are one save, so they are recorded together or not at all.
-    if (s.ban) { await fb().batch([sk, {op: 'set', path: 'suspended/' + author, data: {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), ban: true}}]); await fb().del('public/' + author).catch(() => {}); await dropDiscover(author); await closeTheirs(author, false); }
-    else await fb().set(sk.path, sk.data);
-    return {ok: true, n: s.n, ban: s.ban};
-  } catch (e) { toast('Removed, but couldn’t record the strike (' + ((e && e.code) || 'error') + ').'); return {ok: true, n: 0, ban: false}; }
+    const cur = await fb().get('strikes/' + author).catch(() => null); s = SF.nextStrikes(cur, SF.strikeRef(path));
+    const ops = [{op: 'set', path: 'strikes/' + author, data: {n: s.n, refs: s.refs, at: fb().now()}}];
+    if (s.ban) ops.push({op: 'set', path: 'suspended/' + author, data: {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), ban: true}});
+    ops.push(del);
+    await fb().batch(ops);
+  } catch (e) { toast('Couldn’t remove it or record the strike (' + ((e && e.code) || 'error') + '). Nothing changed; try again.'); return {ok: false}; }
+  const twin = twinOf(path); if (twin) await fb().del(twin).catch(() => {});
+  if (s.ban) { await fb().del('public/' + author).catch(() => {}); await dropDiscover(author); await closeTheirs(author, false); }
+  return {ok: true, n: s.n, ban: s.ban};
 }
 export async function suspendedDoc(uid) { try { return await fb().get('suspended/' + uid); } catch (e) { return undefined; } }
 export async function markSuspended(uid, refId, ban) {
