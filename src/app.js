@@ -1790,8 +1790,15 @@ function isAdminUser(){return !!U&&(CFG.admins||[]).map(x=>String(x).toLowerCase
 // and the owner sees the real stored text (not the reporter's copy) before removing anything.
 async function loadAdmin(){
   const safe=p=>p.catch(e=>({err:(e&&e.code)||'error'}));
-  const [st,fbk,rep,errs]=await Promise.all([safe(fb.list('stats',{})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(P7.readQueue()),safe(fb.list('errs',{orderBy:['at','desc'],limit:20}))]);
-  social.admin={st,fbk,rep,errs,at:Date.now()}; render();
+  const [st,fbk,rep,errs]=await Promise.all([safe(fb.list('stats',{limit:200})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(P7.readQueue()),safe(fb.list('errs',{orderBy:['at','desc'],limit:20}))]);
+  social.admin={st,fbk,rep,errs,at:Date.now(),stMore:Array.isArray(st)&&st.length===200}; render();
+}
+// D-38: members' stats 200 at a time (by document id), so the dashboard does not read every member on each visit.
+async function moreAdminStats(){
+  const A=social.admin; if(!A||!Array.isArray(A.st)||!A.stMore||A.stBusy) return; A.stBusy=true;
+  try{ const last=A.st[A.st.length-1], l=await fb.list('stats',{idFrom:last.id+'\u0000',limit:200}); const seen=new Set(A.st.map(r=>r.id)); A.st=A.st.concat(l.filter(r=>!seen.has(r.id))); A.stMore=l.length===200; }
+  catch(e){ A.stErr='Couldn’t load more members. Try again.'; }
+  A.stBusy=false; render();
 }
 function vAdmin(){
   const A=social.admin; if(!A){loadAdmin();return header('Owner dashboard','Only you can see this page.')+skelList(3);}
@@ -1815,6 +1822,7 @@ function vAdmin(){
   <section class="card"><div class="row between"><h2 style="font-size:17px">Feedback</h2><button class="linkbtn" style="font-size:12.5px" data-act="adminrefresh">Refresh</button></div>${fbList}</section>
   <section class="card"><h2 style="font-size:17px">App errors (latest 20)</h2>${errList}</section>
   <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">The queue shows child-safety reports first, the stored content, and tells the reporter what you decided. To suspend someone, disable the account in Authentication → Users first.</span></section>
+  ${A.stMore||A.stErr?`<p class="small-note">These numbers cover the first ${fmt(st.length)} members.${A.stErr?' '+esc(A.stErr):''}</p>${A.stMore?`<button class="chip" data-act="adminstatsmore"${A.stBusy?' disabled aria-busy="true"':''}>Load 200 more members</button>`:''}`:''}
   <p class="small-note">Numbers count members on version 2.2 or later. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
 }
 
@@ -2704,6 +2712,7 @@ async function onActClick(e){
   if(a==='bdaywish'){const id=b.dataset.uid,nm=String((social.pubs[id]||{}).name||'').split(' ')[0];view.sheet={type:'shout',uid:id,text:'🎂 Happy birthday'+(nm?', '+nm:'')+'! Have an amazing year',bday:true};renderLayer();return;}
   if(a==='sharerecap'){shareRecap();return;}
   if(a==='adminrefresh'){social.admin=null;loadAdmin();return;}
+  if(a==='adminstatsmore'){moreAdminStats();return;} // D-38
   if(a==='admpurge'){try{const cut=new Date(Date.now()-365*864e5);const old=await fb.list('reports',{where:[['at','<',cut]],limit:200});for(const r of old)await fb.del('reports/'+r.id);toast(old.length?'Deleted '+old.length+' old reports.':'No reports older than 12 months.');social.admin=null;loadAdmin();}catch(err){toast('Couldn’t delete old reports ('+((err&&err.code)||'error')+').');}return;}
   if(a==='accept'){const u=b.dataset.uid;once('acc'+u,()=>acceptReq(u));return;}
   if(a==='decline'){try{await fb.del(`requests/${b.dataset.uid}_${U.uid}`);toast('Request declined.');}catch(err){}return;}
