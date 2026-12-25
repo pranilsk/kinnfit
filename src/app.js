@@ -545,7 +545,7 @@ function startListeners(){
   stopListeners();
   const err=e=>console.warn('listener',e);
   unsubs.push(fb.watch('friends',{where:[['members','array-contains',U.uid]]},rows=>{
-    const prevF=social.friends||[]; social.friendsReady=true;
+    const prevF=social.friends||[]; social.friendsReady=true; social.friendsErr=false;
     social.friends=rows.map(r=>r.members.find(m=>m!==U.uid)).filter(Boolean);
     // If the person you're linked with stops being your friend, the couple link ends too.
     const pd=social.partnerDoc||social.partnerOut||social.partnerReq, po=pd&&pd.members.find(m=>m!==U.uid); if(po&&prevF.includes(po)&&!social.friends.includes(po)) fb.del('partners/'+pd.id).catch(()=>{});
@@ -553,7 +553,7 @@ function startListeners(){
     // QA swarm D-25: force the cards and the feed only on the first snapshot or when the set of friend ids changed.
     const same=!friendsFirst&&prevF.length===social.friends.length&&social.friends.every(x=>prevF.includes(x)); friendsFirst=false;
     if(!same){refreshPubs(true); loadFeed(true);}
-  },e=>{err(e);friendsKnown();}));
+  },e=>{err(e);social.friendsErr=true;friendsKnown();renderSoon();})); // QA swarm D-15: a failed read is flagged (the Retry banner reads social.friendsErr), never shown as no friends
   // v4.5.2: Kin waits for the friends list, so it never loads a feed with only my own posts. Not for longer than 8 s.
   social.friendsReady=false; const soc=social, friendsKnown=()=>{if(U&&social===soc&&!soc.friendsReady){soc.friendsReady=true;loadFeed(true);}};
   setTimeout(friendsKnown,8000);

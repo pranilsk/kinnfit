@@ -237,3 +237,19 @@ test('D-17: the export pages all comments and challenges and lists every failed 
   assert.match(ex, /'Could not read: '\+missed\.join\(', '\)/);
   for (const w of ['chat messages', 'chat plans', 'events', 'run routes', 'comments', 'account record', 'challenges', 'partner link', 'reports']) assert.ok(reads.includes(`'${w}'`), w);
 });
+
+// ---------- D-25: the feed is forced only when the friend list really changed ----------
+test('D-25: a friends snapshot with the same ids does not force the feed again', () => {
+  const ctx = listenCtx(), w = ctx.watches.friends, rows = [{ members: ['me', 'a'] }, { members: ['b', 'me'] }];
+  w.cb(rows); assert.deepEqual(ctx.calls.loadFeed, [true], 'the first snapshot loads');
+  w.cb([rows[1], rows[0]]); assert.equal(ctx.calls.loadFeed.length, 1, 'same ids (other order): no forced reload');
+  assert.equal(ctx.calls.refreshPubs, 1);
+  w.cb([rows[0]]); assert.equal(ctx.calls.loadFeed.length, 2, 'a friend left: reload'); assert.equal(ctx.calls.refreshPubs, 2);
+});
+
+// ---------- D-15 (friends listener): a failed friends read is flagged, not shown as "no friends" ----------
+test('D-15: the friends listener sets social.friendsErr on error and clears it on the next good snapshot', () => {
+  const ctx = listenCtx(), w = ctx.watches.friends;
+  w.err(new Error('down')); assert.equal(ctx.social.friendsErr, true);
+  w.cb([{ members: ['me', 'a'] }]); assert.equal(ctx.social.friendsErr, false);
+});
