@@ -231,7 +231,7 @@ function bestFit(img,w,h,max,maxBytes){
     const cv=document.createElement('canvas');cv.width=tw;cv.height=th;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,tw,th);ctx.imageSmoothingQuality='high';ctx.drawImage(src,0,0,tw,th); // D-23: white behind a transparent picture
     // v6.2.0: the best quality that fits is found by halving (at most 5 tries) instead of trying 92, 88, 84 … in turn (up to 9).
     // The picture saved is the same whenever a lower quality makes a smaller file (as JPEG does); each try is a full encode.
-    const d=POST.bestQuality(q=>{const o=cv.toDataURL('image/jpeg',q/100); if(!jpegOk(o)) throw new Error('Couldn’t process that image. Try a smaller one.'); return o;},maxBytes); if(d) return d;
+    const d=POST.bestQuality(q=>cv.toDataURL('image/jpeg',q/100),maxBytes); if(d&&!jpegOk(d)) throw new Error('Couldn’t process that image. Try a smaller one.'); /* D-23: "data:," is refused */ if(d) return d;
     sc*=0.85;
   }
   return null;
