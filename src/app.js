@@ -401,6 +401,7 @@ async function loadAllNow(forUid){
     const recentFrom=addDays(today(),-35);
     const [u0,st,rows,susp,sentDoc]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null),fb.get(`users/${U.uid}/private/sent`).catch(()=>null)]); // QA swarm D-34: the erasure list
     let u=u0;
+    if(!u0&&ls.get('kinn-del-pending-'+U.uid)==='1'){view.finishDelete=true;view.screen='auth';render();return;} // QA swarm D-01 review: the record went but the sign-in did not
     // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
     let saved=!!u0; // v5.3.0 (security review): the account record exists (or was just recreated), so a friend code can be claimed
     if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), createdAt:fb.now()}; /* QA swarm D-12: adult only with a dob */ const d0=ls.get('kinn-dob-'+U.uid); ls.del('kinn'+'-dob'); /* v5.3.1: the old one-for-every-account key is never read again */ if(d0){u.dob=d0; u.adult=true; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
@@ -1272,7 +1273,8 @@ async function deleteAccount(pw,onStep){
   // D-01: the marker must land first; without it nothing is deleted.
   delStarting=true; // set before the write: Firestore echoes it to the watcher at once
   const marked=await Promise.race([fb.set(`users/${uid}`,{deleting:true},true).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),6000))]);
-  if(!marked){ delStarting=false; return {err:'Couldn’t start deleting your account. Nothing was deleted. Check your connection and try again.'}; }
+  // Review: once an earlier run deleted the record (only the sign-in was left), the phone note lets a retry go on without a new marker.
+  if(!marked&&ls.get('kinn-del-pending-'+uid)!=='1'){ delStarting=false; return {err:'Couldn’t start deleting your account. Nothing was deleted. Check your connection and try again.'}; }
   // From here on nothing else can be saved.
   deleting=true; delStarting=false; cancelTimers(); step(0);
   // D-01: every failed step is counted. users/{uid} and the sign-in go only when the count is 0, and they go last.
@@ -1355,13 +1357,14 @@ async function deleteAccount(pw,onStep){
     await tryDo(async()=>{const days=await fb.list(`users/${uid}/days`,{});for(let i=0;i<days.length;i+=400) await fb.batch(days.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/days/${d.id}`})));});
   }catch(e){miss(e);}
   if(fails){deleting=false;return kept();}
+  ls.set('kinn-del-pending-'+uid,'1'); // review: survives a failed marker re-set; the next open goes to the finish screen
   try{ await fb.del('users/'+uid); }catch(e){ deleting=false; fails++; return kept(); }
   try{ await fb.deleteAuthUser(); }
   catch(e){ console.error(e); deleting=false;
     // The record is gone but the sign-in is not: put the marker back so the next open finishes (the rules need the dob on a new record).
     try{ await fb.set(`users/${uid}`,dob?{deleting:true,dob}:{deleting:true},true); }catch(e2){}
     return {err:'Your data was deleted, but your sign-in couldn’t be removed yet. Open KinnFit again to finish, or email us.',failed:1}; }
-  ls.del('kinn-was-in');
+  ls.del('kinn-was-in'); ls.del('kinn-del-pending-'+uid);
   ls.set('kinn-wipe-pending','1'); wipeLocal(null,true);
   try{ await fb.clearCache(); }catch(e){}
   deleting=false;
