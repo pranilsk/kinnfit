@@ -408,6 +408,7 @@ async function loadAllNow(forUid){
     S=emptyState(); S.hasUserDoc=saved;
     applyUserDoc(u); S.sentP=(sentDoc&&Array.isArray(sentDoc.paths))?sentDoc.paths.slice():[];
     // A delete that didn't finish: offer to finish it (F1-10).
+    S.pendingDob=u.dob||null; // QA swarm D-01 review: a resumed delete needs the dob to re-set the marker
     if(u.deleting===true){view.finishDelete=true;view.screen='auth';render();return;}
     S.pendingDob=u.dob||null;
     S.stats=st||{joined:+u.createdAt>0?dayKey(+u.createdAt):today()}; // v5.0.5: createdAt is not a number yet when the record was made just above
@@ -1266,7 +1267,7 @@ async function deleteAccount(pw,onStep){
   // QA swarm D-01: only a wrong password says so; anything else says what happened.
   try{ await fb.reauth(pw); }catch(e){ const c=(e&&e.code)||'', wrong=/wrong-password|invalid-credential|invalid-login-credentials/.test(c);
     return {wrongPassword:wrong,err:wrong?'That password isn’t right.':c.includes('network')?'No internet. Try again when you’re back online.':c.includes('too-many')?'Too many tries. Wait a few minutes and try again.':'Couldn’t check your password ('+(c||'error')+'). Try again.'}; }
-  const uid=U.uid, dob=(S&&(S.pendingDob||(S.profile&&S.profile.dob)))||null;
+  const uid=U.uid, dob=(S&&(S.pendingDob||(S.profile&&S.profile.dob)))||ls.get('kinn-dob-'+uid)||null; // review: the phone copy as a last resort
   // Mark the delete as started, so a run that stops half-way can be finished the next time the app opens (F1-10).
   // D-01: the marker must land first; without it nothing is deleted.
   delStarting=true; // set before the write: Firestore echoes it to the watcher at once
