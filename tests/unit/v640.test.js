@@ -88,9 +88,8 @@ test('couples: the "both of you" streak uses the same forgiving rule', () => {
   const c = read('ui4/p6c.js');
   assert.ok(c.includes("${streak === 1 ? 'day' : 'days'} together${more ? ' or more' : ''}") && !c.includes('in a row${'));
 });
-test('v6.4.0: version 6.4.0 everywhere', () => {
-  assert.match(read('app.js'), /const VERSION\s*=\s*'6\.4\.0'/);
-  assert.match(read('sw.js'), /const VERSION = 'kinnfit-v6\.4\.0'/);
+test('v6.4.0: version is 6.4.0 or later everywhere (6.4.1 has its own exact check)', () => {
+  const v = (read('app.js').match(/const VERSION\s*=\s*'(\d+)\.(\d+)\.(\d+)'/) || []).slice(1).map(Number);
+  assert.ok(v.length === 3 && (v[0] > 6 || (v[0] === 6 && (v[1] > 4 || (v[1] === 4 && v[2] >= 0)))), 'version >= 6.4.0');
   assert.ok(!read('sw.js').includes('?v=6.3.0') && !read('index.html').includes('?v=6.3.0'));
-  assert.match(readFileSync(new URL('../../project.config.json', import.meta.url), 'utf8'), /"version": "6\.4\.0"/);
 });

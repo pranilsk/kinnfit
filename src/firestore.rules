@@ -4,7 +4,7 @@ rules_version = '2';
 // v6.1.0: community notices (asked to join, approved, new role, removed) tied to the real request, member or removal; a sender may
 // read their own notice back for 3 minutes (the push Worker's proof).
 // v5.7.0: kcodes/{code}: short join codes for a community, made by its owner.
-// v6.4.0: a comment's author may edit its words (edited = server time); a reply's 're' must be an existing top comment on the same post, 'rt' the reply it answers.
+// v6.4.1: a comment's author may edit its words (edited = server time); a reply's 're' must be an existing top comment on the same post, 'rt' the reply it answers.
 // v5.7.0: comments may carry 're' (the comment a reply belongs to).
 // v5.7.0: reserved words in names match whole words only (Badminton and Supporters are fine; admin, Admins are not).
 // v5.6.2: the KinnFit owner account (isAdmin) may own up to 30 communities and host events without the 3-slot cap, to seed cities.
@@ -495,7 +495,7 @@ service cloud.firestore {
           function parentAud() { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('aud', 'crew'); }
           function parentHidden() { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)).data.get('hide', false); }
           function cmtText(t) { return t is string && t.size() > 0 && t.size() <= 280; }
-          // v6.4.0: a reply points at an existing top comment on this same post (one level, like Instagram).
+          // v6.4.1: a reply points at an existing top comment on this same post (one level, like Instagram).
           function topCmt(c) { return get(/databases/$(database)/documents/public/$(uid)/events/$(eid)/comments/$(c)).data.get('re', '') == ''; }
           allow read: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(parentAud())) || publicCrew(parentAud(), parentHidden())); // v4.3.0: not if the owner blocked you
           allow get: if isAdmin(); // P7: one reported comment by id
@@ -507,10 +507,10 @@ service cloud.firestore {
             && newData().keys().hasOnly(['from', 'name', 'text', 'at', 're', 'rt']) && newData().from == me()
             && okName(newData().name) && cmtText(newData().text)
             && (!('re' in newData()) || (newData().re is string && newData().re.size() > 0 && newData().re.size() <= 40 && topCmt(newData().re))) // v5.7.0: a reply names its comment
-            // v6.4.0: rt = the reply it answers inside the same thread (for the @name); only on a reply.
+            // v6.4.1: rt = the reply it answers inside the same thread (for the @name); only on a reply.
             && (!('rt' in newData()) || ('re' in newData() && newData().rt is string && newData().rt.size() > 0 && newData().rt.size() <= 40))
             && newData().at == request.time;
-          // v6.4.0 (owner): the author edits the words of their own comment; 'edited' is the server time. No new notice.
+          // v6.4.1 (owner): the author edits the words of their own comment; 'edited' is the server time. No new notice.
           // Not while suspended, not once either has blocked the other, and a stranger not after the account switched strangers off.
           allow update: if verified() && notSusp() && resource.data.from == me()
             && changed().hasOnly(['text', 'edited']) && cmtText(newData().text) && newData().edited == request.time
