@@ -454,11 +454,11 @@ export const pendingDeletes=()=>pdelRead();
 let pdelRun=null;
 export function replayPendingDeletes(){
   if(pdelRun) return pdelRun; const u=U(); if(!u||!online()) return Promise.resolve(0);
-  const o=pdelRead(), keys=Object.keys(o).filter(key=>!(K().pending||{})[key]); if(!keys.length) return Promise.resolve(0);
+  const o=pdelRead(), now=Date.now(), keys=Object.keys(o).filter(key=>!(K().pending||{})[key]&&now-((o[key]||{}).at||0)>=15000); if(!keys.length) return Promise.resolve(0); // review: a note under 15 s old may still be in another tab's Undo window
   pdelRun=(async()=>{ let n=0;
     for(const key of keys){ const r=o[key]||{};
       try{
-        if(r.k==='cmt'&&r.uid&&r.id&&r.cid) await A.deleteComment(r.uid,r.id,r.cid,true);
+        if(r.k==='cmt'&&r.uid&&r.id&&r.cid){ const c=await A.fb.get(`public/${r.uid}/events/${r.id}/comments/${r.cid}`); if(c) await A.deleteComment(r.uid,r.id,r.cid,true); } // review: already gone = the batch (with nc -1) landed before the tab died; never send it twice
         else if((r.k==='post'||r.k==='story')&&r.uid&&r.id){ if(r.k==='post'&&r.uid===u.uid){ unpublishCity(r.id); unpublishDiscover(r.id); } await A.deleteEvent(`public/${r.uid}/events/${r.id}`); }
         dropDel(key); n++;
       }catch(e){ if(isDenied(e)) dropDel(key); /* refused = already gone or not ours; other errors try again next start */ }

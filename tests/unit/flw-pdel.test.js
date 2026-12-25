@@ -8,11 +8,13 @@ const store = new Map();
 globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 const P2 = await import('../../src/ui4/p2.js');
 const calls = [];
+const gone = new Set();
 const view = {}, social = { feed: [{ uid: 'me', id: 'e1' }, { uid: 'me', id: 'e2' }] };
+const age = () => { const o = JSON.parse(store.get('kinn-pdel-me') || '{}'); for (const k in o) o[k].at -= 60000; store.set('kinn-pdel-me', JSON.stringify(o)); };
 const A = {
   view, online: () => true, getU: () => ({ uid: 'me' }), getS: () => ({ cposts: [] }), getSocial: () => social, render() {}, renderLayer() {},
   ls: { get: () => null, set() {} }, toast() {}, saveUser() {},
-  fb: { del: async p => { calls.push('del ' + p); } },
+  fb: { del: async p => { calls.push('del ' + p); }, get: async p => (gone.has(p) ? null : { id: p }) },
   deleteEvent: async p => { calls.push('event ' + p); },
   deleteComment: async (uid, id, cid) => { calls.push(`cmt ${uid}/${id}/${cid}`); },
 };
@@ -29,7 +31,7 @@ test('a note left by a closed tab runs once at the next start, then is gone', as
   P2.noteDel('me/e2', { k: 'post', uid: 'me', id: 'e2' });
   P2.noteDel('gone:c9', { k: 'cmt', uid: 'ravi', id: 'p1', cid: 'c9' });
   P2.noteDel('me/s1', { k: 'story', uid: 'me', id: 's1' });
-  calls.length = 0;
+  age(); calls.length = 0;
   const [a, b] = [P2.replayPendingDeletes(), P2.replayPendingDeletes()]; // two starts racing: one run
   assert.equal(a, b);
   assert.equal(await a, 3);
@@ -47,11 +49,11 @@ test('a note left by a closed tab runs once at the next start, then is gone', as
 test('a failed replay (offline-like error) keeps the note for the next start; a refused one drops it', async () => {
   const keep = A.deleteEvent;
   A.deleteEvent = async () => { throw Object.assign(new Error('unavailable'), { code: 'unavailable' }); };
-  P2.noteDel('me/e3', { k: 'post', uid: 'me', id: 'e3' });
+  P2.noteDel('me/e3', { k: 'post', uid: 'me', id: 'e3' }); age();
   assert.equal(await P2.replayPendingDeletes(), 0);
   assert.ok(JSON.parse(store.get('kinn-pdel-me'))['me/e3'], 'kept');
   A.deleteEvent = async () => { throw Object.assign(new Error('denied'), { code: 'permission-denied' }); };
-  await P2.replayPendingDeletes();
+  age(); await P2.replayPendingDeletes();
   assert.equal(store.has('kinn-pdel-me'), false, 'refused = already gone');
   A.deleteEvent = keep;
 });
@@ -62,4 +64,21 @@ test('every delayed delete writes the note and clears it on commit and Undo (sou
   assert.ok(s.includes('replayPendingDeletes(); /* D-05 */'), 'replayed at start (retryUnpublish runs 4 s after sign-in)');
   assert.equal(s.split("clearTimeout(t);delete k.pending[key];dropDel(key)").length - 1, 2, 'comment and story Undo');
   assert.ok(s.includes("clearTimeout(t); delete k.pending[key]; dropDel(key);"), 'post Undo');
+});
+
+test('review: a note younger than 15 s is left alone (another tab may still be in its Undo window)', async () => {
+  calls.length = 0;
+  P2.noteDel('me/e9', { k: 'post', uid: 'me', id: 'e9' });
+  assert.equal(await P2.replayPendingDeletes(), 0);
+  assert.equal(calls.length, 0, 'nothing sent');
+  assert.ok(JSON.parse(store.get('kinn-pdel-me'))['me/e9'], 'note kept for later');
+  P2.dropDel('me/e9');
+});
+test('review: a comment already gone is not deleted again (the count is never lowered twice)', async () => {
+  calls.length = 0;
+  gone.add('public/ravi/events/p1/comments/c7');
+  P2.noteDel('gone:c7', { k: 'cmt', uid: 'ravi', id: 'p1', cid: 'c7' }); age();
+  await P2.replayPendingDeletes();
+  assert.ok(!calls.some(c => c.startsWith('cmt ')), 'no second batch with nc -1');
+  assert.equal(store.has('kinn-pdel-me'), false, 'note dropped');
 });
