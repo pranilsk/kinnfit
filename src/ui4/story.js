@@ -20,6 +20,14 @@ export function advance(st,d){
 // Time left on the current bar after a pause: elapsed counts only while playing.
 // v6.3.0 (E8): a photo is "wide" (shown whole, not cropped) when it is less than 1.5 times as tall as it is wide.
 export const wideShot=(w,h)=>w>0&&h>0&&h/w<1.5;
+// D-45 (STC-7, SCG-4): the "who viewed" badge. A failed read says so ("!"), and the 500-row read limit is shown as "500+", never as the total.
+export const VIEWS_LIMIT=500;
+export function viewBadge(v){
+  const n=v&&v.list?v.list.length:0;
+  if(v&&v.err&&!n) return {text:'!',label:'Couldn’t load who viewed your story. Open to try again'};
+  const t=n>=VIEWS_LIMIT?VIEWS_LIMIT+'+':String(n);
+  return {text:n?t:v&&v.loaded?'0':'…',label:n?'Viewed by '+t+(n===1?' person':' people')+'. See who':'Who viewed your story'};
+}
 export function remaining(total,elapsed){return Math.max(0,total-Math.max(0,elapsed));}
 // D-22 (MF-1): a late timer must not make a story longer than its bar. Each tick adds the real time since the last one, but only while
 // the story is running; time spent paused or hidden is never added, and one long gap (a frozen phone) counts as at most `cap` ms.
@@ -41,7 +49,7 @@ function footMine(c,o){
   if(o.confirmDel) return `<div class="k-sv-confirm" role="alertdialog" aria-labelledby="k2sdt"><b id="k2sdt">Delete this story?</b><span>${c.nc?'Its '+c.nc+(c.nc===1?' comment':' comments')+' will be deleted too.':'This can’t be undone.'}</span><div class="k-sv-row"><button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="storydelno">Keep story</button><button type="button" class="k-btn k-btn--danger" data-act="k2" data-k2="storydelyes">Delete story</button></div></div>`;
   // v6.2.0 (owner): who viewed your story, first in the row.
   const v=o.views, n=v&&v.list?v.list.length:0;
-  const seen=v?`<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="storyviews" aria-haspopup="dialog" aria-label="${n?'Viewed by '+n+(n===1?' person':' people')+'. See who':'Who viewed your story'}">${icon('eye',18)}${n?n:v.loaded?'0':'…'}</button>`:'';
+  const vb=viewBadge(v), seen=v?`<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="storyviews" aria-haspopup="dialog" aria-label="${esc(vb.label)}">${icon('eye',18)}${vb.text}</button>`:'';
   return `<div class="k-sv-row k-sv-row--wrap">${seen}<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="post" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}">${icon('chat',18)}${c.nc?c.nc+(c.nc===1?' comment':' comments'):'Comments'}</button>
     ${c.canShare?`<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="sharepic" data-uid="${esc(c.uid)}" data-id="${esc(c.id)}">${icon('share',18)}Share picture</button>`:''}<button type="button" class="k-btn k-btn--ghost k-btn--small" data-act="k2" data-k2="storydel">${icon('trash',18)}Delete</button></div>`;
 }

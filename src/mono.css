@@ -2005,3 +2005,5 @@ html:root #layer .sheet .row>.cta.ghost[data-act="tmrreset"]{background:var(--kf
 /* D-48 (t-visual-layout-2/-3): the small controls the v5.3.1 ring list left out (24 to 36 px tall) get the same invisible 44 px ring. */
 :where(.kf-psum-btn,.kcr-seeall,.kcr-morelink,.kcr-nudgebtn,.kf-btn-s,.kl-seeall,.kl-filter,.kcr-backlink,.kf-markread,.kf-cmtreply,.kf-coveredit,.kf-streakc-more summary){position:relative}
 :is(.kf-psum-btn,.kcr-seeall,.kcr-morelink,.kcr-nudgebtn,.kf-btn-s,.kl-seeall,.kl-filter,.kcr-backlink,.kf-markread,.kf-cmtreply,.kf-coveredit,.kf-streakc-more summary)::after{content:'';position:absolute;top:min(-2px,calc(50% - 22px))!important;bottom:min(-2px,calc(50% - 22px))!important;left:min(-2px,calc(50% - 22px))!important;right:min(-2px,calc(50% - 22px))!important}
+/* D-45 (MG-2): with Reduce motion on, the hold-to-finish fill is progress, not movement, so it keeps its 1.2 s (in 4 steps). */
+@media (prefers-reduced-motion:reduce){.kf-roundbtn--dark.is-held::after{animation-duration:1.2s!important;animation-timing-function:steps(4,end)!important}}

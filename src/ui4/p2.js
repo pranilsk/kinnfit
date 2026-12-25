@@ -1023,7 +1023,7 @@ function redrawViews(){ const sh=view().sheet; if(sh&&sh.type==='k2views') A.ren
 function viewsSheetHTML(s){
   const ev=findEv(U().uid,s.id)||(SO().myEv||{})[s.id]||{}, v=viewsOf(s.id,ev);
   const rows=v.list.map(x=>`<li class="k-row k-row--static">${A.av(x.uid,nm(x.uid),36)}<span class="k-row-main">${esc(nm(x.uid))}${x.at?`<small>${esc(ago(x.at))}</small>`:''}</span></li>`).join('');
-  return F.sheet(v.list.length?'Viewed by '+v.list.length:'Viewed by',v.list.length?`<ul class="k-list k-plain">${rows}</ul>`:`<p class="k-help" role="status">${v.loaded?'Nobody has opened this story yet.':!online()?'Needs internet to see who viewed it.':v.err?'Couldn\'t load who viewed it.':'Loading…'}</p>${v.err&&!v.loaded&&online()?`<button type="button" class="k-btn k-btn--ghost kf-press" data-k2="storyviewsretry" data-id="${esc(s.id)}">Try again</button>`:''}`);
+  return F.sheet(v.list.length?'Viewed by '+(v.list.length>=SV.VIEWS_LIMIT?SV.VIEWS_LIMIT+'+':v.list.length):'Viewed by',v.list.length?`<ul class="k-list k-plain">${rows}</ul>`:`<p class="k-help" role="status">${v.loaded?'Nobody has opened this story yet.':!online()?'Needs internet to see who viewed it.':v.err?'Couldn\'t load who viewed it.':'Loading…'}</p>${v.err&&!v.loaded&&online()?`<button type="button" class="k-btn k-btn--ghost kf-press" data-k2="storyviewsretry" data-id="${esc(s.id)}">Try again</button>`:''}`);
 }
 function fitStoryPhoto(L){
   const img=L.querySelector('.k-sv-photo'), body=img&&img.closest('.k-sv-body'); if(!body) return;
@@ -1084,7 +1084,7 @@ async function sendReply(form){
   if(!online()){ st.err='Needs internet to reply.'; paintStory(); return; }
   if(A.hasBadWords(text)){ st.err=A.BAD_MSG; paintStory(); const i=document.getElementById('k2sr'); if(i) i.focus(); return; }
   const bk='sr'+uid; if(!A.busyStart(bk)) return; // v6.2.0 (BUG-075): a double tap sent the reply twice
-  try{ await A.sendDMQuiet(uid,text); if(st){ inp.value=''; st.reply=''; st.err=''; paintStory(); } /* v6.2.0 (BUG-090): the redraw reads the box back, so empty it first */ A.toast('Reply sent to '+first(nm(uid))+'.'); }
+  try{ await A.sendDMQuiet(uid,text); if(st){ inp.value=''; st.reply=''; st.err=''; try{ inp.blur(); }catch(e){} /* D-45 (STC-4): typing paused the story by focus; after a send it plays again */ paintStory(); } /* v6.2.0 (BUG-090): the redraw reads the box back, so empty it first */ A.toast('Reply sent to '+first(nm(uid))+'.'); }
   catch(e){ if(st){ st.err='Couldn’t send. Your text is kept. Try again.'; paintStory(); } }
   finally{ A.busyEnd(bk); }
 }
