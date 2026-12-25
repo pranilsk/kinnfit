@@ -40,7 +40,7 @@ import {heightField,wireHeight} from './ui4/core/height.js';
 import {wirePinch} from './ui4/pinch.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '6.4.2';
+const VERSION = '6.4.3';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -1561,27 +1561,6 @@ function reactSummary(ev){
 let cmtCache={};
 const cmtLim={}; // v6.1.0 (BUG-064): 100 at a time, with Show more comments
 async function loadComments(uid,id,more){const ck=uid+'/'+id;if(more)cmtLim[ck]=(cmtLim[ck]||100)+100;const lim=cmtLim[ck]||100;try{const rows=await fb.list(`public/${uid}/events/${id}/comments`,{orderBy:['at','asc'],limit:lim});rows.more=rows.length>=lim;cmtCache[ck]=rows;}catch(e){cmtCache[uid+'/'+id]=null;}if(view.sheet&&(view.sheet.type==='cmts'||view.sheet.type==='k2post'))renderLayer();}
-async function postComment(uid,id,text,input){
-  text=String(text||'').trim().slice(0,280); if(!text||!U||deleting) return;
-  if(hasBadWords(text)){toast(BAD_MSG);return;}
-  const ev=(social.feed||[]).find(x=>x.uid===uid&&x.id===id), k='cm'+uid+id; if(!busyStart(k)) return;
-  const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), path=`public/${uid}/events/${id}/comments/${cid}`;
-  try{
-    await fb.batch([{op:'set',path,data:{from:U.uid,name:firstName(myName()),text,at:fb.now()}},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:fb.inc(1)}}]);
-    if(input) input.value='';
-    if(ev) ev.nc=(ev.nc||0)+1;
-    const list=cmtCache[uid+'/'+id]; if(list) list.push({id:cid,from:U.uid,name:firstName(myName()),text,at:Date.now()});
-    S.myCmts=(S.myCmts||[]).concat([path]); saveUser({myCmts:fb.arrAdd(path)}); // SP-A1: the whole list, as saved, so account deletion finds every comment
-    if(uid!==U.uid){ sendNotif(uid,'cm_'+cid+'_'+U.uid,{kind:'comment',text:text.slice(0,140),ref:id}); pushSend({t:'cmt',owner:uid,ev:id,c:cid}); bumpC('react'); bumpStat('reacts'); }
-    else { // tell friends who commented on your post that you replied
-      const others=[...new Set((cmtCache[uid+'/'+id]||[]).map(c=>c.from).filter(f=>f!==U.uid&&social.friends.includes(f)))].slice(0,10);
-      others.forEach(f=>sendNotif(f,'cr_'+cid+'_'+U.uid,{kind:'comment',text:text.slice(0,140),ref:id}));
-      if(others.length) pushSend({t:'cmt',owner:uid,ev:id,c:cid,to:others});
-    }
-    render(); if(view.sheet&&view.sheet.type==='cmts') renderLayer();
-  }catch(e){ toast('Couldn’t post your comment. Check your connection and try again.'); }
-  busyEnd(k);
-}
 async function deleteComment(uid,id,cid,quiet){
   try{ await fb.batch([{op:'delete',path:`public/${uid}/events/${id}/comments/${cid}`},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:fb.inc(-1)}}]);
     if(uid!==U.uid) fb.del(`notifs/${uid}/items/cm_${cid}_${U.uid}`).catch(()=>{}); // take back the notification too
@@ -2763,7 +2742,6 @@ try{watchKeyboard(window);}catch(e){} // v4.2.5: text boxes sit on the iPhone ke
 try{wireHeight(document,localStorage);}catch(e){} // v4.2.7: height in feet and inches
 document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k4form]');if(k)P1.submit(k.dataset.k4form,k,e);});
 document.addEventListener('submit',e=>{const k=e.target.closest&&e.target.closest('[data-k2form]');if(k)P2.submit(k.dataset.k2form,k,e);});
-document.addEventListener('submit',e=>{const f=e.target.closest&&e.target.closest('.cmtform');if(!f)return;e.preventDefault();const i=f.querySelector('.cmtin');postComment(f.dataset.uid,f.dataset.id,i.value,i);});
 // v4.2 (owner decision, 4 Dec 2026, ADR 0003): pinch zoom is off on every page. iPhone Safari ignores user-scalable=no, so the
 // page-level pinch is cancelled here too. The map, photo crop and other canvases still get their own two-finger gestures.
 const ZOOM_OK='.maplibregl-map,canvas,#cropcv,[data-pinch]';
