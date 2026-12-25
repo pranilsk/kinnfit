@@ -109,6 +109,15 @@ if (-not $tv) { Fail 'app.js has no TERMS_VERSION constant' }
 elseif ($newest -and $newest -gt $tv) { Fail "Legal page $newestAt is dated $newest, newer than TERMS_VERSION $tv in app.js: bump TERMS_VERSION (or re-date the page)" }
 else { Pass "TERMS_VERSION $tv covers the newest legal date ($newest)" }
 
+# 11. D-48: small controls (shorter than 44 px) keep the invisible 44 px ring. The list below is the set that was missed before.
+$ringSel = ''
+foreach ($m in ([regex]'([^{}@]+)\{([^{}]*)\}').Matches($css)) { if ($m.Groups[1].Value -match '::after' -and $m.Groups[2].Value -match 'top:min\(-2px') { $ringSel += $m.Groups[1].Value + ',' } }
+$noRing = @()
+foreach ($c in '.kf-psum-btn', '.kcr-seeall', '.kcr-morelink', '.kcr-nudgebtn', '.kf-btn-s', '.kl-seeall', '.kl-filter', '.kcr-backlink', '.kf-markread', '.kf-cmtreply', '.kf-coveredit', '.kf-streakc-more') {
+    if ($ringSel -notmatch ([regex]::Escape($c) + '(?![\w-])')) { $noRing += $c }
+}
+if ($noRing.Count) { Fail ("Small controls without the 44 px touch ring: " + ($noRing -join ', ')) } else { Pass 'Small controls keep the 44 px touch ring' }
+
 # 8. Warnings only.
 if ($cfg -match 'appCheckKey:\s*""') { Warn 'App Check key is empty in config.js (bots can use your Firestore quota)' }
 

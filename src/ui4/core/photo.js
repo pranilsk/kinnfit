@@ -87,3 +87,14 @@ export function cropKey(st,key,shift,w){
   } else return null;
   return o;
 }
+
+// D-48: a photo that fails to load (deleted, expired, bad data) shows a quiet grey tile and a name for screen readers,
+// not the browser's broken-picture icon. Listens once on the document (the error event does not bubble, so capture).
+export function markBrokenPhoto(t) {
+  if (!t || t.tagName !== 'IMG' || (t.dataset && t.dataset.broken)) return false;
+  if (t.dataset) t.dataset.broken = '1';
+  if (t.classList) t.classList.add('is-broken');
+  if (t.getAttribute && !t.getAttribute('alt')) t.setAttribute('alt', 'Photo couldn’t load');
+  return true;
+}
+export function brokenPhotos(doc) { doc.addEventListener('error', e => { markBrokenPhoto(e.target); }, true); }

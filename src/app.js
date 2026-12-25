@@ -1,6 +1,6 @@
 import * as fb from './fb.js';
 import {plural,esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
-import {pic, guardPhotos, cropKey} from './ui4/core/photo.js';
+import {pic, guardPhotos, brokenPhotos, cropKey} from './ui4/core/photo.js';
 import {$,ls,announce,layerInert,tabWrap,FOCUSABLE,dialogName} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
@@ -2726,7 +2726,7 @@ const ZOOM_OK='.maplibregl-map,canvas,#cropcv,[data-pinch]';
 // The reaction picker (one emoji button) closes when you tap anywhere else or press Esc.
 document.addEventListener('click',e=>{document.querySelectorAll('.k-reactpick[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.k-react'))d.open=false;});});
 try{wirePinch(document);}catch(e){} // v6.4.2: pinch to zoom on post and story photos only
-guardPhotos(document); // v4.2.9: no save menu, right-click save or dragging on photos
+brokenPhotos(document); guardPhotos(document); // v4.2.9: no save menu, right-click save or dragging on photos
 // D-24: Tab wraps inside the open sheet, or the story viewer, instead of walking out to the page behind.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab'||e.defaultPrevented)return;const r=document.querySelector('#layer .sheet')||document.querySelector('.k-sv');if(!r)return;const items=[...r.querySelectorAll(FOCUSABLE)].filter(x=>!x.closest('[inert],[hidden]'));const n=tabWrap(items,document.activeElement,e.shiftKey);if(n){e.preventDefault();try{n.focus();}catch(er){}}});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('.k-reactpick[open]');if(d){d.open=false;const s=d.querySelector('summary');if(s)s.focus();e.stopPropagation();}},true);
