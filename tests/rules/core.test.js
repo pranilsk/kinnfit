@@ -2950,3 +2950,16 @@ test('SW D-10: an ex-friend deletes their own comment with the count -1; the own
   await assertSucceeds(unCmtBatch(verified('alice'), 'alice', 'e1', 'k2', 0));   // the post's owner
 });
 
+// D-34: the erasure list (every path I wrote on other people's things) lives in users/{uid}/private/sent, owner only, uncut.
+test('SW D-34: users/{uid}/private/sent holds the full sent list; only the owner reads or writes it', async () => {
+  await adults('alice', 'bob');
+  const paths = Array.from({ length: 500 }, (_, i) => `public/bob/events/e${i}/views/alice`);
+  await assertSucceeds(setDoc(doc(verified('alice'), 'users/alice/private/sent'), { paths, at: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'users/alice/private/sent')));
+  await assertFails(getDoc(doc(verified('bob'), 'users/alice/private/sent')));
+  await assertFails(setDoc(doc(verified('bob'), 'users/alice/private/sent'), { paths: [] }));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice/private/sent'), { paths, extra: 1 }));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice/private/other'), { paths }));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'users/alice/private/sent')));
+});
+

@@ -172,6 +172,13 @@ service cloud.firestore {
         allow read, delete: if signedIn() && me() == uid;
         allow create, update: if signedIn() && me() == uid && dayOk();
       }
+      // swarm D-34: the erasure list, every path I wrote on other people's things (views, clast stamps, reactions...), kept whole
+      // (never cut) so account deletion can visit all of them. Owner only. paths = list of document paths, at = server time.
+      match /private/sent {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid && newData().keys().hasOnly(['paths', 'at'])
+          && newData().paths is list && (!('at' in newData()) || newData().at == request.time);
+      }
       // Run routes (TS-14): the raw path and the trimmed copy for sharing. Owner only; flat lists of whole numbers (lat, lng times 1e5).
       match /routes/{rid} {
         allow read, delete: if signedIn() && me() == uid;
