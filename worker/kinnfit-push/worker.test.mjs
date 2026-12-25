@@ -37,6 +37,7 @@ const DB = { prepare: (q) => ({ run: async () => { sql.push({ q, a: [] }); retur
 const env = { VAPID_JWK, SUBS, DB, SEND_DETAIL: '1', DEV_ORIGIN: 'http://localhost:4173' };
 
 // ---- fake Firestore: the same idea as the rules, a document is readable only by the people named in `canRead` ----
+let pushStatus = null;    // test switch: (url) => status the fake push service answers with
 const docs = new Map();   // path -> { data, canRead(uid) }
 const pushes = [];        // every request the Worker made to a push service: { endpoint, urgency }
 const fv = (v) => typeof v === 'string' ? { stringValue: v } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v }
@@ -51,7 +52,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (!d.canRead(uid)) return new Response('{}', { status: 403 });
     return Response.json({ fields: fv(d.data).mapValue.fields });
   }
-  if (url.startsWith('https://fcm.googleapis.com/')) { pushes.push({ endpoint: url, urgency: init.headers.Urgency }); return new Response(null, { status: 201 }); }
+  if (url.startsWith('https://fcm.googleapis.com/')) { pushes.push({ endpoint: url, urgency: init.headers.Urgency }); return new Response(null, { status: pushStatus ? pushStatus(url) : 201 }); }
   throw new Error('unexpected fetch ' + url);
 };
 
@@ -279,7 +280,7 @@ test('speed 6.1: reminder-row updates go to D1 in one batch (not one write per p
   finally { delete DB.batch; }
   assert.equal(pushes.length, 3, 'all three reminded');
   assert.deepEqual(batches, [3], 'one batch with the three updates');
-  assert.ok(!sql.some((s) => /^UPDATE rem/.test(s.q)), 'no single writes');
+  assert.ok(!sql.some((s) => /^UPDATE rem SET (sday|cb)/.test(s.q)), 'no single sent-mark writes'); // D-08: the small `last` stamp before each push is a single write by design
 });
 
 test('speed 6.1 (review): one person failing does not stop the others or lose their "sent" mark', async () => {
@@ -517,4 +518,38 @@ test('v6.4.0 /status stores the last active day (checked), so the cron can tell 
   assert.equal(sql.find((s) => /INSERT INTO rem/.test(s.q)).a[12], '', 'a bad value is dropped');
   sql.length = 0; await call('/status', { day: '2026-12-25', la: '2026-12-30', tz: 330, lim: 2 }, 'asha');
   assert.equal(sql.find((s) => /INSERT INTO rem/.test(s.q)).a[12], '', 'a day after the summary day is dropped');
+});
+
+// ---- swarm 2026-12-25 round 4 (D-08): reminders are marked sent only after the push service said yes; a run has a cap ----
+const remNow = () => { const now = Date.now(), utcMin = Math.floor(now / 60000) % 1440; return { now, tz: (((480 - utcMin) % 1440) + 1440 + 720) % 1440 - 720 }; };
+const remRow = (uid, tz, now) => ({ uid, name: uid, tz, lim: 2, day: '', meals: '', water: 0, moved: 0, streak: 0, prot: 90, opened: now - 3 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: now - 3600e3 });
+const runCron = async () => { const ps = []; await worker.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
+test('D-08: a reminder whose push failed is not marked as sent (only `last` is stamped); a good one is marked', async () => {
+  reset(); const { now, tz } = remNow();
+  for (const u of ['ok1', 'bad1']) await call('/sub', { sub: await phone(u), off: [], alerts: AL0 }, u);
+  rows = [remRow('ok1', tz, now), remRow('bad1', tz, now)]; pushes.length = 0; sql.length = 0;
+  pushStatus = (url) => (url.endsWith('/bad1') ? 500 : 201);
+  try { await runCron(); } finally { pushStatus = null; }
+  const marks = sql.filter((s) => /SET sday/.test(s.q)).map((s) => s.a[s.a.length - 1]);
+  assert.deepEqual(marks, ['ok1'], 'only the person whose push was accepted is marked sent');
+  assert.ok(sql.some((s) => /SET last = \?/.test(s.q) && s.a[1] === 'bad1'), '`last` is stamped first for everyone attempted');
+});
+test('D-08: a run reminds at most REM_MAX_PEOPLE people; the rest wait for the next run, unmarked', async () => {
+  const { REM_MAX_PEOPLE } = await import('./worker.js');
+  reset(); const { now, tz } = remNow(); const ids = Array.from({ length: 200 }, (_, i) => 'c' + i);
+  for (const u of ids.slice(0, 120)) kvMap.set('u:' + u, JSON.stringify({ subs: [{ endpoint: 'https://fcm.googleapis.com/fcm/send/' + u, keys: (await phone(u)).keys }], off: [], alerts: AL0 }));
+  rows = ids.slice(0, 120).map((u) => remRow(u, tz, now)); pushes.length = 0; sql.length = 0;
+  await runCron();
+  assert.ok(REM_MAX_PEOPLE <= 50 && REM_MAX_PEOPLE > 0);
+  assert.ok(pushes.length <= REM_MAX_PEOPLE, 'pushes ' + pushes.length);
+  assert.equal(sql.filter((s) => /SET sday/.test(s.q)).length, pushes.length, 'only the people reached are marked');
+});
+test('D-08: the reminder table has an index on `opened` and a failure count is logged', async () => {
+  reset(); const { now, tz } = remNow(); await call('/sub', { sub: await phone('lg1'), off: [], alerts: AL0 }, 'lg1');
+  rows = [remRow('lg1', tz, now)]; const logs = []; const l0 = console.log; console.log = (...a) => { logs.push(a.join(' ')); };
+  pushStatus = () => 500;
+  const fresh = (await import('./worker.js?fresh-db')).default;   // a new copy of the Worker, so the one-time table setup runs again
+  try { const ps = []; await fresh.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); } finally { console.log = l0; pushStatus = null; }
+  assert.ok(sql.some((s) => /CREATE INDEX IF NOT EXISTS \w+ ON rem ?\(opened\)/.test(s.q)));
+  assert.ok(logs.some((l) => /reminders/.test(l) && /"pushFailed":1/.test(l)), logs.join('|'));
 });

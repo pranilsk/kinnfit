@@ -463,6 +463,7 @@ async function ensureDb(env) {
   try { await env.DB.prepare('ALTER TABLE rem ADD COLUMN np INTEGER DEFAULT 0').run(); } catch (e) {} // v5.1.0: when they last heard about new people
   try { await env.DB.prepare(`ALTER TABLE rem ADD COLUMN la TEXT DEFAULT ''`).run(); } catch (e) {} // v6.4.0: their last active day, for the streak's last-chance reminder
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS newp (uid TEXT PRIMARY KEY, name TEXT, at INTEGER)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS rem_opened ON rem (opened)').run(); // D-08: the cron reads and purges by `opened`
   dbReady = true;
 }
 const MEALS = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
@@ -619,29 +620,39 @@ async function runReminders(env, now) {
   // updates go to D1 in batches of up to 25.
   const due = [];
   for (const r of results || []) { const p = pickReminder(r, now); if (p) due.push([r, p]); }
-  let sent = 0, failed = 0; const stmts = [];
+  // D-08 (swarm 2026-12-25): a run reminds at most REM_MAX_PEOPLE people and REM_MAX_PHONES phones (the free plan allows 50 outgoing calls a
+  // run); the others are not touched and are taken by the next run, 15 minutes later. "Sent" is saved only after a push service said 2xx.
+  const todo = due.slice(0, REM_MAX_PEOPLE);
+  let sent = 0, failed = 0, pushFailed = 0, phones = 0; const stmts = [];
   // Sent-marks are saved as the run goes (every 25), so a run that is cut short loses at most the last few, never all.
   const flush = async () => { const part = stmts.splice(0); if (!part.length) return; try { if (env.DB.batch) await env.DB.batch(part); else for (const st of part) await st.run(); } catch (e) { for (const st of part) { try { await st.run(); } catch (e2) { console.warn('reminder row', e2 && e2.message); } } } };
   // One person's failure (a KV hiccup) must not lose the others: each is caught, and the rows already marked as sent are
   // saved in finally, so nobody gets the same reminder again on the next run.
-  try { await pool(due, REM_PARALLEL, async ([r, p]) => { try {
+  try { await pool(todo, REM_PARALLEL, async ([r, p]) => { try {
     const rec = await getRec(env, r.uid);
     if (!rec.subs.length) { stmts.push(env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(r.uid)); return; }
     // v4: reminders follow the same rules as pushes (pause, Reminders switched off, quiet hours in the person's own time zone); no sender, so no mute.
     if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'rem', from: '', nowMs: now, tzMin: tzOf(r) }).push) return;
+    if ((phones += rec.subs.length) > REM_MAX_PHONES) return; // out of calls for this run: not marked, the next run takes them
     const L = localOf(now, tzOf(r));
     const prev = r.sday === L.day ? String(r.sent || '').split(',').filter(Boolean) : [];
-    if (p.slot === 'comeback') stmts.push(env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, last = ? WHERE uid = ?').bind(now, now, r.uid));
-    else stmts.push(env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid));
+    // `last` is saved first (at least 3 hours between two reminders, even if this run is cut short); "sent" only after a 2xx below.
+    await env.DB.prepare('UPDATE rem SET last = ? WHERE uid = ?').bind(now, r.uid).run();
     const note = { title: p.title, body: p.body, tag: 'rem', url: p.url };
-    const dead = [];
-    if (stmts.length >= 25) await flush(); // marked before the push, as before batching
-    for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) sent++; }
+    const dead = []; let ok = 0;
+    for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) { sent++; ok++; } else pushFailed++; }
+    if (ok) {
+      if (p.slot === 'comeback') stmts.push(env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, last = ? WHERE uid = ?').bind(now, now, r.uid));
+      else stmts.push(env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid));
+      if (stmts.length >= 25) await flush();
+    }
     if (dead.length) { rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + r.uid, JSON.stringify(rec)); else await env.SUBS.delete('u:' + r.uid); }
-  } catch (e) { failed++; console.warn('reminder', r.uid, e && e.message); } });
+  } catch (e) { failed++; console.warn('reminder', e && e.message); } });
   } finally { await flush(); }
-  return { sent, due: due.length, failed };
+  console.log('reminders', JSON.stringify({ due: due.length, tried: todo.length, sent, failed, pushFailed }));
+  return { sent, due: due.length, failed, pushFailed };
 }
+export const REM_MAX_PEOPLE = 40, REM_MAX_PHONES = 40;
 export const REM_PARALLEL = 25;
 // Runs fn over items with at most n running at once.
 export async function pool(items, n, fn) {
