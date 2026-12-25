@@ -22,14 +22,17 @@ const r2 = n => Math.round(n * 100) / 100;
 export const isOpen = () => !!g;
 // v4.4.0 (audit client 14): a workout in progress holds the update back.
 // A workout left untouched for 8 hours (abandoned) does not hold updates back forever.
-export const isLive = (now = Date.now()) => !!(w && w.startedAt && now - (Number(w.startedAt) || 0) < 8 * 3600e3);
+// D-21: idle is measured from the last change (lastAt), not the start; a workout untouched for 8 hours is over.
+const IDLE = 8 * 3600e3, lastOf = v => Number(v.lastAt) || Number(v.startedAt) || 0;
+export const isLive = (now = Date.now()) => !!(w && w.startedAt && now - lastOf(w) < IDLE);
 export const active = () => w;
 
 // ---------------- storage ----------------
-function save() { if (w) { try { lsSet(KEY(), JSON.stringify(w)); } catch (e) { /* quota */ } } }
+function save() { if (w) { w.lastAt = Date.now(); try { lsSet(KEY(), JSON.stringify(w)); } catch (e) { /* quota */ } } }
 export function restore() {
   if (!U()) return null;
   try { const v = JSON.parse(lsGet(KEY()) || 'null'); w = v && v.rows && v.startedAt ? v : null; } catch (e) { w = null; }
+  if (w && Date.now() - lastOf(w) >= IDLE) { w = null; lsDel(KEY()); } // D-21
   return w;
 }
 export function forget() { w = null; g = null; stopTick(); }
