@@ -39,7 +39,7 @@ import {confirmDialog} from './ui4/core/dialog.js';
 import {heightField,wireHeight} from './ui4/core/height.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '6.3.0';
+const VERSION = '6.4.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).
@@ -691,9 +691,8 @@ function actDays(){if(!actIdx){actIdx=new Set();S.sessions.forEach(s=>{if(s.sets
 function activeOn(k){return !!((S.food[k]&&S.food[k].length)||S.weights[k]!=null||(inRender?actDays().has(k):(S.sessions.some(s=>s.date===k&&s.sets.length)||S.acts.some(a=>a.date===k))));}
 function activity(){
   let last=''; for(let i=0;i<180;i++){const k=addDays(today(),-i);if(activeOn(k)){last=k;break;}}
-  let streak=0, k=activeOn(today())?today():addDays(today(),-1);
-  while(activeOn(k)&&streak<999){streak++;k=addDays(k,-1);}
-  try{const ps=P6.passInfo();if(ps&&typeof ps.streak==='number')streak=ps.streak;}catch(e){} // v5.3.2: one streak everywhere (Progress, Profile, your card), rest-day passes included
+  let streak=0;
+  try{const ps=P6.passInfo();if(ps&&typeof ps.streak==='number')streak=ps.streak;}catch(e){} // v6.4.0: one forgiving streak everywhere (Progress, Profile, your card): active days, broken only by 3 missed days in a row
   return {lastActive:last, streak:streak};
 }
 function exOf(id){return EXERCISES.find(e=>e.id===id)||(S.customEx||[]).find(e=>e.id===id);}
@@ -714,8 +713,8 @@ function statusOf(p){
   if(last===y) return {text:'Checked in yesterday', on:false, moved:false};
   return {text:'Last active '+short(last), on:false, moved:false, days:Math.round((new Date(t)-new Date(last))/864e5)};
 }
-// A streak only counts if they were active today or yesterday; weekly minutes only if they were active this week.
-function liveStreak(p){const l=lastDayOf(p);return p&&l>=addDays(today(),-1)?(p.streak||0):0;}
+// v6.4.0: a streak still counts while they missed at most 2 full days since their last active day (3 missed days in a row break it); weekly minutes only if they were active this week.
+function liveStreak(p){const l=lastDayOf(p);return p&&l>=addDays(today(),-3)?(p.streak||0):0;}
 function liveWeekMin(p){const l=lastDayOf(p);return p&&l>=addDays(today(),-6)?(p.weekMin||0):0;}
 function unreadCount(){
   let n=0; social.chats.forEach(c=>{const seen=readAt(c.id); if(c.lastAt&&c.lastBy&&c.lastBy!==U.uid&&c.lastAt>seen&&!isHiddenChat(c)&&!(S.chatMute||[]).includes(c.id)) n++;});
@@ -1604,7 +1603,7 @@ const STARTER=[
   ['nearby','explore','Look through events (on 3 days)','nearby','Find an event'],
   ['alerts','explore','Check notifications (on 3 days)','alerts','Open'],
   ['feedback','explore','Send feedback, an idea or a bug','feedback','Send feedback'],
-  ['streak','explore','Log something 3 days in a row','today','Log today']
+  ['streak','explore','Reach a 3-day streak','today','Log today']
 ];
 const STARTER_N=3, STARTER_DAYS=21;
 function cnt(k){return ((S.flags||{}).c||{})[k]||0;}
@@ -2794,7 +2793,7 @@ async function pushStatus(force){
   try{
     const k=today(), meals=[...new Set((S.food[k]||[]).map(f=>f.slot).filter(Boolean))], off=S.pushOff||[];
     const wd=lastWorkoutDay();
-    const body={day:k,meals,water:S.water[k]||0,moved:movedOn(k),streak:activity().streak,name:firstName(myName()),p:targets().p,tz:-new Date().getTimezoneOffset(),lim:P6.remLimit(off.includes('rem')||S.away===true),woAt:wd?Date.parse(wd+'T12:00:00'):0,alerts:P6.pushPayload()};
+    const ac=activity(), body={day:k,meals,water:S.water[k]||0,moved:movedOn(k),streak:ac.streak,la:ac.lastActive||'',name:firstName(myName()),p:targets().p,tz:-new Date().getTimezoneOffset(),lim:P6.remLimit(off.includes('rem')||S.away===true),woAt:wd?Date.parse(wd+'T12:00:00'):0,alerts:P6.pushPayload()};
     const sig=JSON.stringify(body), at=+(ls.get('kinn-pst-at')||0);
     if(!force&&sig===ls.get('kinn-pst')&&Date.now()-at<30*60000) return;
     await pushCall('/status',body); ls.set('kinn-pst',sig); ls.set('kinn-pst-at',String(Date.now()));

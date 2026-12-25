@@ -1,4 +1,4 @@
-// Unit tests for the P6 logic: progress and streak passes (progress.js), challenges (challenges.js), couples (couples.js), alerts (alerts.js).
+// Unit tests for the P6 logic: progress and the streak (progress.js), challenges (challenges.js), couples (couples.js), alerts (alerts.js).
 // Run with: node --test tests/unit/p6.test.js (also part of npm run test:rules)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,41 +12,35 @@ const T = '2026-12-02';
 const run = (from, n) => Array.from({ length: n }, (_, i) => addDays(from, i)); // n days in a row starting at `from`
 const set = (...lists) => new Set(lists.flat());
 
-// ---------------- streak passes ----------------
-test('passes: 7 logged days in a row earn 1; 14 earn 2; the third is capped at 2', () => {
-  assert.equal(G.streakInfo(set(run(addDays(T, -6), 7)), T).passes, 1);
-  assert.equal(G.streakInfo(set(run(addDays(T, -13), 14)), T).passes, 2);
+// ---------------- streak ----------------
+// v6.4.0: the owner replaced streak passes with a forgiving streak (active days; broken only by 3 missed days in a row).
+// These are the same scenarios as the old pass tests, with the new expected numbers. More cases are in tests/unit/v640.test.js.
+test('streak: 7, 14 and 21 logged days in a row count 7, 14 and 21; there are no passes any more', () => {
+  assert.equal(G.streakInfo(set(run(addDays(T, -6), 7)), T).streak, 7);
+  assert.equal(G.streakInfo(set(run(addDays(T, -13), 14)), T).streak, 14);
   const i = G.streakInfo(set(run(addDays(T, -20), 21)), T);
-  assert.equal(i.passes, 2); assert.equal(i.streak, 21); assert.equal(i.earned, 3); assert.equal(i.nextIn, null);
+  assert.equal(i.streak, 21); assert.equal(i.best, 21); assert.equal(i.passes, 0);
 });
-test('passes: a missed day uses a pass on its own and the streak carries on', () => {
+test('streak: one missed day is skipped over and the streak carries on (active days only)', () => {
   const logged = set(run(addDays(T, -9), 7), run(addDays(T, -1), 2)); // 7 days, a gap (-2), then yesterday and today
-  const i = G.streakInfo(logged, T);
-  assert.deepEqual(i.used, [addDays(T, -2)]); assert.equal(i.streak, 9); assert.equal(i.passes, 0); assert.equal(i.lastUsed, addDays(T, -2));
+  assert.equal(G.streakInfo(logged, T).streak, 9);
 });
-test('passes: with no pass left a miss ends the streak; nothing to protect means nothing is used', () => {
+test('streak: 3 missed days in a row end it; a single old day still counts', () => {
   const broken = G.streakInfo(set(run(addDays(T, -9), 5), run(addDays(T, -1), 2)), T); // 5 days, 3 missed, 2 logged
-  assert.equal(broken.streak, 2); assert.deepEqual(broken.used, []); assert.equal(broken.passes, 0);
-  const none = G.streakInfo(set([addDays(T, -1)]), T);
-  assert.equal(none.streak, 1); assert.deepEqual(none.used, []);
+  assert.equal(broken.streak, 2); assert.equal(broken.best, 5);
+  assert.equal(G.streakInfo(set([addDays(T, -1)]), T).streak, 1);
 });
-test('passes: today is not a miss yet, and a pass is never spent on today', () => {
-  const logged = set(run(addDays(T, -7), 7)); // logged through yesterday, today still open
-  const i = G.streakInfo(logged, T);
-  assert.equal(i.streak, 7); assert.equal(i.passes, 1); assert.deepEqual(i.used, []); assert.equal(i.atRisk, false);
+test('streak: today is not a miss yet; with yesterday logged nothing is at risk', () => {
+  const i = G.streakInfo(set(run(addDays(T, -7), 7)), T); // logged through yesterday, today still open
+  assert.equal(i.streak, 7); assert.equal(i.atRisk, false);
   const bare = G.streakInfo(set(run(addDays(T, -3), 3)), T);
-  assert.equal(bare.streak, 3); assert.equal(bare.atRisk, true); // no pass and today not logged: shown as at risk
+  assert.equal(bare.streak, 3); assert.equal(bare.atRisk, false); // v6.4.0: one open day is not a risk any more
 });
-test('passes: a used pass does not count toward earning the next one; nextIn counts down', () => {
-  const logged = set(run(addDays(T, -9), 7), run(addDays(T, -1), 2));
-  assert.equal(G.streakInfo(logged, T).nextIn, 5); // 2 logged days since the last pass was earned
-});
-test('passes: the Home notice shows for two days after a pass is used, and once dismissed it stays gone', () => {
-  const info = G.streakInfo(set(run(addDays(T, -9), 7), run(addDays(T, -1), 2)), T);
-  const n = G.passNotice(info, T, ''); assert.ok(n && /kept your 9-day streak/.test(n.text)); assert.ok(/Log today to start earning another/.test(n.text));
-  assert.equal(G.passNotice(info, T, addDays(T, -2)), null);
-  assert.equal(G.passNotice(info, addDays(T, 3), ''), null); // too old
-  assert.equal(G.passNotice(G.streakInfo(set(run(addDays(T, -6), 7)), T), T, ''), null); // nothing used
+test('streak: the Home note shows only on the last day that keeps the streak, and Got it hides it for today', () => {
+  const info = G.streakInfo(set(run(addDays(T, -9), 7)), T); // last active -3: -2 and -1 missed, today is the last chance
+  const n = G.lastChanceNotice(info, T, ''); assert.ok(n && /keeps your 7-day streak/.test(n.text));
+  assert.equal(G.lastChanceNotice(info, T, T), null);
+  assert.equal(G.lastChanceNotice(G.streakInfo(set(run(addDays(T, -6), 7)), T), T, ''), null); // logged today: nothing to say
 });
 
 // ---------------- series and summaries ----------------
@@ -182,7 +176,7 @@ test('couples: the preview and states read plainly', () => {
 });
 test('couples: the couple streak counts days you both logged, back from today (or yesterday when today is still open)', () => {
   const a = set(run(addDays(T, -5), 6)), b = set(run(addDays(T, -3), 4), [addDays(T, -5)]);
-  assert.equal(P.coupleStreak(a, b, T), 4); // -3..0 both
+  assert.equal(P.coupleStreak(a, b, T), 5); // v6.4.0: -5 and -3..0 both; the one-day gap at -4 no longer breaks it (was 4)
   assert.equal(P.coupleStreak(a, set(run(addDays(T, -3), 3)), T), 3); // today only I logged: starts yesterday
   assert.equal(P.coupleStreak(a, set(), T), 0);
   assert.equal(P.dayHasContent({ food: [], water: 0, sets: [], acts: [] }), false); assert.equal(P.dayHasContent({ food: [], water: 2 }), true); assert.equal(P.dayHasContent({ weight: 70 }), true);

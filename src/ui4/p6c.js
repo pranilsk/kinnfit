@@ -129,16 +129,16 @@ export function couplePage() {
     return `<div class="k6-crow" role="row"><span class="k6-clabel" role="rowheader">${esc(c.label)}</span><span class="k6-ccell" role="cell"><small class="k6-who">You</small>${cell(mine, myPaused, sm.me)}</span><span class="k6-ccell" role="cell"><small class="k6-who">${esc(n)}</small>${cell(theirs, tPaused, sm.them)}</span></div>`;
   }).join('');
   const t = today(), myLog = new Set(), keys = Array.from({length: 30}, (_, i) => addDays(t, -i)); keys.forEach(k => { if (A().activeOn(k)) myLog.add(k); });
-  const streak = CO.coupleStreak(myLog, P.logged, t), week = CO.bothDays(myLog, P.logged, t, 7), both = week.filter(d => d.a && d.b).length;
+  const cs = CO.coupleStreak(myLog, P.logged, t, true), streak = cs.n, more = !!cs.from && cs.from <= addDays(t, -27), week = CO.bothDays(myLog, P.logged, t, 7), both = week.filter(d => d.a && d.b).length;
   const dow = k => 'SMTWTFS'[new Date(k + 'T00:00').getDay()];
   const none = !rows;
   return head + `<div class="k4-body">${!online() ? banner('warn', 'wifi-off', 'You’re offline. This is the last view loaded' + (P.at ? ', ' + ago(P.at) : '') + '.') : ''}
     ${tPaused ? banner('', 'pause', `${esc(n)} paused sharing. You will see their logs again when they turn it back on.`) : ''}
     ${none ? empty('heart', 'Nothing is shared yet', `Choose what you share, and ask ${n} to do the same.`, btn('Sharing settings', 'cpset')) : `<section class="k-card" role="table" aria-label="Today, you and ${esc(n)}">${rows}</section>`}
     <section class="k-card"><h2 class="k6-h2">Days you both logged</h2>
-      <p class="k6-streak-num"><b class="num">${streak}</b> ${streak === 1 ? 'day' : 'days'} in a row${streak >= 30 ? ' or more' : ''}</p>
+      <p class="k6-streak-num"><b class="num">${streak}</b> ${streak === 1 ? 'day' : 'days'} together${more ? ' or more' : ''}</p>
       <div class="k6-week" role="img" aria-label="${both} of the last 7 days you both logged">${week.map(d => `<span class="k6-wd"><i class="${d.a && d.b ? 'is-both' : d.a || d.b ? 'is-one' : ''}"></i><small>${dow(d.k)}</small></span>`).join('')}</div>
-      <p class="k-help">${both} of the last 7 days you both logged something${CO.pausedOrEmpty(P.doc) ? '. Days only count for what is shared.' : '.'}</p></section>
+      <p class="k-help">${both} of the last 7 days you both logged something${CO.pausedOrEmpty(P.doc) ? '. Days only count for what is shared.' : '.'} It keeps going unless 3 days in a row pass without you both logging.</p></section>
     <div class="k4-stack"><button type="button" class="k-btn k-btn--primary" data-act="shout" data-uid="${esc(so.partner)}">Cheer ${esc(n)}</button>${ghost('Message ' + n, 'dm', {d: {uid: so.partner}})}</div>
     <p class="k-help" role="status">${P.at ? 'Updated ' + ago(P.at) : ''}</p>`;
 }
