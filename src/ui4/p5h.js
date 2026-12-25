@@ -233,7 +233,9 @@ REG.clicks.clsavego = async () => {
 // ---------------- cancel with a reason (F9-15) ----------------
 REG.clicks.clcancel = async b => {
   const h = cs.byId[b.dataset.id]; if (!h) return; if (!online()) { toast('Needs internet.'); return; }
-  const d = await X.getDet(h.id) || {}, asks = await X.loadAsks(h); push({ p: 'clcancel', id: h.id, cause: '', msg: '', told: new Set([...(d.going || []), ...(d.waitlist || []), ...asks.map(a => a.id)].filter(u => u !== me())).size });
+  const d = await X.getDet(h.id) || {}, asks = await X.loadAsks(h);
+  if (cs.detOk[h.id] === false || cs.asksOk[h.id] === false) { toast('Couldn’t load who’s going. Try again.'); return; } // D-15: never tell "no one else has joined" after a failed read
+  push({ p: 'clcancel', id: h.id, cause: '', msg: '', told: new Set([...(d.going || []), ...(d.waitlist || []), ...asks.map(a => a.id)].filter(u => u !== me())).size });
 };
 REG.views.clcancel = t => {
   const h = cs.byId[t.id]; if (!h) return page('Cancel event', '<p class="k-help">This event isn’t available.</p>');
