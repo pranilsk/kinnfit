@@ -409,11 +409,11 @@ function focusComposer(){ setTimeout(()=>{const i=document.getElementById('k2cin
 function deleteComment(uid,id,cid){
   const k=K(), key='gone:'+cid;
   // v5.0.5: the app lowers the count on crew posts; a post opened from Discover is a separate copy, so lower it here too.
-  const go=async()=>{ const ev=findEv(uid,id), n=ev&&ev.nc; await A.deleteComment(uid,id,cid,true); if(ev&&n&&ev.nc===n){ ev.nc=n-1; A.render(); A.renderLayer(); } };
+  const go=async()=>{ const ev=findEv(uid,id), n=ev&&ev.nc; await A.deleteComment(uid,id,cid,true); dropDel(key); if(ev&&n&&ev.nc===n){ ev.nc=n-1; A.render(); A.renderLayer(); } };
   k.cHide.add(key); A.renderLayer();
   noteDel(key,{k:'cmt',uid,id,cid}); // D-05: survives a closed tab; replayed at the next start
-  const t=setTimeout(async()=>{ delete k.pending[key]; try{ await go(); dropDel(key); }catch(e){ dropDel(key); k.cHide.delete(key); A.renderLayer(); A.toast('Couldn’t delete the comment. Try again.'); } },8000);
-  k.pending[key]={t,commit:()=>go().then(()=>dropDel(key))};
+  const t=setTimeout(async()=>{ delete k.pending[key]; try{ await go(); }catch(e){ dropDel(key); k.cHide.delete(key); A.renderLayer(); A.toast('Couldn’t delete the comment. Try again.'); } },8000);
+  k.pending[key]={t,commit:go};
   A.toastAction('Comment deleted.','Undo',()=>{clearTimeout(t);delete k.pending[key];dropDel(key);k.cHide.delete(key);A.renderLayer();},8000);
 }
 
