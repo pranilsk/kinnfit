@@ -577,7 +577,7 @@ function startListeners(){
 let notifLimit=60;
 function watchNotifs(){
   if(social.notifUnsub){try{social.notifUnsub();}catch(e){}}
-  social.notifUnsub=fb.watch(`notifs/${U.uid}/items`,{orderBy:['at','desc'],limit:notifLimit},rows=>{social.notifs=rows;renderSoon();},e=>console.warn(e));
+  social.notifUnsub=fb.watch(`notifs/${U.uid}/items`,{orderBy:['at','desc'],limit:notifLimit},rows=>{social.notifsErr=false;social.notifs=rows;renderSoon();},e=>{console.warn(e);social.notifsErr=true;renderSoon();}); // D-15: social.notifsErr = the list could not be read (screens show Retry, not "no notices")
   unsubs.push(social.notifUnsub);
 }
 // Two people who add each other at the same moment become friends straight away.

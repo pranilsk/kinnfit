@@ -2,6 +2,7 @@
 // A new-shape Club (v 2) is two documents: huddles/{id} (public summary) and huddles/{id}/private/detail (exact spot, note, who is going).
 // An old-shape Club (no v) is one document with going and names inside; it is only read here until it expires (60 days at most).
 import {nearestArea} from './areas.js';
+import {cut} from './core/format.js';
 export const DAY = 864e5, MIN = 60000;
 export const MAX_HOST = 3;                // upcoming events one host can hold (rules: hostslots)
 export const MIN_AHEAD = 30;              // an event starts at least 30 minutes ahead
@@ -209,7 +210,6 @@ export const waitPos = (det, uid) => { const i = ((det && det.waitlist) || []).i
 
 // ---------------- notices ----------------
 const clock = ms => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-const cut = (s, n) => String(s || '').slice(0, n);
 export const NOTE = {
   cancel: (h, cause, msg) => cut('cancelled ' + h.title + (causeLabel(cause) ? ' (' + causeLabel(cause).toLowerCase() + ')' : '') + (msg ? ': ' + msg : ''), 140),
   time: (h, when) => cut('changed the time of ' + h.title + ' to ' + clock(when) + '. Still going?', 140),

@@ -11,7 +11,7 @@ import * as KC from './kclub.js';
 import {searchAreas, nearestArea} from './areas.js';
 import {i3d} from './art.js';
 import {REG, st, U, S, online, first, face, blocked, lsJson, act, btn, ghost, small, ibtn, banner, empty, navRow, page, sheet,
-  push, pop, draw, top, openSheet, closeSheet, copyText, openReport} from './p4x.js';
+  push, pop, popIf, draw, top, openSheet, closeSheet, copyText, openReport} from './p4x.js';
 import * as X from './p5x.js';
 import {cs, A, me, toast} from './p5x.js';
 import * as H from './p5h.js';
@@ -329,7 +329,7 @@ REG.clicks.kcsetmode = async b => { const c = ks.byId[b.dataset.id], v = b.datas
 REG.clicks.kcdelete = async b => {
   const c = ks.byId[b.dataset.id]; if (!c || c.by !== me()) return; st.sheet = null;
   if (!(await confirmDialog({ title: 'Delete ' + c.name + '?', body: 'The community, its posts, chat, members list and meeting point are deleted for everyone. Events you already planned stay on.', confirmLabel: 'Delete community', cancelLabel: 'Keep', danger: true }))) { draw(); return; }
-  if (await deleteClub(c.id)) { toast('Community deleted.'); pop(); redraw(); } else toast('Couldn’t delete the community. Try again.');
+  if (await deleteClub(c.id)) { toast('Community deleted.'); popIf('kclub', c.id); redraw(); } else toast('Couldn’t delete the community. Try again.');
 };
 // Everything under the club goes first, page by page; the club itself only when all of that worked, so a retry can finish the job.
 async function deleteClub(id) { const c = ks.byId[id];
