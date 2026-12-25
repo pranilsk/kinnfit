@@ -232,6 +232,7 @@ export function splits(pts) {
   const out = []; if (!pts || pts.length < 2) return out;
   let d = 0, nextKm = 1000, tKm = pts[0].t;
   for (let i = 1; i < pts.length; i++) {
+    if (pts[i].g) { tKm += pts[i].t - pts[i - 1].t; continue; } // D-20: the hop across a pause: no distance, no time
     const seg = haversine(pts[i - 1], pts[i]), d0 = d; d += seg;
     while (d >= nextKm) {
       const f = seg ? (nextKm - d0) / seg : 1, t = pts[i - 1].t + f * (pts[i].t - pts[i - 1].t);

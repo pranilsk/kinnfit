@@ -166,7 +166,7 @@ function onPos(pos) {
   run.gps.state = p.acc > 40 ? 'weak' : 'ok';
   if (run.status === 'live') {
     const last = run.pts[run.pts.length - 1], fix = run.gap ? L.acceptFix(null, p, run.kind) : L.acceptFix(last, p, run.kind);
-    if (fix.ok) { run.gap = false; run.dist += fix.d || 0; run.pts.push(p); voiceCheck(); if (run.pts.length % 10 === 0) persist(); }
+    if (fix.ok) { if (run.gap) p.g = 1; run.gap = false; run.dist += fix.d || 0; run.pts.push(p); voiceCheck(); if (run.pts.length % 10 === 0) persist(); }
   }
   updateGps(); updateStats();
 }
@@ -266,7 +266,7 @@ export function onPointer(e) {
 function pause() { if (!run || run.status !== 'live') return; run.status = 'paused'; run.pausedAt = Date.now(); persist(); draw(); announce('Paused'); }
 // v6.2.0 (BUG-092): a run restored after the app closed has no GPS watch: start it again, and the first fix adds no distance
 // (the time the app was closed is not counted, so neither is the way walked meanwhile).
-function resume2() { if (!run || run.status !== 'paused') return; run.pausedMs += Date.now() - run.pausedAt; run.status = 'live'; if (run.src === 'gps' && run.watchId == null) { run.gps = { state: 'finding', acc: null, at: 0, best: 999 }; run.gap = true; watch(); } draw(); announce('Resumed'); }
+function resume2() { if (!run || run.status !== 'paused') return; run.pausedMs += Date.now() - run.pausedAt; run.status = 'live'; run.gap = true; /* D-20: never join the points across a pause */ if (run.src === 'gps' && run.watchId == null) { run.gps = { state: 'finding', acc: null, at: 0, best: 999 }; watch(); } draw(); announce('Resumed'); }
 
 // ---------------- finish ----------------
 // Held to the end: same short-run check as a tap, then save without the extra question.
