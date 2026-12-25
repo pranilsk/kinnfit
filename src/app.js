@@ -2409,18 +2409,31 @@ function hideSplash(){const sp=document.getElementById('splash');if(!sp||sp.data
 // Back button / swipe-back: close the open layer instead of dropping out of the app; press back twice to leave.
 let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
+// D-18: one way to close the top layer, used by Back, Esc and the X/Cancel buttons. A confirm box goes before its sheet (not
+// for X, which closes both); the first-run targets sheet refuses (nothing to go back to); a dirty new post asks before it
+// is thrown away; a running timer stops. Returns true when Back was used up.
+async function closeTopLayer(via){
+  if(via!=='x'&&view.confirm){view.confirm=null;renderLayer();render();return true;}
+  if(via!=='x'&&(view.hmenu||view.fmenu)){view.hmenu=false;view.fmenu=false;renderLayer();return true;}
+  const s=view.sheet; if(!s){ if(view.confirm||view.fmenu||view.hmenu){view.confirm=null;view.fmenu=false;view.hmenu=false;renderLayer();render();return true;} return false; }
+  if(s.posting){askCancelPost();return true;}
+  if(s.type==='onboard') return true;
+  if(s.type==='achieve'&&!s.editId){ readWinForm(); if(P2.composeDirty(s)&&!(await P2.confirmDiscard())) return true; if(view.sheet!==s) return true; }
+  if(s.type==='timer')stopTmr();
+  view.sheet=null;view.confirm=null;view.fmenu=false;view.hmenu=false;renderLayer();render();return true;
+}
 function onPopBack(){
-  if(deleting) return;
+  if(deleting){armBack();return;} // D-01: Back stays guarded while the account is being deleted
   if(view.sheet&&view.sheet.posting){armBack();askCancelPost();return;}
   if(LAP.closeParty()){armBack();return;} // SP-G4: Back closes the streak celebration
   if(SC.camOpen()){SC.closeCam(false);armBack();return;} // v6.2.0 (BUG-074): Back turns the camera off (playbook 17)
   if(P2.storyOpen()&&!view.sheet&&!view.confirm){P2.closeStory();armBack();return;} // and closes an open story // v6.2.0: Back while posting asks, and Stop really stops it
   if(NAV.stopScan()){armBack();return;} // v6.1.0 (BUG-060): Back closes the code scanner and turns the camera off
   // v4.2.4: a post open on top of a full-screen page closes first, the same as Esc.
-  if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
+  if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){armBack();closeTopLayer();return;}
   if(P4.isOpen()){P4.back();armBack();return;}
   if(P3.isOpen()){P3.back();armBack();return;}
-  if(view.confirm||view.sheet||view.fmenu||view.hmenu){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
+  if(view.confirm||view.sheet||view.fmenu||view.hmenu){armBack();closeTopLayer();return;}
   if(view.tab&&view.tab!=='home'){view.tab='home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);armBack();return;}
   if(backArmed){backArmed=false;backOn=false;window.removeEventListener('popstate',onPopBack);history.back();return;}
   backArmed=true;armBack();toast('Press back again to leave KinnFit');clearTimeout(backT);backT=setTimeout(()=>{backArmed=false;},2000);
@@ -2576,7 +2589,7 @@ async function onActClick(e){
   if(a==='v6'){ return V6.dispatch(b,e); } // v6: ui6 modules
   if(a==='k3'){ return P3.click(b.dataset.k3,b,e); } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
   if(a==='postcancel'||(a==='closesheet'&&view.sheet&&view.sheet.posting)){ if(a==='closesheet'&&b.classList.contains('sheet-back')&&e.target!==b) return; askCancelPost(); return; }
-  if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
+  if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; await closeTopLayer('x'); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
   if(a==='resend'){try{await fb.resendVerify();view.authMsg='Sent again. It can take a minute to arrive. Check Spam too.';view.authOk=true;}catch(err){view.authMsg=authError(err);view.authOk=false;}render();return;}
@@ -2729,7 +2742,7 @@ document.addEventListener('touchmove',e=>{if(e.touches.length>1&&!(e.target.clos
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
  document.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)<50)return;const i=view.welcome||0;view.welcome=dx<0?Math.min(2,i+1):Math.max(0,i-1);render();},{passive:true});}
 window.addEventListener('offline',()=>{online=false;try{P3.onNet();}catch(e){}render();});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'&&view.sheet&&view.sheet.posting){askCancelPost();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){readWinForm();if(P2.composeDirty(view.sheet)){P2.confirmDiscard().then(ok=>{if(ok&&view.sheet&&view.sheet.type==='achieve'){view.sheet=null;renderLayer();}});return;}}if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'&&view.sheet&&view.sheet.posting){askCancelPost();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet||view.confirm)closeTopLayer();}}); // D-18
 // ---------------- phone notifications (web push through the kinnfit-push worker) ----------------
 // The worker checks each item in the database with the sender's own login, then pings the other person's phone.
 const PUSH_URL=String(CFG.pushUrl||'').replace(/\/$/,''), PUSH_KEY=CFG.pushKey||'';
