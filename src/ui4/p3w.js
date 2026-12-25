@@ -24,7 +24,7 @@ export const isOpen = () => !!g;
 // A workout left untouched for 8 hours (abandoned) does not hold updates back forever.
 // D-21: idle is measured from the last change (lastAt), not the start; a workout untouched for 8 hours is over.
 const IDLE = 8 * 3600e3, lastOf = v => Number(v.lastAt) || Number(v.startedAt) || 0;
-export const isLive = (now = Date.now()) => !!(w && w.startedAt && now - lastOf(w) < IDLE);
+export const isLive = (now = Date.now()) => !!(w && w.startedAt && now - (Number(w.lastAt) || Number(w.startedAt) || 0) < 8 * 3600e3);
 export const active = () => w;
 
 // ---------------- storage ----------------
