@@ -2772,7 +2772,7 @@ test('v6.3.0 (P3): a story may carry exp (a timestamp, at most 48 hours ahead) f
   const db = verified('alice'), story = (exp) => ({ kind: 'story', text: 'Ran', at: serverTimestamp(), exp });
   await assertSucceeds(setDoc(doc(db, 'public/alice/events/s1'), story(Timestamp.fromMillis(Date.now() + DAY))));
   await assertSucceeds(updateDoc(doc(db, 'public/alice/events/s1'), { text: 'Ran 5k' }));                  // editing keeps it
-  await assertFails(setDoc(doc(db, 'public/alice/events/s2'), story(Timestamp.fromMillis(Date.now() + 3 * DAY)))); // too far ahead
+  await assertFails(setDoc(doc(db, 'public/alice/events/s2'), story(Timestamp.fromMillis(Date.now() + 8 * DAY)))); // too far ahead (swarm D-33: 7 days, was 48 h)
   await assertFails(setDoc(doc(db, 'public/alice/events/s3'), story('tomorrow')));
   await assertFails(setDoc(doc(db, 'public/alice/events/p1'), { kind: 'win', text: 'Ran', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + DAY) }));
   await assertSucceeds(setDoc(doc(db, 'public/alice/events/p2'), { kind: 'win', text: 'Ran', at: serverTimestamp() }));
@@ -3089,5 +3089,17 @@ test('SW D-11: a stranger cannot edit their old comment on a now-private or me-o
   await seed('public/alice/events/c1', evt({ aud: 'crew' }));
   await seed('public/alice/events/c1/comments/z1', { from: 'zed', name: 'Zed', text: 'Nice', at: 1 });
   await assertSucceeds(updateDoc(doc(verified('zed'), 'public/alice/events/c1/comments/z1'), { text: 'Edited', edited: serverTimestamp() }));
+});
+
+// D-33: a story is readable by others only while live (server time of posting); its expiry may be set by a phone a few days off.
+test('SW D-33: a friend cannot read a 30 h old story; a live one reads fine; exp may be up to 7 days ahead', async () => {
+  await adults('alice', 'bob'); await friends('alice', 'bob');
+  await seed('public/alice/events/s1', evt({ kind: 'story', at: Timestamp.fromMillis(Date.now() - 30 * 3600e3) }));
+  await seed('public/alice/events/s2', evt({ kind: 'story', at: Timestamp.fromMillis(Date.now() - 2 * 3600e3) }));
+  await assertFails(getDoc(doc(verified('bob'), 'public/alice/events/s1')));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/alice/events/s2')));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'public/alice/events/s1')));            // the owner (to delete it)
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/events/s3'), evt({ kind: 'story', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + 3 * 864e5) })));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/events/s4'), evt({ kind: 'story', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + 8 * 864e5) })));
 });
 

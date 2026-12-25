@@ -447,9 +447,16 @@ service cloud.firestore {
         function strangerTalk() { return get(/databases/$(database)/documents/public/$(uid)).data.get('strOff', false) != true; }
         function noNewCheer() { return newData().get('reactions', {}).get(me(), '') == '' || newData().get('reactions', {}).get(me(), '') == resource.data.get('reactions', {}).get(me(), ''); }
         // v4.3.0 (R10-01): someone the owner blocked can no longer read their posts either (the card was already hidden).
-        allow read: if verified() && (me() == uid
+        function evSees() { return me() == uid
           || (resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)) && !blockedBy(uid))
-          || (resource.data.get('aud', 'crew') == 'close' && closeMember() && !blockedBy(uid)));
+          || (resource.data.get('aud', 'crew') == 'close' && closeMember() && !blockedBy(uid)); }
+        // swarm D-33: one story opened by id is readable by others only while live: posted (server time) less than 26 hours ago.
+        // Lists can't carry this check (rules are not filters, and feed queries mix posts and stories), so the Firestore TTL
+        // policy on exp (owner's console step) is still what removes old stories.
+        function storyLive() { return resource.data.get('kind', '') != 'story' || me() == uid
+          || (resource.data.at is timestamp && resource.data.at > request.time - duration.value(26, 'h')); }
+        allow list: if verified() && evSees();
+        allow get: if verified() && evSees() && storyLive();
         allow get: if isAdmin(); // P7: the owner opens one reported post by id (never a list)
         // v4.5.0: a report adds one to the count (with the reporter's flag document). The 3rd must hide the post. Once the owner
         // kept it (ok), no more reports count.
@@ -468,8 +475,9 @@ service cloud.firestore {
         allow create, update: if verified() && notSusp() && me() == uid && modKeep()
           && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'ncid', 'photo', 'aud', 'nf', 'hide', 'ok', 'exp'])
           && (!('ncid' in newData()) || str(newData().ncid, 40)) // swarm D-10: the comment the last count change was for
-          // v6.3.0 (P3): a story's expiry for the Firestore TTL policy. Stories only, a timestamp, at most 48 hours ahead (phone clocks drift).
-          && (!('exp' in newData()) || (newData().get('kind', '') == 'story' && newData().exp is timestamp && newData().exp < request.time + duration.value(48, 'h')))
+          // v6.3.0 (P3): a story's expiry for the Firestore TTL policy. Stories only, a timestamp, at most 7 days ahead
+          // (swarm D-33: was 48 h, which refused every story from a phone whose clock ran 2+ days fast; reads are bounded by at above).
+          && (!('exp' in newData()) || (newData().get('kind', '') == 'story' && newData().exp is timestamp && newData().exp < request.time + duration.value(7, 'd')))
           && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
           // v5.0.2 (owner): a full-quality photo (up to 700 000 characters) while the post is under 26 hours old, or left as it was;
           // after a day the author's app saves it again at the everyday size (220 000).
