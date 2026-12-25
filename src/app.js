@@ -1,7 +1,7 @@
 import * as fb from './fb.js';
 import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
 import {pic, guardPhotos} from './ui4/core/photo.js';
-import {$,ls,announce} from './ui4/core/dom.js';
+import {$,ls,announce,layerInert,tabWrap,FOCUSABLE,dialogName} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
 import * as KF from './ui4/kf.js';
@@ -1124,7 +1124,8 @@ function renderLayer(){
   try{const kp=document.getElementById('k3page'),kl=document.getElementById('k3layer'),over=!!(L.firstElementChild&&kp&&kp.firstElementChild);L.classList.toggle('over-k3',over);if(over)L.inert=false;if(kl)kl.inert=over;}catch(e){}
   const sh=L.querySelector('.sheet,.k-page');
   // A full-screen settings page makes the screen behind it inert, so keyboard focus and screen readers stay inside it.
-  try{const kp=document.getElementById('k3page'),full=!!L.querySelector('.k-page')||!!(kp&&kp.firstElementChild);const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
+  try{const kp=document.getElementById('k3page'),full=!!L.querySelector('.k-page')||!!(kp&&kp.firstElementChild);const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');const ni=layerInert({full,sheet:!!L.querySelector('.sheet'),create:!!(view.sheet&&view.sheet.type==='quick')});if(ap)ap.inert=ni.app;if(tb)tb.inert=ni.tabs;}catch(e){}
+  dialogName(L.querySelector('.sheet'));
   if(sh&&(!had||swapped)){if(!had)layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
   else if(!sh&&had){const o=layerOpener;layerOpener=null;if(o&&o.isConnected&&o.focus&&!view.sheet){try{o.focus({preventScroll:true});}catch(e){}}}
 }
@@ -2723,6 +2724,8 @@ const ZOOM_OK='.maplibregl-map,canvas,#cropcv,[data-pinch]';
 document.addEventListener('click',e=>{document.querySelectorAll('.k-reactpick[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.k-react'))d.open=false;});});
 try{wirePinch(document);}catch(e){} // v6.4.2: pinch to zoom on post and story photos only
 guardPhotos(document); // v4.2.9: no save menu, right-click save or dragging on photos
+// D-24: Tab wraps inside the open sheet, or the story viewer, instead of walking out to the page behind.
+document.addEventListener('keydown',e=>{if(e.key!=='Tab'||e.defaultPrevented)return;const r=document.querySelector('#layer .sheet')||document.querySelector('.k-sv');if(!r)return;const items=[...r.querySelectorAll(FOCUSABLE)].filter(x=>!x.closest('[inert],[hidden]'));const n=tabWrap(items,document.activeElement,e.shiftKey);if(n){e.preventDefault();try{n.focus();}catch(er){}}});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('.k-reactpick[open]');if(d){d.open=false;const s=d.querySelector('summary');if(s)s.focus();e.stopPropagation();}},true);
 document.addEventListener('touchmove',e=>{if(e.touches.length>1&&!(e.target.closest&&e.target.closest(ZOOM_OK)))e.preventDefault();},{passive:false});
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
