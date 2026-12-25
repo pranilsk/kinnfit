@@ -180,7 +180,7 @@ REG.clicks.kcchaldel = async b => {
   const { id, ym } = b.dataset, k = 'del' + id + ym; if (going.has(k)) return; going.add(k);
   try {
     if (!(await confirmDialog({ title: 'Delete this challenge?', body: 'The goal and the leaderboard go for everyone. This can’t be undone.', confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true }))) return;
-    try { await wipe(id, ym); delete scores[id + '/' + ym]; popIf('kcchal', id); toast('Challenge deleted.'); load(id, true); }
+    try { await wipe(id, ym); delete scores[id + '/' + ym]; const t = top(); if (t && t.p === 'kcchal' && t.id === id) pop(); toast('Challenge deleted.'); load(id, true); }
     catch (e) { toast('Couldn’t delete it. Try again.'); delete scores[id + '/' + ym]; loadBoard(id, ym, true).catch(() => {}).then(() => redraw()); }
   } finally { going.delete(k); }
 };
