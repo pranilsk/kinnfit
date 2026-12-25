@@ -336,6 +336,7 @@ REG.clicks.kcdelete = async b => {
 // Everything under the club goes first, page by page; the club itself only when all of that worked, so a retry can finish the job.
 async function deleteClub(id) { const c = ks.byId[id];
   try {
+    const name = (c && c.name) || ((await fb().get(P(id)).catch(() => null)) || {}).name || ''; // D-50
     await CH6.wipe(id); // v5.1.0: challenges and their leaderboards
     for (const sub of KC.SUBS) {
       for (let round = 0; round < 200; round++) {
@@ -344,8 +345,11 @@ async function deleteClub(id) { const c = ks.byId[id];
         for (const d of l) await fb().del(`${P(id)}/${sub}/${d.id}`);
       }
     }
-    await fb().del(`${P(id)}/private/detail`); await fb().del(P(id)); await fb().del(`${P(id)}/members/${me()}`).catch(() => {});
-    if (c && c.name) await fb().del(KC.NAMES + '/' + KC.nameKey(c.name)).catch(() => {}); // v5.0.2: the name is free again
+    await fb().del(`${P(id)}/private/detail`);
+    // D-50: the name is free again in the same batch as the community document (a failure returns false; a retry finishes it)
+    const held = name ? await fb().get(KC.NAMES + '/' + KC.nameKey(name)) : null; // a name already gone (or another's) must not block the delete
+    if (held && held.cid === id) await fb().batch([{ op: 'delete', path: KC.NAMES + '/' + KC.nameKey(name) }, { op: 'delete', path: P(id) }]); else await fb().del(P(id));
+    await fb().del(`${P(id)}/members/${me()}`).catch(() => {});
   } catch (e) { console.warn('kclub delete', e); return false; }
   listDel('kclubs', id); ks.byId[id] = null; ks.near = ks.near.filter(x => x.id !== id); return true;
 }
