@@ -21,9 +21,15 @@ export function advance(st,d){
 // v6.3.0 (E8): a photo is "wide" (shown whole, not cropped) when it is less than 1.5 times as tall as it is wide.
 export const wideShot=(w,h)=>w>0&&h>0&&h/w<1.5;
 export function remaining(total,elapsed){return Math.max(0,total-Math.max(0,elapsed));}
+// D-22 (MF-1): a late timer must not make a story longer than its bar. Each tick adds the real time since the last one, but only while
+// the story is running; time spent paused or hidden is never added, and one long gap (a frozen phone) counts as at most `cap` ms.
+export function tickStep(last,now,run,cap=1000){
+  if(!run||!last) return {last:now,add:0};
+  return {last:now,add:Math.max(0,Math.min(now-last,cap))};
+}
 
 function bars(list,si,o){
-  return `<div class="k-sv-bars" aria-hidden="true">${list.map((_,i)=>`<span class="${i<si?'is-done':i===si?'is-cur':''}"><i${i===si&&!o.manual?` style="animation-duration:${STORY_MS}ms;animation-delay:-${o.elapsed||0}ms"`:''}></i></span>`).join('')}</div>`;
+  return `<div class="k-sv-bars${o.manual?' is-manual':''}" aria-hidden="true">${list.map((_,i)=>`<span class="${i<si?'is-done':i===si?'is-cur':''}"><i${i===si&&!o.manual?` style="animation-duration:${STORY_MS}ms;animation-delay:-${o.elapsed||0}ms"`:''}></i></span>`).join('')}</div>`;
 }
 function content(c,o){
   if(c.removed) return `<div class="k-sv-card"><span class="k-sv-big">This story was removed.</span><button type="button" class="k-btn k-btn--volt k-btn--small is-auto" data-act="k2" data-k2="storynext">Next</button></div>`;

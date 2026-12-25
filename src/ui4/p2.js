@@ -10,6 +10,7 @@ import * as DS from './discover.js'; // v4.5.0: Discover posts from public accou
 import {findPeople} from '../ui6/newp.js'; // v5.2.0: people on the find-me list (v5.2.1: everyone, unless switched off)
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
+import {morph} from './core/morph.js';
 import * as POST from '../ui6/post.js'; // v6.2.0: the new post shows at once
 import {lockScroll} from './core/scrolllock.js'; // v6.2.0: the page behind a story does not move
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
@@ -953,7 +954,7 @@ async function saveCaption(form){
 }
 
 // ---------------- stories (F2-02, F2-03) ----------------
-let st=null, tickT=null, unlockPage=null;
+let st=null, tickT=null, unlockPage=null, lastTick=0;
 const TICK=100;
 function storyView(uid,ev){
   const w=ev.win, mine=uid===U().uid; let card=null;
@@ -970,7 +971,7 @@ export function openStory(uid){
   const seen=seenSet(), first_=g[uid].findIndex(e=>!seen.has(e.uid+'/'+e.id));
   st={g,order,ui:0,si:first_<0?0:first_,paused:false,hold:false,elapsed:0,manual:reduceMotion(),confirmDel:false,reply:'',err:'',running:false,suppress:false,opener:document.activeElement};
   document.body.classList.add('noscroll'); if(unlockPage) unlockPage(); unlockPage=lockScroll(document,window,'.k-sv-reply,#layer');
-  paintStory(true); clearInterval(tickT); tickT=setInterval(tick,TICK);
+  lastTick=0; st.fresh=true; paintStory(true); clearInterval(tickT); tickT=setInterval(tick,TICK);
 }
 function curEv(){ const l=st&&st.g[st.order[st.ui]]; return l&&l[st.si]; }
 function paintStory(focus){
@@ -985,7 +986,10 @@ function paintStory(focus){
   if(uid===U().uid&&!removed) loadViews(ev.id);
   const reply=document.getElementById('k2sr'); if(reply) st.reply=reply.value;
   const fa=document.activeElement, keep=fa&&fa!==L&&L.contains(fa)?(fa.id?'#'+fa.id:fa.dataset&&fa.dataset.k2?'[data-k2="'+fa.dataset.k2+'"]':''):''; /* SP-K1: the redraw keeps focus on the same button */
-  L.innerHTML=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed,views:c.mine?viewsOf(c.id,live||ev):null});
+  const html=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed,views:c.mine?viewsOf(c.id,live||ev):null});
+  /* D-22 (MF-2): a live update changes the screen in place (the photo is not decoded again, the reply box and its focus stay); a new story is drawn fresh so its bar starts at the beginning */
+  const fresh=st.fresh; st.fresh=false; /* a new story is drawn fresh so its bar starts at the beginning */
+  if(fresh||!L.firstElementChild){ L.innerHTML=html; } else { try{ morph(L,html); }catch(e){ L.innerHTML=html; } }
   bindHold(L); fitStoryPhoto(L);
   if(focus){ const t=L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus();}catch(e){} }
   else if(keep){ let t=null; try{ t=L.querySelector(keep); }catch(e){} t=t||L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus({preventScroll:true});}catch(e){} }
@@ -1051,13 +1055,14 @@ function tick(){
   if(!st) return;
   const run=shouldRun(); const root=document.querySelector('.k-sv');
   if(root&&root.dataset.paused!==String(!run)) root.dataset.paused=String(!run);
+  const step=SV.tickStep(lastTick,Date.now(),run); lastTick=step.last; const add=step.add; /* D-22: real time since the last tick, only while running */
   if(!run) return;
-  st.elapsed+=TICK; if(st.elapsed>=SV.STORY_MS) stepStory(1);
+  st.elapsed+=add; if(st.elapsed>=SV.STORY_MS) stepStory(1);
 }
 function onFocus(){ if(st) syncStory(); }
 function stepStory(d){
   if(!st) return; const n=SV.advance(st,d); if(!n){ closeStory(); return; }
-  st.ui=n.ui; st.si=n.si; st.elapsed=0; st.confirmDel=false; st.err=''; st.reply=''; paintStory();
+  st.ui=n.ui; st.si=n.si; st.elapsed=0; lastTick=0; st.confirmDel=false; st.err=''; st.reply=''; st.fresh=true; paintStory();
 }
 export const storyOpen=()=>!!st; // v6.2.0 (BUG-074): the phone's Back closes the story
 export function closeStory(silent){

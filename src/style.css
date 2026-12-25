@@ -2809,3 +2809,6 @@ html:root:root .kf-markread{min-height:44px!important;display:inline-flex;align-
 
 /* D-19: the toast sits above every sheet, scrim, camera, scanner and lock layer (highest of those is 1000). */
 #toast>.k-toast,#toast>.toast,#toast>.kf-toast{z-index:1200}
+
+/* D-22: with Reduce motion on (manual stories) the finished bars are dimmer than the one you are on, so the full bar no longer reads as "done". */
+.k-sv-bars.is-manual .is-done i{opacity:.55}
