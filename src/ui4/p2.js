@@ -696,11 +696,12 @@ function checkAuthors(){
 async function loadDiscover(force,age){
   if(!online()||DST.loading) return;
   if(!force&&DST.loaded&&Date.now()-DST.at<(age||DISC_MS)) return;
+  if(!force&&DST.fails&&Date.now()-DST.failAt<(DST.fails>1?120000:30000)) return; // D-26: after a failed read wait 30 s, then 2 minutes; the Retry button passes force
   DST.loading=true; DST.err=false;
   await fromKept(); DST.ready=true;
   if(!force){ if(DST.loaded&&Date.now()-DST.at<(age||DISC_MS)){ DST.loading=false; (A.renderSoon||A.render)(); return; } }
-  try{ DST.list=await A.fb.list('discover',{orderBy:['at','desc'],limit:DS.LIMIT}); DST.loaded=true; DST.at=Date.now(); checkAuthors(); keepDisc(); }
-  catch(e){ DST.err=true; }
+  try{ DST.list=await A.fb.list('discover',{orderBy:['at','desc'],limit:DS.LIMIT}); DST.loaded=true; DST.at=Date.now(); DST.fails=0; checkAuthors(); keepDisc(); }
+  catch(e){ DST.err=true; DST.fails=(DST.fails||0)+1; DST.failAt=Date.now(); }
   DST.loading=false; (A.renderSoon||A.render)();
 }
 const suggKey=()=>'kinn-suggx-'+U().uid;

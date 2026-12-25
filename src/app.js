@@ -210,6 +210,9 @@ function pickImage(cb,opt){const i=document.createElement('input');i.type='file'
 // step with high-quality smoothing (sharp, no jagged edges), then saved at the best JPEG quality that fits the size limit;
 // only if even 0.6 does not fit does the picture get a little smaller. Profile photos and others keep the simple path.
 const PHOTO_HQ={max:1440,maxBytes:210000};
+// D-23 (swarm 2026-12-25): WebKit gives up on a canvas over 16.7 million pixels and answers "data:,"; no canvas here is bigger than 4096 px a side.
+const CANVAS_MAX=4096;
+const jpegOk=d=>typeof d==='string'&&/^data:image\/jpeg;base64,./.test(d);
 // v5.0.2 (owner): a camera post or story is saved at full quality first (up to 1920 px), then after 24 hours the author's app
 // saves it again at PHOTO_HQ (1440 px, best JPEG quality that fits): still sharp, a third of the size. Rules: PHOTO_FULL_MAX.
 const PHOTO_FULL={max:1920,maxBytes:680000};
@@ -224,11 +227,11 @@ function bestFit(img,w,h,max,maxBytes){
   for(let round=0;round<5;round++){
     const tw=Math.max(1,Math.round(w*sc)),th=Math.max(1,Math.round(h*sc));
     let src=img,sw=w,sh=h;
-    while(sw/2>=tw*1.5){const c=document.createElement('canvas');c.width=Math.round(sw/2);c.height=Math.round(sh/2);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);src=c;sw=c.width;sh=c.height;}
-    const cv=document.createElement('canvas');cv.width=tw;cv.height=th;const ctx=cv.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(src,0,0,tw,th);
+    while(sw/2>=tw*1.5){const f=Math.min(0.5,CANVAS_MAX/Math.max(sw,sh)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*f));c.height=Math.max(1,Math.round(sh*f));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);src=c;sw=c.width;sh=c.height;}
+    const cv=document.createElement('canvas');cv.width=tw;cv.height=th;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,tw,th);ctx.imageSmoothingQuality='high';ctx.drawImage(src,0,0,tw,th); // D-23: white behind a transparent picture
     // v6.2.0: the best quality that fits is found by halving (at most 5 tries) instead of trying 92, 88, 84 … in turn (up to 9).
     // The picture saved is the same whenever a lower quality makes a smaller file (as JPEG does); each try is a full encode.
-    const d=POST.bestQuality(q=>cv.toDataURL('image/jpeg',q/100),maxBytes); if(d) return d;
+    const d=POST.bestQuality(q=>cv.toDataURL('image/jpeg',q/100),maxBytes); if(d&&!jpegOk(d)) throw new Error('Couldn’t process that image. Try a smaller one.'); /* D-23: "data:," is refused */ if(d) return d;
     sc*=0.85;
   }
   return null;
@@ -237,7 +240,7 @@ function shrinkImage(file,opt){opt=opt||{};if(opt.hq){return new Promise((resolv
     if(!file||!/^image\//.test(file.type)){reject(new Error('Please pick an image.'));return;}
     const img=new Image(),url=URL.createObjectURL(file);
     img.onload=()=>{URL.revokeObjectURL(url);try{const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h){reject(new Error('Couldn’t read that image.'));return;}
-      let src=img,sw=w,sh=h; if(opt.ratio){const b=cropBox(w,h,opt.ratio);const c=document.createElement('canvas');c.width=b.w;c.height=b.h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,b.x,b.y,b.w,b.h,0,0,b.w,b.h);src=c;sw=b.w;sh=b.h;}
+      let src=img,sw=w,sh=h; if(opt.ratio){const b=cropBox(w,h,opt.ratio);const f=Math.min(1,CANVAS_MAX/Math.max(b.w,b.h)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(b.w*f));c.height=Math.max(1,Math.round(b.h*f));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(img,b.x,b.y,b.w,b.h,0,0,c.width,c.height);src=c;sw=c.width;sh=c.height;} // D-23: the crop is drawn straight into a canvas of at most 4096 px
       const PQ=opt.full?PHOTO_FULL:PHOTO_HQ; const d=bestFit(src,sw,sh,opt.max||PQ.max,opt.maxBytes||PQ.maxBytes); /* v5.0.2: full quality for camera posts; covers ask for a smaller size */ if(!d){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;} resolve(d);}catch(e){reject(e);}};
     img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Couldn’t read that image.'));};
     img.src=url;});}
@@ -248,10 +251,11 @@ function shrinkImage(file,opt){opt=opt||{};if(opt.hq){return new Promise((resolv
     img.onload=()=>{URL.revokeObjectURL(url);try{
       const w=img.naturalWidth,h=img.naturalHeight; if(!w||!h){reject(new Error('Couldn’t read that image.'));return;}
       const cv=document.createElement('canvas'),ctx=cv.getContext('2d');
-      if(square){const s=Math.min(w,h);cv.width=cv.height=max;ctx.drawImage(img,(w-s)/2,(h-s)/2,s,s,0,0,max,max);}
-      else{const sc=Math.min(1,max/Math.max(w,h));cv.width=Math.max(1,Math.round(w*sc));cv.height=Math.max(1,Math.round(h*sc));ctx.drawImage(img,0,0,cv.width,cv.height);}
+      if(square){const s=Math.min(w,h),m=Math.min(max,CANVAS_MAX);cv.width=cv.height=m;ctx.fillStyle='#fff';ctx.fillRect(0,0,m,m);ctx.drawImage(img,(w-s)/2,(h-s)/2,s,s,0,0,m,m);}
+      else{const sc=Math.min(1,Math.min(max,CANVAS_MAX)/Math.max(w,h));cv.width=Math.max(1,Math.round(w*sc));cv.height=Math.max(1,Math.round(h*sc));ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(img,0,0,cv.width,cv.height);}
       let data=cv.toDataURL('image/jpeg',q),guard=0;
       if(maxBytes){while(data.length>maxBytes&&q>0.4&&guard++<6){q-=0.1;data=cv.toDataURL('image/jpeg',q);}}
+      if(!jpegOk(data)){reject(new Error('Couldn’t process that image. Try a smaller one.'));return;}
       if(maxBytes&&data.length>maxBytes){reject(new Error('That image is too large even after shrinking. Try a different one.'));return;}
       resolve(data);
     }catch(e){reject(e);}};
@@ -283,7 +287,7 @@ function initCrop(){
   cv.onpointerup=cv.onpointercancel=()=>{drag=false;};
   cropDraw();
 }
-function cropResult(){const cv=document.getElementById('cropcv'); if(!cv)return null; let q=0.72, data=cv.toDataURL('image/jpeg',q), g=0; while(data.length>52000&&q>0.4&&g++<6){q-=0.1; data=cv.toDataURL('image/jpeg',q);} return data.length>52000?null:data;}
+function cropResult(){const cv=document.getElementById('cropcv'); if(!cv)return null; let q=0.72, data=cv.toDataURL('image/jpeg',q), g=0; while(data.length>52000&&q>0.4&&g++<6){q-=0.1; data=cv.toDataURL('image/jpeg',q);} return (data.length>52000||!jpegOk(data))?null:data;} // D-23: "data:," (canvas too big) is refused
 // Estimated 1-rep max. Only trustworthy up to about 12 reps, so higher reps count as 12 (light high-rep sets can't fake a "new best").
 const e1rm = (w,r)=>w*(1+Math.min(r,12)/30);
 // Numbers typed with a comma (72,4) are read as 72.4.
@@ -2766,7 +2770,7 @@ async function enablePush(){
     if(perm!=='granted'){toast(perm==='denied'?'Notifications are blocked for KinnFit. Allow them in your phone or browser settings, then try again.':'Notifications are still off.');return;}
     await pushSubscribe(); ls.set('kinn-push-dismiss','1');
     toast('🔔 Notifications are on. Pings for friends, plus up to 2 gentle reminders a day.');
-  }catch(e){console.warn(e);toast('Couldn’t turn on notifications. Check your connection and try again.');}
+  }catch(e){console.warn(e);toast(e&&e.message==='push 429'?'Notifications are busy. Try again tomorrow.':'Couldn’t turn on notifications. Check your connection and try again.');} // D-09: the Worker allows 3 new phones a day
   finally{pushBusy=false;render();}
 }
 // Turns notifications off for this phone (also used when logging out or deleting the account).
