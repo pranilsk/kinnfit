@@ -26,14 +26,19 @@ export const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct',
 export const short = k=>{const [,m,d]=k.split('-').map(Number);return d+' '+MON[m-1];};
 export function validDay(k){const d=new Date(k+'T00:00');return !isNaN(d)&&dayKey(d)===k;}
 export function ageOn(dob,ref){const d=new Date(dob+'T00:00'),r=new Date((ref||today())+'T00:00');let a=r.getFullYear()-d.getFullYear();let bm=d.getMonth(),bd=d.getDate();if(bm===1&&bd===29&&!validDay(r.getFullYear()+'-02-29'))bd=28;const m=r.getMonth()-bm;if(m<0||(m===0&&r.getDate()<bd))a--;return a;}
-export function fmtTime(sec){sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0');}
-export function ago(ms){const m=Math.round((Date.now()-ms)/60000);return m<1?'now':m<60?m+'m':Math.floor(m/60)+'h';}
+export function fmtTime(sec){if(typeof sec!=='number'||!isFinite(sec))return '--';sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0');}
+// "5m", "3h", "2d" ('' for a missing or bad time, so no "NaNh" reaches a screen). Days start after 48 hours.
+export function ago(ms){if(!(ms>0))return '';const m=Math.round((Date.now()-ms)/60000);if(!isFinite(m))return '';return m<1?'now':m<60?m+'m':m<2880?Math.floor(m/60)+'h':Math.floor(m/1440)+'d';}
+// D-41: one plural helper. plural(1,'day') = "1 day", plural(2,'person','people') = "2 people". The count is shown with en-IN grouping.
+export const plural = (n,one,many)=>fmt(n)+' '+(Math.round(n)===1?one:(many||one+'s'));
+// D-41: cut text at n characters without leaving half an emoji (a lone high surrogate) at the end.
+export const cut = (s,n)=>{const t=String(s==null?'':s).slice(0,n);return /[\uD800-\uDBFF]$/.test(t)?t.slice(0,-1):t;};
 // Profile link (public card): https only, no spaces, quotes or angle brackets, at most 100 characters (matches firestore.rules).
 export const LINK_RE = /^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\/[!#-;=?-~]*)?$/;
 // '' = no link, null = not a link we can accept, otherwise the cleaned link (https:// added when no scheme was typed).
 export function cleanLink(v){let s=String(v==null?'':v).trim();if(!s)return '';if(!/^[a-z][a-z0-9+.-]*:/i.test(s))s='https://'+s;return s.length<=100&&LINK_RE.test(s)?s:null;}
 export const linkLabel = u=>String(u||'').replace(/^https:\/\//,'').replace(/^www\./,'').replace(/\/$/,'');
-export const cleanBio = v=>String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,150);
+export const cleanBio = v=>cut(String(v==null?'':v).replace(/\s+/g,' ').trim(),150);
 // Bio and link under a name on a profile. The link is checked again here, opens in a new tab and passes no referrer.
 export function bioLinkHTML(bio,link){
   const b=cleanBio(bio), l=typeof link==='string'&&link.length<=100&&LINK_RE.test(link)?link:'';
