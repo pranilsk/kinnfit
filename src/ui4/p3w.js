@@ -480,7 +480,8 @@ function rmPastSet(id) {
 }
 function saveEditSet(form) {
   const k = g.day, s = S().sessions.find(x => x.date === k), old = s && s.sets.find(y => y.id === g.sheet.id); if (!old) return;
-  const ex = exOf(old.ex), wv = num(form.elements.w.value) || 0, rv = num(form.elements.r.value);
+  const wt = String(form.elements.w.value).trim(), ex = exOf(old.ex), wv = wt === '' ? 0 : num(wt), rv = num(form.elements.r.value);
+  if (Number.isNaN(wv) || Number.isNaN(rv)) { g.sheet.err = Number.isNaN(wv) ? 'Type the weight as a number, like 20 or 22.5.' : 'Type the reps as a number, like 8.'; draw(); return; }
   const p = L.setProblem(ex, wv, rv); if (p) { g.sheet.err = p; draw(); return; }
   const nw = Object.assign({}, old, { w: wv, r: rv }); s.sets = s.sets.map(y => y.id === old.id ? nw : y);
   A().dayEdit(k, 'sets', old, nw); // v6.2.0 (BUG-077): one batch
