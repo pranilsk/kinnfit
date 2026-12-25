@@ -2,6 +2,7 @@
 // Screens draw into #k3layer through core/pages.js (one page plus one sheet). Every control is data-act="kc" data-kc="name".
 // The modules never reach into app.js internals; everything arrives through X.A (see P4.init in app.js).
 import * as PG from './core/pages.js';
+import {popIf as popIfCore} from './core/popif.js';
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {kinni, kinniFor, ownIcon} from './art.js';
@@ -81,6 +82,8 @@ export function pop() {
   while (top() && top().p === 'repbase') st.stack.pop(); // never land back on the empty page that sat under a closed sheet
   draw(); if (!st.stack.length) A_render();
 }
+// D-39: pop() only when `page` (and `id`) is still on top. Use it after an await, where Back may already have closed the page.
+export const popIf = (page, id) => popIfCore(top, pop, page, id);
 // v4.2.4: take every page that matches off the stack, then draw once. pop() draws after each page, and a page that sat
 // under a closed form (the event steps) could then be drawn with its form already gone, which froze the screen.
 export function popWhile(pred) {

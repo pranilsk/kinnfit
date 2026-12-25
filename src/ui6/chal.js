@@ -2,7 +2,7 @@
 // clubs/{cid}/chal/{YYYY-MM} holds the goal (an owner or admin starts it); .../scores/{uid} holds one total per person who chose to
 // join. Joining is what shares your total: nobody who has not tapped Join is on the board. Totals come from your own logs.
 // Cost: a community page reads 2 small documents (3 in the first week of a month); the board, at most 50, only when it is opened.
-import {REG, S, U, online, act, btn, ghost, small, banner, empty, chip, page, push, pop, draw, top, face, blocked} from '../ui4/p4x.js';
+import {REG, S, U, online, act, btn, ghost, small, banner, empty, chip, page, push, pop, popIf, draw, top, face, blocked} from '../ui4/p4x.js';
 import {icon} from '../ui4/icons.js';
 import {esc, today} from '../ui4/core/format.js';
 import {confirmDialog} from '../ui4/core/dialog.js';
@@ -180,7 +180,7 @@ REG.clicks.kcchaldel = async b => {
   const { id, ym } = b.dataset, k = 'del' + id + ym; if (going.has(k)) return; going.add(k);
   try {
     if (!(await confirmDialog({ title: 'Delete this challenge?', body: 'The goal and the leaderboard go for everyone. This can’t be undone.', confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true }))) return;
-    try { await wipe(id, ym); delete scores[id + '/' + ym]; const t = top(); if (t && t.p === 'kcchal' && t.id === id) pop(); toast('Challenge deleted.'); load(id, true); }
+    try { await wipe(id, ym); delete scores[id + '/' + ym]; popIf('kcchal', id); toast('Challenge deleted.'); load(id, true); }
     catch (e) { toast('Couldn’t delete it. Try again.'); delete scores[id + '/' + ym]; loadBoard(id, ym, true).catch(() => {}).then(() => redraw()); }
   } finally { going.delete(k); }
 };
@@ -206,7 +206,7 @@ REG.clicks.kcchalgo = async () => {
   f.busy = true; draw();
   const d = { title: String(f.title || '').trim() || autoTitle(f.metric, f.target, f.ym), metric: f.metric, target: Math.round(+f.target), by: me(), at: fb().now() };
   try {
-    await fb().set(path(f.id, f.ym), d); box(f.id).months[f.ym] = Object.assign({}, d, { at: Date.now() }); const ym = f.ym, id = f.id; form = null; pop(); toast('Challenge started. Members see it on the community page.'); A().pushSend({ t: 'cchal', c: id, ym }); A().announce('Challenge started.');
+    await fb().set(path(f.id, f.ym), d); box(f.id).months[f.ym] = Object.assign({}, d, { at: Date.now() }); const ym = f.ym, id = f.id; form = null; popIf('kcchalnew', id); toast('Challenge started. Members see it on the community page.'); A().pushSend({ t: 'cchal', c: id, ym }); A().announce('Challenge started.');
     if (ym === nowYm()) load(id, true);
   } catch (e) { console.warn('start challenge', e); f.busy = false; f.msg = e && e.code === 'permission-denied' ? 'Couldn’t start it. Another admin may have already started one this month. Open the community again.' : 'Couldn’t start it. Check your connection and try again.'; draw(); }
 };
