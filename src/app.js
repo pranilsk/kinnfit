@@ -475,6 +475,7 @@ async function loadOlderDays(){
     if(n){S.sessions.sort((a,b)=>a.date<b.date?-1:1);lastPub='';schedulePublish();render();}
   }catch(e){}
   S.olderDone=true; try{render();}catch(e){} // v4.0.0-alpha.7: streak passes are worked out once the 180 days are in
+  pushStatusSoon(500); // D-30: the streak is right now, send it
   try{P6.replayScores();}catch(e){} // D-31: a score update cut off by a closed tab is sent now
 }
 // v4.0.0-alpha.7: the Progress one-year range loads older logs once, from this phone's saved copy when it can.
@@ -2817,7 +2818,7 @@ async function pushSync(){
 let pushStatusT=null;
 function pushStatusSoon(ms){ if(!pushOn()) return; clearTimeout(pushStatusT); pushStatusT=setTimeout(()=>pushStatus(),ms==null?15000:ms); }
 async function pushStatus(force){
-  if(!pushReady()||!pushOn()||!U||!S.profile||deleting) return;
+  if(!pushReady()||!pushOn()||!U||!S.profile||!S.olderDone||deleting) return; // D-30: the streak needs the older days first
   try{
     const k=today(), meals=[...new Set((S.food[k]||[]).map(f=>f.slot).filter(Boolean))], off=S.pushOff||[];
     const wd=lastWorkoutDay();
