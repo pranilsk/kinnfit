@@ -2,6 +2,13 @@
 
 All notable changes to KinnFit. Newest first.
 
+## Unreleased
+- Comments: edit your own comment. Open its menu (the three dots), tap Edit, change the words, Save (Esc or Cancel keeps the old words). It shows a small "edited" mark. Nobody is notified again. The post owner and the KinnFit owner can still delete any comment; they can't edit someone else's (rules).
+- Comments: replies show "@name" of the person answered. Replying to a reply stays in the same thread (one level, like Instagram) and names that person. The server now checks that a reply points at a real top comment on the same post (rules).
+- Comments: when a comment with replies is deleted, its replies stay, shown under "Comment deleted"; that thread takes no new replies. The comment count still counts every reply.
+- Comments: opening another post forgets a reply you started on the last one (it could point at a comment on the wrong post).
+Tests: tests/unit/comments-er.test.js; rules tests at the end of tests/rules/core.test.js.
+
 ## 6.3.0 - The 15 product choices approved on 24 Dec 2026 (branch feature/v6.3.0, not live)
 Owner's "All 15 are good" on the parked items of docs/test-reports/2026-12-24-second-pass.md. Each change has a test (tests/unit/v630.test.js; rules tests at the end of tests/rules/core.test.js).
 - New post: "Show numbers" starts on, like every other sharing switch.
