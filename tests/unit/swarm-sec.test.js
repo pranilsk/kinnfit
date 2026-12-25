@@ -280,3 +280,47 @@ test('D-32: the text pass fixes the known drifts', () => {
   assert.doesNotMatch(tm, /You choose, post by post, whether a post is also shown/, 'Discover is not described as live');
   assert.match(tm, /Changes to these terms/); assert.match(tm, /right to share/); assert.match(gl, /right to share/);
 });
+
+// ---------- D-47: admin and safety small items ----------
+const P7X = src('ui4/p7x.js');
+function strikeCtx(o = {}) {
+  const log = [];
+  const ctx = { log, String, console: { warn() {} }, toast: (t) => log.push(['toast', t]), me: () => 'owner', twinOf: () => null, dropDiscover: async () => {}, closeTheirs: async () => {},
+    SF: { removable: () => true, uidOk: (u) => /^[a-z]+$/.test(u || ''), strikeRef: (p) => p, nextStrikes: (cur) => ({ n: (cur ? cur.n : 0) + 1, refs: [], ban: !!o.ban }) },
+    fb: () => ({ get: async (p) => (p.startsWith('strikes/') ? null : { text: 'x' }), del: async (p) => { log.push(['del', p]); }, set: async (p) => { log.push(['set', p]); },
+      batch: async (ops) => { log.push(['batch', ops.map((x) => x.op + ' ' + x.path)]); if (o.batchFail) throw Object.assign(new Error('x'), { code: 'unavailable' }); }, now: () => 1 }) };
+  vm.runInNewContext(lift(P7X, 'export async function removeWithStrike(path, author, refId) {').replace('export ', '') + '\nthis.run=removeWithStrike;', ctx);
+  return ctx;
+}
+test('D-47 (ADM-4): the strike and the removal are one save; if it fails nothing is removed', async () => {
+  const ok = strikeCtx(), r = await ok.run('public/bob/events/e1', 'bob', 'rep1');
+  assert.equal(r.ok, true); assert.equal(r.n, 1);
+  const b = ok.log.find((x) => x[0] === 'batch'); assert.ok(b, 'one batch');
+  assert.deepEqual([...b[1]], ['set strikes/bob', 'delete public/bob/events/e1']);
+  assert.ok(!ok.log.some((x) => x[0] === 'del' && x[1] === 'public/bob/events/e1'), 'not deleted on its own first');
+  const bad = strikeCtx({ batchFail: true }), r2 = await bad.run('public/bob/events/e1', 'bob', 'rep1');
+  assert.equal(r2.ok, false); assert.ok(!bad.log.some((x) => x[0] === 'del'));
+  const ban = strikeCtx({ ban: true }); await ban.run('public/bob/events/e1', 'bob', 'rep1');
+  assert.deepEqual([...ban.log.find((x) => x[0] === 'batch')[1]], ['set strikes/bob', 'set suspended/bob', 'delete public/bob/events/e1']);
+});
+test('D-47 (ADM-7): closing a report also closes the other open reports about the same item, in one save', async () => {
+  const batches = [], rows = [{ id: 'r1', chat: 'post', msg: 'public/b/events/e1', status: 'open', by: 'ann' }, { id: 'r2', chat: 'post', msg: 'public/b/events/e1', status: 'open', by: 'cat' },
+    { id: 'r3', chat: 'post', msg: 'public/b/events/e1', status: 'actioned', by: 'dan' }, { id: 'r4', chat: 'post', msg: 'public/b/events/e9', status: 'open', by: 'eve' }];
+  const ctx = { rs: { q: { rows } }, Date, Object, String, console: { warn() {} }, toast() {}, me: () => 'owner',
+    SF: { resolution: (k, r) => ({ status: 'actioned', outcome: 'removed', hist: [], notice: 'done' }), uidOk: () => true, noticeId: (id) => 'n_' + id, noticeRef: (id) => id },
+    fb: () => ({ batch: async (ops) => { batches.push(ops.map((x) => x.path)); }, delField: () => 'DEL', now: () => 1 }) };
+  vm.runInNewContext(lift(P7X, 'export async function resolve(r, kind) {').replace('export ', '') + '\nthis.run=resolve;', ctx);
+  assert.equal(await ctx.run(rows[0], 'actioned'), true);
+  assert.equal(batches.length, 1);
+  assert.ok(batches[0].includes('reports/r1') && batches[0].includes('reports/r2'), 'the twin report is closed too');
+  assert.ok(batches[0].includes('notifs/cat/items/n_r2'), 'its reporter is told');
+  assert.ok(!batches[0].includes('reports/r3') && !batches[0].includes('reports/r4'));
+  assert.equal(rows[1].status, 'actioned');
+});
+test('D-47 (CE GAP-3): the phone-number check catches dots, brackets and number words', async () => {
+  const { hasPhone } = await import('../../src/ui4/kclub.js');
+  for (const t of ['+91 98765 43210', 'call 98765.43210', '(987) 654-3210', '9 8 7 6 5 4 3 2 1 0', 'nine eight seven six five four three two one zero', '+91-987/654/3210'])
+    assert.equal(hasPhone(t), true, t);
+  for (const t of ['Meet at 6:30, 5 km easy', 'We ran 10 km in 55 min', 'Gate 2, 7am Sunday', 'Pace 5:45 for 21.1 km', ''])
+    assert.equal(hasPhone(t), false, t);
+});
