@@ -175,3 +175,23 @@ test('D-07: only closed reports go; open, in-review, unmarked and child-safety r
   assert.deepEqual([...c.dels].sort(), ['reports/done1', 'reports/done2']);
   assert.match(c.toasts.at(-1), /Deleted 2/);
 });
+
+// ---------- D-10 (deleteAccount part): a comment and its counter go in one batch that names the comment ----------
+test('D-10: account deletion removes each comment with its post counter in one batch carrying ncid', async () => {
+  const fb = fakeFb();
+  const { r } = await runDelete(fb, { S: { myCmts: ['public/ann/events/e1/comments/c9', 'public/me/events/e2/comments/c3'], hAsks: [], sentN: [] } });
+  assert.equal(r.ok, true);
+  const b = fb.log.find((x) => x[0] === 'batch' && x[1][0].path === 'public/ann/events/e1/comments/c9');
+  assert.ok(b, 'one batch for the comment');
+  assert.equal(b[1].length, 2); assert.equal(b[1][0].op, 'delete');
+  assert.equal(b[1][1].op, 'update'); assert.equal(b[1][1].path, 'public/ann/events/e1');
+  assert.equal(b[1][1].data.ncid, 'c9'); assert.equal(b[1][1].data.nc.inc, -1);
+  assert.ok(!fb.log.some((x) => x[0] === 'update' && x[1] === 'public/ann/events/e1'), 'no separate counter write');
+  assert.ok(fb.log.some((x) => x[0] === 'del' && x[1] === 'public/me/events/e2/comments/c3'), 'a comment on my own post is just deleted');
+});
+test('D-10: when the counter batch is refused (post gone), the comment is still deleted on its own', async () => {
+  const fb = fakeFb({ fail: (k, p) => k === 'batch' && p === 'public/ann/events/e1/comments/c9', code: 'permission-denied' });
+  const { r } = await runDelete(fb, { S: { myCmts: ['public/ann/events/e1/comments/c9'], hAsks: [], sentN: [] } });
+  assert.equal(r.ok, true);
+  assert.ok(fb.log.some((x) => x[0] === 'del' && x[1] === 'public/ann/events/e1/comments/c9'));
+});

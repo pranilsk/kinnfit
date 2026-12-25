@@ -1307,7 +1307,11 @@ async function deleteAccount(pw,onStep){
     await tryDo(async()=>{const evs=await fb.list(`public/${uid}/events`,{});for(const e of evs)await tryDo(()=>delEventWithComments(`public/${uid}/events/${e.id}`));
       if(evs.length&&(await fb.list(`public/${uid}/events`,{})).length) throw new Error('posts left');});
     await tryDo(async()=>{await P2.deleteAllClose(uid); if((await fb.list(`public/${uid}/close`,{})).length) throw new Error('close list left');});
-    for(const cp of (S.myCmts||[])) await tryDo(async()=>{await fb.del(cp);const ep=cp.split('/comments/')[0];if(!ep.startsWith('public/'+uid+'/'))await fb.update(ep,{nc:fb.inc(-1)}).catch(()=>{});});
+    // QA swarm D-10: a comment and its post counter go together, with the comment id (ncid) the rules check. If the post is gone or
+    // the counter write is refused, the comment itself is still deleted.
+    for(const cp of (S.myCmts||[])){const ep=cp.split('/comments/')[0], cid=cp.split('/comments/')[1];
+      if(ep.startsWith('public/'+uid+'/')){await tryDo(()=>fb.del(cp));continue;}
+      try{await fb.batch([{op:'delete',path:cp},{op:'update',path:ep,data:{nc:fb.inc(-1),ncid:cid}}]);}catch(e){await tryDo(()=>fb.del(cp));}}
     step(4);
     // Clubs: delete the ones you host, leave the ones you joined, and withdraw your requests (new-shape Clubs first, then any old-shape ones).
     await tryDo(()=>P5.purgeMine());
