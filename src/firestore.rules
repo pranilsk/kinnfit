@@ -436,7 +436,8 @@ service cloud.firestore {
         function canSee() { return !blockedBy(uid) && ((resource.data.get('aud', 'crew') == 'crew' && (isFriend(uid) || profilePublic(uid)))
           || (resource.data.get('aud', 'crew') == 'close' && closeMember())); }
         allow create, update: if verified() && notSusp() && me() == uid && modKeep()
-          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'photo', 'aud', 'nf', 'hide', 'ok', 'exp'])
+          && newData().keys().hasOnly(['kind', 'text', 'at', 'reactions', 'seen', 'win', 'nc', 'ncid', 'photo', 'aud', 'nf', 'hide', 'ok', 'exp'])
+          && (!('ncid' in newData()) || str(newData().ncid, 40)) // swarm D-10: the comment the last count change was for
           // v6.3.0 (P3): a story's expiry for the Firestore TTL policy. Stories only, a timestamp, at most 48 hours ahead (phone clocks drift).
           && (!('exp' in newData()) || (newData().get('kind', '') == 'story' && newData().exp is timestamp && newData().exp < request.time + duration.value(48, 'h')))
           && (!('win' in newData()) || (newData().win is map && newData().win.size() <= 12))
@@ -456,10 +457,17 @@ service cloud.firestore {
           && newData().get('seen', {}).diff(resource.data.get('seen', {})).affectedKeys().hasOnly([me()])
           && (!(me() in newData().get('reactions', {})) || str(newData().reactions[me()], 8))
           && (!(me() in newData().get('seen', {})) || newData().seen[me()] is timestamp);
-        // Comment count: the owner or a friend who can see the post can only add or remove 1 at a time.
-        allow update: if verified() && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(resource.data.get('aud', 'crew'))) || (publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)) && (strangerTalk() || newData().nc == resource.data.get('nc', 0) - 1)))
-          && changed().hasOnly(['nc']) && newData().nc is int && newData().nc >= 0
-          && ((newData().nc == resource.data.get('nc', 0) + 1 && notSusp()) || newData().nc == resource.data.get('nc', 0) - 1);
+        // Comment count: only 1 at a time, and only together with a real comment (swarm D-10). ncid names that comment:
+        // +1 = it is created in this same batch, by me, by someone allowed to comment; -1 = it is deleted in this same batch and was
+        // mine or is on my post (an ex-friend can still take their own comment away, e.g. account deletion).
+        function ncPath() { return /databases/$(database)/documents/public/$(uid)/events/$(eid)/comments/$(newData().ncid); }
+        allow update: if verified() && changed().hasOnly(['nc', 'ncid']) && newData().nc is int && newData().nc >= 0
+          && newData().ncid is string && newData().ncid.matches('^[A-Za-z0-9_-]{1,40}$')
+          && ((newData().nc == resource.data.get('nc', 0) + 1 && notSusp()
+                && (me() == uid || (isFriend(uid) && !blockedBy(uid) && audSees(resource.data.get('aud', 'crew'))) || (publicCrew(resource.data.get('aud', 'crew'), resource.data.get('hide', false)) && strangerTalk()))
+                && !exists(ncPath()) && existsAfter(ncPath()) && getAfter(ncPath()).data.from == me())
+            || (newData().nc == resource.data.get('nc', 0) - 1
+                && exists(ncPath()) && !existsAfter(ncPath()) && (me() == uid || get(ncPath()).data.from == me())));
         allow delete: if (signedIn() && me() == uid) || isAdmin();
 
         // v4.5.0: who reported this post. Only that person (to know they already did) and the owner read it; never listed.

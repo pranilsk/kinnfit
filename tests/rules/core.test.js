@@ -409,12 +409,13 @@ test('P2: comments follow the post audience (read and write)', async () => {
   await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/events/c3/comments/k5'), { ...cm, from: 'alice', name: 'Alice' }));
 });
 test('P2: the owner deletes any comment on their post; the comment count moves for allowed friends only', async () => {
+  await adults('bob', 'carol'); // swarm D-10: the count now moves with a real comment, which needs the commenter's own private document
   await friends('alice', 'bob'); await friends('alice', 'carol');
   await seed('public/alice/events/c2', evt({ aud: 'close', nc: 1 }));
   await seed('public/alice/events/c2/comments/k1', { from: 'bob', name: 'Bob', text: 'hi', at: 1 });
   await closeDoc('alice', 'bob');
-  await assertSucceeds(updateDoc(doc(verified('bob'), 'public/alice/events/c2'), { nc: 2 }));
-  await assertFails(updateDoc(doc(verified('carol'), 'public/alice/events/c2'), { nc: 2 }));
+  await assertSucceeds(cmtBatch(verified('bob'), 'alice', 'c2', 'k2', 2, { from: 'bob', name: 'Bob', text: 'hi', at: serverTimestamp() })); // swarm D-10: with its comment
+  await assertFails(cmtBatch(verified('carol'), 'alice', 'c2', 'k3', 2, { from: 'carol', name: 'Carol', text: 'hi', at: serverTimestamp() }));
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/events/c2/comments/k1')));
 });
 test('P2: only the owner writes their close list, and only friends can be added', async () => {
@@ -1551,9 +1552,10 @@ test('P7 suspended: posts, comments, reactions and comment counts are refused (a
   await bothWays(async () => {}, (u) => setDoc(doc(verified(u), `public/${u}/events/e9`), evt()));
   await bothWays(bobPost, (u) => setDoc(doc(verified(u), 'public/bob/events/e1/comments/c' + u), { from: u, name: u, text: 'hi', at: serverTimestamp() }));
   await bothWays(bobPost, (u) => updateDoc(doc(verified(u), 'public/bob/events/e1'), { ['reactions.' + u]: '💪' }));
-  await bothWays(bobPost, (u) => updateDoc(doc(verified(u), 'public/bob/events/e1'), { nc: 2 }));
-  await env.clearFirestore(); await seed('suspended/zed', { at: 1 }); await bobPost();
-  await assertSucceeds(updateDoc(doc(verified('zed'), 'public/bob/events/e1'), { nc: 0 })); // taking a comment away (account deletion) is allowed
+  await bothWays(bobPost, (u) => cmtBatch(verified(u), 'bob', 'e1', 'n' + u, 2, { from: u, name: u, text: 'hi', at: serverTimestamp() })); // swarm D-10: with its comment
+  await env.clearFirestore(); await adults('zed'); await seed('suspended/zed', { at: 1 }); await bobPost();
+  await seed('public/bob/events/e1/comments/kz', { from: 'zed', name: 'zed', text: 'hi', at: 1 });
+  await assertSucceeds(unCmtBatch(verified('zed'), 'bob', 'e1', 'kz', 0)); // taking a comment away (account deletion) is allowed
 });
 test('P7 suspended: chats, messages, plans, group invites, requests and friendships are refused', async () => {
   await adults('alice', 'bob', 'carol', 'zed'); // v6.2.0 (BUG-095): people who reach others have their own private document
@@ -2349,7 +2351,7 @@ test('v5.0.4: anyone verified cheers and comments on a public crew post; private
   const send = (db, cid, u = 'zed') => { const b = writeBatch(db);
     b.set(doc(db, `public/alice/events/d1/comments/${cid}`), { from: u, name: u, text: 'Great run', at: serverTimestamp() });
     b.set(doc(db, `public/alice/events/d1/clast/${u}`), { p: serverTimestamp() });
-    b.update(doc(db, 'public/alice/events/d1'), { nc: 1 }); return b.commit(); };
+    b.update(doc(db, 'public/alice/events/d1'), { nc: 1, ncid: cid }); return b.commit(); }; // swarm D-10: ncid
   await assertSucceeds(send(zed, 'c1'));
   await assertFails(send(zed, 'c2')); // 30 seconds between comments for someone who is not a friend
   await seed('public/alice/events/d1/clast/zed', { p: Timestamp.fromMillis(Date.now() - 31000) });
@@ -2920,3 +2922,31 @@ test('v6.4.0: a reply must point at an existing top comment on the same post; rt
   await assertFails(setDoc(doc(bob, P + 'b7'), c({ re: 't1', rt: 'x'.repeat(41) })));
   await assertFails(setDoc(doc(bob, P + 'b8'), c({ re: 't1', rt: 5 })));
 });
+
+// ===== Swarm 2026-12-25 fixes (fix-sys). Test names start with "SW " so they can be run alone (--test-name-pattern "^SW "). =====
+// D-10: the comment count moves only with a real comment (ncid = that comment's id, in the same batch).
+const cmtBatch = (db, owner, eid, cid, nc, data) => { const b = writeBatch(db);
+  b.set(doc(db, `public/${owner}/events/${eid}/comments/${cid}`), data); b.update(doc(db, `public/${owner}/events/${eid}`), { nc, ncid: cid }); return b.commit(); };
+const unCmtBatch = (db, owner, eid, cid, nc) => { const b = writeBatch(db);
+  b.delete(doc(db, `public/${owner}/events/${eid}/comments/${cid}`)); b.update(doc(db, `public/${owner}/events/${eid}`), { nc, ncid: cid }); return b.commit(); };
+test('SW D-10: a comment count +1 needs a new comment by me in the same batch; a bare or forged count fails', async () => {
+  await adults('alice', 'bob', 'carol'); await friends('alice', 'bob'); await friends('alice', 'carol');
+  await seed('public/alice/events/e1', evt({ aud: 'crew', nc: 1 }));
+  await seed('public/alice/events/e1/comments/k1', { from: 'carol', name: 'Carol', text: 'hi', at: 1 });
+  const bob = verified('bob'), P = 'public/alice/events/e1';
+  await assertFails(updateDoc(doc(bob, P), { nc: 2 }));                         // no ncid
+  await assertFails(updateDoc(doc(bob, P), { nc: 2, ncid: 'k9' }));             // forged: no such comment
+  await assertFails(updateDoc(doc(bob, P), { nc: 2, ncid: 'k1' }));             // an old comment, not a new one
+  await assertFails(updateDoc(doc(bob, P), { nc: 0, ncid: 'k1' }));             // -1 while carol's comment still exists
+  await assertSucceeds(cmtBatch(bob, 'alice', 'e1', 'k2', 2, { from: 'bob', name: 'Bob', text: 'Nice', at: serverTimestamp() }));
+});
+test('SW D-10: an ex-friend deletes their own comment with the count -1; the owner may remove any comment with -1', async () => {
+  await adults('alice', 'bob', 'carol'); await friends('alice', 'carol');
+  await seed('public/alice/events/e1', evt({ aud: 'crew', nc: 2 }));
+  await seed('public/alice/events/e1/comments/k1', { from: 'bob', name: 'Bob', text: 'hi', at: 1 });
+  await seed('public/alice/events/e1/comments/k2', { from: 'bob', name: 'Bob', text: 'again', at: 2 });
+  await assertFails(unCmtBatch(verified('carol'), 'alice', 'e1', 'k1', 1));      // carol may not delete bob's comment
+  await assertSucceeds(unCmtBatch(verified('bob'), 'alice', 'e1', 'k1', 1));     // bob is no longer a friend: account deletion still works
+  await assertSucceeds(unCmtBatch(verified('alice'), 'alice', 'e1', 'k2', 0));   // the post's owner
+});
+
