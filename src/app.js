@@ -545,11 +545,12 @@ function startListeners(){
   stopListeners();
   const err=e=>console.warn('listener',e);
   unsubs.push(fb.watch('friends',{where:[['members','array-contains',U.uid]]},rows=>{
-    const prevF=social.friends||[]; social.friendsReady=true; social.friendsErr=false;
+    const prevF=social.friends||[]; social.friendsReady=true;
     social.friends=rows.map(r=>r.members.find(m=>m!==U.uid)).filter(Boolean);
     // If the person you're linked with stops being your friend, the couple link ends too.
     const pd=social.partnerDoc||social.partnerOut||social.partnerReq, po=pd&&pd.members.find(m=>m!==U.uid); if(po&&prevF.includes(po)&&!social.friends.includes(po)) fb.del('partners/'+pd.id).catch(()=>{});
     if(!prevF.length&&social.friends.length&&!(social.feed||[]).some(e=>e.uid!==U.uid)) social.feedLoaded=false; // v4.5.2: the loading picture, not a feed of only my own posts
+    social.friendsErr=false; // QA swarm D-15: a good snapshot clears the error flag
     // QA swarm D-25: force the cards and the feed only on the first snapshot or when the set of friend ids changed.
     const same=!friendsFirst&&prevF.length===social.friends.length&&social.friends.every(x=>prevF.includes(x)); friendsFirst=false;
     if(!same){refreshPubs(true); loadFeed(true);}
