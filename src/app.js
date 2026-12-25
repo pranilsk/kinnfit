@@ -2770,7 +2770,7 @@ async function enablePush(){
     if(perm!=='granted'){toast(perm==='denied'?'Notifications are blocked for KinnFit. Allow them in your phone or browser settings, then try again.':'Notifications are still off.');return;}
     await pushSubscribe(); ls.set('kinn-push-dismiss','1');
     toast('🔔 Notifications are on. Pings for friends, plus up to 2 gentle reminders a day.');
-  }catch(e){console.warn(e);toast('Couldn’t turn on notifications. Check your connection and try again.');}
+  }catch(e){console.warn(e);toast(e&&e.message==='push 429'?'Notifications are busy. Try again tomorrow.':'Couldn’t turn on notifications. Check your connection and try again.');} // D-09: the Worker allows 3 new phones a day
   finally{pushBusy=false;render();}
 }
 // Turns notifications off for this phone (also used when logging out or deleting the account).
