@@ -642,7 +642,7 @@ const DST={list:[],loading:false,loaded:false,err:false,at:0,cards:{},cardAt:{},
 const CARD_MS=3*3600e3, DISC_MS=20*60000, DISC_OPEN_MS=120000;
 let keepT=null;
 // One read of someone's card. Refused = they are not shown; a dropped connection is not remembered.
-const readCard=id=>A.fb.get('public/'+id).then(p=>{ if(p) DST.cards[id]=p; DST.denied.delete(id); },e=>{ if(isDenied(e)) DST.denied.add(id); else DST.cardAt[id]=Date.now()-CARD_MS+30000; }); // D-26: a failed read is tried again after 30 s, not on every redraw
+const readCard=id=>A.fb.get('public/'+id).then(p=>{ if(p) DST.cards[id]=p; DST.denied.delete(id); },e=>{ if(isDenied(e)) DST.denied.add(id); else delete DST.cardAt[id]; });
 const keepDisc=()=>{ const u=U(); if(!u) return; clearTimeout(keepT); keepT=setTimeout(()=>{ if(!U()||U().uid!==u.uid) return; const cards={}; Object.keys(DST.cardAt).slice(-120).forEach(id=>{ cards[id]=[DST.cardAt[id],DST.cards[id]||null]; });
   keepPut(u.uid,'cards',{cards,denied:[...DST.denied]}); if(DST.loaded) keepPut(u.uid,'disc',DST.list,DST.at); },1200); };
 async function fromKept(){
