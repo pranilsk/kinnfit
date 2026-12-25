@@ -152,3 +152,26 @@ test('D-02: clearShare says whether it worked, and unlinking waits for it', asyn
   c.st.fail = true; assert.equal(await c.clear('me'), false);
   assert.match(src('ui4/p6c.js'), /await A\(\)\.clearShare\(me\(\)\)/);
 });
+
+// ---------- D-07: the admin purge asks with a count and keeps open and child-safety reports ----------
+async function purge(rows, answer) {
+  const dels = [], asked = [], toasts = [];
+  const ctx = { a: 'admpurge', social: {}, Date, String, toasts, dels, asked,
+    fb: { list: async () => rows, del: async (p) => { dels.push(p); } },
+    confirmDialog: async (o) => { asked.push(o); return answer; }, toast: (t) => toasts.push(t), loadAdmin() {},
+    SF: { isChildSafety: (r) => /child/i.test(r || '') } };
+  vm.runInNewContext('async function run(){' + lift(APP, "if(a==='admpurge'){") + '}\nthis.run=run;', ctx);
+  await ctx.run(); return ctx;
+}
+const OLD = [{ id: 'open1', status: 'open', reason: 'Spam' }, { id: 'rev1', status: 'reviewing', reason: 'Spam' }, { id: 'kid1', status: 'actioned', reason: 'Child safety' },
+  { id: 'done1', status: 'actioned', reason: 'Spam' }, { id: 'done2', status: 'dismissed', reason: 'Hate' }, { id: 'legacy', reason: 'Spam' }];
+test('D-07: nothing is deleted before the owner confirms, and the question gives the count', async () => {
+  const c = await purge(OLD, false);
+  assert.equal(c.dels.length, 0); assert.equal(c.asked.length, 1);
+  assert.match(c.asked[0].body, /Delete 2 reports older than 12 months\? This cannot be undone\./);
+});
+test('D-07: only closed reports go; open, in-review, unmarked and child-safety reports stay', async () => {
+  const c = await purge(OLD, true);
+  assert.deepEqual([...c.dels].sort(), ['reports/done1', 'reports/done2']);
+  assert.match(c.toasts.at(-1), /Deleted 2/);
+});
