@@ -1,3 +1,7 @@
+UPDATING TO v6.4.2 - pinch to zoom on post and story photos
+  Rules publish: NO. Push Worker deploy: no. Just run the deploy workflow.
+  Check: on a phone, pinch a photo in Home or a story; it zooms, then springs back. Pinching elsewhere does nothing.
+
 UPDATING TO v6.4.1 - comments: edit your own comment, replies with @name
 Rules publish: YES. Comments: the author may update only the words (text) and 'edited' (the server time); a reply's 're' must
 be an existing top comment on the same post; a new optional 'rt' (the reply answered, at most 40 letters) is allowed only on a
