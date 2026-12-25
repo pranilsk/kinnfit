@@ -541,7 +541,7 @@ async function changeUsername(next){
 function workoutKey(){return 'kinn-workout-'+(U?U.uid:'')+'-'+today();}
 function stopListeners(){unsubs.forEach(f=>{try{f();}catch(e){}});unsubs=[];partnerUnsubs.forEach(f=>{try{f();}catch(e){}});partnerUnsubs=[];if(msgUnsub){msgUnsub();msgUnsub=null;}}
 function startListeners(){
-  let dayFirst=true,userFirst=true; // the first snapshot of each listener always redraws (speed 1.6)
+  let dayFirst=true,userFirst=true,friendsFirst=true; // the first snapshot of each listener always redraws (speed 1.6)
   stopListeners();
   const err=e=>console.warn('listener',e);
   unsubs.push(fb.watch('friends',{where:[['members','array-contains',U.uid]]},rows=>{
@@ -550,7 +550,9 @@ function startListeners(){
     // If the person you're linked with stops being your friend, the couple link ends too.
     const pd=social.partnerDoc||social.partnerOut||social.partnerReq, po=pd&&pd.members.find(m=>m!==U.uid); if(po&&prevF.includes(po)&&!social.friends.includes(po)) fb.del('partners/'+pd.id).catch(()=>{});
     if(!prevF.length&&social.friends.length&&!(social.feed||[]).some(e=>e.uid!==U.uid)) social.feedLoaded=false; // v4.5.2: the loading picture, not a feed of only my own posts
-    refreshPubs(true); loadFeed(true);
+    // QA swarm D-25: force the cards and the feed only on the first snapshot or when the set of friend ids changed.
+    const same=!friendsFirst&&prevF.length===social.friends.length&&social.friends.every(x=>prevF.includes(x)); friendsFirst=false;
+    if(!same){refreshPubs(true); loadFeed(true);}
   },e=>{err(e);friendsKnown();}));
   // v4.5.2: Kin waits for the friends list, so it never loads a feed with only my own posts. Not for longer than 8 s.
   social.friendsReady=false; const soc=social, friendsKnown=()=>{if(U&&social===soc&&!soc.friendsReady){soc.friendsReady=true;loadFeed(true);}};
