@@ -128,17 +128,27 @@ const dayOf = k => { const s = S(), ss = s.sessions.find(x => x.date === k); ret
 export const myScore = ch => CH.scoreFor(ch, today(), dayOf);
 const shortName = () => { const n = first(A().myName()).slice(0, 20); return n && !/kinn|admin|official|support|moderator/i.test(n) ? n : 'Member'; };
 let syncT = null;
-export function onLog() { if (!U() || !online()) return; clearTimeout(syncT); syncT = setTimeout(() => { syncScores().catch(() => {}); }, 20000); }
+// D-31: the 20 s wait lives in page memory, so closing KinnFit right after a log lost the score update. A note stays on the
+// phone (kinn-chsync-<uid>) from the log until every changed score is saved; the next start (after older days load) replays it.
+const chKey = () => 'kinn-chsync-' + me();
+const chNote = on => { try { if (on) localStorage.setItem(chKey(), String(Date.now())); else localStorage.removeItem(chKey()); } catch (e) { /* private mode */ } };
+export const scoreNote = () => { try { return !!localStorage.getItem(chKey()); } catch (e) { return false; } };
+export function onLog() { if (!U()) return; chNote(true); if (!online()) return; clearTimeout(syncT); syncT = setTimeout(() => { syncScores().catch(() => {}); }, 20000); }
 export async function syncScores() {
-  if (!U() || !online()) return;
+  if (!U() || !online()) return false;
   if (!ps.chalAt) await loadChals(false);
-  const t = today(), n = Date.now();
+  if (ps.chalErr || !ps.chalAt) return false; // the list could not be read: keep the note
+  const t = today(), n = Date.now(); let ok = true;
   for (const ch of CH.active(ps.chals, me(), n)) {
     if (CH.phase(ch, n) !== 'active') continue;
     const s = myScore(ch), prev = ps.last[ch.id]; if (CH.sameScore(prev, s) || (!prev && s.total === 0)) continue;
-    try { await fb().set(`challenges/${ch.id}/scores/${me()}`, {total: s.total, d: s.d, name: shortName(), at: fb().now()}); ps.last[ch.id] = s; ps.scoreAt[ch.id] = 0; } catch (e) { /* the next log tries again */ }
+    try { await fb().set(`challenges/${ch.id}/scores/${me()}`, {total: s.total, d: s.d, name: shortName(), at: fb().now()}); ps.last[ch.id] = s; ps.scoreAt[ch.id] = 0; } catch (e) { ok = false; /* the next log or start tries again */ }
   }
+  if (ok) chNote(false);
+  return ok;
 }
+let replayRun = null;
+export function replayScores() { if (replayRun || !U() || !online() || !scoreNote()) return replayRun || Promise.resolve(false); replayRun = syncScores().catch(() => false).finally(() => { replayRun = null; }); return replayRun; }
 const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 async function claimKey() {
   const slots = await fb().get('chalslots/' + me()).catch(() => null);

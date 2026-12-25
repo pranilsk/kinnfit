@@ -474,6 +474,7 @@ async function loadOlderDays(){
     if(n){S.sessions.sort((a,b)=>a.date<b.date?-1:1);lastPub='';schedulePublish();render();}
   }catch(e){}
   S.olderDone=true; try{render();}catch(e){} // v4.0.0-alpha.7: streak passes are worked out once the 180 days are in
+  try{P6.replayScores();}catch(e){} // D-31: a score update cut off by a closed tab is sent now
 }
 // v4.0.0-alpha.7: the Progress one-year range loads older logs once, from this phone's saved copy when it can.
 async function loadDaysRange(from,to){
