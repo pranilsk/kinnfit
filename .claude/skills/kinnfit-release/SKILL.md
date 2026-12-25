@@ -22,6 +22,7 @@ Put the result in the pull request: run folder name, counts, bugs fixed, bugs ac
    - `src/sw.js` `const VERSION = 'kinnfit-vX.Y.Z'` and every `?v=` in `SHELL`
    - `src/index.html` every `?v=X.Y.Z`
    - `project.config.json` `version`
+   - `package.json` `version` and `package-lock.json` (both `version` fields): a unit test pins them to the app version
    - `src/config.js` `legalUpdated` only if privacy.html or terms.html changed
    - `src/firestore.rules` header comment, if the rules changed
 4. **Notes:** add a `CHANGELOG.md` entry, and an `UPDATING TO vX.Y.Z` block in `src/SETUP.txt` saying "Rules publish: yes/no" (the deploy workflow publishes rules automatically now).
