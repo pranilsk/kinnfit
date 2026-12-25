@@ -513,17 +513,19 @@ async function claimUsername(){
   let base=slugName((myName().split(' ')[0])||''); if(base.length<3) base=('kinn'+base).slice(0,20);
   for(let i=0;i<80;i++){
     const name=(i===0?base:(base+i)).slice(0,20); if(name.length<3) continue;
-    try{ if(await fb.get('usernames/'+name)) continue; await fb.set('usernames/'+name,{uid:U.uid});
-      S.username=name; await fb.set(`users/${U.uid}`,{username:name},true); return name; }catch(e){ /* taken in a race, try next */ }
+    try{ if(await fb.get('usernames/'+name)) continue; await fb.batch(nameOps(name)); // D-12: one batch (the rule reads users/me after it)
+      S.username=name; return name; }catch(e){ /* taken in a race, try next */ }
   }
   return null;
 }
-// First @username (no cooldown stamp): claim it (create-only), then record it on the private doc.
+// D-12: the usernames/{id} create rule needs users/{me}.username == id after the write, so both go in one batch.
+function nameOps(name,extra){return [{op:'set',path:'usernames/'+name,data:{uid:U.uid}},{op:'set',path:`users/${U.uid}`,data:Object.assign({username:name},extra||{}),merge:true}];}
+// First @username (no cooldown stamp): claim it (create-only) and record it on the private doc, in one batch.
 async function claimFirstUsername(next){
   next=slugName(next); const why=usernameProblem(next); if(why) return {err:why};
   try{ if(await fb.get('usernames/'+next)) return {err:'@'+next+' is taken. Try another.',taken:true}; }catch(e){}
-  try{ await fb.set('usernames/'+next,{uid:U.uid}); }catch(e){ return {err:'@'+next+' is taken. Try another.',taken:true}; }
-  S.username=next; await fb.set(`users/${U.uid}`,{username:next},true);
+  try{ await fb.batch(nameOps(next)); }catch(e){ return {err:'@'+next+' is taken. Try another.',taken:true}; }
+  S.username=next;
   lastPub=''; schedulePublish(); return {ok:true,name:next};
 }
 // Change your handle later (F12-04): once every 30 days. The rules need usernameChangedAt == server time on the same write.
@@ -534,10 +536,9 @@ async function changeUsername(next){
   const until=(S.usernameChangedAt||0)+30*864e5;
   if(until>Date.now()) return {err:'You can change it again on '+new Date(until).toLocaleDateString('en-IN',{day:'numeric',month:'short'})+'.'};
   try{ if(await fb.get('usernames/'+next)) return {err:'@'+next+' is taken. Try another.',taken:true}; }catch(e){}
-  try{ await fb.set('usernames/'+next,{uid:U.uid}); }catch(e){ return {err:'@'+next+' is taken, or you changed it recently. Try again later.',taken:true}; }
   const old=S.username;
-  try{ await fb.set(`users/${U.uid}`,{username:next,usernameChangedAt:fb.now()},true); }
-  catch(e){ fb.del('usernames/'+next).catch(()=>{}); return {err:'Couldn’t save your new @username. Try again.'}; }
+  try{ await fb.batch(nameOps(next,{usernameChangedAt:fb.now()})); } // D-12: one batch
+  catch(e){ return {err:'@'+next+' is taken, or you changed it recently. Try again later.',taken:true}; }
   S.username=next; S.usernameChangedAt=Date.now();
   if(old&&old!==next) fb.del('usernames/'+old).catch(()=>{});
   lastPub=''; schedulePublish(); return {ok:true,name:next};
@@ -1575,7 +1576,7 @@ function bumpStat(k){ if(!U) return; S.stats=S.stats||{}; S.stats[k]=(S.stats[k]
 function scheduleStats(){clearTimeout(statT);statT=setTimeout(saveStats,2500);}
 function saveStats(){
   if(!U||deleting) return; const st=S.stats||{}; const act=new Set(st.active||[]); act.add(today());
-  st.active=[...act].sort().slice(-90); st.joined=st.joined||today(); S.stats=st;
+  st.active=[...act].filter(d=>d<=today()).sort().slice(-90); /* D-12: never a future day */ st.joined=st.joined||today(); S.stats=st;
   fb.set('stats/'+U.uid,{joined:st.joined,active:st.active,msgs:st.msgs||0,reacts:st.reacts||0,plans:st.plans||0,updatedAt:fb.now()},true).catch(()=>{});
 }
 

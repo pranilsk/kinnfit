@@ -111,7 +111,7 @@ REG.clicks.oremove = async b => {
   if (post && who) {
     const res = await X.removeWithStrike(v.chk.path, who, r.id); if (!res.ok) { if (res.gone) { v.chk.removed = true; draw(); } return; }
     v.chk.removed = true; if (res.ban) v.susp = {ban: true};
-    toast(res.ban ? 'Removed. That was their 2nd strike: the account is banned.' : res.n ? 'Removed. Strike ' + res.n + ' of ' + SF.BAN_AT + '.' : 'Removed.'); draw(); return;
+    toast(res.ban ? 'Removed. That was their 2nd strike: the account is marked banned. To stop them signing in, disable the account in the Firebase console (Authentication → Users).' : res.n ? 'Removed. Strike ' + res.n + ' of ' + SF.BAN_AT + '.' : 'Removed.'); draw(); return;
   }
   if (await X.removeStored(v.chk.path)) { v.chk.removed = true; toast('Removed.'); draw(); }
 };
