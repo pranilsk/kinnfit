@@ -204,7 +204,7 @@ export async function joinOpen(h) {
     if (denied(e) && f && !K.isFull(f) && f.status !== 'off') listAdd('hNope', h.id);
     return false;
   }
-  cs.joinedAt[h.id] = Date.now(); listAdd('hMine', h.id); listDel('hAsks', h.id); listDel('hWait', h.id); A().bumpC && A().bumpC('plan'); A().pushSend({ t: 'hjoin', h: h.id });
+  cs.joinedAt[h.id] = Date.now(); listAdd('hMine', h.id); listDel('hAsks', h.id); listDel('hWait', h.id); if ((S().hNope || []).includes(h.id)) { listDel('hNope', h.id); ls.set('kinn-hnope-' + me(), JSON.stringify(S().hNope)); } // D-27 A().bumpC && A().bumpC('plan'); A().pushSend({ t: 'hjoin', h: h.id });
   await getClub(h.id).catch(() => {}); await getDet(h.id); return true;
 }
 export async function joinWait(h) {
@@ -282,10 +282,11 @@ export async function saveEdit(h, det, f) {
   const pub = Object.assign({}, plan.pub); if (plan.timeChanged) pub.tchg = fb().now();
   ops.push({ op: 'update', path: 'huddles/' + h.id, data: pub });
   try { await fb().batch(ops); } catch (e) { console.warn(e); return { error: denied(e) ? 'That couldn’t be saved. Check the details and try again.' : 'Couldn’t save. Check your connection and try again.' }; }
-  await getClub(h.id).catch(() => {}); await getDet(h.id);
+  await getClub(h.id).catch(() => {}); const d2 = await getDet(h.id); let moved = 0;
+  { const up = K.toPromote(cs.byId[h.id] || h, d2); if (up.length) moved = await promoteFromLine(cs.byId[h.id] || h, d2, up); } // D-27: a bigger cap lets waiting people in (they are told)
   if (REG.syncKClubEvent && (pub.title || pub.when)) await REG.syncKClubEvent(h.id, Object.assign({}, h, cs.byId[h.id])).catch(() => {});
   if (plan.timeChanged) await notifyAll(plan.notify, 'club_time', cs.byId[h.id] || h, K.NOTE.time(h, f.when));
-  return { ok: true, told: plan.timeChanged ? plan.count : 0 };
+  return { ok: true, told: plan.timeChanged ? plan.count : 0, moved };
 }
 export async function cancelClub(h, cause, msg) {
   const det = await getDet(h.id) || {};

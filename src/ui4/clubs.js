@@ -51,6 +51,8 @@ export const waitOf = h => (h && h.wn) || 0;
 export const capOf = h => (h && h.cap) || 2;
 export const spotsLeft = h => Math.max(0, capOf(h) - countOf(h));
 export const isFull = h => countOf(h) >= capOf(h);
+// D-27: after a cap rise, the waiting people who now fit (in waiting order).
+export const toPromote = (h, det) => { if (!det) return []; const free = capOf(h) - (det.going || []).length; return free > 0 ? (det.waitlist || []).slice(0, free) : []; };
 export const endsAt = h => (h.when || 0) + (h.dur || 60) * MIN;
 // Check-in (v2 E1, spec 41). The host keeps "checked" on the private detail; the rules allow it from an hour before the start
 // to three hours after the end, only for people going. People removed later may stay on the stored list, so it is read as checked ∩ going.

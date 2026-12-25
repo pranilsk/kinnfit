@@ -227,7 +227,7 @@ REG.clicks.clsavego = async () => {
   const s = st.sheet, ed = cs.hedit; if (!s || s.busy || !ed) return; s.busy = true; s.err = ''; draw();
   const h = cs.byId[ed.id] || ed.h, r = await X.saveEdit(h, ed.d, asForm(cs.hf)); s.busy = false;
   if (r.error) { s.err = r.error; draw(); return; }
-  closeSheet(); leaveHost(); toast(r.told ? 'Event updated. ' + r.told + (r.told === 1 ? ' person was' : ' people were') + ' asked to confirm the new time.' : 'Event updated.'); redraw();
+  closeSheet(); leaveHost(); toast((r.told ? 'Event updated. ' + r.told + (r.told === 1 ? ' person was' : ' people were') + ' asked to confirm the new time.' : 'Event updated.') + (r.moved ? ' ' + r.moved + ' from the waiting list ' + (r.moved === 1 ? 'is' : 'are') + ' now going.' : '')); redraw();
 };
 
 // ---------------- cancel with a reason (F9-15) ----------------
