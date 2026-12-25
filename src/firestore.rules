@@ -104,7 +104,16 @@ service cloud.firestore {
     // The owner dashboard. Change this if you log in with a different email.
     function isAdmin() { return verified() && request.auth.token.email == 'khandelwalpranil86@gmail.com'; }
     // Names can't pretend to be the app or its team.
-    function okName(n) { return str(n, 40) && n.size() > 0 && !n.lower().matches('^ *kinn *$') && !n.lower().matches('.*(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$)).*'); }
+    // swarm D-03: invisible characters (zero-width space, word joiner, BOM, soft hyphen, Mongolian vowel separator) are dropped before
+    // comparing, and reversing/override marks are refused outright. U+200C/U+200D (ZWNJ/ZWJ) are kept: Hindi and other scripts need them.
+    // The "kinnfit" check also ignores spaces, dots, dashes and underscores, and treats 1 and l as i (K1nn Fit, kinn_fit, KlNNFlT).
+    // Cyrillic or Greek look-alike letters cannot be caught here (rules have no confusables table).
+    function nameKey(n) { return n.lower().replace('[\\x{200B}\\x{2060}\\x{FEFF}\\x{00AD}\\x{180E}]', ''); }
+    function nameFlat(n) { return nameKey(n).replace('[ ._-]', ''); }
+    function okName(n) { return str(n, 40) && n.size() > 0 && nameFlat(n).size() > 0
+      && !n.matches('(?s).*[\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}].*')
+      && !nameFlat(n).matches('^kinn$') && !nameFlat(n).matches('(?s).*(k[i1l]nnf[i1l]t|kinnteam).*')
+      && !nameKey(n).replace('[._-]', ' ').matches('(?s).*(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$).*'); }
     // 18+ check on the server (by year of birth).
     // Blocking (TS-06): the block list lives in each person's private users doc. Rules can read it; other people can't.
     function blockList(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.get('blocked', []); }

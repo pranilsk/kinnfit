@@ -3006,3 +3006,13 @@ test('SW D-12: newcomers and findme need my own adult private document', async (
   await assertSucceeds(setDoc(doc(verified('alice'), 'findme/alice'), { name: 'Alice', at: serverTimestamp(), r: 0.5 }));
 });
 
+// D-03: names can't hide "KinnFit" behind invisible characters, separators, look-alike digits or reversed text.
+test('SW D-03: names with hidden characters, separators or 1/l for i cannot pose as KinnFit; real names with ZWJ still pass', async () => {
+  await seed('users/alice', { dob: adultDob });
+  const al = verified('alice'), put = (name) => setDoc(doc(al, 'public/alice'), card(name));
+  for (const bad of ['Kinn\u200bFit Supp\u200bort', 'Kinn\u200bFit', '\u202Etroppus tiFnniK', 'Kinn Fit', 'K1nnFit', 'Kinn.Fit', 'kinn_fit', 'KlNN FlT', 'Kinn\u2060Fit', 'Supp\u00adort team', '\u200b'])
+    await assertFails(put(bad), 'should refuse ' + JSON.stringify(bad));
+  for (const ok of ['Alice', 'Kinnari', '\u0915\u094d\u200d\u0937\u092e\u093e', 'Supporters Club', 'Badminton Buddies', 'Mary-Jane'])
+    await assertSucceeds(put(ok), 'should accept ' + JSON.stringify(ok));
+});
+
