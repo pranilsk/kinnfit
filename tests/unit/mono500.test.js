@@ -161,8 +161,8 @@ test('Profile (Figma 10.1): three numbers (v5.8.1: the streak is on the photo), 
 
 test('Track · Progress (Figma 8.2): compact streak card, Trends chips over a chart card, PR rows, Challenges with See all', () => {
   const p6 = read('ui4/p6.js');
-  assert.ok(p6.includes("num(info.streak, 'day streak'") && p6.includes("'rest ' + (info.passes === 1 ? 'pass' : 'passes')"));
-  assert.ok(p6.includes('<summary>How streaks work</summary>'), 'the pass rules stay one tap away');
+  assert.ok(p6.includes("num(info.streak, info.streak === 1 ? 'active day' : 'active days'") && !p6.includes("'rest ' + (info.passes"), 'v6.4.0: active days, no rest passes');
+  assert.ok(p6.includes('<summary>How streaks work</summary>'), 'the streak rules stay one tap away');
   assert.ok(p6.includes('class="kx-trend"') && p6.includes("label: 'What to chart'") && p6.includes("label: 'Range'"));
   assert.ok(p6.includes('<h2>Personal records</h2>') && p6.includes("['Challenges',") && p6.includes("act('chlist')") && p6.includes("act('repopen')"));
   assert.ok(p6.includes('export function myLevel()') && read('app.js').includes('const level=P6.myLevel(),'), 'Profile shows the XP level');

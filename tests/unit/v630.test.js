@@ -43,7 +43,7 @@ test('3 (TS4): "Use my location" rounds the event pin to 3 decimal places (about
 test('4 (P1): privacy.html explains who viewed a story, with its own date; legalUpdated is not bumped', () => {
   const p = read('privacy.html');
   assert.ok(p.includes('While your story is up (24 hours) you can see who viewed it; when you view someone else’s story, including a public account’s story, its owner can see that you viewed it.'));
-  assert.ok(p.includes('Last updated 24 December 2026 (who viewed your story)'));
+  assert.ok(p.includes('24 December 2026: who viewed your story)'), 'v6.4.0 moved this note behind its own 25 December date, still dated'); // v6.4.0: the page date moved to 25 December (streak reminder)
   assert.ok(!p.includes('<span data-c="legalUpdated">4 December 2026</span>. KinnFit is in beta'), 'the config date no longer overwrites this page’s date');
   assert.match(read('config.js'), /legalUpdated: "18 December 2026/);
 });
@@ -190,8 +190,10 @@ test('15 (L3): errors are cleaned (no links, emails or ids) and at most 5 differ
   assert.ok(app.includes("safe(fb.list('errs',{orderBy:['at','desc'],limit:20}))"), 'the owner dashboard lists the latest 20');
 });
 
-test('v6.3.0: version 6.3.0 everywhere', () => {
-  assert.match(read('app.js'), /const VERSION\s*=\s*'6\.3\.0'/);
-  assert.match(read('sw.js'), /const VERSION = 'kinnfit-v6\.3\.0'/);
+test('v6.3.0: version 6.3.0 or later everywhere', () => {
+  // v6.4.0: checks "at least 6.3.0" so later releases keep this test; the exact version is in the newest release test (v640).
+  const ver = s => s.split('.').map(Number), atLeast = (v, m) => { for (let i = 0; i < 3; i++) { if (v[i] !== m[i]) return v[i] > m[i]; } return true; };
+  assert.ok(atLeast(ver(read('app.js').match(/const VERSION\s*=\s*'([\d.]+)'/)[1]), [6, 3, 0]));
+  assert.ok(atLeast(ver(read('sw.js').match(/const VERSION = 'kinnfit-v([\d.]+)'/)[1]), [6, 3, 0]));
   assert.ok(!read('sw.js').includes('6.2.2') && !read('index.html').includes('?v=6.2.2'));
 });
