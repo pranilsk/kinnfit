@@ -3047,3 +3047,21 @@ test('SW D-06: a report without at is refused; with the server time it is accept
   await assertSucceeds(setDoc(doc(al, 'reports/r2'), { ...r, at: serverTimestamp() }));
 });
 
+// D-35: a reply notice may go to the author of the answered comment, even if not a friend, on a public post.
+test('SW D-35: a reply notice goes to the answered comment\'s author (not a friend); not to anyone else', async () => {
+  await adults('alice', 'bob', 'carol', 'dan');
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/carol', { ...card('Carol'), private: true });
+  await seed('public/alice/events/e1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/e1/comments/t1', { from: 'carol', name: 'Carol', text: 'Top', at: 1 });
+  await seed('public/alice/events/e1/comments/r1', { from: 'bob', name: 'Bob', text: 'Reply', at: 2, re: 't1' });
+  await seed('public/alice/events/e1/comments/r2', { from: 'bob', name: 'Bob', text: 'Reply 2', at: 3, re: 't1', rt: 'r9' });
+  const bob = verified('bob'), note = (o = {}) => ({ from: 'bob', fromName: 'Bob', kind: 'comment', text: 'Reply', ref: 'alice/e1', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(bob, 'notifs/carol/items/cm_r1_bob'), note()));
+  await assertFails(setDoc(doc(bob, 'notifs/dan/items/cm_r1_bob'), note()));                 // dan wasn't answered
+  await assertFails(setDoc(doc(bob, 'notifs/carol/items/cm_t1_bob'), note()));               // not bob's comment
+  await assertFails(setDoc(doc(bob, 'notifs/carol/items/cm_r2_bob'), note()));               // r2 answers r9, not carol
+  await seed('users/carol', { dob: adultDob, blocked: ['bob'] });
+  await assertFails(setDoc(doc(bob, 'notifs/carol/items/cm_r1_bob'), note()));               // blocked
+});
+

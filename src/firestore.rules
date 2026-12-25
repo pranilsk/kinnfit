@@ -252,6 +252,15 @@ service cloud.firestore {
     // never overwrite another friend's note. Only the original sender may replace their own note (e.g. a new reaction emoji).
     // A nudge is create-only: its id carries the UTC date, so it is one per friend per day from any device.
     match /notifs/{uid}/items/{nid} {
+      // swarm D-35: a reply notice goes to the author of the comment it answers, friend or not. id cm_<my reply id>_<me>,
+      // ref <post owner>/<post id>; my reply must exist there, and the comment it answers (rt, else its thread re) must be by this person.
+      function replyCm() { return get(/databases/$(database)/documents/public/$(newData().ref.split('/')[0])/events/$(newData().ref.split('/')[1])/comments/$(nid.split('_')[1])).data; }
+      function replyNote() {
+        return newData().kind == 'comment' && nid.matches('^cm_[A-Za-z0-9]+_' + me() + '$')
+          && newData().ref is string && newData().ref.matches('^[A-Za-z0-9]{1,40}/[A-Za-z0-9_-]{1,40}$')
+          && replyCm().from == me() && replyCm().get('re', '') != ''
+          && get(/databases/$(database)/documents/public/$(newData().ref.split('/')[0])/events/$(newData().ref.split('/')[1])/comments/$(replyCm().get('rt', replyCm().re))).data.from == uid;
+      }
       function noteOk() {
         return verified() && me() != uid && !blockedEither(uid)
           && nid.matches('.*_' + me())
@@ -259,7 +268,8 @@ service cloud.firestore {
           && (isFriend(uid) || (profilePublic(uid) && ((newData().kind == 'reaction' && nid == 'rx_' + newData().ref + '_' + me()
               && get(/databases/$(database)/documents/public/$(uid)/events/$(newData().ref)).data.get('reactions', {}).get(me(), '') != '') // v6.2.0 (SP-X2): only about a cheer you really gave
             || (newData().kind == 'comment' && nid.matches('^cm_[a-z0-9]+_' + me() + '$')
-              && get(/databases/$(database)/documents/public/$(uid)/events/$(newData().ref)/comments/$(nid.split('_')[1])).data.from == me()))))
+              && get(/databases/$(database)/documents/public/$(uid)/events/$(newData().ref)/comments/$(nid.split('_')[1])).data.from == me())))
+            || replyNote())
           && newData().keys().hasOnly(['from', 'fromName', 'kind', 'text', 'emoji', 'ref', 'at'])
           && newData().from == me() && okName(newData().fromName)
           && newData().kind in ['reaction', 'comment', 'shoutout', 'accepted', 'plan', 'partner', 'partnered', 'hudinvite', 'kcinvite', 'nudge', 'group_invite', 'plan_new', 'plan_change', 'plan_cancel', 'partner_end']
