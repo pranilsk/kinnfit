@@ -3016,3 +3016,27 @@ test('SW D-03: names with hidden characters, separators or 1/l for i cannot pose
     await assertSucceeds(put(ok), 'should accept ' + JSON.stringify(ok));
 });
 
+// D-04: a community event's detail and host edits need current membership; the community owner or an admin may cancel it.
+test('SW D-04: removed from the community, the host loses the event detail and edits; the community owner cancels it', async () => {
+  await adults('alice', 'rohit', 'bob');
+  await seedK('alice_1', {}, ['alice', 'rohit', 'bob']);
+  await seedClub('e1', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit', 'bob'], names: { rohit: 'rohit', bob: 'bob' } });
+  const ro = verified('rohit');
+  await assertSucceeds(getDoc(doc(ro, DET('e1'))));
+  await assertSucceeds(updateDoc(doc(ro, 'huddles/e1'), { title: 'Sunday 6k' }));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), KMEM('alice_1', 'rohit'))); await deleteDoc(doc(ctx.firestore(), KMEM('alice_1', 'bob'))); });
+  await assertFails(getDoc(doc(ro, DET('e1'))));                                             // host, no longer a member
+  await assertFails(getDoc(doc(verified('bob'), DET('e1'))));                                // going, no longer a member
+  await assertFails(updateDoc(doc(ro, 'huddles/e1'), { title: 'Sunday 7k' }));
+  await assertFails(updateDoc(doc(verified('bob'), 'huddles/e1'), { status: 'off', cx: 'other', cxat: serverTimestamp() })); // not owner/admin
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'huddles/e1'), { status: 'off', cx: 'other', cxm: 'Host left the community', cxat: serverTimestamp() }));
+});
+test('SW D-04: a community admin may cancel; nobody but the host changes other fields', async () => {
+  await adults('alice', 'rohit', 'ada');
+  await seedK('alice_1', {}, ['alice', 'rohit', 'ada']);
+  await seed(KMEM('alice_1', 'ada'), { name: 'ada', role: 'admin', at: 1, kg: 1 });
+  await seedClub('e2', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
+  await assertFails(updateDoc(doc(verified('ada'), 'huddles/e2'), { status: 'off', cx: 'other', cxat: serverTimestamp(), title: 'Mine' }));
+  await assertSucceeds(updateDoc(doc(verified('ada'), 'huddles/e2'), { status: 'off', cx: 'other', cxat: serverTimestamp() }));
+});
+

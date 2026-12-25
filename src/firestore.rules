@@ -919,6 +919,8 @@ service cloud.firestore {
       // The host: edit, change the time (with a time-change stamp), cancel (with a reason) or change the counts together with the detail.
       allow update: if verified() && notSusp() && resource.data.get('v', 1) == 2 && resource.data.by == me() && newData().by == me() && hudOk2(newData())
         && resource.data.status == 'on'
+        // swarm D-04: a community event's host must still be in that community to change it (cancelling stays open).
+        && (!('kc' in resource.data) || kSeeInside(resource.data.kc) || newData().status == 'off')
         && changed().hasOnly(['title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'cover'])
         && newData().n == getAfter(detPath(hid)).data.going.size() && newData().wn == getAfter(detPath(hid)).data.get('waitlist', []).size()
         && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng)
@@ -927,6 +929,10 @@ service cloud.firestore {
         && (!('tchg' in changed()) || 'when' in changed())
         && (('status' in changed()) == ('cx' in changed()))
         && (!('cx' in changed()) || newData().cxat == request.time);
+      // swarm D-04: the community's owner or an admin may cancel a live event in their community (status off with a reason, nothing else).
+      allow update: if verified() && resource.data.get('v', 1) == 2 && resource.data.status == 'on' && 'kc' in resource.data && kMod(resource.data.kc)
+        && changed().hasOnly(['status', 'cx', 'cxm', 'cxat']) && newData().status == 'off' && okCause(newData().cx) && newData().cxat == request.time
+        && (!('cxm' in newData()) || str(newData().cxm, 140));
       // Anyone else: only the counts move, and only together with the detail document (which holds the real rules for who may join or leave).
       // P7: every join (a spot or the waiting line) raises n or wn, and that change must come through this rule, so the suspension check sits here once
       // and only when a count goes up; leaving, leaving with a promotion and leaving the line only lower or keep the counts and stay open.
@@ -975,7 +981,9 @@ service cloud.firestore {
             && newData().get('waitlist', []).size() <= 50 && newData().nope.size() <= 100
             && mainA().n == newData().going.size() && mainA().wn == newData().get('waitlist', []).size();
         }
-        allow get: if verified() && (me() in resource.data.going || resource.data.by == me() || isAdmin());
+        // swarm D-04: for a community event, going (or hosting) is not enough once you left or were removed from that community.
+        function kcSees() { let m = get(/databases/$(database)/documents/huddles/$(hid)).data; return !('kc' in m) || kSeeInside(m.kc); }
+        allow get: if isAdmin() || (verified() && (me() in resource.data.going || resource.data.by == me()) && kcSees());
         allow create: if verified() && !exists(/databases/$(database)/documents/huddles/$(hid)) && existsAfter(/databases/$(database)/documents/huddles/$(hid))
           && newData().keys().hasOnly(['by', 'place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
           && newData().by == me() && mainA().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()]) && str(newData().names[me()], 20) && okName(newData().names[me()])
@@ -995,7 +1003,7 @@ service cloud.firestore {
           && request.time > mainA().when - duration.value(60, 'm')
           && request.time < mainA().when + duration.value(mainA().dur + 180, 'm');
         // The host: edit the note, lock-aware place changes, let people in (only people who asked or who were waiting), remove people.
-        allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me()
+        allow update: if verified() && notSusp() && resource.data.by == me() && newData().by == me() && kcSees() // swarm D-04
           && changed().hasOnly(['place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
           && str(newData().place, 80) && newData().place.size() > 0 && str(newData().note, 200)
           && newData().plat is number && newData().plng is number && closeTo(newData().plat, mainA().lat) && closeTo(newData().plng, mainA().lng)
