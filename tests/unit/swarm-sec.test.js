@@ -195,3 +195,35 @@ test('D-10: when the counter batch is refused (post gone), the comment is still 
   assert.equal(r.ok, true);
   assert.ok(fb.log.some((x) => x[0] === 'del' && x[1] === 'public/ann/events/e1/comments/c9'));
 });
+
+// ---------- D-34: the erasure list lives in users/{uid}/private/sent, whole ----------
+test('D-34: rememberSent keeps all 500 paths and writes them to users/{uid}/private/sent, never cut', () => {
+  const sets = [], saves = [];
+  const ctx = { U: { uid: 'me' }, S: { sentN: [] }, saveUser: (p) => saves.push(p),
+    fb: { set: (p, d, m) => { sets.push([p, d, m]); return Promise.resolve(); }, arrAdd: (x) => ({ arrAdd: x }) } };
+  vm.runInNewContext(lift(APP, 'function rememberSent(path){') + '\nthis.rs=rememberSent;', ctx);
+  for (let i = 0; i < 500; i++) ctx.rs('notifs/x/items/n' + i);
+  ctx.rs('notifs/x/items/n1'); // a repeat is not written again
+  assert.equal(sets.length, 500); assert.equal(saves.length, 0, 'the users doc is not used');
+  assert.ok(sets.every((s) => s[0] === 'users/me/private/sent' && s[2] === true && s[1].paths.arrAdd));
+  assert.equal(ctx.S.sentP.length, 500);
+});
+test('D-34: account deletion visits every path (500 on this phone plus the stored list) and then the list itself', async () => {
+  const local = Array.from({ length: 500 }, (_, i) => 'notifs/x/items/n' + i), stored = ['public/b/events/s1/views/me', local[0]];
+  const fb = fakeFb({ docs: { 'users/me/private/sent': { paths: stored } } });
+  const { r } = await runDelete(fb, { S: { myCmts: [], hAsks: [], sentN: ['notifs/y/items/old'], sentP: local, pendingDob: '1990-01-01' } });
+  assert.equal(r.ok, true);
+  const dels = new Set(fb.log.filter((x) => x[0] === 'del').map((x) => x[1]));
+  for (const p of local.concat(stored, ['notifs/y/items/old'])) assert.ok(dels.has(p), p);
+  const lst = idx(fb.log, (x) => x[0] === 'del' && x[1] === 'users/me/private/sent'), du = idx(fb.log, (x) => x[0] === 'del' && x[1] === 'users/me');
+  assert.ok(lst > 0 && lst < du, 'the list doc goes before the account record');
+});
+test('D-34: a stored list that cannot be read blocks the final delete', async () => {
+  const fb = fakeFb({ fail: (k, p) => k === 'get' && p === 'users/me/private/sent' });
+  const { r } = await runDelete(fb);
+  assert.ok(r.err); assert.equal(idx(fb.log, (x) => x[0] === 'auth'), -1);
+});
+test('D-34: the app loads the stored list at start, and the export reads it', () => {
+  assert.match(lift(APP, 'async function loadAllNow(forUid){'), /fb\.get\(`users\/\$\{U\.uid\}\/private\/sent`\)/);
+  assert.match(lift(APP, 'async function exportData(){'), /S\.sentP/);
+});

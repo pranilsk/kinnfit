@@ -395,14 +395,14 @@ async function loadAllNow(forUid){
   try{
     // Load the profile, stats and the last 5 weeks of logs at the same time (faster first screen, fewer database reads).
     const recentFrom=addDays(today(),-35);
-    const [u0,st,rows,susp]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null)]);
+    const [u0,st,rows,susp,sentDoc]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null),fb.get(`users/${U.uid}/private/sent`).catch(()=>null)]); // QA swarm D-34: the erasure list
     let u=u0;
     // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
     let saved=!!u0; // v5.3.0 (security review): the account record exists (or was just recreated), so a friend code can be claimed
     if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob-'+U.uid); ls.del('kinn'+'-dob'); /* v5.3.1: the old one-for-every-account key is never read again */ if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
     if(gone())return;
     S=emptyState(); S.hasUserDoc=saved;
-    applyUserDoc(u);
+    applyUserDoc(u); S.sentP=(sentDoc&&Array.isArray(sentDoc.paths))?sentDoc.paths.slice():[];
     // A delete that didn't finish: offer to finish it (F1-10).
     if(u.deleting===true){view.finishDelete=true;view.screen='auth';render();return;}
     S.pendingDob=u.dob||null;
@@ -1329,7 +1329,11 @@ async function deleteAccount(pw,onStep){
     await tryDo(()=>fb.del('nearby/'+uid));
     await tryDo(async()=>{const ns=await fb.list(`notifs/${uid}/items`,{});for(let i=0;i<ns.length;i+=400)await fb.batch(ns.slice(i,i+400).map(n=>({op:'delete',path:`notifs/${uid}/items/${n.id}`})));});
     // Things I wrote in other people's space (notices, story views). One already removed by its owner is refused or missing: not a failure.
-    for(const sp of (S.sentN||[])){try{await fb.del(sp);}catch(e){const c=String((e&&e.code)||'');if(!/not-found|permission-denied/.test(c))miss(e);}}
+    // QA swarm D-34: the whole list: the stored doc (read fresh), this phone's copy and the old users-doc field. Then the list doc itself.
+    let sentDoc=null; await tryDo(async()=>{sentDoc=await fb.get(`users/${uid}/private/sent`);});
+    const sent=[...new Set((S.sentN||[]).concat(S.sentP||[],(sentDoc&&Array.isArray(sentDoc.paths))?sentDoc.paths:[]))];
+    for(const sp of sent){try{await fb.del(sp);}catch(e){const c=String((e&&e.code)||'');if(!/not-found|permission-denied/.test(c))miss(e);}}
+    await tryDo(()=>fb.del(`users/${uid}/private/sent`));
     await tryDo(async()=>{const ps=await fb.list('partners',{where:[['members','array-contains',uid]]});for(const pp of ps)await fb.del('partners/'+pp.id);});
     await tryDo(async()=>{const fbk=await fb.list('feedback',{where:[['by','==',uid]]});for(const f of fbk)await tryDo(()=>fb.del('feedback/'+f.id));});
     await tryDo(async()=>{const rps=await fb.list('reports',{where:[['by','==',uid]]});for(const r of rps)await tryDo(()=>fb.del('reports/'+r.id));});
@@ -1413,7 +1417,7 @@ async function exportData(){
   // SP-P5: the rest of what is stored about you: bio and link, who you blocked, stories you saw, run outlines.
   if(S.bio||S.link){ H('Public profile'); if(S.bio) L.push('Bio: '+S.bio); if(S.link) L.push('Link: '+S.link); }
   if((S.blocked||[]).length){ H('Blocked ('+S.blocked.length+')'); S.blocked.forEach(b=>L.push('• '+(((social.pubs||{})[b]||{}).name||'Someone')+' ('+b+')')); }
-  const seenSt=(S.sentN||[]).filter(x=>/\/views\/[^/]+$/.test(x));
+  const seenSt=[...new Set((S.sentN||[]).concat(S.sentP||[]))].filter(x=>/\/views\/[^/]+$/.test(x)); // QA swarm D-34: both lists
   if(seenSt.length){ H('Stories you viewed ('+seenSt.length+')'); seenSt.forEach(x=>{const o=x.split('/')[1];L.push('• a story by '+(((social.pubs||{})[o]||{}).name||'someone'));}); }
   const withO=(S.acts||[]).filter(a=>a&&(a.o||(a._raw&&a._raw.o))).length; if(withO) L.push('','Run outlines kept with your history: '+withO+' (shown only to you).');
 
@@ -2330,7 +2334,9 @@ let storyState=null, storyT=null;
 // ---------------- notifications ----------------
 function sendNotifStrict(to,id,data){return sendNotif(to,id,data,true);}
 // Paths of small documents you leave under other people's things (notices, story views, comment stamps). Account deletion deletes them all.
-function rememberSent(path){ if(!U||(S.sentN||[]).includes(path)) return; S.sentN=(S.sentN||[]).concat([path]); if(S.sentN.length>400){S.sentN=S.sentN.slice(-300);saveUser({sentN:S.sentN});} else saveUser({sentN:fb.arrAdd(path)}); }
+function rememberSent(path){ if(!U||!S) return; const l=S.sentP||(S.sentP=[]); if(l.includes(path)||(S.sentN||[]).includes(path)) return; l.push(path);
+  // QA swarm D-34: the erasure list lives in users/{uid}/private/sent, whole (never cut). If that write fails, the old users-doc field keeps the path.
+  fb.set(`users/${U.uid}/private/sent`,{paths:fb.arrAdd(path)},true).catch(()=>saveUser({sentN:fb.arrAdd(path)})); }
 function sendNotif(to,id,data,strict){
   if(!U||deleting||!to||to===U.uid) return strict?Promise.reject(new Error('blocked')):Promise.resolve();
   const path=`notifs/${to}/items/${id}`; rememberSent(path);
