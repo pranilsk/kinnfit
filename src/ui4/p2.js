@@ -642,7 +642,7 @@ const DST={list:[],loading:false,loaded:false,err:false,at:0,cards:{},cardAt:{},
 const CARD_MS=3*3600e3, DISC_MS=20*60000, DISC_OPEN_MS=120000;
 let keepT=null;
 // One read of someone's card. Refused = they are not shown; a dropped connection is not remembered.
-const readCard=id=>A.fb.get('public/'+id).then(p=>{ if(p) DST.cards[id]=p; DST.denied.delete(id); },e=>{ if(isDenied(e)) DST.denied.add(id); else delete DST.cardAt[id]; });
+const readCard=id=>A.fb.get('public/'+id).then(p=>{ if(p) DST.cards[id]=p; DST.denied.delete(id); },e=>{ if(isDenied(e)) DST.denied.add(id); else DST.cardAt[id]=Date.now()-CARD_MS+30000; }); // D-26: a failed read is tried again after 30 s, not on every redraw
 const keepDisc=()=>{ const u=U(); if(!u) return; clearTimeout(keepT); keepT=setTimeout(()=>{ if(!U()||U().uid!==u.uid) return; const cards={}; Object.keys(DST.cardAt).slice(-120).forEach(id=>{ cards[id]=[DST.cardAt[id],DST.cards[id]||null]; });
   keepPut(u.uid,'cards',{cards,denied:[...DST.denied]}); if(DST.loaded) keepPut(u.uid,'disc',DST.list,DST.at); },1200); };
 async function fromKept(){
@@ -696,11 +696,12 @@ function checkAuthors(){
 async function loadDiscover(force,age){
   if(!online()||DST.loading) return;
   if(!force&&DST.loaded&&Date.now()-DST.at<(age||DISC_MS)) return;
+  if(!force&&DST.fails&&Date.now()-DST.failAt<(DST.fails>1?120000:30000)) return; // D-26: after a failed read wait 30 s, then 2 minutes; the Retry button passes force
   DST.loading=true; DST.err=false;
   await fromKept(); DST.ready=true;
   if(!force){ if(DST.loaded&&Date.now()-DST.at<(age||DISC_MS)){ DST.loading=false; (A.renderSoon||A.render)(); return; } }
-  try{ DST.list=await A.fb.list('discover',{orderBy:['at','desc'],limit:DS.LIMIT}); DST.loaded=true; DST.at=Date.now(); checkAuthors(); keepDisc(); }
-  catch(e){ DST.err=true; }
+  try{ DST.list=await A.fb.list('discover',{orderBy:['at','desc'],limit:DS.LIMIT}); DST.loaded=true; DST.at=Date.now(); DST.fails=0; checkAuthors(); keepDisc(); }
+  catch(e){ DST.err=true; DST.fails=(DST.fails||0)+1; DST.failAt=Date.now(); }
   DST.loading=false; (A.renderSoon||A.render)();
 }
 const suggKey=()=>'kinn-suggx-'+U().uid;
