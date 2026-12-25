@@ -1,4 +1,4 @@
-// KinnFit 4.0 P6 progress logic (F6): ranges, trend series, summaries, personal records, streak passes. Pure functions: no DOM, no network, no app state.
+// KinnFit 4.0 P6 progress logic (F6): ranges, trend series, summaries, personal records, the streak. Pure functions: no DOM, no network, no app state.
 // The screens in p6.js give these the day data the app already holds (food, weights, sessions, activities), so nothing new is stored.
 import {addDays, short, MON} from './core/format.js';
 
@@ -10,41 +10,37 @@ const round1 = n => Math.round(n * 10) / 10;
 const sum = a => a.reduce((x, y) => x + y, 0);
 const avg = a => a.length ? sum(a) / a.length : null;
 
-// ---------------- streak passes ----------------
-// One pass is earned for every 7 logged days in a row, at most 2 are held, and one is used on its own when a day is missed. Derived from the day logs, so it
-// needs no extra storage and cannot be edited by hand. `logged` is a Set of day keys with a log. `start` is the first day to look at (the history the app holds).
-export const PASS_EVERY = 7, PASS_MAX = 2;
+// ---------------- streak (v6.4.0: forgiving) ----------------
+// The owner's rule: a streak is the number of ACTIVE days since it began, not calendar days. Missing one or two days in a row
+// keeps it; it breaks only after 3 full days in a row with nothing logged. Active 3 days this week = 3, 3 more next week = 6.
+// Derived from the day logs, so it needs no extra storage. `logged` is a Set of day keys with a log; `start` is the first day to look at.
+export const STREAK_STEP = 7, BREAK_AFTER = 3;
 export function streakInfo(logged, today, start) {
-  let streak = 0, run = 0, passes = 0, best = 0, earned = 0; const used = [];
-  const from = start || addDays(today, -729); // v5.3.2: two years, so a streak over 180 days is not cut at 180
+  let streak = 0, best = 0, gap = 0, last = '';
+  const from = start || addDays(today, -729); // v5.3.2: two years, so a long streak is not cut short
   for (let k = from; k < today; k = addDays(k, 1)) {
-    if (logged.has(k)) {
-      streak++; run++; best = Math.max(best, streak);
-      if (run >= PASS_EVERY) { run = 0; earned++; passes = Math.min(PASS_MAX, passes + 1); }
-    } else if (streak > 0) {
-      if (passes > 0) { passes--; used.push(k); } else { streak = 0; run = 0; }
-    }
+    if (logged.has(k)) { streak++; gap = 0; last = k; best = Math.max(best, streak); }
+    else if (++gap >= BREAK_AFTER) streak = 0;
   }
-  // Today is not a miss yet: logging it extends the streak, not logging it leaves the streak as it stands.
-  if (logged.has(today)) {
-    streak++; run++; best = Math.max(best, streak);
-    if (run >= PASS_EVERY) { run = 0; earned++; passes = Math.min(PASS_MAX, passes + 1); }
-  }
-  const lastUsed = used.length ? used[used.length - 1] : '';
-  return {streak, passes, best, used, lastUsed, earned, nextIn: passes >= PASS_MAX ? null : PASS_EVERY - run, atRisk: streak > 0 && !logged.has(today) && passes === 0};
+  // Today is not a miss yet: logging it adds a day, not logging it leaves the streak as it stands.
+  const loggedToday = logged.has(today);
+  if (loggedToday) { streak++; gap = 0; last = today; best = Math.max(best, streak); }
+  const keepBy = streak > 0 && last ? addDays(last, BREAK_AFTER) : ''; // the last day a log keeps it going
+  return {streak, best, last, gap: loggedToday ? 0 : gap, keepBy, atRisk: streak > 0 && !loggedToday && keepBy === today, passes: 0};
 }
-// Phase D4 (spec 50): a streak milestone (7, 14, 21 … days) reached today and not yet celebrated. seen = the last milestone shown.
+// Phase D4 (spec 50): a streak milestone (7, 14, 21 … active days) reached today and not yet celebrated. seen = the last milestone shown.
 export function streakMilestone(info, loggedToday, seen) {
-  if (!loggedToday || !info || info.streak < PASS_EVERY || info.streak % PASS_EVERY) return null;
+  if (!loggedToday || !info || info.streak < STREAK_STEP || info.streak % STREAK_STEP) return null;
   if ((+seen || 0) >= info.streak) return null;
   return { n: info.streak, best: Math.max(info.best || 0, info.streak), isBest: info.streak >= (info.best || 0) };
 }
-// The Home note: a pass was used yesterday or the day before and has not been dismissed yet.
-export function passNotice(info, today, dismissed) {
-  if (!info.lastUsed || info.lastUsed < addDays(today, -2)) return null;
-  if (dismissed && dismissed >= info.lastUsed) return null;
-  const left = info.passes;
-  return {day: info.lastUsed, streak: info.streak, text: `A streak pass kept your ${info.streak}-day streak going on ${short(info.lastUsed)}. ${left ? left + (left === 1 ? ' pass' : ' passes') + ' left.' : 'Log today to start earning another.'}`};
+// Words for a streak, used on every screen: "1 active day", "12 active days".
+export const activeDays = n => n + (n === 1 ? ' active day' : ' active days');
+export const STREAK_HELP = 'Keeps going as long as you don’t miss 3 days in a row.';
+// The Home note on the last day a log keeps the streak (2 days missed in a row, today still open). Dismissed for today with "Got it".
+export function lastChanceNotice(info, today, dismissed) {
+  if (!info || !info.atRisk || dismissed === today) return null;
+  return {day: today, streak: info.streak, text: `Today keeps your ${info.streak}-day streak going. Log a meal, your weight or a short walk.`};
 }
 
 // ---------------- series ----------------

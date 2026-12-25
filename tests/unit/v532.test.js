@@ -16,7 +16,7 @@ test('streak: counted over two years, so 181 days is not cut to 180', async () =
 
 test('streak: Profile and your public card use the same streak as Track', () => {
   const a = read('app.js');
-  assert.ok(a.includes("try{const ps=P6.passInfo();if(ps&&typeof ps.streak==='number')streak=ps.streak;}catch(e){}"), 'activity() takes the passes-aware streak');
+  assert.ok(a.includes("try{const ps=P6.passInfo();if(ps&&typeof ps.streak==='number')streak=ps.streak;}catch(e){} // v6.4.0"), 'activity() takes the Track streak (v6.4.0: the forgiving one)');
   assert.ok(a.includes('streak=activity().streak||0') && a.includes('P2.streakRingHTML(av(U.uid,myName(),88),streak)'), 'Profile reads activity().streak (v5.8.1: shown on the photo)');
 });
 

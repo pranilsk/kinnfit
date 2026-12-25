@@ -52,11 +52,14 @@ export function dayHasContent(d) {
   if (!d) return false;
   return !!((d.food && d.food.length) || d.water > 0 || d.sleep != null || (d.sets && d.sets.length) || (d.acts && d.acts.length) || d.weight != null);
 }
-// Days both of you logged: set of keys for each person, counted back from today. Today only counts once both have logged; an empty today does not break it.
-export function coupleStreak(mine, theirs, today) {
-  let k = mine.has(today) && theirs.has(today) ? today : addDays(today, -1), n = 0;
-  while (mine.has(k) && theirs.has(k) && n < 365) { n++; k = addDays(k, -1); }
-  return n;
+// Days both of you logged (v6.4.0, the same forgiving rule as your own streak): the number of days you both logged, counted back from
+// today, that ends only at 3 days in a row when you did not both log. Today counts once both have logged; an open today is not a miss.
+// With full = true it returns {n, from}: from is the oldest day counted, so a screen holding only 30 days can say "or more".
+export function coupleStreak(mine, theirs, today, full) {
+  const both = k => mine.has(k) && theirs.has(k);
+  let n = both(today) ? 1 : 0, gap = 0, from = n ? today : '';
+  for (let i = 1; i <= 730 && gap < 3; i++) { const k = addDays(today, -i); if (both(k)) { n++; gap = 0; from = k; } else gap++; }
+  return full ? {n, from} : n;
 }
 export function bothDays(mine, theirs, today, n) { const out = []; for (let i = n - 1; i >= 0; i--) { const k = addDays(today, -i); out.push({k, a: mine.has(k), b: theirs.has(k)}); } return out; }
 // "Not shared" chips: the categories the partner has off (or all of them while paused).

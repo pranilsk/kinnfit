@@ -3,6 +3,22 @@ Rules publish: YES. Comments: the author may update only the words (text) and 'e
 be an existing top comment on the same post; a new optional 'rt' (the reply answered, at most 40 letters) is allowed only on a
 reply. The deploy workflow publishes them. Push Worker deploy: no. Owner steps: none.
 
+UPDATING TO v6.4.0 (not live yet) - a forgiving streak
+The streak now counts active days and ends only after 3 days in a row with nothing logged. No passes any more. On the third day
+the push Worker sends one warm "today keeps your streak" reminder (from 4 pm, inside the daily reminder limit and quiet hours).
+Rules publish: no. Nothing in firestore.rules changed.
+Push Worker deploy: YES, separately, after the site. Without it the app works and shows the new streak, but no last-chance
+reminder goes out and the old streak lines stay. The Worker adds one column (la, the last active day) to its rem table by itself.
+1. Merge the pull request, then GitHub > Actions > deploy > Run workflow (type deploy). It publishes the site (rules unchanged).
+2. Deploy the push Worker (worker/kinnfit-push/DEPLOY.md, steps 1 to 4):
+   a. Offline tests, from the repo root: node --test worker/kinnfit-push/filter.test.mjs worker/kinnfit-push/worker.test.mjs
+   b. Check wrangler.toml matches the live Worker's bindings (SUBS = KV, DB = D1, no TODO- values left, no missing [vars]),
+      then in worker/kinnfit-push: npx.cmd wrangler deploy --dry-run  and compare the bindings with the dashboard.
+   c. npx.cmd wrangler login (once), then npx.cmd wrangler deploy. Keep the dashboard Worker page open to roll back.
+   d. Open https://push.kinnfit.com/ - expect {"ok":true,...,"reminders":true}. Watch Logs for ten minutes: no new errors.
+3. Open https://kinnfit.com, close and reopen the app once. Settings > About shows v6.4.0.
+If something goes wrong: run the deploy workflow on the v6.3.0 tag, and roll the Worker back from its dashboard page.
+
 UPDATING TO v6.3.0 (not live yet) - the 15 product choices approved on 24 Dec 2026
 Rules publish: YES. New: stories may carry an expiry time (exp); a group's creator alone removes an admin and nobody removes the
 creator; a public account can switch off comments and cheers from people who aren't friends (strOff on the card); the owner
