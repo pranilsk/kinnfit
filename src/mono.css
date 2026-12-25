@@ -625,6 +625,15 @@ html.kf-create-open .kf-tab-plus svg{transform:rotate(45deg)}
 .k-cmt-bubble b{font-weight:600}
 .k-cmt .k-postmeta{font:400 12px/16px var(--kf-font-body)!important;color:var(--kf-text-3)!important}
 .kf-cmtreply{border:0;background:none;padding:6px 2px;margin:-6px 0;font:inherit;color:var(--kf-text-3);min-height:28px}
+/* v6.4.0: @name on replies, the "edited" mark, edit in place, a deleted top comment above its replies. No boxes. */
+.kf-cmtat{font-weight:600;color:var(--kf-text-2)}
+.kf-cmtedited{color:var(--kf-text-3)}
+.k-cmtedit{display:flex;flex-direction:column;gap:8px}
+.k-cmtedit .k-input{width:100%;min-height:44px}
+.k-cmtedit-row{display:flex;justify-content:flex-end;gap:8px}
+.k-cmtedit-row .k-btn{min-height:44px}
+.k-cmt--gone{padding:8px 8px 4px 16px}
+.k-cmt--gone .k-help{margin:0;font:italic 400 13px/18px var(--kf-font-body);color:var(--kf-text-3)}
 .k-cmt .k-iconbtn{color:var(--kf-text-3);opacity:.7}
 .k-cmtsheet .k-composer{border-top:1px solid var(--kf-line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--kf-surface-1)}
 .k-cmtsheet .k-composer-row{display:flex;align-items:center;gap:8px}

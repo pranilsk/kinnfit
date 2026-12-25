@@ -21,7 +21,7 @@ export function init(api){ A=api; try{ window.addEventListener('pagehide',flushP
 const view=()=>A.view, U=()=>A.getU(), S=()=>A.getS(), SO=()=>A.getSocial(), online=()=>A.online();
 // v4.5.0: posts I reported (kept on this phone; the post itself never says who reported it).
 export const flagged=()=>{ try{ return new Set(JSON.parse(A.ls.get('kinn-flagged-'+U().uid))||[]); }catch(e){ return new Set(); } };
-const K=()=>view().k2||(view().k2={filter:'all',more:20,hide:new Set(),cHide:new Set(),cShow:new Set(),cOpen:null,draft:'',err:'',pending:{},reTo:null,threads:new Set()}); // v5.7.0: reTo = the comment being answered; threads = open reply threads
+const K=()=>view().k2||(view().k2={filter:'all',more:20,hide:new Set(),cHide:new Set(),cShow:new Set(),cOpen:null,draft:'',err:'',pending:{},reTo:null,threads:new Set(),cEdit:null,eDraft:null,eErr:'',eBusy:false}); // v5.7.0: reTo = the comment being answered; threads = open reply threads
 const nm=uid=>uid===U().uid?A.myName():((SO().pubs[uid]||{}).name||'A friend');
 const face=(uid,name,big)=>A.av(uid,name||nm(uid),big?58:40);
 const first=n=>String(n||'').split(' ')[0];
@@ -333,7 +333,7 @@ function refreshViews(){ A.render(); const t=view().sheet&&view().sheet.type; if
 // The full post page and the comments sheet both show the comments, so comment actions work in either.
 const onPost=sh=>!!sh&&(sh.type==='k2post'||sh.type==='cmts');
 export function openPost(uid,id,type){
-  const k=K(); k.cOpen=null; k.draft=''; k.err='';
+  const k=K(); k.cOpen=null; k.draft=''; k.err=''; k.cEdit=null; k.eDraft=null; k.eErr=''; k.reTo=null;
   const ev=findEv(uid,id);
   view().sheet={type:type==='cmts'?'cmts':'k2post',uid,id,ev:ev||undefined,gone:false};
   A.renderLayer(); A.loadComments(uid,id);
@@ -345,7 +345,7 @@ function detailHTML(s,sheetOnly){
   const key=evKey(s.uid,s.id), list=A.cmtCache()[s.uid+'/'+s.id];
   const mine=s.uid===U().uid;
   return (sheetOnly?F.commentsSheetHTML:F.postDetailHTML)({ev:vm(ev),myUid:U().uid,online:online(),face:(id,n)=>A.av(id,id===U().uid?A.myName():n,40),when:ago,name:id=>{const n=nm(id);return n==='A friend'?'':String(n).split(' ')[0];},owner:mine,
-    cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft,reTo:k.reTo,threads:k.threads||(k.threads=new Set()),more:!!(list&&list.more)});
+    cmts:list===undefined||list===null?list:list.filter(c=>!k.cHide.has('gone:'+c.id)),blocked:S().blocked||[],hidden:k.cHide,show:k.cShow,open:k.cOpen,mask:A.maskBad,err:k.err,draft:k.draft,reTo:k.reTo,edit:k.cEdit,editDraft:k.eDraft,editErr:k.eErr,editBusy:k.eBusy,threads:k.threads||(k.threads=new Set()),more:!!(list&&list.more)});
 }
 export async function postComment(form){
   const u=U(), uid=form.dataset.uid, id=form.dataset.id, k=K();
@@ -360,10 +360,11 @@ export async function postComment(form){
   const stranger=uid!==u.uid&&!(SO().friends||[]).includes(uid); // v5.0.4: a public account's post, from Discover
   // v4.2.5: the comment shows at once ("Sending…") and the box clears; the server write used to take 2 to 4 seconds first.
   const re=k.reTo&&k.reTo.id?String(k.reTo.id).slice(0,40):''; // v5.7.0: a reply belongs to its comment's thread
-  const key=uid+'/'+id, mineC=Object.assign({id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true},re?{re}:{});
+  const rt=re&&k.reTo.rt?String(k.reTo.rt).slice(0,40):''; // v6.4.0: the reply it answers inside that thread (for the @name)
+  const key=uid+'/'+id, mineC=Object.assign({id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true},rt?{rt}:{},re?{re}:{});
   {const c0=A.cmtCache(); if(!Array.isArray(c0[key])) c0[key]=[]; c0[key].push(mineC);} /* comments still loading: show it on its own */ k.reTo=null; k.draft=''; k.err=''; A.renderLayer(); if(!re) scrollCommentsEnd();
   try{
-    await A.fb.batch([{op:'set',path,data:Object.assign({from:u.uid,name:first(A.myName()),text,at:A.fb.now()},re?{re}:{})},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]
+    await A.fb.batch([{op:'set',path,data:Object.assign({from:u.uid,name:first(A.myName()),text,at:A.fb.now()},rt?{rt}:{},re?{re}:{})},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]
       .concat(stranger?[{op:'set',path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}}]:[]));
     k.lastC=Date.now(); mineC.pending=false; if(stranger){ strangerAt[key]=Date.now(); if(A.rememberSent) A.rememberSent(`public/${uid}/events/${id}/clast/${u.uid}`); } /* SP-P2 */
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
@@ -381,6 +382,29 @@ export async function postComment(form){
 }
 const strangerAt={}; // v5.0.5: my last comment on a post by someone I'm not friends with (the rules ask for 30 seconds between them)
 function scrollCommentsEnd(){ requestAnimationFrame(()=>{const sc=document.querySelector('#layer .k-cmtscroll');if(sc){sc.scrollTop=sc.scrollHeight;return;}const l=document.querySelector('#layer .k-cmtlist');if(l&&l.lastElementChild){try{l.lastElementChild.scrollIntoView({block:'nearest'});}catch(e){}}}); }
+// v6.4.0 (owner): the author changes the words of their own comment. Only text and the server's 'edited' time are written;
+// nobody is notified again. The Save button is off while it saves (double taps), and the words are kept on an error.
+function focusEdit(){ setTimeout(()=>{const i=document.getElementById('k2cedit');if(i){try{i.focus();i.setSelectionRange(i.value.length,i.value.length);}catch(e){}}},30); }
+function cancelEdit(){ const k=K(), cid=k.cEdit; if(!cid) return; k.cEdit=null; k.eDraft=null; k.eErr=''; k.eBusy=false; A.renderLayer();
+  setTimeout(()=>{const b=document.querySelector(`#layer [data-k2="cmtmore"][data-cid="${CSS.escape(cid)}"]`);if(b){try{b.focus({preventScroll:true});}catch(e){}}},30); }
+export async function saveCommentEdit(form){
+  const k=K(), sh=view().sheet, cid=form.dataset.cid; if(!onPost(sh)||!cid||k.cEdit!==cid) return;
+  const inp=form.querySelector('input[name="text"]'), text=String(inp&&inp.value||'').trim().slice(0,280);
+  const key=sh.uid+'/'+sh.id, list=A.cmtCache()[key]||[], c=list.find(x=>x.id===cid);
+  k.eDraft=text;
+  if(!c||c.from!==U().uid){ cancelEdit(); return; }
+  if(!text){ k.eErr='Write something first, or delete the comment.'; A.renderLayer(); focusEdit(); return; }
+  if(text===c.text){ cancelEdit(); return; }
+  if(!online()){ k.eErr='Needs internet to save.'; A.renderLayer(); focusEdit(); return; }
+  if(A.hasBadWords(text)){ k.eErr=A.BAD_MSG; A.renderLayer(); focusEdit(); return; }
+  const bk='ce'+cid; if(!A.busyStart(bk)) return;
+  k.eBusy=true; k.eErr=''; A.renderLayer();
+  try{
+    await A.fb.update(`public/${sh.uid}/events/${sh.id}/comments/${cid}`,{text,edited:A.fb.now()});
+    c.text=text; c.edited=Date.now(); k.eBusy=false; if(k.cEdit===cid){ k.cEdit=null; k.eDraft=null; } A.renderLayer();
+  }catch(e){ k.eBusy=false; k.eErr='Couldn’t save your change. Your words are kept. Try again.'; A.renderLayer(); focusEdit(); }
+  A.busyEnd(bk);
+}
 function focusComposer(){ setTimeout(()=>{const i=document.getElementById('k2cin');if(i){try{i.focus();}catch(e){}}},30); }
 function deleteComment(uid,id,cid){
   const k=K(), key='gone:'+cid;
@@ -818,6 +842,7 @@ export function sheetHTML(s){
 export const isK2Sheet=t=>t==='cmts'||t==='reactors'||t==='shout'||(typeof t==='string'&&t.slice(0,2)==='k2');
 export function input(e){
   const t=e.target; if(!t) return;
+  if(t.id==='k2cedit'){ const k=K(); k.eDraft=t.value; if(k.eErr){k.eErr='';t.removeAttribute('aria-invalid');const er=t.closest('form').querySelector('.k-error');if(er)er.remove();} } // v6.4.0: the edit box keeps its words through redraws
   if(t.id==='k2cin'){ const k=K(); k.draft=t.value; if(k.err){k.err='';t.removeAttribute('aria-invalid');const er=t.closest('form').querySelector('.k-error');if(er)er.remove();} }
   if(t.id==='k2note'&&view().sheet&&view().sheet.type==='shout'){ view().sheet.note=t.value; }
   if(t.id==='k2sr'&&st) st.reply=t.value;
@@ -876,8 +901,11 @@ export async function click(name,b,e){
     // comments
     case 'cmtmore': k.cOpen=k.cOpen===d.cid?null:d.cid; A.renderLayer(); return;
     // v5.7.0 (owner): Reply answers in that comment's thread (replies to a reply join the same thread); the thread opens.
-    case 'cmtreply': { const i=document.getElementById('k2cin'); if(i) k.draft=i.value; const top=d.re||d.cid; k.reTo={id:top,name:d.name||''}; (k.threads||(k.threads=new Set())).add(top); A.renderLayer(); focusComposer(); return; }
+    case 'cmtreply': { const i=document.getElementById('k2cin'); if(i) k.draft=i.value; const top=d.re||d.cid; k.reTo={id:top,name:d.name||''}; k.reTo.rt=d.re?d.cid:''; /* v6.4.0: the reply answered, for its @name */ (k.threads||(k.threads=new Set())).add(top); A.renderLayer(); focusComposer(); return; }
     case 'cmtrecancel': { const i=document.getElementById('k2cin'); if(i) k.draft=i.value; k.reTo=null; A.renderLayer(); focusComposer(); return; }
+    // v6.4.0 (owner): edit your own comment in place.
+    case 'cmtedit': { k.cEdit=d.cid; k.eDraft=null; k.eErr=''; k.cOpen=null; A.renderLayer(); focusEdit(); return; }
+    case 'cmteditno': cancelEdit(); return;
     case 'cmtthread': { const t=k.threads||(k.threads=new Set()); if(t.has(d.cid)) t.delete(d.cid); else t.add(d.cid); A.renderLayer(); return; }
     case 'cmtshow': k.cShow.add(d.cid); A.renderLayer(); return;
     case 'cmthide': k.cHide.add(d.cid); k.cShow.delete(d.cid); k.cOpen=null; A.renderLayer(); A.toast('Comment hidden.'); return;
@@ -909,6 +937,7 @@ export async function click(name,b,e){
 export function submit(name,form,e){
   e.preventDefault();
   if(name==='comment') return postComment(form);
+  if(name==='cmtedit') return saveCommentEdit(form);
   if(name==='shout') return sendShout(form);
   if(name==='storyreply') return sendReply(form);
   if(name==='editcap') return saveCaption(form);
@@ -1038,6 +1067,7 @@ export function closeStory(silent){
   if(!silent){ A.render(); try{ if(o&&o.isConnected&&o.focus) o.focus({preventScroll:true}); }catch(e){} /* BUG-085: focus without jumping to the top */ }
 }
 function onKey(e){
+  if(e.key==='Escape'&&(document.activeElement||{}).id==='k2cedit'){ e.preventDefault(); e.stopPropagation(); cancelEdit(); return; } // v6.4.0: Esc cancels an edit, the sheet stays
   if(!st||view().sheet) return;
   if(e.key==='Escape'){ e.preventDefault(); const t=document.activeElement; if(t&&t.id==='k2sr'&&t.value.trim()){ t.blur(); return; } /* SP-K5: the first Esc keeps a typed reply */ closeStory(); }
   else if(e.key==='ArrowRight'&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')){ stepStory(1); }

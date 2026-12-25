@@ -1,4 +1,9 @@
-UPDATING TO v6.4.0 (not live yet) - a forgiving streak
+UPDATING TO v6.4.1 - comments: edit your own comment, replies with @name
+Rules publish: YES. Comments: the author may update only the words (text) and 'edited' (the server time); a reply's 're' must
+be an existing top comment on the same post; a new optional 'rt' (the reply answered, at most 40 letters) is allowed only on a
+reply. The deploy workflow publishes them. Push Worker deploy: no. Owner steps: none.
+
+UPDATING TO v6.4.0 (live 25 Dec 2026) - a forgiving streak
 The streak now counts active days and ends only after 3 days in a row with nothing logged. No passes any more. On the third day
 the push Worker sends one warm "today keeps your streak" reminder (from 4 pm, inside the daily reminder limit and quiet hours).
 Rules publish: no. Nothing in firestore.rules changed.
