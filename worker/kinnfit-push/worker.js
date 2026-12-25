@@ -661,18 +661,19 @@ async function runReminders(env, now) {
   for (const r of results || []) { const p = pickReminder(r, now); if (p) due.push([r, p]); }
   // D-08 (swarm 2026-12-25): a run reminds at most REM_MAX_PEOPLE people and REM_MAX_PHONES phones (the free plan allows 50 outgoing calls a
   // run); the others are not touched and are taken by the next run, 15 minutes later. "Sent" is saved only after a push service said 2xx.
-  const todo = due.slice(0, REM_MAX_PEOPLE);
+  let tried = 0;
   let sent = 0, failed = 0, pushFailed = 0, phones = 0; const stmts = [];
   // Sent-marks are saved as the run goes (every 25), so a run that is cut short loses at most the last few, never all.
   const flush = async () => { const part = stmts.splice(0); if (!part.length) return; try { if (env.DB.batch) await env.DB.batch(part); else for (const st of part) await st.run(); } catch (e) { for (const st of part) { try { await st.run(); } catch (e2) { console.warn('reminder row', e2 && e2.message); } } } };
   // One person's failure (a KV hiccup) must not lose the others: each is caught, and the rows already marked as sent are
   // saved in finally, so nobody gets the same reminder again on the next run.
-  try { await pool(todo, REM_PARALLEL, async ([r, p]) => { try {
+  try { await pool(due, REM_PARALLEL, async ([r, p]) => { try {
     const rec = await getRec(env, r.uid);
     if (!rec.subs.length) { stmts.push(env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(r.uid)); return; }
     // v4: reminders follow the same rules as pushes (pause, Reminders switched off, quiet hours in the person's own time zone); no sender, so no mute.
     if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'rem', from: '', nowMs: now, tzMin: tzOf(r) }).push) return;
-    if ((phones += rec.subs.length) > REM_MAX_PHONES) return; // out of calls for this run: not marked, the next run takes them
+    if (tried >= REM_MAX_PEOPLE || (phones += rec.subs.length) > REM_MAX_PHONES) return; // the cap counts only people really reminded; skipped ones (quiet hours, paused) never use it up
+    tried++; // out of calls for this run: not marked, the next run takes them
     const L = localOf(now, tzOf(r));
     const prev = r.sday === L.day ? String(r.sent || '').split(',').filter(Boolean) : [];
     // `last` is saved first (at least 3 hours between two reminders, even if this run is cut short); "sent" only after a 2xx below.
@@ -688,7 +689,7 @@ async function runReminders(env, now) {
     if (dead.length) { rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + r.uid, JSON.stringify(rec)); else await env.SUBS.delete('u:' + r.uid); }
   } catch (e) { failed++; console.warn('reminder', e && e.message); } });
   } finally { await flush(); }
-  console.log('reminders', JSON.stringify({ due: due.length, tried: todo.length, sent, failed, pushFailed }));
+  console.log('reminders', JSON.stringify({ due: due.length, tried, sent, failed, pushFailed }));
   return { sent, due: due.length, failed, pushFailed };
 }
 export const REM_MAX_PEOPLE = 40, REM_MAX_PHONES = 40;

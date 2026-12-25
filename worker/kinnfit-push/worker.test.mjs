@@ -661,3 +661,12 @@ test('D-50: the reminder error log carries no person id', async () => {
   try { await runCron(); } finally { console.warn = w0; SUBS.get = get0; }
   assert.ok(warns.some((w) => /reminder/.test(w)), warns.join('|')); assert.ok(!warns.some((w) => /logid/.test(w)), 'no uid in the log');
 });
+
+test('D-08 review: people skipped (quiet hours) do not use up the run cap; the people behind them are still reached', async () => {
+  reset(); const { now, tz } = remNow(); const ids = Array.from({ length: 45 }, (_, i) => 'qh' + i);
+  const quiet = { off: [], mute: {}, quiet: { from: '00:00', to: '23:59' }, pause: 0 };
+  for (const [i, u] of ids.entries()) kvMap.set('u:' + u, JSON.stringify({ subs: [{ endpoint: 'https://fcm.googleapis.com/fcm/send/' + u, keys: (await phone(u)).keys }], off: [], alerts: i < 40 ? quiet : AL0 }));
+  rows = ids.map((u) => remRow(u, tz, now)); pushes.length = 0;
+  await runCron();
+  assert.equal(pushes.length, 5, 'the last 5 are reminded in the same run');
+});
