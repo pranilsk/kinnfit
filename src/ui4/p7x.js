@@ -95,12 +95,24 @@ export async function removeStored(path) {
 }
 // Set a status or outcome, and tell the reporter when it is an outcome. One batch: the report and the notice together.
 export async function resolve(r, kind) {
-  const res = SF.resolution(kind, r, Date.now()); if (!res) return false;
-  const ops = [{op: 'update', path: 'reports/' + r.id, data: {status: res.status, outcome: res.outcome == null ? fb().delField() : res.outcome, hist: res.hist, upd: fb().now()}}];
-  if (res.notice && SF.uidOk(r.by)) ops.push({op: 'set', path: `notifs/${r.by}/items/${SF.noticeId(r.id, kind, me())}`, data: {from: me(), fromName: 'KinnFit', kind: 'report_update', text: res.notice, ref: SF.noticeRef(r.id), at: fb().now()}});
+  const now = Date.now(), res = SF.resolution(kind, r, now); if (!res) return false;
+  const opsFor = (x, rx) => {
+    const o = [{op: 'update', path: 'reports/' + x.id, data: {status: rx.status, outcome: rx.outcome == null ? fb().delField() : rx.outcome, hist: rx.hist, upd: fb().now()}}];
+    if (rx.notice && SF.uidOk(x.by)) o.push({op: 'set', path: `notifs/${x.by}/items/${SF.noticeId(x.id, kind, me())}`, data: {from: me(), fromName: 'KinnFit', kind: 'report_update', text: rx.notice, ref: SF.noticeRef(x.id), at: fb().now()}});
+    return o;
+  };
+  const ops = opsFor(r, res), done = [[r, res]];
+  // QA swarm D-47 (ADM-7): closing a report closes the other still-open reports about the same item too (same chat and msg),
+  // in the same save, and each reporter is told. At most 100 at a time (a batch holds 500 writes).
+  const closed = st => st === 'actioned' || st === 'dismissed';
+  if (closed(res.status) && r.msg) {
+    for (const x of ((rs.q && rs.q.rows) || []).filter(x => x && x.id !== r.id && x.chat === r.chat && x.msg === r.msg && !closed(x.status)).slice(0, 100)) {
+      const rx = SF.resolution(kind, x, now); if (rx) { ops.push(...opsFor(x, rx)); done.push([x, rx]); }
+    }
+  }
   try {
     await fb().batch(ops);
-    Object.assign(r, {status: res.status, hist: res.hist, upd: Date.now()}); if (res.outcome == null) delete r.outcome; else r.outcome = res.outcome;
+    for (const [x, rx] of done) { Object.assign(x, {status: rx.status, hist: rx.hist, upd: Date.now()}); if (rx.outcome == null) delete x.outcome; else x.outcome = rx.outcome; }
     return true;
   } catch (e) { console.warn('resolve', e); toast('Couldn’t save that (' + ((e && e.code) || 'error') + ').'); return false; }
 }
