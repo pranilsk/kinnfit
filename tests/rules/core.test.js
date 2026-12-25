@@ -86,7 +86,7 @@ test('PR-02: a user can delete the reports they filed, not others', async () => 
 
 // Moderation inbox
 test('verified users can file a report as themselves', async () => {
-  await assertSucceeds(setDoc(doc(verified('alice'), 'reports/r1'), { by: 'alice', reason: 'spam', note: '', text: 'x' }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'reports/r1'), { by: 'alice', reason: 'spam', note: '', text: 'x', at: serverTimestamp() })); // swarm D-06: at is required
 });
 test('unverified users cannot file reports', async () => {
   await assertFails(setDoc(doc(unverified('alice'), 'reports/r1'), { by: 'alice', reason: 'spam', note: '', text: 'x' }));
@@ -1430,7 +1430,7 @@ const OWNER_UPD = (o = {}) => ({ status: 'actioned', outcome: 'action', hist: [{
 
 test('P7 SEC-16: a report must have typed fields and a server time; the old shape without status still works', async () => {
   await assertSucceeds(putReport('alice', 'r1'));
-  await assertSucceeds(setDoc(doc(verified('alice'), 'reports/r2'), { by: 'alice', reason: 'spam', note: '', text: 'x' })); // a cached 3.x app
+  await assertFails(setDoc(doc(verified('alice'), 'reports/r2'), { by: 'alice', reason: 'spam', note: '', text: 'x' })); // swarm D-06: a report with no at (a cached 3.x app) is refused now; it never showed in the queue
   await assertFails(putReport('alice', 'r3', { at: Timestamp.fromMillis(5) })); // an invented time
   await assertFails(putReport('alice', 'r4', { at: 1700000000000 }));
   await assertFails(putReport('alice', 'r5', { chat: 12 }));
@@ -3038,5 +3038,12 @@ test('SW D-04: a community admin may cancel; nobody but the host changes other f
   await seedClub('e2', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
   await assertFails(updateDoc(doc(verified('ada'), 'huddles/e2'), { status: 'off', cx: 'other', cxat: serverTimestamp(), title: 'Mine' }));
   await assertSucceeds(updateDoc(doc(verified('ada'), 'huddles/e2'), { status: 'off', cx: 'other', cxat: serverTimestamp() }));
+});
+
+// D-06: every new report carries at = server time, so the queue (ordered by at) always shows it.
+test('SW D-06: a report without at is refused; with the server time it is accepted', async () => {
+  const al = verified('alice'), r = { by: 'alice', reason: 'spam', note: '', text: 'x' };
+  await assertFails(setDoc(doc(al, 'reports/r1'), r));
+  await assertSucceeds(setDoc(doc(al, 'reports/r2'), { ...r, at: serverTimestamp() }));
 });
 

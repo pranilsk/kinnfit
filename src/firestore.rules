@@ -1529,7 +1529,7 @@ service cloud.firestore {
         && newData().keys().hasOnly(['by', 'chat', 'msg', 'about', 'text', 'reason', 'note', 'at', 'status'])
         && str(newData().reason, 40) && str(newData().note, 1000) && str(newData().text, 1000)
         && (!('chat' in newData()) || str(newData().chat, 140)) && (!('msg' in newData()) || str(newData().msg, 200)) && (!('about' in newData()) || str(newData().about, 128))
-        && (!('at' in newData()) || newData().at == request.time)
+        && newData().at == request.time // swarm D-06: always the server time, so the queue (ordered by at) never misses a report
         && (!('status' in newData()) || newData().status == 'open');
       // Only the owner changes the status and outcome (US-070). hist is the timeline: a short list of {s, t} entries.
       allow update: if isAdmin() && changed().hasOnly(['status', 'outcome', 'hist', 'upd'])
