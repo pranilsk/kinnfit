@@ -10,8 +10,18 @@ export const today = ()=>dayKey(new Date());
 const NF = new Intl.NumberFormat('en-IN');
 export const fmt = n=>NF.format(Math.round(n));
 export const r1 = n=>Math.round(n*10)/10;
-// Numbers typed with a comma (72,4) are read as 72.4.
-export const num = v=>parseFloat(String(v==null?'':v).trim().replace(',','.'));
+// Numbers typed by people (D-14). "1,200" is 1200 (comma = thousands separator, owner rule), "72,4" is 72.4,
+// and anything with extra text ("12abc", "7:30", "1e3") is NaN so the screen can say so instead of saving a wrong number.
+const NUM_GROUPED = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/, NUM_PLAIN = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/;
+export const num = v=>{
+  if(typeof v==='number') return v;
+  const s=String(v==null?'':v).trim();
+  if(NUM_GROUPED.test(s)) return parseFloat(s.replace(/,/g,''));
+  if(NUM_PLAIN.test(s) && (s.match(/,/g)||[]).length<=1) return parseFloat(s.replace(',','.'));
+  return NaN;
+};
+// Whole numbers only (targets, reps, counts): 5.5, 72,4 and 1e3 are NaN.
+export const int = v=>{const n=num(v);return Number.isInteger(n)?n:NaN;};
 export const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 export const short = k=>{const [,m,d]=k.split('-').map(Number);return d+' '+MON[m-1];};
 export function validDay(k){const d=new Date(k+'T00:00');return !isNaN(d)&&dayKey(d)===k;}
