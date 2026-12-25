@@ -399,14 +399,14 @@ async function loadAllNow(forUid){
   try{
     // Load the profile, stats and the last 5 weeks of logs at the same time (faster first screen, fewer database reads).
     const recentFrom=addDays(today(),-35);
-    const [u0,st,rows,susp]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null)]);
+    const [u0,st,rows,susp,sentDoc]=await Promise.all([fb.get(`users/${U.uid}`),fb.get('stats/'+U.uid).catch(()=>null),fb.list(`users/${U.uid}/days`,{idFrom:recentFrom}),fb.get('suspended/'+U.uid).catch(()=>null),fb.get(`users/${U.uid}/private/sent`).catch(()=>null)]); // QA swarm D-34: the erasure list
     let u=u0;
     // Review fix (age gate): the rules now refuse a users document without an adult dob. If the sign-up write never landed, recreate it from the date saved on this phone at sign-up; with no saved date nothing is written and setup asks for it.
     let saved=!!u0; // v5.3.0 (security review): the account record exists (or was just recreated), so a friend code can be claimed
-    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), adult:true, createdAt:fb.now()}; const d0=ls.get('kinn-dob-'+U.uid); ls.del('kinn'+'-dob'); /* v5.3.1: the old one-for-every-account key is never read again */ if(d0){u.dob=d0; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
+    if(!u){u={termsVersion:TERMS_VERSION, termsAcceptedAt:fb.now(), createdAt:fb.now()}; /* QA swarm D-12: adult only with a dob */ const d0=ls.get('kinn-dob-'+U.uid); ls.del('kinn'+'-dob'); /* v5.3.1: the old one-for-every-account key is never read again */ if(d0){u.dob=d0; u.adult=true; try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}}}
     if(gone())return;
     S=emptyState(); S.hasUserDoc=saved;
-    applyUserDoc(u);
+    applyUserDoc(u); S.sentP=(sentDoc&&Array.isArray(sentDoc.paths))?sentDoc.paths.slice():[];
     // A delete that didn't finish: offer to finish it (F1-10).
     if(u.deleting===true){view.finishDelete=true;view.screen='auth';render();return;}
     S.pendingDob=u.dob||null;
@@ -545,7 +545,7 @@ async function changeUsername(next){
 function workoutKey(){return 'kinn-workout-'+(U?U.uid:'')+'-'+today();}
 function stopListeners(){unsubs.forEach(f=>{try{f();}catch(e){}});unsubs=[];partnerUnsubs.forEach(f=>{try{f();}catch(e){}});partnerUnsubs=[];if(msgUnsub){msgUnsub();msgUnsub=null;}}
 function startListeners(){
-  let dayFirst=true,userFirst=true; // the first snapshot of each listener always redraws (speed 1.6)
+  let dayFirst=true,userFirst=true,friendsFirst=true; // the first snapshot of each listener always redraws (speed 1.6)
   stopListeners();
   const err=e=>console.warn('listener',e);
   unsubs.push(fb.watch('friends',{where:[['members','array-contains',U.uid]]},rows=>{
@@ -554,8 +554,11 @@ function startListeners(){
     // If the person you're linked with stops being your friend, the couple link ends too.
     const pd=social.partnerDoc||social.partnerOut||social.partnerReq, po=pd&&pd.members.find(m=>m!==U.uid); if(po&&prevF.includes(po)&&!social.friends.includes(po)) fb.del('partners/'+pd.id).catch(()=>{});
     if(!prevF.length&&social.friends.length&&!(social.feed||[]).some(e=>e.uid!==U.uid)) social.feedLoaded=false; // v4.5.2: the loading picture, not a feed of only my own posts
-    refreshPubs(true); loadFeed(true);
-  },e=>{err(e);friendsKnown();}));
+    social.friendsErr=false; // QA swarm D-15: a good snapshot clears the error flag
+    // QA swarm D-25: force the cards and the feed only on the first snapshot or when the set of friend ids changed.
+    const same=!friendsFirst&&prevF.length===social.friends.length&&social.friends.every(x=>prevF.includes(x)); friendsFirst=false;
+    if(!same){refreshPubs(true); loadFeed(true);}
+  },e=>{err(e);social.friendsErr=true;friendsKnown();renderSoon();})); // QA swarm D-15: a failed read is flagged (the Retry banner reads social.friendsErr), never shown as no friends
   // v4.5.2: Kin waits for the friends list, so it never loads a feed with only my own posts. Not for longer than 8 s.
   social.friendsReady=false; const soc=social, friendsKnown=()=>{if(U&&social===soc&&!soc.friendsReady){soc.friendsReady=true;loadFeed(true);}};
   setTimeout(friendsKnown,8000);
@@ -576,7 +579,9 @@ function startListeners(){
   unsubs.push(fb.watch(`users/${U.uid}/days`,{idFrom:addDays(today(),-2)},rows=>{
     if(deleting) return; const ch=daysChanged(rows); if(dayFirst||ch){dayFirst=false;renderSoon();}
   },err));
-  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;laterCode(u);const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))renderSoon();userFirst=false;},err));
+  unsubs.push(fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;
+    if(u.deleting===true){cancelTimers();stopListeners();view.finishDelete=true;view.screen='auth';render();return;} // QA swarm D-01: the account is being deleted on another phone: stop here and offer to finish
+    laterCode(u);const keepDob=S.pendingDob,was=userSig();applyUserDoc(u);S.pendingDob=keepDob;if(!view.sheet&&(userFirst||userSig()!==was))renderSoon();userFirst=false;},err));
 }
 let notifLimit=60;
 function watchNotifs(){
@@ -1258,81 +1263,107 @@ function wipeLocal(st,all){
 }
 async function deleteAccount(pw,onStep){
   const step=i=>{try{onStep&&onStep(i);}catch(e){}};
-  try{ await fb.reauth(pw); }catch(e){ const c=(e&&e.code)||''; return {wrongPassword:!/network|too-many/.test(c),err:c.includes('network')?'No internet. Try again when you’re back online.':c.includes('too-many')?'Too many tries. Wait a few minutes and try again.':'That password isn’t right.'}; }
+  // QA swarm D-01: only a wrong password says so; anything else says what happened.
+  try{ await fb.reauth(pw); }catch(e){ const c=(e&&e.code)||'', wrong=/wrong-password|invalid-credential|invalid-login-credentials/.test(c);
+    return {wrongPassword:wrong,err:wrong?'That password isn’t right.':c.includes('network')?'No internet. Try again when you’re back online.':c.includes('too-many')?'Too many tries. Wait a few minutes and try again.':'Couldn’t check your password ('+(c||'error')+'). Try again.'}; }
+  const uid=U.uid, dob=(S&&(S.pendingDob||(S.profile&&S.profile.dob)))||null;
   // Mark the delete as started, so a run that stops half-way can be finished the next time the app opens (F1-10).
-  try{ await Promise.race([fb.set(`users/${U.uid}`,{deleting:true},true),new Promise(r=>setTimeout(r,6000))]); }catch(e){}
+  // D-01: the marker must land first; without it nothing is deleted.
+  const marked=await Promise.race([fb.set(`users/${uid}`,{deleting:true},true).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),6000))]);
+  if(!marked) return {err:'Couldn’t start deleting your account. Nothing was deleted. Check your connection and try again.'};
   // From here on nothing else can be saved.
   deleting=true; cancelTimers(); step(0);
+  // D-01: every failed step is counted. users/{uid} and the sign-in go only when the count is 0, and they go last.
+  let fails=0;
+  const miss=e=>{const c=String((e&&e.code)||'');if(c.includes('not-found'))return;fails++;console.warn('delete step',c||e);};
+  const tryDo=async f=>{try{await f();}catch(e){miss(e);}};
+  const kept=()=>({err:'Not everything could be deleted ('+fails+(fails===1?' step':' steps')+' failed). Your account and sign-in are kept so nothing is left behind. Open KinnFit again to finish, or email us.',failed:fails});
   try{
-    const uid=U.uid; stopListeners();
+    stopListeners();
     await disablePush(true,true);
-    await fb.del('newcomers/'+uid).catch(()=>{}); // v5.1.0: the "joined" notice
-    await fb.del('findme/'+uid).catch(()=>{}); // v5.2.0: People you may know
-    await clearShare(uid);
-    await P2.unpublishAllDiscover(uid); // v4.5.0: Discover copies go with the account
-    const days=await fb.list(`users/${uid}/days`,{});
-    for(let i=0;i<days.length;i+=400) await fb.batch(days.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/days/${d.id}`})));
-    try{const ivs=await fb.list('invites',{where:[['by','==',uid]],limit:50}); if(ivs.length) await fb.batch(ivs.map(d=>({op:'delete',path:'invites/'+d.id})));}catch(e){} // v4.0.0-alpha.5: my invite links go with the account
-    try{const rts=await fb.list(`users/${uid}/routes`,{}); for(let i=0;i<rts.length;i+=400) await fb.batch(rts.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/routes/${d.id}`})));}catch(e){} // v4.0.0-alpha.4: private run routes go with the account
+    await tryDo(()=>fb.del('newcomers/'+uid)); // v5.1.0: the "joined" notice
+    await tryDo(()=>fb.del('findme/'+uid)); // v5.2.0: People you may know
+    if((await clearShare(uid))===false) fails++; // D-02: the couple copy (clearShare says false when it failed)
+    await tryDo(async()=>{if((await P2.unpublishAllDiscover(uid))===false) throw new Error('discover copies left');}); // v4.5.0: Discover copies go with the account
+    await tryDo(async()=>{const ivs=await fb.list('invites',{where:[['by','==',uid]],limit:50}); if(ivs.length) await fb.batch(ivs.map(d=>({op:'delete',path:'invites/'+d.id})));}); // v4.0.0-alpha.5: my invite links go with the account
+    await tryDo(async()=>{const rts=await fb.list(`users/${uid}/routes`,{}); for(let i=0;i<rts.length;i+=400) await fb.batch(rts.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/routes/${d.id}`})));}); // v4.0.0-alpha.4: private run routes go with the account
     step(1);
-    const chats=await fb.list('chats',{where:[['members','array-contains',uid]]});
+    await tryDo(async()=>{const chats=await fb.list('chats',{where:[['members','array-contains',uid]]});
     for(const c of chats){
       // Take yourself off every plan, and cancel the plans you made.
-      try{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['going','array-contains',uid]]});
-        for(const p of ps){ if(p.by===uid) await fb.del(`chats/${c.id}/plans/${p.id}`).catch(()=>{}); else await fb.update(`chats/${c.id}/plans/${p.id}`,{going:fb.arrDel(uid)}).catch(()=>{}); }}catch(e){}
-      try{const mine=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',uid]]});for(const p of mine) await fb.del(`chats/${c.id}/plans/${p.id}`).catch(()=>{});}catch(e){}
+      await tryDo(async()=>{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['going','array-contains',uid]]});
+        for(const p of ps){ if(p.by===uid) await tryDo(()=>fb.del(`chats/${c.id}/plans/${p.id}`)); else await tryDo(()=>fb.update(`chats/${c.id}/plans/${p.id}`,{going:fb.arrDel(uid)})); }});
+      await tryDo(async()=>{const mine=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',uid]]});for(const p of mine) await tryDo(()=>fb.del(`chats/${c.id}/plans/${p.id}`));});
       // Delete your own messages while you can still read this chat (PR-02).
-      try{const ms=await fb.list(`chats/${c.id}/messages`,{where:[['from','==',uid]]});for(let i=0;i<ms.length;i+=400)await fb.batch(ms.slice(i,i+400).map(m=>({op:'delete',path:`chats/${c.id}/messages/${m.id}`})));}catch(e){}
-      try{
+      await tryDo(async()=>{const ms=await fb.list(`chats/${c.id}/messages`,{where:[['from','==',uid]]});for(let i=0;i<ms.length;i+=400)await fb.batch(ms.slice(i,i+400).map(m=>({op:'delete',path:`chats/${c.id}/messages/${m.id}`})));});
+      await tryDo(async()=>{
         if(c.type==='group'&&(c.admins||[]).length===1&&c.admins[0]===uid){const next=c.members.find(m=>m!==uid);if(next) await fb.update('chats/'+c.id,{admins:fb.arrAdd(next)});}
-        if(c.lastBy===uid) await fb.update('chats/'+c.id,{lastText:'',lastAt:fb.now(),lastBy:uid}).catch(()=>{});
+        if(c.lastBy===uid) await tryDo(()=>fb.update('chats/'+c.id,{lastText:'',lastAt:fb.now(),lastBy:uid}));
         await fb.update('chats/'+c.id,{members:fb.arrDel(uid),admins:fb.arrDel(uid)});
-      }catch(e){}
-    }
+      });
+    }});
     step(2);
-    const fr=await fb.list('friends',{where:[['members','array-contains',uid]]});
+    await tryDo(async()=>{const fr=await fb.list('friends',{where:[['members','array-contains',uid]]});
     // Review fix: remove my entry from each friend's close-friends list (the rules let me delete public/{friend}/close/{me}). Done before the friendships go.
-    for(const f of fr){const o=(f.members||[]).find(m=>m!==uid); if(o) await fb.del(`public/${o}/close/${uid}`).catch(()=>{});}
+    for(const f of fr){const o=(f.members||[]).find(m=>m!==uid); if(o) await tryDo(()=>fb.del(`public/${o}/close/${uid}`));}
     const rin=await fb.list('requests',{where:[['to','==',uid]]}), rout=await fb.list('requests',{where:[['from','==',uid]]});
     const ops=fr.map(f=>({op:'delete',path:'friends/'+f.id})).concat(rin.concat(rout).map(r=>({op:'delete',path:'requests/'+r.id})));
-    for(let i=0;i<ops.length;i+=400) await fb.batch(ops.slice(i,i+400));
+    for(let i=0;i<ops.length;i+=400) await fb.batch(ops.slice(i,i+400));});
     step(3);
-    try{const evs=await fb.list(`public/${uid}/events`,{});for(const e of evs)await delEventWithComments(`public/${uid}/events/${e.id}`).catch(()=>{});}catch(e){}
-    await P2.deleteAllClose(uid);
-    for(const cp of (S.myCmts||[])){try{await fb.del(cp);const ep=cp.split('/comments/')[0];if(!ep.startsWith('public/'+uid+'/'))await fb.update(ep,{nc:fb.inc(-1)}).catch(()=>{});}catch(e){}}
+    // D-01: the post helper keeps going past a failed comment, so the posts are listed again afterwards; any left is a failure.
+    await tryDo(async()=>{const evs=await fb.list(`public/${uid}/events`,{});for(const e of evs)await tryDo(()=>delEventWithComments(`public/${uid}/events/${e.id}`));
+      if(evs.length&&(await fb.list(`public/${uid}/events`,{})).length) throw new Error('posts left');});
+    await tryDo(async()=>{await P2.deleteAllClose(uid); if((await fb.list(`public/${uid}/close`,{})).length) throw new Error('close list left');});
+    // QA swarm D-10: a comment and its post counter go together, with the comment id (ncid) the rules check. If the post is gone or
+    // the counter write is refused, the comment itself is still deleted.
+    for(const cp of (S.myCmts||[])){const ep=cp.split('/comments/')[0], cid=cp.split('/comments/')[1];
+      if(ep.startsWith('public/'+uid+'/')){await tryDo(()=>fb.del(cp));continue;}
+      try{await fb.batch([{op:'delete',path:cp},{op:'update',path:ep,data:{nc:fb.inc(-1),ncid:cid}}]);}catch(e){await tryDo(()=>fb.del(cp));}}
     step(4);
     // Clubs: delete the ones you host, leave the ones you joined, and withdraw your requests (new-shape Clubs first, then any old-shape ones).
-    try{await P5.purgeMine();}catch(e){}
-    try{await P5.purgeKClubs();}catch(e){}
-    try{await P2.cleanCity(true);}catch(e){} // v2 E6: my Discover copies // v2 E5: delete clubs I own, leave the ones I joined, withdraw requests
-    try{await P6.purgeMine();}catch(e){} // v4.0.0-alpha.7: leave or end challenges, remove my scores and slots
-    try{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:50}); // v5.0.5: the rules allow 50
+    await tryDo(()=>P5.purgeMine());
+    await tryDo(()=>P5.purgeKClubs());
+    await tryDo(async()=>{await P2.cleanCity(true); if((S.cposts||[]).length) throw new Error('community posts left');}); // v2 E6: my Discover copies
+    await tryDo(()=>P6.purgeMine()); // v4.0.0-alpha.7: leave or end challenges, remove my scores and slots
+    await tryDo(async()=>{const hs=await fb.list('huddles',{where:[['going','array-contains',uid]],limit:50}); // v5.0.5: the rules allow 50
       for(const h of hs){
         // Club chat: the host clears the whole chat; others delete their own messages (PR-02).
-        try{const ms=await fb.list(`huddles/${h.id}/messages`,h.by===uid?{}:{where:[['from','==',uid]]});for(const m of ms)await fb.del(`huddles/${h.id}/messages/${m.id}`).catch(()=>{});}catch(e){}
-        if(h.by===uid){ try{const as=await fb.list(`huddles/${h.id}/asks`,{limit:50});for(const a of as)await fb.del(`huddles/${h.id}/asks/${a.id}`).catch(()=>{});}catch(e){} await fb.del('huddles/'+h.id).catch(()=>{}); }
-        else await fb.update('huddles/'+h.id,{going:fb.arrDel(uid),['names.'+uid]:fb.delField()}).catch(()=>{}); }}catch(e){}
-    for(const hid of (S.hAsks||[])){try{await fb.del(`huddles/${hid}/asks/${uid}`);}catch(e){}}
+        await tryDo(async()=>{const ms=await fb.list(`huddles/${h.id}/messages`,h.by===uid?{}:{where:[['from','==',uid]]});for(const m of ms)await tryDo(()=>fb.del(`huddles/${h.id}/messages/${m.id}`));});
+        if(h.by===uid){ await tryDo(async()=>{const as=await fb.list(`huddles/${h.id}/asks`,{limit:50});for(const a of as)await tryDo(()=>fb.del(`huddles/${h.id}/asks/${a.id}`));}); await tryDo(()=>fb.del('huddles/'+h.id)); }
+        else await tryDo(()=>fb.update('huddles/'+h.id,{going:fb.arrDel(uid),['names.'+uid]:fb.delField()})); }});
+    for(const hid of (S.hAsks||[])) await tryDo(()=>fb.del(`huddles/${hid}/asks/${uid}`));
     await stopNearbyDoc();
-    try{await fb.del('nearby/'+uid);}catch(e){}
-    try{const ns=await fb.list(`notifs/${uid}/items`,{});for(let i=0;i<ns.length;i+=400)await fb.batch(ns.slice(i,i+400).map(n=>({op:'delete',path:`notifs/${uid}/items/${n.id}`})));}catch(e){}
-    for(const sp of (S.sentN||[])){try{await fb.del(sp);}catch(e){}}
-    try{const ps=await fb.list('partners',{where:[['members','array-contains',uid]]});for(const pp of ps)await fb.del('partners/'+pp.id);}catch(e){}
-    try{const fbk=await fb.list('feedback',{where:[['by','==',uid]]});for(const f of fbk)await fb.del('feedback/'+f.id).catch(()=>{});}catch(e){}
-    try{const rps=await fb.list('reports',{where:[['by','==',uid]]});for(const r of rps)await fb.del('reports/'+r.id).catch(()=>{});}catch(e){}
+    await tryDo(()=>fb.del('nearby/'+uid));
+    await tryDo(async()=>{const ns=await fb.list(`notifs/${uid}/items`,{});for(let i=0;i<ns.length;i+=400)await fb.batch(ns.slice(i,i+400).map(n=>({op:'delete',path:`notifs/${uid}/items/${n.id}`})));});
+    // Things I wrote in other people's space (notices, story views). One already removed by its owner is refused or missing: not a failure.
+    // QA swarm D-34: the whole list: the stored doc (read fresh), this phone's copy and the old users-doc field. Then the list doc itself.
+    let sentDoc=null; await tryDo(async()=>{sentDoc=await fb.get(`users/${uid}/private/sent`);});
+    const sent=[...new Set((S.sentN||[]).concat(S.sentP||[],(sentDoc&&Array.isArray(sentDoc.paths))?sentDoc.paths:[]))];
+    for(const sp of sent){try{await fb.del(sp);}catch(e){const c=String((e&&e.code)||'');if(!/not-found|permission-denied/.test(c))miss(e);}}
+    await tryDo(()=>fb.del(`users/${uid}/private/sent`));
+    await tryDo(async()=>{const ps=await fb.list('partners',{where:[['members','array-contains',uid]]});for(const pp of ps)await fb.del('partners/'+pp.id);});
+    await tryDo(async()=>{const fbk=await fb.list('feedback',{where:[['by','==',uid]]});for(const f of fbk)await tryDo(()=>fb.del('feedback/'+f.id));});
+    await tryDo(async()=>{const rps=await fb.list('reports',{where:[['by','==',uid]]});for(const r of rps)await tryDo(()=>fb.del('reports/'+r.id));});
     step(5);
-    try{await fb.del('stats/'+uid);}catch(e){}
-    if(social.myCode) try{await fb.del('codes/'+social.myCode);}catch(e){}
-    if(S.username) try{await fb.del('usernames/'+S.username);}catch(e){}
-    try{await fb.del('public/'+uid);}catch(e){}
-    await fb.del('users/'+uid);
-    ls.del('kinn-was-in');
-    await fb.deleteAuthUser();
-    ls.set('kinn-wipe-pending','1'); wipeLocal(null,true);
-    await fb.clearCache();
-    deleting=false;
-    return {ok:true};
-  }catch(e){console.error(e);deleting=false;return {err:'Some data couldn’t be deleted yet. We’ll finish the next time you open KinnFit, or email us.'};}
+    await tryDo(()=>fb.del('stats/'+uid));
+    if(social.myCode) await tryDo(()=>fb.del('codes/'+social.myCode));
+    if(S.username) await tryDo(()=>fb.del('usernames/'+S.username));
+    await tryDo(()=>fb.del('public/'+uid));
+    // D-01: the day logs go just before the account record, so a half-finished run still has them to finish from.
+    await tryDo(async()=>{const days=await fb.list(`users/${uid}/days`,{});for(let i=0;i<days.length;i+=400) await fb.batch(days.slice(i,i+400).map(d=>({op:'delete',path:`users/${uid}/days/${d.id}`})));});
+  }catch(e){miss(e);}
+  if(fails){deleting=false;return kept();}
+  try{ await fb.del('users/'+uid); }catch(e){ deleting=false; fails++; return kept(); }
+  try{ await fb.deleteAuthUser(); }
+  catch(e){ console.error(e); deleting=false;
+    // The record is gone but the sign-in is not: put the marker back so the next open finishes (the rules need the dob on a new record).
+    try{ await fb.set(`users/${uid}`,dob?{deleting:true,dob}:{deleting:true},true); }catch(e2){}
+    return {err:'Your data was deleted, but your sign-in couldn’t be removed yet. Open KinnFit again to finish, or email us.',failed:1}; }
+  ls.del('kinn-was-in');
+  ls.set('kinn-wipe-pending','1'); wipeLocal(null,true);
+  try{ await fb.clearCache(); }catch(e){}
+  deleting=false;
+  return {ok:true};
 }
 // v4.0.0-alpha.8: Privacy checkup helpers (ui4/p7.js). noNudge true = friends can't nudge me; the area stays off until chosen again.
 // v6.3.0 (TS8, owner): "Let people who aren't friends comment and cheer" (on by default; strOff true = off).
@@ -1359,18 +1390,19 @@ async function exportData(){
   if(!U||deleting) return; // not while logging out or deleting
   toast('Collecting your data…');
   const myMsgs=[], myPlans=[];
+  const missed=[], nope=w=>{if(!missed.includes(w))missed.push(w);}; // QA swarm D-17: every read that fails is named in the file
   for(const c of social.chats){
-    try{const ms=await fb.list(`chats/${c.id}/messages`,{where:[['from','==',U.uid]]});ms.forEach(m=>myMsgs.push({chat:chatTitle(c),text:m.text,at:m.at}));}catch(e){}
-    try{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',U.uid]]});ps.forEach(p=>myPlans.push({chat:chatTitle(c),title:p.title,when:p.when}));}catch(e){}
+    try{const ms=await fb.list(`chats/${c.id}/messages`,{where:[['from','==',U.uid]]});ms.forEach(m=>myMsgs.push({chat:chatTitle(c),text:m.text,at:m.at}));}catch(e){nope('chat messages');}
+    try{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',U.uid]]});ps.forEach(p=>myPlans.push({chat:chatTitle(c),title:p.title,when:p.when}));}catch(e){nope('chat plans');}
   }
-  let myHuddles=[];try{myHuddles=await P5.exportEvents();}catch(e){} // v5.0.5: the old read was always refused, so events were missing
-  let myRoutes=[];try{myRoutes=await fb.list(`users/${U.uid}/routes`,{});}catch(e){}
-  const myComments=[];for(const cp of (S.myCmts||[]).slice(-300)){try{const c=await fb.get(cp);if(c)myComments.push({text:c.text,at:c.at});}catch(e){}}
+  let myHuddles=[];try{myHuddles=await P5.exportEvents();}catch(e){nope('events');} // v5.0.5: the old read was always refused, so events were missing
+  let myRoutes=[];try{myRoutes=await fb.list(`users/${U.uid}/routes`,{});}catch(e){nope('run routes');}
+  const myComments=[];for(const cp of (S.myCmts||[])){try{const c=await fb.get(cp);if(c)myComments.push({text:c.text,at:c.at});}catch(e){nope('comments');}} // D-17: every comment, not the last 300
   // v4.0.0 (pre-release review): the 4.0 data, read fresh so the file matches what is stored.
-  let udoc={};try{udoc=(await fb.get('users/'+U.uid))||{};}catch(e){}
-  const myChals=[];try{const cs=await fb.list('challenges',{where:[['members','array-contains',U.uid]],limit:20});for(const c of cs){let sc=null;try{sc=await fb.get(`challenges/${c.id}/scores/${U.uid}`);}catch(e){}myChals.push({c,sc});}}catch(e){}
-  let myPartner=[];try{myPartner=await fb.list('partners',{where:[['members','array-contains',U.uid]]});}catch(e){}
-  let myReports=[];try{myReports=await fb.list('reports',{where:[['by','==',U.uid]]});}catch(e){}
+  let udoc={};try{udoc=(await fb.get('users/'+U.uid))||{};}catch(e){nope('account record');}
+  const myChals=[];try{const cs=await fb.list('challenges',{where:[['members','array-contains',U.uid]]});for(const c of cs){let sc=null;try{sc=await fb.get(`challenges/${c.id}/scores/${U.uid}`);}catch(e){nope('challenge scores');}myChals.push({c,sc});}}catch(e){nope('challenges');} // D-17: every challenge, not 20
+  let myPartner=[];try{myPartner=await fb.list('partners',{where:[['members','array-contains',U.uid]]});}catch(e){nope('partner link');}
+  let myReports=[];try{myReports=await fb.list('reports',{where:[['by','==',U.uid]]});}catch(e){nope('reports');}
 
   // Build a human-readable text report.
   const dt=ms=>ms?new Date(ms).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'';
@@ -1380,6 +1412,7 @@ async function exportData(){
   L.push('Downloaded '+new Date().toLocaleString('en-IN',{dateStyle:'full',timeStyle:'short'}));
   L.push('Account: '+U.email);
   if(social.myCode) L.push('Friend code: '+social.myCode);
+  if(missed.length){ L.push(''); L.push('Could not read: '+missed.join(', ')+'. This file is missing those. Download again when you’re online.'); } // QA swarm D-17
 
   const p=S.profile;
   if(p){ H('Profile');
@@ -1393,7 +1426,7 @@ async function exportData(){
   // SP-P5: the rest of what is stored about you: bio and link, who you blocked, stories you saw, run outlines.
   if(S.bio||S.link){ H('Public profile'); if(S.bio) L.push('Bio: '+S.bio); if(S.link) L.push('Link: '+S.link); }
   if((S.blocked||[]).length){ H('Blocked ('+S.blocked.length+')'); S.blocked.forEach(b=>L.push('• '+(((social.pubs||{})[b]||{}).name||'Someone')+' ('+b+')')); }
-  const seenSt=(S.sentN||[]).filter(x=>/\/views\/[^/]+$/.test(x));
+  const seenSt=[...new Set((S.sentN||[]).concat(S.sentP||[]))].filter(x=>/\/views\/[^/]+$/.test(x)); // QA swarm D-34: both lists
   if(seenSt.length){ H('Stories you viewed ('+seenSt.length+')'); seenSt.forEach(x=>{const o=x.split('/')[1];L.push('• a story by '+(((social.pubs||{})[o]||{}).name||'someone'));}); }
   const withO=(S.acts||[]).filter(a=>a&&(a.o||(a._raw&&a._raw.o))).length; if(withO) L.push('','Run outlines kept with your history: '+withO+' (shown only to you).');
 
@@ -1475,12 +1508,12 @@ async function exportData(){
   // Save it. iPhone blocks the normal download, so use the Share sheet there; fall back to a download, then to opening it.
   try{
     const file=new File([text],fname,{type:'text/plain'});
-    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:'KinnFit data'}); toast('Saved your data.'); return; }
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:'KinnFit data'}); toast('Saved your data.'+(missed.length?' Some parts couldn’t be read; the file lists them.':'')); return; }
   }catch(e){ if(e&&e.name==='AbortError') return; }
   const blob=new Blob([text],{type:'text/plain'}), url=URL.createObjectURL(blob);
   try{ const a=document.createElement('a'); a.href=url; a.download=fname; document.body.appendChild(a); a.click(); a.remove(); }catch(e){}
   if(isIOS()){ setTimeout(()=>{try{window.open(url,'_blank');}catch(e){}},150); toast('Opened your data — use Share to save it.'); }
-  else { toast('Downloaded your data as a text file.'); }
+  else { toast('Downloaded your data as a text file.'+(missed.length?' Some parts couldn’t be read; the file lists them.':'')); }
   setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(e){}},12000);
 }
 function importOld(){
@@ -2310,7 +2343,9 @@ let storyState=null, storyT=null;
 // ---------------- notifications ----------------
 function sendNotifStrict(to,id,data){return sendNotif(to,id,data,true);}
 // Paths of small documents you leave under other people's things (notices, story views, comment stamps). Account deletion deletes them all.
-function rememberSent(path){ if(!U||(S.sentN||[]).includes(path)) return; S.sentN=(S.sentN||[]).concat([path]); if(S.sentN.length>400){S.sentN=S.sentN.slice(-300);saveUser({sentN:S.sentN});} else saveUser({sentN:fb.arrAdd(path)}); }
+function rememberSent(path){ if(!U||!S) return; const l=S.sentP||(S.sentP=[]); if(l.includes(path)||(S.sentN||[]).includes(path)) return; l.push(path);
+  // QA swarm D-34: the erasure list lives in users/{uid}/private/sent, whole (never cut). If that write fails, the old users-doc field keeps the path.
+  fb.set(`users/${U.uid}/private/sent`,{paths:fb.arrAdd(path)},true).catch(()=>saveUser({sentN:fb.arrAdd(path)})); }
 function sendNotif(to,id,data,strict){
   if(!U||deleting||!to||to===U.uid) return strict?Promise.reject(new Error('blocked')):Promise.resolve();
   const path=`notifs/${to}/items/${id}`; rememberSent(path);
@@ -2356,20 +2391,23 @@ function syncShareOnce(){
   try{const pk=JSON.parse(ls.get('kinn-share-purge-'+U.uid)||'null');if(pk&&pk.length)shareApply(pk,false);}catch(e){} // a clear that did not finish last time
   if(shareFullDone) return; shareFullDone=true;flushShare(true);
 }
-async function clearShare(uid){try{const ds=await fb.list(`share/${uid}/days`,{});for(let i=0;i<ds.length;i+=400)await fb.batch(ds.slice(i,i+400).map(d=>({op:'delete',path:`share/${uid}/days/${d.id}`})));await fb.del('share/'+uid);}catch(e){}shareFullDone=false;}
+async function clearShare(uid){let ok=true;try{const ds=await fb.list(`share/${uid}/days`,{});for(let i=0;i<ds.length;i+=400)await fb.batch(ds.slice(i,i+400).map(d=>({op:'delete',path:`share/${uid}/days/${d.id}`})));await fb.del('share/'+uid);}catch(e){ok=false;console.warn('clearShare',e);}shareFullDone=false;return ok;} // QA swarm D-02: true only when the copy is gone
 // Change what is shared: write the new switches and clear the categories that went off (or everything, when paused) from the days already written, so the
 // partner's copy is gone, not just hidden. If it fails it is remembered and retried at the next sync.
 async function shareApply(purgeKeys,resync){
-  if(!U||!social.partner||deleting) return;
+  if(!U||!social.partner||deleting) return false;
+  // QA swarm D-02: the retry note on this phone is merged, never overwritten, and a success removes only the keys it cleared.
+  const LK='kinn-share-purge-'+U.uid, pend=()=>{try{const x=JSON.parse(ls.get(LK)||'null');return Array.isArray(x)?x:[];}catch(e){return [];}};
   try{
     const rows=purgeKeys.length?(await fb.list(`share/${U.uid}/days`,{})).filter(d=>purgeKeys.some(k=>d[k]!==undefined)):[];
     const data={};purgeKeys.forEach(k=>{data[k]=fb.delField();});
     const ops=rows.map(d=>({op:'update',path:`share/${U.uid}/days/${d.id}`,data:data}));
     await fb.batch([{op:'set',path:`share/${U.uid}`,data:shareMeta(Array.from({length:8},(_,i)=>addDays(today(),-i)))}].concat(ops.slice(0,399)));
     for(let i=399;i<ops.length;i+=400) await fb.batch(ops.slice(i,i+400));
-    ls.del('kinn-share-purge-'+U.uid);
-  }catch(e){ if(purgeKeys.length) ls.set('kinn-share-purge-'+U.uid,JSON.stringify(purgeKeys)); toast('Couldn’t update what you share. It will try again.'); return; }
+    const left=pend().filter(k=>!purgeKeys.includes(k)); if(left.length) ls.set(LK,JSON.stringify(left)); else ls.del(LK);
+  }catch(e){ if(purgeKeys.length) ls.set(LK,JSON.stringify([...new Set(pend().concat(purgeKeys))])); toast('Couldn’t update what you share. It will try again.'); return false; }
   if(resync){shareFullDone=false;syncShareOnce();}
+  return true;
 }
 let partnerAt=0;
 async function loadPartner(force){
@@ -2691,7 +2729,14 @@ async function onActClick(e){
   if(a==='bdaywish'){const id=b.dataset.uid,nm=String((social.pubs[id]||{}).name||'').split(' ')[0];view.sheet={type:'shout',uid:id,text:'🎂 Happy birthday'+(nm?', '+nm:'')+'! Have an amazing year',bday:true};renderLayer();return;}
   if(a==='sharerecap'){shareRecap();return;}
   if(a==='adminrefresh'){social.admin=null;loadAdmin();return;}
-  if(a==='admpurge'){try{const cut=new Date(Date.now()-365*864e5);const old=await fb.list('reports',{where:[['at','<',cut]],limit:200});for(const r of old)await fb.del('reports/'+r.id);toast(old.length?'Deleted '+old.length+' old reports.':'No reports older than 12 months.');social.admin=null;loadAdmin();}catch(err){toast('Couldn’t delete old reports ('+((err&&err.code)||'error')+').');}return;}
+  if(a==='admpurge'){try{const cut=new Date(Date.now()-365*864e5);const old=await fb.list('reports',{where:[['at','<',cut]],limit:200});
+    // QA swarm D-07: only closed reports (actioned or dismissed) go; open, in-review and child-safety reports are kept. Ask first, with the count.
+    const del=old.filter(r=>(r.status==='actioned'||r.status==='dismissed')&&!SF.isChildSafety(r.reason));
+    if(!del.length){toast(old.length?'No closed reports older than 12 months. Open and child-safety reports are kept.':'No reports older than 12 months.');return;}
+    const ok=await confirmDialog({title:'Delete old reports?',body:'Delete '+del.length+' reports older than 12 months? This cannot be undone. Open and child-safety reports are kept.',confirmLabel:'Delete '+del.length,cancelLabel:'Keep them',danger:true});
+    if(!ok)return;
+    let n=0,bad=0;for(const r of del){try{await fb.del('reports/'+r.id);n++;}catch(e){bad++;}}
+    toast('Deleted '+n+' old '+(n===1?'report':'reports')+'.'+(bad?' '+bad+' couldn’t be deleted.':''));social.admin=null;loadAdmin();}catch(err){toast('Couldn’t delete old reports ('+((err&&err.code)||'error')+').');}return;}
   if(a==='accept'){const u=b.dataset.uid;once('acc'+u,()=>acceptReq(u));return;}
   if(a==='decline'){try{await fb.del(`requests/${b.dataset.uid}_${U.uid}`);toast('Request declined.');}catch(err){}return;}
   if(a==='friend'){P4.openFriend(b.dataset.uid);return;}

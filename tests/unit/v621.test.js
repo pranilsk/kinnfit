@@ -67,7 +67,7 @@ test('SP-A3: a failed public card write is tried again and says so when you went
 });
 test('SP-D6: the second strike and the ban are saved in one batch', async () => {
   const s = read('ui4/p7x.js'), code = lift(s, 'export async function ', '\n// Lifting a ban');
-  assert.match(code, /if \(s\.ban\) \{ await fb\(\)\.batch\(\[sk, \{op: 'set', path: 'suspended\/' \+ author/);
+  assert.match(code, /if \(s\.ban\) ops\.push\(\{op: 'set', path: 'suspended\/' \+ author[\s\S]*await fb\(\)\.batch\(ops\);/); // QA swarm D-47: strike, ban and removal in one batch
   assert.doesNotMatch(code, /if \(s\.ban\) await markSuspended\(author, refId, true\);/);
 });
 test('SP-P5: data download has your bio and link, who you blocked, stories you viewed and run outlines', () => {

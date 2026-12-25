@@ -156,7 +156,13 @@ export const hasLink = t => /(https?:\/\/|www\.|wa\.me|t\.me\/|chat\.whatsapp)/i
 const MONEY_RE = /(₹\s*\d|\brs\.?\s*\d|\binr\s*\d|\bupi\b|\bg ?pay\b|\bphone ?pe\b|\bpaytm\b|\bpaypal\b|[a-z0-9._-]{2,}@(ok(axis|hdfcbank|icici|sbi)|ybl|ibl|axl|apl|upi|paytm)\b|\bpay\s+(me|us|here|now|first|in advance)\b|\b(send|transfer)\s+(the\s+|me\s+)?(money|amount|payment|cash)\b|\badvance\s+(payment|fees?)\b|\b(registration|joining|entry|membership)\s+fees?\b)/i;
 export const hasMoney = t => MONEY_RE.test(String(t || ''));
 export const MONEY_MSG = 'Please don’t ask for money or UPI here. Communities and events on KinnFit are free.';
-export const hasPhone = t => /(^|[^\d])(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)/.test(String(t || ''));
+// QA swarm D-47 (CE GAP-3): number words become digits and spaces, dots, dashes, brackets and slashes between digits are dropped
+// before the check, so "98765.43210", "(987) 654-3210" and "nine eight seven ..." are caught too.
+const NUM_W = {zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9};
+export const hasPhone = t => {
+  const s = String(t || '').toLowerCase().replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine)\b/g, w => NUM_W[w]).replace(/(\d)[\s().\/_-]+(?=[\d(])/g, '$1').replace(/\((\d)/g, '$1');
+  return /(^|[^\d])(?:\+?91|0)?[6-9]\d{9}(?!\d)/.test(s);
+};
 // What stops this text being posted ('' = fine). o = {links, badWords(t), badMsg}.
 export function textProblem(text, o) {
   if (o.badWords && o.badWords(text)) return o.badMsg;
