@@ -111,9 +111,10 @@ service cloud.firestore {
     function nameKey(n) { return n.lower().replace('[\\x{200B}\\x{2060}\\x{FEFF}\\x{00AD}\\x{180E}]', ''); }
     function nameFlat(n) { return nameKey(n).replace('[ ._-]', ''); }
     function okName(n) { return str(n, 40) && n.size() > 0 && nameFlat(n).size() > 0
-      && !n.matches('(?s).*[\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}].*')
-      && !nameFlat(n).matches('^kinn$') && !nameFlat(n).matches('(?s).*(k[i1l]nnf[i1l]t|kinnteam).*')
-      && !nameKey(n).replace('[._-]', ' ').matches('(?s).*(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$).*'); }
+      && !n.matches('(?s).*[\\x{0000}-\\x{001F}\\x{007F}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}].*') // no control characters (line breaks) or bidi marks
+      && !nameFlat(n).matches('^kinn$') && !nameFlat(n).matches('.*(k[i1l]nnf[i1l]t|kinnteam).*')
+      // The word list below is the same text as app.js badName (tests/unit/v570.test.js checks they match).
+      && !nameKey(n).replace('[._-]', ' ').matches('.*(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$)).*'); }
     // 18+ check on the server (by year of birth).
     // Blocking (TS-06): the block list lives in each person's private users doc. Rules can read it; other people can't.
     function blockList(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.get('blocked', []); }
