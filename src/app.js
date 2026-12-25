@@ -1383,18 +1383,19 @@ async function exportData(){
   if(!U||deleting) return; // not while logging out or deleting
   toast('Collecting your data…');
   const myMsgs=[], myPlans=[];
+  const missed=[], nope=w=>{if(!missed.includes(w))missed.push(w);}; // QA swarm D-17: every read that fails is named in the file
   for(const c of social.chats){
-    try{const ms=await fb.list(`chats/${c.id}/messages`,{where:[['from','==',U.uid]]});ms.forEach(m=>myMsgs.push({chat:chatTitle(c),text:m.text,at:m.at}));}catch(e){}
-    try{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',U.uid]]});ps.forEach(p=>myPlans.push({chat:chatTitle(c),title:p.title,when:p.when}));}catch(e){}
+    try{const ms=await fb.list(`chats/${c.id}/messages`,{where:[['from','==',U.uid]]});ms.forEach(m=>myMsgs.push({chat:chatTitle(c),text:m.text,at:m.at}));}catch(e){nope('chat messages');}
+    try{const ps=await fb.list(`chats/${c.id}/plans`,{where:[['by','==',U.uid]]});ps.forEach(p=>myPlans.push({chat:chatTitle(c),title:p.title,when:p.when}));}catch(e){nope('chat plans');}
   }
-  let myHuddles=[];try{myHuddles=await P5.exportEvents();}catch(e){} // v5.0.5: the old read was always refused, so events were missing
-  let myRoutes=[];try{myRoutes=await fb.list(`users/${U.uid}/routes`,{});}catch(e){}
-  const myComments=[];for(const cp of (S.myCmts||[]).slice(-300)){try{const c=await fb.get(cp);if(c)myComments.push({text:c.text,at:c.at});}catch(e){}}
+  let myHuddles=[];try{myHuddles=await P5.exportEvents();}catch(e){nope('events');} // v5.0.5: the old read was always refused, so events were missing
+  let myRoutes=[];try{myRoutes=await fb.list(`users/${U.uid}/routes`,{});}catch(e){nope('run routes');}
+  const myComments=[];for(const cp of (S.myCmts||[])){try{const c=await fb.get(cp);if(c)myComments.push({text:c.text,at:c.at});}catch(e){nope('comments');}} // D-17: every comment, not the last 300
   // v4.0.0 (pre-release review): the 4.0 data, read fresh so the file matches what is stored.
-  let udoc={};try{udoc=(await fb.get('users/'+U.uid))||{};}catch(e){}
-  const myChals=[];try{const cs=await fb.list('challenges',{where:[['members','array-contains',U.uid]],limit:20});for(const c of cs){let sc=null;try{sc=await fb.get(`challenges/${c.id}/scores/${U.uid}`);}catch(e){}myChals.push({c,sc});}}catch(e){}
-  let myPartner=[];try{myPartner=await fb.list('partners',{where:[['members','array-contains',U.uid]]});}catch(e){}
-  let myReports=[];try{myReports=await fb.list('reports',{where:[['by','==',U.uid]]});}catch(e){}
+  let udoc={};try{udoc=(await fb.get('users/'+U.uid))||{};}catch(e){nope('account record');}
+  const myChals=[];try{const cs=await fb.list('challenges',{where:[['members','array-contains',U.uid]]});for(const c of cs){let sc=null;try{sc=await fb.get(`challenges/${c.id}/scores/${U.uid}`);}catch(e){nope('challenge scores');}myChals.push({c,sc});}}catch(e){nope('challenges');} // D-17: every challenge, not 20
+  let myPartner=[];try{myPartner=await fb.list('partners',{where:[['members','array-contains',U.uid]]});}catch(e){nope('partner link');}
+  let myReports=[];try{myReports=await fb.list('reports',{where:[['by','==',U.uid]]});}catch(e){nope('reports');}
 
   // Build a human-readable text report.
   const dt=ms=>ms?new Date(ms).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'';
@@ -1404,6 +1405,7 @@ async function exportData(){
   L.push('Downloaded '+new Date().toLocaleString('en-IN',{dateStyle:'full',timeStyle:'short'}));
   L.push('Account: '+U.email);
   if(social.myCode) L.push('Friend code: '+social.myCode);
+  if(missed.length){ L.push(''); L.push('Could not read: '+missed.join(', ')+'. This file is missing those. Download again when you’re online.'); } // QA swarm D-17
 
   const p=S.profile;
   if(p){ H('Profile');
@@ -1499,12 +1501,12 @@ async function exportData(){
   // Save it. iPhone blocks the normal download, so use the Share sheet there; fall back to a download, then to opening it.
   try{
     const file=new File([text],fname,{type:'text/plain'});
-    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:'KinnFit data'}); toast('Saved your data.'); return; }
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:'KinnFit data'}); toast('Saved your data.'+(missed.length?' Some parts couldn’t be read; the file lists them.':'')); return; }
   }catch(e){ if(e&&e.name==='AbortError') return; }
   const blob=new Blob([text],{type:'text/plain'}), url=URL.createObjectURL(blob);
   try{ const a=document.createElement('a'); a.href=url; a.download=fname; document.body.appendChild(a); a.click(); a.remove(); }catch(e){}
   if(isIOS()){ setTimeout(()=>{try{window.open(url,'_blank');}catch(e){}},150); toast('Opened your data — use Share to save it.'); }
-  else { toast('Downloaded your data as a text file.'); }
+  else { toast('Downloaded your data as a text file.'+(missed.length?' Some parts couldn’t be read; the file lists them.':'')); }
   setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(e){}},12000);
 }
 function importOld(){

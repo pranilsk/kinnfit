@@ -227,3 +227,13 @@ test('D-34: the app loads the stored list at start, and the export reads it', ()
   assert.match(lift(APP, 'async function loadAllNow(forUid){'), /fb\.get\(`users\/\$\{U\.uid\}\/private\/sent`\)/);
   assert.match(lift(APP, 'async function exportData(){'), /S\.sentP/);
 });
+
+// ---------- D-17: the data export reads everything and says what it could not read ----------
+test('D-17: the export pages all comments and challenges and lists every failed read in the file', () => {
+  const ex = lift(APP, 'async function exportData(){'), reads = ex.slice(0, ex.indexOf('// Build a human-readable text report.'));
+  assert.doesNotMatch(ex, /slice\(-300\)/, 'every comment, not the last 300');
+  assert.doesNotMatch(ex, /'challenges',\{[^}]*limit:20/, 'every challenge, not 20');
+  assert.doesNotMatch(reads, /catch\(e\)\{\}/, 'no read fails silently');
+  assert.match(ex, /'Could not read: '\+missed\.join\(', '\)/);
+  for (const w of ['chat messages', 'chat plans', 'events', 'run routes', 'comments', 'account record', 'challenges', 'partner link', 'reports']) assert.ok(reads.includes(`'${w}'`), w);
+});
