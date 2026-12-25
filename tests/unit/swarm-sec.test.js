@@ -1,0 +1,122 @@
+// QA swarm 2026-12-25 (fix-sec): account deletion, couple-sharing clear, report purge, sent list, export, listeners, legal.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const src = (p) => readFileSync(new URL('../../src/' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const APP = src('app.js');
+function lift(text, head) {
+  const i = text.indexOf(head); if (i < 0) throw new Error('not found: ' + head);
+  let j = text.indexOf('{', i + head.length - 1), d = 0;
+  for (; j < text.length; j++) { if (text[j] === '{') d++; else if (text[j] === '}' && --d === 0) break; }
+  return text.slice(i, j + 1);
+}
+
+// A stand-in Firestore that records every call. o.fail(kind, path, data) returning true makes that call throw.
+function fakeFb(o = {}) {
+  const log = [], boom = (k, p, d) => { if (o.fail && o.fail(k, p, d)) throw Object.assign(new Error('down'), { code: o.code || 'unavailable' }); };
+  return { log,
+    reauth: async () => { if (o.reauthErr) throw Object.assign(new Error('x'), { code: o.reauthErr }); },
+    set: async (p, d) => { log.push(['set', p, d]); boom('set', p, d); },
+    del: async (p) => { log.push(['del', p]); boom('del', p); },
+    get: async (p) => { log.push(['get', p]); boom('get', p); return (o.docs || {})[p] || null; },
+    list: async (p) => { log.push(['list', p]); boom('list', p); return (o.lists || {})[p] || []; },
+    update: async (p, d) => { log.push(['update', p, d]); boom('update', p, d); },
+    batch: async (ops) => { log.push(['batch', ops]); boom('batch', ops[0] && ops[0].path, ops); },
+    deleteAuthUser: async () => { log.push(['auth']); boom('auth'); },
+    clearCache: async () => {}, inc: (n) => ({ inc: n }), arrDel: (x) => ({ arrDel: x }), arrAdd: (x) => ({ arrAdd: x }), delField: () => 'DEL', now: () => 1 };
+}
+function deleteCtx(fb, extra = {}) {
+  return Object.assign({ fb, U: { uid: 'me', email: 'a@b.c' }, S: { myCmts: [], hAsks: [], sentN: [], pendingDob: '1990-01-01' }, social: {}, deleting: false,
+    cancelTimers() {}, stopListeners() {}, disablePush: async () => {}, clearShare: async () => true,
+    P2: { unpublishAllDiscover: async () => true, deleteAllClose: async () => {}, cleanCity: async () => {} },
+    P5: { purgeMine: async () => {}, purgeKClubs: async () => {} }, P6: { purgeMine: async () => {} },
+    delEventWithComments: async (p) => fb.del(p), stopNearbyDoc: async () => {}, ls: { del() {}, set() {}, get() {} }, wipeLocal() {},
+    setTimeout, clearTimeout, Promise, console: { warn() {}, error() {}, log() {} }, String, Array, Set, Object, Error, Math, JSON }, extra);
+}
+async function runDelete(fb, extra) {
+  const ctx = deleteCtx(fb, extra);
+  vm.runInNewContext(lift(APP, 'async function deleteAccount(pw,onStep){') + '\nthis.run=deleteAccount;', ctx);
+  return { r: await ctx.run('pw', () => {}), ctx };
+}
+const idx = (log, pred) => log.findIndex(pred);
+
+// ---------- D-01: account deletion counts failures and keeps the account when anything failed ----------
+test('D-01: a failed step keeps users/{uid}, the deleting marker and the sign-in, and says so', async () => {
+  const fb = fakeFb({ lists: { chats: [{ id: 'c1', members: ['me', 'b'] }] }, fail: (k, p) => k === 'list' && p === 'chats/c1/messages' });
+  const { r } = await runDelete(fb);
+  assert.ok(r.err, 'an error is returned'); assert.ok(!r.ok);
+  assert.match(r.err, /1 step/);
+  assert.equal(idx(fb.log, (x) => x[0] === 'del' && x[1] === 'users/me'), -1, 'users/me is not deleted');
+  assert.equal(idx(fb.log, (x) => x[0] === 'auth'), -1, 'the sign-in is not deleted');
+  assert.ok(fb.log.some((x) => x[0] === 'set' && x[1] === 'users/me' && x[2].deleting === true), 'the marker was written');
+  assert.ok(!fb.log.some((x) => x[0] === 'set' && x[1] === 'users/me' && x[2].deleting === false), 'the marker is never cleared');
+});
+
+test('D-01: a swallowed failure inside a step (a .catch) is counted too', async () => {
+  const fb = fakeFb({ lists: { chats: [{ id: 'c1', members: ['me', 'b'], lastBy: 'me' }] }, fail: (k, p) => k === 'update' && p === 'chats/c1' });
+  const { r } = await runDelete(fb);
+  assert.ok(r.err); assert.equal(idx(fb.log, (x) => x[0] === 'del' && x[1] === 'users/me'), -1);
+});
+
+test('D-01: when the marker cannot be written nothing is deleted', async () => {
+  const fb = fakeFb({ fail: (k, p) => k === 'set' && p === 'users/me' });
+  const { r, ctx } = await runDelete(fb);
+  assert.ok(r.err); assert.match(r.err, /Nothing was deleted/);
+  assert.equal(fb.log.filter((x) => x[0] === 'del' || x[0] === 'batch').length, 0);
+  assert.equal(ctx.deleting, false);
+});
+
+test('D-01: when deleting the sign-in fails the marker is written again (with the dob the rules need)', async () => {
+  const fb = fakeFb({ fail: (k) => k === 'auth' });
+  const { r } = await runDelete(fb);
+  assert.ok(r.err); assert.ok(!r.ok);
+  const du = idx(fb.log, (x) => x[0] === 'del' && x[1] === 'users/me'), again = fb.log.findLastIndex((x) => x[0] === 'set' && x[1] === 'users/me');
+  assert.ok(du > 0 && again > du, 'deleting:true is set again after users/me went');
+  assert.equal(JSON.stringify(fb.log[again][2]), '{"deleting":true,"dob":"1990-01-01"}');
+});
+
+test('D-01: a clean run deletes the days, then users/{uid}, then the sign-in, last', async () => {
+  const fb = fakeFb({ lists: { 'users/me/days': [{ id: '2026-12-01' }] } });
+  const { r } = await runDelete(fb);
+  assert.equal(JSON.stringify(r), '{"ok":true}');
+  const days = idx(fb.log, (x) => x[0] === 'batch' && x[1][0].path.startsWith('users/me/days/')),
+    rep = idx(fb.log, (x) => x[0] === 'list' && x[1] === 'reports'), du = idx(fb.log, (x) => x[0] === 'del' && x[1] === 'users/me'), au = idx(fb.log, (x) => x[0] === 'auth');
+  assert.ok(rep < days && days < du && du < au, 'order: other data, days, users doc, sign-in');
+});
+
+test('D-01: a failed clearShare (couple copy) blocks the final delete', async () => {
+  const fb = fakeFb();
+  const { r } = await runDelete(fb, { clearShare: async () => false });
+  assert.ok(r.err); assert.equal(idx(fb.log, (x) => x[0] === 'auth'), -1);
+});
+
+test('D-01: only a wrong password says "wrong password"', async () => {
+  for (const [code, wrong] of [['auth/wrong-password', true], ['auth/invalid-credential', true], ['auth/network-request-failed', false], ['auth/too-many-requests', false], ['auth/internal-error', false]]) {
+    const { r } = await runDelete(fakeFb({ reauthErr: code }));
+    assert.equal(r.wrongPassword, wrong, code);
+    if (!wrong) assert.doesNotMatch(r.err, /isn’t right/, code);
+  }
+});
+
+// startListeners with stand-ins: returns the callbacks it registered.
+function listenCtx(extra = {}) {
+  const watches = {}, calls = { loadFeed: [], refreshPubs: 0, stop: 0, cancel: 0, render: 0 };
+  const ctx = Object.assign({ U: { uid: 'me' }, S: { blocked: [] }, deleting: false, unsubs: [], view: {}, calls, watches,
+    social: { friends: [], feed: [], reqOut: [] }, CR4: { reqInVisible: () => true },
+    fb: { watch: (p, q, cb, err) => { watches[p] = { cb, err }; return () => {}; }, watchDoc: (p, cb, err) => { watches['doc:' + p] = { cb, err }; return () => {}; }, del: async () => {} },
+    stopListeners() { calls.stop++; }, cancelTimers() { calls.cancel++; }, render() { calls.render++; }, renderSoon() {}, refreshPubs() { calls.refreshPubs++; }, loadFeed(f) { calls.loadFeed.push(f); },
+    autoMatchRequests() {}, watchNotifs() {}, watchPartner() {}, refreshAllPlans() {}, daysChanged: () => false, addDays: () => 'x', today: () => 'y',
+    laterCode() {}, userSig: () => 's', applyUserDoc() {}, P2: { cleanCity() {} }, P4: { start: () => () => {} }, P5: { start: () => () => {} }, P6: { start: () => () => {} }, P7: { start: () => () => {} },
+    setTimeout: () => 0, console: { warn() {} }, Set, Array, Object }, extra);
+  vm.runInNewContext(lift(APP, 'function startListeners(){') + '\nthis.run=startListeners;', ctx);
+  ctx.run(); return ctx;
+}
+
+test('D-01: a deleting:true snapshot from another phone stops this one and shows the finish screen', () => {
+  const ctx = listenCtx();
+  ctx.watches['doc:users/me'].cb({ deleting: true, profile: {} });
+  assert.equal(ctx.view.finishDelete, true); assert.equal(ctx.view.screen, 'auth');
+  assert.ok(ctx.calls.stop >= 2, 'listeners stopped'); assert.ok(ctx.calls.cancel >= 1, 'timers stopped');
+});

@@ -10,7 +10,7 @@ test('F1: a first open with no profile and no date of birth does not claim a cod
   const a = read('app.js');
   assert.ok(a.includes("social.myCode=(u.code&&u.codeV===2)?u.code:(saved?await claimCode(u.code):'');"), 'no claim unless the account record exists');
   assert.ok(a.includes("try{await fb.set(`users/${U.uid}`,u,true);saved=true;}catch(e){}"), 'a failed recovery write does not count as saved (no stray codes)');
-  assert.ok(a.includes('fb.watchDoc(`users/${U.uid}`,u=>{if(!u||deleting)return;laterCode(u);'), 'the code is claimed once the profile exists');
+  assert.match(a, /fb\.watchDoc\(`users\/\$\{U\.uid\}`,u=>\{if\(!u\|\|deleting\)return;\n?\s*(if\(u\.deleting===true\)\{[^\n]*\n\s*)?laterCode\(u\);/, 'the code is claimed once the profile exists'); // QA swarm D-01: a deleting:true record stops first, then the code claim
   assert.ok(a.includes('function laterCode(u){if(social.myCode||codeBusy||!u||!u.dob)return;'), 'only with a dob, once at a time');
 });
 
