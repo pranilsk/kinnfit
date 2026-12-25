@@ -89,7 +89,7 @@ export const bigDay = (streak, loggedToday, seenDay, day) => loggedToday && BIG_
 export function partyHTML(n) {
   const rings = [0, 1, 2, 3, 4].map(i => `<circle cx="350" cy="350" r="${170 + i * 42}" pathLength="100" transform="rotate(-70 350 350)" style="animation-delay:${i * 90}ms"/>`).join('');
   return `<div class="lap-party" role="dialog" aria-modal="true" aria-labelledby="lapn"><svg class="lap-party-rings" width="700" height="700" viewBox="0 0 700 700" aria-hidden="true" focusable="false">${rings}</svg>
-    <div class="lap-party-mid" id="lapn">${icon('fire', 48)}<b class="lap-party-n">${n}</b><span>days in a row</span></div>
+    <div class="lap-party-mid" id="lapn">${icon('fire', 48)}<b class="lap-party-n">${n}</b><span>active days</span></div>
     <div class="lap-party-act"><button type="button" class="k-btn k-btn--primary" data-lap="share">Share</button><button type="button" class="k-btn lap-party-x" data-lap="close">Keep going</button></div></div>`;
 }
 let closeNow = null;

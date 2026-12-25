@@ -1,5 +1,5 @@
 // KinnFit 4.0 P6 controller, part 1: Progress (F6-02, F6-03) and group Challenges (F6-07). app.js calls init(api) once and draws progressHTML() inside You > Progress.
-// Couples are in p6c.js, Alerts in p6a.js, data and rules mirrors in p6x.js. Existing data only: nothing new is stored for progress or streak passes.
+// Couples are in p6c.js, Alerts in p6a.js, data and rules mirrors in p6x.js. Existing data only: nothing new is stored for progress or the streak.
 import {icon} from './icons.js';
 import {esc, today, addDays, short, fmt, r1} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
@@ -34,13 +34,13 @@ export const myCats = X.myCats;
 export const shareDayDoc = src => CO.shareDayDoc(src, X.myCats(), X.paused());
 function retryPurge() { /* the couples purge flag is retried by app.js shareApply on the next link sync */ }
 
-// ---------------- Home banners: a streak pass was used, and a reminder that skips when you have logged ----------------
+// ---------------- Home banners: the last day that keeps the streak (v6.4.0), and a reminder that skips when you have logged ----------------
 export function banners() {
   let out = '';
   try {
     if (S().olderDone) {
-      const n = G.passNotice(X.passInfo(), today(), ls.get('kinn-pass-seen-' + me()) || '');
-      if (n) out += `<div class="k-banner" role="status">${icon('fire', 20)}<span class="k-banner-main"><span>${esc(n.text)}</span><span class="k-banner-actions">${small('Got it', 'passok', {d: {day: n.day}})}</span></span></div>`;
+      const n = G.lastChanceNotice(X.passInfo(), today(), ls.get('kinn-risk-seen-' + me()) || '');
+      if (n) out += `<div class="k-banner" role="status">${icon('fire', 20)}<span class="k-banner-main"><span>${esc(n.text)}</span><span class="k-banner-actions">${small('Got it', 'riskok', {d: {day: n.day}})}</span></span></div>`;
     }
     const d = X.dueNow();
     if (d) out += `<div class="k-banner" role="status">${icon('bell', 20)}<span class="k-banner-main"><span>${esc(d.text)}</span><span class="k-banner-actions">${btn(d.need === 'food' ? 'Log food' : 'Log activity', 'remgo', {cls: 'k-btn--primary k-btn--small', auto: true, d: {id: d.id, go: d.action}})}${small('Not now', 'remskip', {d: {id: d.id}})}</span></span></div>`;
@@ -54,8 +54,8 @@ export function streakMilestoneCard() {
     if (!S().olderDone) return '';
     const info = X.passInfo(), m = G.streakMilestone(info, A().activeOn(today()), ls.get('kinn-streak-seen-' + me()));
     if (!m || ls.get('kinn-streak-big-' + me()) === today()) return ''; // the full-screen celebration already played today
-    let days = ''; for (let i = 6; i >= 0; i--) { const k = addDays(today(), -i), d = new Date(k + 'T12:00:00'); days += K2.kfStreakDay({ day: WDN[d.getDay()], label: short(k), active: true }); }
-    return `<section class="kf-card kf-tint--peach kf-streakcard" aria-labelledby="k6stk">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LOGGING STREAK</p><h2 class="t-title2" id="k6stk">${m.n} days in a row!</h2><p class="t-callout">${m.isBest ? 'That’s your best streak yet.' : 'Your best is ' + m.best + ' days.'} Every day you log keeps it going.</p><div class="kf-streakc" aria-label="Last 7 days, all logged">${days}</div><div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" data-act="k3" data-k3="log" data-q="win">Share with my crew</button><button type="button" class="kf-btn kf-btn--gray kf-btn--medium kf-press" ${act('streakok', { n: m.n })}>Keep going</button></div></section>`;
+    let days = '', on = 0; for (let i = 6; i >= 0; i--) { const k = addDays(today(), -i), d = new Date(k + 'T12:00:00'), a = A().activeOn(k); on += a ? 1 : 0; days += K2.kfStreakDay({ day: WDN[d.getDay()], label: short(k), active: a }); }
+    return `<section class="kf-card kf-tint--peach kf-streakcard" aria-labelledby="k6stk">${K2.kfKinni({ pose: 'celebrate', size: 96, alt: '' })}<p class="kf-card-eyebrow">LOGGING STREAK</p><h2 class="t-title2" id="k6stk">${esc(G.activeDays(m.n))}!</h2><p class="t-callout">${m.isBest ? 'That’s your best streak yet.' : 'Your best is ' + m.best + ' days.'} ${esc(G.STREAK_HELP)}</p><div class="kf-streakc" aria-label="Last 7 days, ${on} active">${days}</div><div class="kf-btnrow"><button type="button" class="kf-btn kf-btn--primary kf-btn--medium kf-press" data-act="k3" data-k3="log" data-q="win">Share with my crew</button><button type="button" class="kf-btn kf-btn--gray kf-btn--medium kf-press" ${act('streakok', { n: m.n })}>Keep going</button></div></section>`;
   } catch (e) { return ''; }
 }
 // The Lap: on day 7, 30, 100 and 365 the streak fills the screen, once that day. Share opens the same "share a win" form as before.
@@ -63,7 +63,7 @@ export function checkBigDay() {
   try {
     if (!S().olderDone || st.sheet || st.stack.length || document.querySelector('#layer>*,#k3layer>*,#chatlayer>*,#storylayer>*,#runlayer>*')) return;
     const key = 'kinn-streak-big-' + me(), n = LAP.bigDay(X.passInfo().streak, A().activeOn(today()), ls.get(key), today());
-    if (n && LAP.party(n, shareWin)) { ls.set(key, today()); A().announce(n + ' days in a row.'); }
+    if (n && LAP.party(n, shareWin)) { ls.set(key, today()); A().announce(G.activeDays(n) + '.'); }
   } catch (e) { /* never block a screen */ }
 }
 function shareWin() { const b = document.createElement('button'); b.hidden = true; Object.assign(b.dataset, { act: 'k3', k3: 'log', q: 'win' }); document.body.appendChild(b); b.click(); b.remove(); }
@@ -99,7 +99,7 @@ function levelCard() {
 }
 REG.clicks.lvlok = b => { const x = S().xp || (S().xp = { best: 0, seen: 0 }); x.seen = +b.dataset.n; A().saveUser({ xp: { best: x.best, seen: x.seen } }); A().render(); };
 REG.clicks.streakok = b => { ls.set('kinn-streak-seen-' + me(), String(b.dataset.n)); A().render(); };
-REG.clicks.passok = b => { ls.set('kinn-pass-seen-' + me(), b.dataset.day); A().render(); };
+REG.clicks.riskok = b => { ls.set('kinn-risk-seen-' + me(), b.dataset.day); A().render(); };
 REG.clicks.remskip = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().render(); };
 REG.clicks.remgo = b => { X.remShown(b.dataset.id); X.ps.remId = ''; A().openQuick(b.dataset.go); };
 
@@ -145,15 +145,16 @@ function progressChart() {
   const ranges = `<div class="kx-range">${subTabsHTML({ options: G.RANGES, selected: ps.range, label: 'Range', act: v => act('pgrange', { v }) })}${canTable ? `<button type="button" class="kx-text" ${act('pgtable')} aria-expanded="${ps.table}">${ps.table ? 'Hide table' : 'Table'}</button>` : ''}</div>`;
   return `<p class="kx-say" role="status">${esc(s.label)}</p>${n === 365 && !online() && !ps.yearDone ? banner('warn', 'wifi-off', 'Needs internet for the older logs. This shows what is saved on this phone.') : ''}${body}${ranges}${table}`;
 }
-// v5.9.0: three plain numbers. The rules of passes are one tap away, under "How streaks work".
+// v6.4.0: two plain numbers (streak and best) and one line on how it keeps going. No passes any more: missing 1 or 2 days never breaks it.
 const FLAME = '<svg viewBox="5 5 14 16.5" width="13" height="15" aria-hidden="true"><path d="M12 21C8.1 21 5.5 18.4 5.5 14.8C5.5 11.2 8.5 9.2 9.5 5.5C12.2 7.1 12.9 9.8 12.5 11.5C13.5 11.1 14.3 10 14.5 8.7C16.2 10.3 18.5 12.3 18.5 14.8C18.5 18.4 15.9 21 12 21Z"/></svg>';
 function streakCard() {
-  const info = X.passInfo(), ready = !!S().olderDone;
-  const lastUsed = info.lastUsed && ready ? ` A pass kept your streak on ${esc(short(info.lastUsed))}.` : '';
+  const info = X.passInfo();
   const num = (v, l, ic) => `<div><b>${ic || ''}${v}</b><span>${l}</span></div>`;
-  return `<section class="kx-streak" aria-label="Streak and rest passes"><div class="kx-nums">${num(info.streak, 'day streak', info.streak ? FLAME : '')}${num(Math.max(info.best || 0, info.streak), 'best')}${num(info.passes, 'rest ' + (info.passes === 1 ? 'pass' : 'passes'))}</div>
-    ${info.atRisk && info.streak ? banner('warn', 'alert', 'Log something today to keep your streak. You have no pass left.') : ''}
-    <details class="kx-how"><summary>How streaks work</summary><p class="k-help">A day counts when you log food, weight, a workout or an activity. Earn a rest pass for every 7 days in a row (you can hold 2). One is used on its own when you miss a day.${info.nextIn != null && info.streak ? ' Next pass in ' + info.nextIn + (info.nextIn === 1 ? ' day.' : ' days.') : ''}${lastUsed}</p></details></section>`;
+  const by = info.streak && !info.atRisk && info.gap ? ` Log by ${esc(short(info.keepBy))} to keep it.` : '';
+  return `<section class="kx-streak" aria-label="Streak"><div class="kx-nums">${num(info.streak, info.streak === 1 ? 'active day' : 'active days', info.streak ? FLAME : '')}${num(Math.max(info.best || 0, info.streak), 'best')}</div>
+    <p class="k-help">${esc(G.STREAK_HELP)}${by}</p>
+    ${info.atRisk && info.streak ? banner('warn', 'alert', 'Today is the last day to keep your streak. Log a meal, your weight or a short walk.') : ''}
+    <details class="kx-how"><summary>How streaks work</summary><p class="k-help">A day counts when you log food, weight, a workout or an activity. Your streak is the number of days you were active, so 3 days this week and 3 next week make 6. Missing a day or two is fine; it ends only after 3 days in a row with nothing logged.</p></details></section>`;
 }
 // ---------------- monthly report (v2 E3, spec 67): a PDF made on this phone ----------------
 function reportSummary(ym) {

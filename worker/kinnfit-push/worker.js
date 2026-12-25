@@ -462,6 +462,7 @@ async function ensureDb(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS rem (uid TEXT PRIMARY KEY, name TEXT, tz INTEGER, lim INTEGER, day TEXT, meals TEXT, water INTEGER, moved INTEGER, streak INTEGER, prot INTEGER, opened INTEGER, sday TEXT, sent TEXT, last INTEGER, cb INTEGER, cbn INTEGER)').run();
   try { await env.DB.prepare('ALTER TABLE rem ADD COLUMN lastwo INTEGER DEFAULT 0').run(); } catch (e) {} // v3.7: track last workout for the 3-day comeback nudge
   try { await env.DB.prepare('ALTER TABLE rem ADD COLUMN np INTEGER DEFAULT 0').run(); } catch (e) {} // v5.1.0: when they last heard about new people
+  try { await env.DB.prepare(`ALTER TABLE rem ADD COLUMN la TEXT DEFAULT ''`).run(); } catch (e) {} // v6.4.0: their last active day, for the streak's last-chance reminder
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS newp (uid TEXT PRIMARY KEY, name TEXT, at INTEGER)').run();
   dbReady = true;
 }
@@ -479,12 +480,13 @@ async function saveStatus(env, uid, b) {
   const name = String(b.name || '').replace(/[<>]/g, '').trim().split(/\s+/)[0].slice(0, 20);
   const now = Date.now();
   const woAt = Number(b.woAt) > 0 ? Math.min(now, Math.round(Number(b.woAt))) : 0;
-  await env.DB.prepare(`INSERT INTO rem (uid, name, tz, lim, day, meals, water, moved, streak, prot, opened, sday, sent, last, cb, cbn, lastwo)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, '', '', 0, 0, 0, ?12)
-    ON CONFLICT(uid) DO UPDATE SET name = ?2, tz = ?3, lim = ?4, day = ?5, meals = ?6, water = ?7, moved = ?8, streak = ?9, prot = ?10, opened = ?11,
+  const la = typeof b.la === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.la) && (!day || b.la <= day) ? b.la : '';
+  await env.DB.prepare(`INSERT INTO rem (uid, name, tz, lim, day, meals, water, moved, streak, prot, opened, sday, sent, last, cb, cbn, lastwo, la)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, '', '', 0, 0, 0, ?12, ?13)
+    ON CONFLICT(uid) DO UPDATE SET name = ?2, tz = ?3, lim = ?4, day = ?5, meals = ?6, water = ?7, moved = ?8, streak = ?9, prot = ?10, opened = ?11, la = ?13,
       cbn = CASE WHEN ?12 > lastwo THEN 0 ELSE cbn END,
       lastwo = CASE WHEN ?12 > lastwo THEN ?12 ELSE lastwo END`)
-    .bind(uid, name, b.tz == null || b.tz === '' ? null : n(b.tz, -720, 840), n(b.lim, 0, 2), day, meals, n(b.water, 0, 30), b.moved ? 1 : 0, n(b.streak, 0, 3650), n(b.p, 0, 400), now, woAt).run();
+    .bind(uid, name, b.tz == null || b.tz === '' ? null : n(b.tz, -720, 840), n(b.lim, 0, 2), day, meals, n(b.water, 0, 30), b.moved ? 1 : 0, n(b.streak, 0, 3650), n(b.p, 0, 400), now, woAt, la).run();
   return { ok: true };
 }
 
@@ -496,7 +498,10 @@ export const COPY = {
     ['New day, clean slate', 'Start with breakfast and a little movement. Small wins stack up.'],
     ['Up and at it, {name}', 'A good breakfast now = fewer 4 pm cravings. Log what you eat.']
   ],
-  morningStreak: [['{streak}-day streak 🔥', 'Keep it alive today: breakfast, then get moving.']],
+  morningStreak: [
+    ['{streak}-day streak 🔥', 'Keep it rolling today: breakfast, then get moving.'],
+    ['{streak} active days, {name}', 'Breakfast and a little movement today adds one more.']
+  ],
   brunch: [
     ['Skipped breakfast? 👀', 'No stress — make lunch count: protein + carbs, like dal-rice, paneer or chicken with roti.'],
     ['Running on chai? ☕', 'Your body needs real fuel. Aim for about {p3} g protein at lunch.'],
@@ -514,8 +519,17 @@ export const COPY = {
     ['Your body called 📞', 'It wants 15 minutes of movement. Stretch, walk, dance — anything counts.']
   ],
   moveStreak: [
-    ['Don’t break the streak 🔥', '{streak} days strong. 15 minutes today keeps it going.'],
-    ['{streak} days and counting', 'Don’t let today be the gap. A short walk is enough.']
+    ['{streak} days strong 🔥', '15 minutes of movement today adds another day to your streak.'],
+    ['{streak} days and counting', 'A short walk is enough to make today count.']
+  ],
+  // v6.4.0: the streak breaks only after 3 missed days in a row. On the third day (two quiet days behind them) one of these goes out.
+  lastChance: [
+    ['Your {streak}-day streak needs you today 🔥', 'Two quiet days are fine. Log one meal or take a 10-minute walk today and it keeps going.'],
+    ['Still time today, {name} 🌇', 'You started this to feel stronger. One small log today keeps all {streak} days.'],
+    ['Future you says thanks 💪', 'Energy, sleep, mood: it all adds up. Log anything today to keep your {streak}-day streak.'],
+    ['Small step, big streak', 'Fitness is about showing up, not being perfect. A meal or a short walk today keeps your {streak} days.'],
+    ['Keep your {streak} days, {name}', 'No pressure, just one thing today: a meal, your weight or a walk round the block.'],
+    ['Today keeps it alive ✨', 'Every active day so far still counts. Log one thing before bed and your {streak}-day streak carries on.']
   ],
   dinner: [
     ['Close your day ✅', 'Log dinner so your numbers are complete.'],
@@ -525,7 +539,7 @@ export const COPY = {
   comeback: [
     ['We saved your spot 👋', 'A few days off? Happens. Log one thing today and you’re back.'],
     ['Your crew misses you', 'Pop in and log a glass of water. That’s it — that’s the comeback.'],
-    ['Fresh start, {name}?', 'No guilt. One meal or one walk today restarts your streak.']
+    ['Fresh start, {name}?', 'No guilt. One meal or one walk today and you’re back on track.']
   ]
 };
 // Time windows (local time, minutes after midnight). Each fires once a day at most.
@@ -539,6 +553,16 @@ const SLOTS = [
 const DAY = 86400e3;
 function localOf(now, tz) { const d = new Date(now + tz * 60000); return { day: d.toISOString().slice(0, 10), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; }
 function hashN(s, n) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % n; }
+function addDay(k, n) { const d = new Date(k + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+// v6.4.0: is the streak still alive today (at most 2 full days missed since the last active day), and is today its last chance?
+// Rows saved before 6.4.0 have no last active day: then the streak counts only if the summary is from today or yesterday, as before.
+export function streakNow(r, day) {
+  const s = Number(r.streak || 0); if (!s) return { streak: 0, last: false };
+  const la = typeof r.la === 'string' && r.la ? r.la : '';
+  if (!la) return { streak: r.day === day || r.day === addDay(day, -1) ? s : 0, last: false };
+  if (la > day || la < addDay(day, -3)) return { streak: 0, last: false };
+  return { streak: s, last: la === addDay(day, -3) };
+}
 function fill(t, r) { return t.replace(/\{name\}/g, r.name || 'you').replace(/\{w\}/g, String(r.water || 0)).replace(/\{p3\}/g, String(Math.max(20, Math.round((r.prot || 90) / 3)))).replace(/\{streak\}/g, String(r.streak || 0)); }
 // Decide whether this person gets a reminder right now. Returns { slot, title, body, url } or null.
 export function pickReminder(r, now) {
@@ -551,6 +575,12 @@ export function pickReminder(r, now) {
   const away = r.opened ? (now - r.opened) / DAY : 99;
   const woGap = Number(r.lastwo) ? (now - Number(r.lastwo)) / DAY : away;  // days since last WORKOUT (falls back to last-open)
   const pick = (list, key) => list[hashN(String(r.uid) + L.day + key, list.length)];
+  const sk = streakNow(r, L.day), R = Object.assign({}, r, { streak: sk.streak });
+  // v6.4.0: last chance for the streak (two days missed in a row, today still open): one warm reminder from 4 pm, inside their daily limit.
+  if (sk.last && !sent.includes('last') && sent.length < lim && L.min >= 16 * 60 && L.min < 21 * 60) {
+    const c = pick(COPY.lastChance, 'last');
+    return { slot: 'last', title: fill(c[0], R), body: fill(c[1], R), url: '/?go=today' };
+  }
   // No workout for 3+ days: one gentle comeback nudge in the evening, at most once per 3 days, 3 times per spell.
   if (woGap >= 3 && L.min >= 19 * 60 && L.min < 20 * 60) {
     if (woGap <= 30 && Number(r.cbn || 0) < 3 && !(r.cb && now - r.cb < 3 * DAY)) {
@@ -560,11 +590,11 @@ export function pickReminder(r, now) {
   }
   if (away >= 3) return null;  // fully gone (not even opening) — skip the daily nudges below
   if (sent.length >= lim) return null;
+  if (sk.last && !sent.includes('last') && sent.length >= lim - 1) return null; // keep one of today's reminders for the last-chance one
   const today = r.day === L.day;
   const meals = today ? String(r.meals || '').split(',').filter(Boolean) : [];
   const moved = today && !!r.moved, water = today ? Number(r.water || 0) : 0;
-  const streak = r.day === L.day || r.day === localOf(now - DAY, tzOf(r)).day ? Number(r.streak || 0) : 0;
-  const R = Object.assign({}, r, { water, streak });
+  const streak = sk.streak; R.water = water;
   for (const s of SLOTS) {
     if (lim < s.minLim || sent.includes(s.id) || L.min < s.at || L.min >= s.at + 60) continue;
     let list = null;

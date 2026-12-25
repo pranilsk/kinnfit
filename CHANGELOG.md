@@ -2,6 +2,18 @@
 
 All notable changes to KinnFit. Newest first.
 
+## 6.4.0 - A forgiving streak (branch feature/v6.4.0-streak, not live)
+Owner's request, 25 Dec 2026: people manage 2 or 3 days a week, so missing a day must not wipe the streak. Tests: tests/unit/v640.test.js and the v6.4.0 tests at the end of worker/kinnfit-push/worker.test.mjs.
+- The streak is the number of active days since it began (food, weight, a workout or an activity, as before). 3 days this week and 3 next week = 6.
+- It ends only after 3 days in a row with nothing logged. Missing 1 or 2 days keeps it.
+- Streak passes are gone: no "rest passes" number, no pass notice. Track · Progress shows "N active days" and "best", with "Keeps going as long as you don't miss 3 days in a row." and, after a missed day, "Log by <day> to keep it."
+- On the last day (2 days missed) Home shows "Today keeps your N-day streak going…" with Got it; the streak card shows a warning.
+- The push Worker sends one warm last-chance reminder on that day (from 4 pm, 6 rotating lines, inside the daily limit and quiet hours). The app now tells the Worker the last active day (privacy page updated). Streak lines no longer say "don't let today be the gap".
+- Friends' streaks stay visible until they miss 3 full days (was: active today or yesterday).
+- The couple streak ("Days you both logged") uses the same rule and now reads "N days together".
+- Milestone card and the big-day celebration say "N active days"; the starter task reads "Reach a 3-day streak".
+Rules publish: no. Push Worker deploy: YES.
+
 ## 6.3.0 - The 15 product choices approved on 24 Dec 2026 (branch feature/v6.3.0, not live)
 Owner's "All 15 are good" on the parked items of docs/test-reports/2026-12-24-second-pass.md. Each change has a test (tests/unit/v630.test.js; rules tests at the end of tests/rules/core.test.js).
 - New post: "Show numbers" starts on, like every other sharing switch.

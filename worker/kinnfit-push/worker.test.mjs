@@ -464,3 +464,57 @@ test('v6.1.0: a full request stays under the free plan’s 50 outgoing calls', a
     pushes.length = 0; n = 0; await call('/send', { t: 'note', l: all.slice(0, 8).map((u) => [u, 'q_own']) }, 'own'); assert.equal(pushes.length, 8); assert.ok(n <= 49, 'notices: ' + n);
   } finally { globalThis.fetch = f0; if (c0) globalThis.caches = c0; else delete globalThis.caches; }
 });
+
+// ---- v6.4.0: forgiving streak (breaks only after 3 missed days in a row) and its last-chance reminder ----
+// A fixed clock: 25 Dec 2026, 17:00 in India (tz 330). Made-up person, nothing leaves this machine.
+const V64_NOW = Date.UTC(2026, 11, 25, 11, 30), V64_DAY = '2026-12-25';
+const v64 = (o) => Object.assign({ uid: 'asha', name: 'Asha', tz: 330, lim: 2, day: '2026-12-24', meals: '', water: 0, moved: 0, streak: 12, prot: 90, opened: V64_NOW - 30 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: V64_NOW - 3600e3, la: '2026-12-22' }, o);
+test('v6.4.0 streakNow: alive while at most 2 full days are missed; the third day is the last chance; old rows keep the old rule', async () => {
+  const { streakNow } = await import('./worker.js');
+  assert.deepEqual(streakNow(v64({ la: '2026-12-25' }), V64_DAY), { streak: 12, last: false });
+  assert.deepEqual(streakNow(v64({ la: '2026-12-23' }), V64_DAY), { streak: 12, last: false }); // one day missed
+  assert.deepEqual(streakNow(v64({ la: '2026-12-22' }), V64_DAY), { streak: 12, last: true });  // 23rd and 24th missed: today keeps it
+  assert.deepEqual(streakNow(v64({ la: '2026-12-21' }), V64_DAY), { streak: 0, last: false });  // 3 missed days: broken
+  assert.deepEqual(streakNow(v64({ la: '', day: '2026-12-24' }), V64_DAY), { streak: 12, last: false }); // a row from before 6.4.0
+  assert.deepEqual(streakNow(v64({ la: '', day: '2026-12-22' }), V64_DAY), { streak: 0, last: false });
+  assert.deepEqual(streakNow(v64({ streak: 0 }), V64_DAY), { streak: 0, last: false });
+});
+test('v6.4.0 last-chance reminder: sent on the third day from 4 pm, once, warm copy with the streak; never in quiet hours or past the limit', async () => {
+  const { pickReminder, COPY } = await import('./worker.js');
+  const p = pickReminder(v64({}), V64_NOW);
+  assert.equal(p.slot, 'last'); assert.match(p.title + ' ' + p.body, /12/); assert.ok(!/\{|\}/.test(p.title + p.body));
+  assert.equal(pickReminder(v64({ sday: V64_DAY, sent: 'last' }), V64_NOW)?.slot === 'last', false, 'once a day');
+  assert.equal(pickReminder(v64({ sday: V64_DAY, sent: 'morning,water' }), V64_NOW), null, 'the daily limit still holds');
+  assert.equal(pickReminder(v64({}), Date.UTC(2026, 11, 25, 17, 0)), null, '22:30 is quiet hours');
+  assert.equal(pickReminder(v64({}), Date.UTC(2026, 11, 25, 5, 0))?.slot === 'last', false, 'not before 4 pm');
+  assert.equal(pickReminder(v64({ la: '2026-12-23' }), V64_NOW)?.slot === 'last', false, 'one missed day is not a last chance');
+  assert.equal(pickReminder(v64({ la: '2026-12-21' }), V64_NOW)?.slot === 'last', false, 'already broken');
+  assert.equal(pickReminder(v64({ opened: V64_NOW - 30 * 60000 }), V64_NOW), null, 'they are in the app already (the app shows its own note)');
+  assert.ok(COPY.lastChance.length >= 5, 'several lines rotate');
+  const all = COPY.lastChance.flat().join(' ');
+  assert.ok(COPY.lastChance.every(([t, b]) => (t + b).includes('{streak}')), 'every line names the streak');
+  assert.ok(!/fail|lazy|shame|guilt|lose it all/i.test(all), 'never shaming');
+  const seen = new Set(); for (let d = 0; d < 20; d++) seen.add(pickReminder(v64({ uid: 'u' + d }), V64_NOW).title);
+  assert.ok(seen.size >= 3, 'different people get different lines');
+});
+test('v6.4.0: on a last-chance day one of the daily reminders is kept for it; streak lines no longer say a gap breaks it', async () => {
+  const { pickReminder, COPY } = await import('./worker.js');
+  // 08:00 in India, morning slot, limit 2, nothing sent yet: the morning reminder still goes (one left for later)
+  const m = pickReminder(v64({}), Date.UTC(2026, 11, 25, 2, 30)); assert.equal(m && m.slot, 'morning');
+  // with one already sent, the morning-type slots wait so the last-chance one can go at 4 pm
+  assert.equal(pickReminder(v64({ sday: V64_DAY, sent: 'morning' }), Date.UTC(2026, 11, 25, 6, 0)), null);
+  const words = [...COPY.morningStreak, ...COPY.moveStreak, ...COPY.comeback].flat().join(' ');
+  assert.ok(!/the gap|break the streak|restarts your streak/i.test(words));
+  // a streak from a summary 2 days old is still named in the morning line (it used to drop to 0 after one day)
+  const s = pickReminder(v64({ la: '2026-12-23', day: '2026-12-23' }), Date.UTC(2026, 11, 25, 2, 30));
+  assert.ok(s && /12/.test(s.title + s.body), JSON.stringify(s));
+});
+test('v6.4.0 /status stores the last active day (checked), so the cron can tell the third day', async () => {
+  reset();
+  await call('/status', { day: '2026-12-25', la: '2026-12-22', streak: 12, tz: 330, lim: 2 }, 'asha');
+  const ins = sql.find((s) => /INSERT INTO rem/.test(s.q)); assert.ok(ins && /la = \?13/.test(ins.q)); assert.equal(ins.a[12], '2026-12-22');
+  sql.length = 0; await call('/status', { day: '2026-12-25', la: '<b>', tz: 330, lim: 2 }, 'asha');
+  assert.equal(sql.find((s) => /INSERT INTO rem/.test(s.q)).a[12], '', 'a bad value is dropped');
+  sql.length = 0; await call('/status', { day: '2026-12-25', la: '2026-12-30', tz: 330, lim: 2 }, 'asha');
+  assert.equal(sql.find((s) => /INSERT INTO rem/.test(s.q)).a[12], '', 'a day after the summary day is dropped');
+});

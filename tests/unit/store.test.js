@@ -104,7 +104,8 @@ test('native.js loads before the app and is cached for offline use', () => {
   const idx = read('src/index.html');
   const cfg = idx.indexOf('<script src="config.js?v='), nat = idx.indexOf('<script src="native.js?v='), app = idx.indexOf('<script type="module" src="app.js?v=');
   assert.ok(cfg > 0 && nat > cfg && app > nat, 'config.js, then native.js, then app.js');
-  assert.match(read('src/sw.js'), /'native\.js\?v=6\.3\.0'/);
+  const sw = read('src/sw.js'), v = (sw.match(/const VERSION = 'kinnfit-v([0-9.]+)'/) || [])[1];
+  assert.ok(v && sw.includes("'native.js?v=" + v + "'"), 'native.js is cached at the current version');
   assert.match(read('src/config.js'), /siteUrl: "https:\/\/kinnfit\.com"/);
 });
 
