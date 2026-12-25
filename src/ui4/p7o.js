@@ -25,6 +25,7 @@ export function ownerSummary(rows) {
 // ---------------- queue ----------------
 REG.clicks.oq = () => { push({p: 'oq'}); X.loadQueue(true); };
 REG.clicks.oqrefresh = () => X.loadQueue(true);
+REG.clicks.oqolder = () => X.queueOlder(); // D-06
 REG.clicks.oqfilter = b => { rs.q.filter = b.dataset.f; draw(); };
 const listHTML = () => {
   const q = rs.q, now = Date.now(), rows = SF.filterQueue(q.rows, q.filter, now, q.search);
@@ -44,7 +45,7 @@ REG.views.oq = () => {
     ${c.child ? `<p class="k7-childnote" role="status">${icon('alert', 16)} ${c.child} child-safety ${c.child === 1 ? 'report' : 'reports'} first in the list.</p>` : ''}
     ${field('oqsearch', 'Find by reference', {value: q.search, k: 'oqsearch', max: 12, ph: 'For example K7F2Q'})}
     <div id="oqlist" aria-live="polite">${listHTML()}</div>
-    <p class="k-help">Shows the newest 100 reports. Reports older than 12 months can be deleted from the dashboard.</p></div>`, {right: ibtn('refresh', 'Refresh the queue', 'oqrefresh')});
+    <p class="k-help">Shows every open report and the newest ${q.more || 100} of the rest. Reports older than 12 months can be deleted from the dashboard.</p>${(q.more || 100) < 500 ? small('Show older', 'oqolder') : ''}</div>`, {right: ibtn('refresh', 'Refresh the queue', 'oqrefresh')});
 };
 // Typing in the search box swaps only the list, so the keyboard and caret stay put.
 REG.inputs.oqsearch = v => { rs.q.search = v; const el = document.getElementById('oqlist'); if (el) morph(el, listHTML()); };
@@ -90,7 +91,7 @@ REG.views.orep = t => {
   return page('Review ' + SF.refOf(r.id), `<div class="k4-body">${offlineNote()}
     <div class="k-block k7-hero"><span class="k7-ref">Reference ${esc(SF.refOf(r.id))} · waiting ${esc(SF.ageText(r.at, now) || '?')}</span><h2>${esc(r.reason || 'Report')}</h2>
       <div class="k7-row">${child ? '<span class="k7-tag k7-tag--child">Child safety</span>' : ''}${statusChip(r.status)}<span class="k7-surface">${esc(SF.surfaceOf(r))}</span></div></div>
-    <h3 class="k-group-title">What the reporter sent</h3><div class="k7-quote">${esc(clip(r.text, 600))}</div>${r.note ? `<p class="k-help">Reporter’s note: ${esc(clip(r.note, 600))}</p>` : '<p class="k-help">No note.</p>'}
+    <h3 class="k-group-title">What the reporter sent (their copy, unchecked)</h3><div class="k7-quote">${esc(clip(r.text, 600))}</div>${r.note ? `<p class="k-help">Reporter’s note: ${esc(clip(r.note, 600))}</p>` : '<p class="k-help">No note.</p>'}
     <p class="k-help">Reporter <code>${esc(r.by || '')}</code> · sent ${esc(dt(r.at))}${r.upd ? ' · last change ' + esc(dt(r.upd)) : ''}</p>
     <h3 class="k-group-title">The stored content</h3>${stored}
     <h3 class="k-group-title">Suspension</h3>${susp}

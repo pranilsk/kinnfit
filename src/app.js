@@ -1790,7 +1790,7 @@ function isAdminUser(){return !!U&&(CFG.admins||[]).map(x=>String(x).toLowerCase
 // and the owner sees the real stored text (not the reporter's copy) before removing anything.
 async function loadAdmin(){
   const safe=p=>p.catch(e=>({err:(e&&e.code)||'error'}));
-  const [st,fbk,rep,errs]=await Promise.all([safe(fb.list('stats',{})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(fb.list('reports',{orderBy:['at','desc'],limit:30})),safe(fb.list('errs',{orderBy:['at','desc'],limit:20}))]);
+  const [st,fbk,rep,errs]=await Promise.all([safe(fb.list('stats',{})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(P7.readQueue()),safe(fb.list('errs',{orderBy:['at','desc'],limit:20}))]);
   social.admin={st,fbk,rep,errs,at:Date.now()}; render();
 }
 function vAdmin(){

@@ -18,10 +18,10 @@ export const first = n => String(n || '').split(' ')[0];
 
 export const rs = {
   mine: [], mineAt: 0, mineLoading: false, mineErr: '',
-  q: {rows: [], at: 0, loading: false, err: '', filter: 'open', search: ''},
+  q: {rows: [], at: 0, loading: false, err: '', filter: 'open', search: '', more: 100},
   rev: {}, chk: {}, suspChecked: 0, busy: ''
 };
-export function reset() { Object.assign(rs, {mine: [], mineAt: 0, mineLoading: false, mineErr: '', q: {rows: [], at: 0, loading: false, err: '', filter: 'open', search: ''}, rev: {}, chk: {}, suspChecked: 0, busy: ''}); stopWatch(); }
+export function reset() { Object.assign(rs, {mine: [], mineAt: 0, mineLoading: false, mineErr: '', q: {rows: [], at: 0, loading: false, err: '', filter: 'open', search: '', more: 100}, rev: {}, chk: {}, suspChecked: 0, busy: ''}); stopWatch(); }
 
 // ---------------- sending a report ----------------
 const sentKey = () => 'kinn-reports-sent-' + me();
@@ -68,14 +68,24 @@ export async function withdraw(r) {
 }
 
 // ---------------- the owner queue ----------------
+// D-06: every open or reviewing report (by status, up to 300, so an old open one is never pushed out by newer closed ones; no
+// orderBy, so no composite index), plus the newest `more` reports by time (those from old app versions carry no status).
+// Merged by id, newest first. The dashboard counts read the same way (readQueue).
+const tms = r => (r && r.at && (typeof r.at.toMillis === 'function' ? r.at.toMillis() : +r.at)) || 0;
+export async function readQueue(more = 100) {
+  const [live, recent] = await Promise.all([fb().list('reports', {where: [['status', 'in', ['open', 'reviewing']]], limit: 300}), fb().list('reports', {orderBy: ['at', 'desc'], limit: more})]);
+  const by = {}; recent.concat(live).forEach(r => { by[r.id] = r; });
+  return Object.values(by).sort((a, b) => tms(b) - tms(a));
+}
 export async function loadQueue(force) {
   const q = rs.q; if (!U() || !online() || q.loading) return;
   if (!force && q.at && Date.now() - q.at < 30000) return;
   q.loading = true; q.err = ''; redraw();
-  try { q.rows = await fb().list('reports', {orderBy: ['at', 'desc'], limit: 100}); q.at = Date.now(); }
-  catch (e) { console.warn('queue', e); q.err = 'Couldn’t load the reports (' + ((e && e.code) || 'error') + '). Make sure you published the latest firestore.rules.'; }
+  try { q.rows = await readQueue(q.more || 100); q.at = Date.now(); }
+  catch (e) { console.warn('queue', e); q.err = (e && e.code) === 'permission-denied' ? 'The server refused to show the reports. Check that you are signed in as the owner and the latest firestore.rules are published.' : 'Couldn’t load the reports. Check your connection and try again.'; }
   q.loading = false; redraw();
 }
+export function queueOlder() { rs.q.more = Math.min(500, (rs.q.more || 100) + 100); return loadQueue(true); }
 export const queueRow = id => rs.q.rows.find(r => r.id === id) || null;
 // What is stored now at the reported path (not the reporter's copy). null = the path is gone; {err} = could not read.
 export async function checkStored(r) {
