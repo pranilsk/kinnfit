@@ -30,8 +30,7 @@ export function reset() { Object.assign(ks, { near: [], nearAt: 0, nearKey: '', 
 const denied = e => e && (e.code === 'permission-denied' || /permission/i.test(String(e.message || '')));
 const areaOf = c => String(c.area || 'Nearby');
 const kindBlock = c => 'k-block--' + K.kindOf(c.kind)[3];
-const nopeKey = () => 'kinn-knope-' + me();
-const nopes = () => lsJson(nopeKey(), []);
+const evOff = id => ((X.cs.byId || {})[id] || {}).status === 'off'; // D-28: a cancelled event (from the events already read)
 // My clubs (member or owner) and my requests, kept on my own user document so they load on any phone.
 const listAdd = (key, id) => { const l = (S()[key] || []).filter(x => x !== id); l.push(id); S()[key] = l.slice(-30); A().saveUser({ [key]: fb().arrAdd(id) }); };
 const listDel = (key, id) => { if (!(S()[key] || []).includes(id)) return; S()[key] = S()[key].filter(x => x !== id); A().saveUser({ [key]: fb().arrDel(id) }); };
@@ -85,7 +84,7 @@ async function loadMy(id) {
   // A membership left from an older club in the same slot does not count: clear it so joining works.
   const fresh = member ? await fb().get(P(id)).catch(() => undefined) : undefined; // undefined: couldn't read, so judge nothing
   if (fresh !== undefined && KC.staleMember(member, fresh)) { await fb().del(`${P(id)}/members/${me()}`).catch(() => {}); member = null; }
-  ks.my[id] = { member: !!member, mem: member, ask, invite, nope: nopes().includes(id) };
+  ks.my[id] = { member: !!member, mem: member, ask, invite };
   const c = ks.byId[id], inside = !!member || (c && c.by === me());
   if (inside) { if (!(S().kclubs || []).includes(id)) listAdd('kclubs', id); } else listDel('kclubs', id);
   if (!ask) listDel('kasks', id);
@@ -220,7 +219,7 @@ REG.views.kclub = t => {
   const c = ks.byId[t.id];
   if (t.load && !c) return page('Community', '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>');
   if (!c || !visible(c)) return page('Community', empty('users', 'This community isn’t available', t.fail ? 'Check your connection and try again.' : 'It may have closed, or be hidden because you blocked the owner.', `<div class="k4-stack">${ghost('Back', 'back')}</div>`));
-  const s = stateOf(c), k = K.kindOf(c.kind), own = s === 'owner', isIn = inside(c), det = ks.det[c.id], now = Date.now(), up = KC.upcoming(c, now);
+  const s = stateOf(c), k = K.kindOf(c.kind), own = s === 'owner', isIn = inside(c), det = ks.det[c.id], now = Date.now(), up = KC.upcoming(c, now, evOff);
   const role = CO.roleOf(c), mod = KC.isMod(role), tag = own ? 'Yours' : isIn ? KC.roleLabel(role) || 'Member' : '';
   // v5.0 Monochrome (Figma 7.1 / 7.2): a full-width picture band, a big title, then kind · area · members.
   const hero = `${CV.heroHTML(c.cover, k[2], own && online() ? act('kccoveredit', { id: c.id }) : '', 'Cover photo of ' + c.name, act('kccoverdel', { id: c.id }), { name: c.name, kind: k[0] })}<div class="kf-chead"><h2 class="kf-ctitle">${esc(c.name)}</h2><p class="kf-csub">${esc(k[1])} · ${esc(areaOf(c))} · ${c.n.toLocaleString('en-IN')} ${c.n === 1 ? 'member' : 'members'}${tag && !isIn ? ' · ' + esc(tag) : ''}</p></div>`;
@@ -630,7 +629,8 @@ REG.clicks.kcinv = async b => {
 REG.clicks.kcdash = async b => {
   const c = ks.byId[b.dataset.id]; if (!c) return; const t = { p: 'kcdash', id: c.id, load: true }; push(t);
   await Promise.all([loadInside(c), loadMems(c)]); const past = KC.pastEvs(c, Date.now());
-  t.past = (await Promise.all(past.map(e => X.getDet(e.id)))).map(d => d ? { going: d.going || [], checked: d.checked || [] } : { going: [], checked: [] });
+  await Promise.all(past.map(e => X.getClub(e.id).catch(() => {}))); // D-28: know which ones were cancelled
+  t.past = (await Promise.all(past.map(e => X.getDet(e.id)))).map((d, i) => Object.assign(d ? { going: d.going || [], checked: d.checked || [] } : { going: [], checked: [] }, { off: evOff(past[i].id) }));
   t.load = false; if (top() === t) draw();
 };
 REG.views.kcdash = t => {
