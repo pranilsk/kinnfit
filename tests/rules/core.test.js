@@ -3103,3 +3103,24 @@ test('SW D-33: a friend cannot read a 30 h old story; a live one reads fine; exp
   await assertFails(setDoc(doc(verified('alice'), 'public/alice/events/s4'), evt({ kind: 'story', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + 8 * 864e5) })));
 });
 
+// D-40: a group with no admin left takes no new members; message reactions are one of the app's emoji.
+test('SW D-40: accepting an invite to a group with no admins fails; another admin left = still fine', async () => {
+  await adults('alice', 'bob', 'carol');
+  const g = gid('gz');
+  await seed('chats/' + g, { type: 'group', name: 'Crew', members: [], admins: [], invited: ['bob'], createdBy: 'alice' });
+  await seed('ginvites/' + g + '_bob', { chat: g, to: 'bob', by: 'alice', byName: 'Alice', gname: 'Crew', n: 1, at: Timestamp.now() });
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/' + g), { members: ['bob'], invited: [] }));
+  await seed('chats/' + g, { type: 'group', name: 'Crew', members: ['carol'], admins: ['carol'], invited: ['bob'], createdBy: 'alice' });
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'chats/' + g), { members: ['carol', 'bob'], invited: [] }));
+});
+test('SW D-40: a message reaction must be one of the app\'s emoji', async () => {
+  await adults('alice', 'bob');
+  const g = gid('gr');
+  await seed('chats/' + g, { type: 'group', name: 'Crew', members: ['alice', 'bob'], admins: ['alice'], createdBy: 'alice' });
+  await seed(`chats/${g}/messages/m1`, { from: 'alice', text: 'hi', at: 1 });
+  const P = `chats/${g}/messages/m1`;
+  await assertFails(updateDoc(doc(verified('bob'), P), { 'rx.bob': 'xx' }));
+  await assertFails(updateDoc(doc(verified('bob'), P), { 'rx.bob': '💩' }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), P), { 'rx.bob': '❤️' }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), P), { 'rx.bob': deleteField() }));
+});

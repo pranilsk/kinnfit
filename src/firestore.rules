@@ -766,6 +766,7 @@ service cloud.firestore {
         && newData().get('invited', []).size() == resource.data.invited.size() - 1;
       // the invitee says yes: moves only themself from invited to members, within 14 days, and not if the inviter is blocked either way
       allow update: if verified() && notSusp() && resource.data.type == 'group' && me() in resource.data.get('invited', [])
+        && resource.data.get('admins', []).size() >= 1 // swarm D-40: not into a group everyone (and every admin) has left
         && changed().hasOnly(['members', 'invited'])
         && newData().members.size() == resource.data.members.size() + 1
         && newData().members.toSet() == resource.data.members.toSet().union([me()].toSet())
@@ -824,7 +825,8 @@ service cloud.firestore {
         // Reactions (rx: uid -> emoji): any member who can post may set or clear only their own entry.
         allow update: if verified() && notSusp() && canPost() && changed().hasOnly(['rx'])
           && newData().get('rx', {}).diff(resource.data.get('rx', {})).affectedKeys().hasOnly([me()])
-          && (!(me() in newData().get('rx', {})) || str(newData().rx[me()], 8));
+          // swarm D-40: only the app's reaction emoji (ui4/crew.js REACTIONS); adding one later needs a rules change too.
+          && (!(me() in newData().get('rx', {})) || newData().rx[me()] in ['👍', '❤️', '😂', '🔥', '👏']);
         allow delete: if (verified() && resource.data.from == me()) || isAdmin();
       }
     }
