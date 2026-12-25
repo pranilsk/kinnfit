@@ -343,9 +343,10 @@ function addSet(k,x){let s=S.sessions.find(z=>z.date===k);if(!s){s={date:k,sets:
 function addAct(k,kind,min,id){const raw={id:id||('a'+Date.now()),kind:kind,min:min};S.acts.push({date:k,kind:kind,min:min,id:raw.id,_raw:raw});return dayWrite(k,{acts:fb.arrAdd(raw)});}
 function rmAct(a){S.acts=S.acts.filter(x=>x!==a);return dayWrite(a.date,{acts:fb.arrDel(actRaw(a))});}
 // Profile and settings: write only the fields that changed (nested maps merge field by field).
+// D-16: resolves true when saved, false when refused or failed (never throws), so callers can say "done" only when it is.
 function saveUser(patch){
-  if(!U||deleting||!patch) return Promise.resolve();
-  return fb.set(`users/${U.uid}`, patch, true).catch(()=>{});
+  if(!U||deleting||!patch) return Promise.resolve(false);
+  return fb.set(`users/${U.uid}`, patch, true).then(()=>true,()=>false);
 }
 let pubTimer, lastPub='';
 function schedulePublish(){clearTimeout(pubTimer);pubTimer=setTimeout(publish,1500);}
@@ -1344,7 +1345,9 @@ function setBirthday(on){S.shareBday=on;saveUser({shareBday:on});lastPub='';publ
 function setTheme(v){S.theme=v;ls.set('kinn-theme',v);saveUser({theme:v});applyTheme();}
 // Take a break: an away flag on the private doc and on the public card. Others' apps hide you while it is on.
 async function setAway(on){
-  S.away=on; await Promise.race([fb.set(`users/${U.uid}`,{away:on},true),new Promise(r=>setTimeout(r,8000))]);
+  const was=S.away; S.away=on;
+  try{ await Promise.race([fb.set(`users/${U.uid}`,{away:on},true),new Promise(r=>setTimeout(r,8000))]); } // 8 s: offline, queued
+  catch(e){ S.away=was; throw e; } // D-16: refused = the break did not start (or end)
   lastPub=''; publish(); pushStatusSoon(500);
 }
 function waitPending(ms){return new Promise(res=>{const t0=Date.now();(function chk(){if(pendingWrites<=0||Date.now()-t0>ms)res();else setTimeout(chk,150);})();});}
@@ -2671,7 +2674,7 @@ async function onActClick(e){
   if(a==='water'){const k=today(),d=parseInt(b.dataset.d,10);S.water=S.water||{};const cur=S.water[k]||0;if((d<0&&cur<=0)||(d>0&&cur>=20))return;S.water[k]=cur+d;dayWrite(k,{water:fb.inc(d)});render();if(S.water[k]===8&&b.dataset.d==='1'){toast('💧 8 glasses. Nicely done.');}return;}
   if(a==='sleep'){const k=today();S.sleep=S.sleep||{};const cur=S.sleep[k];const d=parseFloat(b.dataset.d);S.sleep[k]=cur==null?(d>0?7:6.5):Math.max(0,Math.min(14,cur+d));dayWrite(k,{sleep:S.sleep[k]});render();return;}
   if(a==='avphoto'){ pickImage(f=>openCropper(f)); return; }
-  if(a==='avcropsave'){ const data=cropResult(); if(!data){ toast('That image is too large even after shrinking. Try another one.'); return; } S.photo=data; saveUser({photo:data}); lastPub=''; publish(); cropImg=null; cropSt=null; view.sheet=null; renderLayer(); render(); toast('Photo updated.'); return; }
+  if(a==='avcropsave'){ const data=cropResult(); if(!data){ toast('That image is too large even after shrinking. Try another one.'); return; } const was=S.photo; S.photo=data; const ok=await saveUser({photo:data}); if(!ok){ S.photo=was; render(); toast('Couldn’t save your photo. Check your connection and try again.'); return; } lastPub=''; publish(); cropImg=null; cropSt=null; view.sheet=null; renderLayer(); render(); toast('Photo updated.'); return; }
   if(a==='avphotodel'){ S.photo=null; saveUser({photo:fb.delField()}); lastPub=''; publish(); renderLayer(); render(); return; }
   if(a==='avpick'){const s=view.sheet;s.cur=Object.assign({},s.cur);if(b.dataset.e)s.cur.e=b.dataset.e;if(b.dataset.c)s.cur.c=b.dataset.c;renderLayer();return;}
   if(a==='avsave'){S.avatar=view.sheet.cur;saveUser({avatar:S.avatar});lastPub='';publish();view.sheet=null;renderLayer();render();toast('Avatar saved.');return;}
