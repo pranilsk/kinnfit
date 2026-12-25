@@ -73,3 +73,17 @@ export function guardPhotos(doc) {
   doc.addEventListener('contextmenu', stop, true);
   doc.addEventListener('dragstart', stop, true);
 }
+
+// D-37: the profile photo cropper works without dragging. Arrow keys move the picture (Shift = bigger step), + and - zoom.
+// `st` is {scale,min,tx,ty}; `w` is the square's size in canvas pixels. Returns a changed copy, or null when the key is not ours.
+// The caller still clamps (cropClamp) so the picture always covers the square.
+export function cropKey(st,key,shift,w){
+  if(!st) return null;
+  const step=(shift?32:8), c=w/2, o={scale:st.scale,min:st.min,tx:st.tx,ty:st.ty};
+  if(key==='ArrowLeft') o.tx-=step; else if(key==='ArrowRight') o.tx+=step; else if(key==='ArrowUp') o.ty-=step; else if(key==='ArrowDown') o.ty+=step;
+  else if(key==='+'||key==='='||key==='-'||key==='_'){
+    const f=(key==='+'||key==='=')?1.1:1/1.1, ns=Math.min(st.min*4,Math.max(st.min,st.scale*f));
+    o.tx=c-(c-st.tx)*(ns/st.scale); o.ty=c-(c-st.ty)*(ns/st.scale); o.scale=ns;
+  } else return null;
+  return o;
+}

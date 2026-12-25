@@ -2812,3 +2812,7 @@ html:root:root .kf-markread{min-height:44px!important;display:inline-flex;align-
 
 /* D-22: with Reduce motion on (manual stories) the finished bars are dimmer than the one you are on, so the full bar no longer reads as "done". */
 .k-sv-bars.is-manual .is-done i{opacity:.55}
+/* D-37: the photo cropper's zoom row: - and + buttons are 44 px, the slider takes the rest. */
+.cropzrow{display:flex;align-items:center;gap:var(--k-sp-2,8px)}.cropzrow .cropzoom{flex:1;min-width:0}
+.cropstep{flex:none;width:44px;height:44px;border-radius:50%;font-size:22px;font-weight:700;line-height:1;color:inherit;background:transparent}
+#cropcv:focus-visible{outline:3px solid var(--accent,currentColor);outline-offset:2px}

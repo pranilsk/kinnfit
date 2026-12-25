@@ -1,6 +1,6 @@
 import * as fb from './fb.js';
 import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
-import {pic, guardPhotos} from './ui4/core/photo.js';
+import {pic, guardPhotos, cropKey} from './ui4/core/photo.js';
 import {$,ls,announce,layerInert,tabWrap,FOCUSABLE,dialogName} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
@@ -281,6 +281,9 @@ function initCrop(){
   cv.onpointerdown=e=>{drag=true; lx=e.clientX; ly=e.clientY; try{cv.setPointerCapture(e.pointerId);}catch(_){}};
   cv.onpointermove=e=>{if(!drag)return; const r=cv.getBoundingClientRect(), sx=cv.width/r.width; cropSt.tx+=(e.clientX-lx)*sx; cropSt.ty+=(e.clientY-ly)*sx; lx=e.clientX; ly=e.clientY; cropClamp(); cropDraw();};
   cv.onpointerup=cv.onpointercancel=()=>{drag=false;};
+  const nudge=(key,shift)=>{const n=cropKey(cropSt,key,shift,cv.width); if(!n)return false; Object.assign(cropSt,n); cropClamp(); cropDraw(); const z=document.getElementById('cropzoom'); if(z)z.value=String(cropSt.scale/cropSt.min); return true;}; // D-37: no drag needed
+  cv.onkeydown=e=>{ if(nudge(e.key,e.shiftKey)) e.preventDefault(); };
+  const bm=document.getElementById('cropminus'), bp=document.getElementById('cropplus'); if(bm)bm.onclick=()=>nudge('-'); if(bp)bp.onclick=()=>nudge('+');
   cropDraw();
 }
 function cropResult(){const cv=document.getElementById('cropcv'); if(!cv)return null; let q=0.72, data=cv.toDataURL('image/jpeg',q), g=0; while(data.length>52000&&q>0.4&&g++<6){q-=0.1; data=cv.toDataURL('image/jpeg',q);} return data.length>52000?null:data;}
@@ -1023,8 +1026,8 @@ function sheetHTML(){
       <button class="cta ghost" data-act="avsave">Save emoji avatar</button>${S.avatar?'<button class="linkbtn" data-act="avclear">Use my initial instead</button>':''}`;
   } else if(s.type==='avcrop'){
     inner=`<h2>Position your photo</h2>
-      <div class="cropwrap"><canvas id="cropcv" width="256" height="256"></canvas><div class="cropring" aria-hidden="true"></div></div>
-      <label class="sr" for="cropzoom">Zoom</label><input type="range" id="cropzoom" class="cropzoom" aria-label="Zoom">
+      <div class="cropwrap"><canvas id="cropcv" width="256" height="256" tabindex="0" role="img" aria-label="Your photo. Arrow keys move it, plus and minus zoom."></canvas><div class="cropring" aria-hidden="true"></div></div>
+      <label class="sr" for="cropzoom">Zoom</label><div class="cropzrow"><button type="button" class="cropstep" id="cropminus" aria-label="Zoom out">−</button><input type="range" id="cropzoom" class="cropzoom" aria-label="Zoom"><button type="button" class="cropstep" id="cropplus" aria-label="Zoom in">+</button></div>
       <button class="cta" data-act="avcropsave">Use photo ${ICON.arrow}</button>
       <button class="linkbtn" data-act="avphoto">Choose a different photo</button>`;
   } else if(s.type==='pushask'){
