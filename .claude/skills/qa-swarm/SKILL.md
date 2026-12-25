@@ -1,6 +1,6 @@
 ---
 name: qa-swarm
-description: Run the KinnFit QA Guild - 31 focused tester agents test every part of the app at once (UI, copy, accessibility, motion, buttons, navigation, states, sign-in, logging, streaks, feed, stories, chats, communities, rules, data, offline, push, settings, security, privacy, legal, trust and safety, moderation, performance, scale, errors, code audit, test coverage, chaos), 6 department reviewers discuss the findings on a shared board, the director rules and writes the fix plan, then proven bugs are fixed test-first and re-tested. Use for "swarm", "test everything", "all testers", "full audit", or before a big release. Modes - full (default), a department code (exp, flw, sys, sec, ops, eng), or a list of tester names.
+description: Run the KinnFit QA Guild - 31 focused tester agents (each with an evidence checker and a coverage closer) test every part of the app at once (UI, copy, accessibility, motion, buttons, navigation, states, sign-in, logging, streaks, feed, stories, chats, communities, rules, data, offline, push, settings, security, privacy, legal, trust and safety, moderation, performance, scale, errors, code audit, test coverage, chaos), 6 department reviewers discuss the findings on a shared board, the director rules and writes the fix plan, then proven bugs are fixed test-first and re-tested. Use for "swarm", "test everything", "all testers", "full audit", or before a big release. Modes - full (default), a department code (exp, flw, sys, sec, ops, eng), or a list of tester names.
 ---
 
 # QA swarm (the Guild)
@@ -20,13 +20,18 @@ background, all in the same message. Each brief, under 80 words:
 Follow your agent file and docs/QA-GUILD.md. Max 10 findings.`
 When a tester ends without writing its file, send it once more with a narrower brief (half its checklist). Still nothing: note "TIMED OUT: <agent>".
 
+## Round 1b - check and close (62 sub-testers)
+When round 1 is done, start for every tester in the mode its two sub-testers, `<tester>-verify` and `<tester>-gaps`, in the
+background (two waves of 31 are fine). Brief: the tester's r1 file, the board folder, the output path
+`board/r1b/<tester>-verify.md` or `-gaps.md`, the code path. They can run at the same time as round 2.
+
 ## Round 2 - discuss (6 reviewers at once)
 When all round-1 agents have finished, start `qa-rev-exp`, `qa-rev-flw`, `qa-rev-sys`, `qa-rev-sec`, `qa-rev-ops`, `qa-rev-eng`
 (only the departments in the mode) with: their department's r1 file paths, the board folder, the robot summary, and their output
 path `board/r2/<dept>.md`.
 
 ## Round 3 - rule (director)
-Start `qa-director` with the board folder and its output path `board/r3/decisions.md`.
+Start `qa-director` with the board folder (it reads r2 and r1b) and its output path `board/r3/decisions.md`.
 
 ## Round 4 - fix (main session)
 1. Check every critical and high confirmed finding yourself (read the line, or repeat it) before acting on it.
@@ -47,4 +52,4 @@ real devices, emails, GPS, kinnfit.com). Never claim "all fixed" without the gat
 - Rounds 0-3 at most 120 minutes (`loop.totalBudgetMin`); each agent has its own turn limit. At a limit: "TIMED OUT: <what>", then go on.
 - Robots never run twice at the same time (ports clash). Testers with Bash run only single-file `node --test` or `scale.mjs`/`postspeed.mjs`.
 - Never test on kinnfit.com or the live database. Never deploy. Merging and going live stay the owner's call unless they say so for that release.
-- Cost: a full swarm starts about 38 agents. Use a department mode when only one area changed.
+- Cost: a full swarm starts about 100 agents (31 testers, 62 sub-testers, 6 reviewers, 1 director). Use a department mode when only one area changed.

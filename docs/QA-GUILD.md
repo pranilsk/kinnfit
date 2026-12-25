@@ -1,6 +1,6 @@
 # The KinnFit QA Guild
 
-A testing organisation of 31 focused testers, 6 department reviewers and one director. It runs as a **swarm**: every tester
+A testing organisation of 31 focused testers, each with 2 sub-testers (62: an evidence checker and a coverage closer), 6 department reviewers and one director. It runs as a **swarm**: every tester
 tests one slice of the app at the same time, the reviewers argue about the findings across departments, and the director
 rules on what is a real bug, what the fix is and in what order to fix it. The `qa-swarm` skill runs it. It sits on top of the
 smaller `qa-team` (robots + 3 seniors) and reuses its robots and playbook.
@@ -72,8 +72,9 @@ only, not in GitHub). Everyone writes only their own file; everyone may read eve
 |---|---|---|---|
 | 0. Robots | scripts (`npm run qa -- full`) | `.qa-runs/<run>/summary.md` | - |
 | 1. Find | 31 testers, all at once | `board/r1/<tester-id>.md` | the robot summary, the code |
+| 1b. Check and close | 62 sub-testers, all at once: `<tester>-verify` re-checks every finding of its tester (cause, steps, oracle, severity, tag, fix, test); `<tester>-gaps` tests every checklist item and scope file its tester did not cover | `board/r1b/<tester>-verify.md`, `board/r1b/<tester>-gaps.md` | the tester's charter and r1 file, the code |
 | 2. Discuss | 6 department reviewers, all at once | `board/r2/<dept>.md` | all r1 files of their department, plus the r1 files that mention their department |
-| 3. Rule | the director | `board/r3/decisions.md` | all r2 files, and r1 files when a dispute needs it |
+| 3. Rule | the director | `board/r3/decisions.md` | all r2 and r1b files, and r1 files when a dispute needs it |
 | 4. Fix | the main session with `bug-fixer`, one bug at a time | code + tests | `decisions.md` |
 | 5. Re-test | robots + the testers whose bugs were fixed | `board/r5/<tester-id>.md` | the fix diff |
 
@@ -98,6 +99,8 @@ Proven bugs go into `bugs/BUGS.md` (next number, its format). Each root cause th
 | **OPS** Performance and scale | `qa-rev-ops` | `t-performance`, `t-scale-cost`, `t-reliability-errors` |
 | **ENG** Code quality | `qa-rev-eng` | `t-code-auditor-core`, `t-code-auditor-screens`, `t-test-coverage` |
 | **ROGUE** Exploratory | (reviewed by `qa-director`) | `t-chaos-rogue` |
+
+Each tester `t-x` has two sub-testers: `t-x-verify` (evidence checker: nothing wrong reaches the director) and `t-x-gaps` (coverage closer: nothing in the area goes untested).
 
 Director: `qa-director` (Opus). Repro help: `qa-runner` (Haiku) runs one robot or repeats one bug when the director asks.
 
