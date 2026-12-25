@@ -2806,3 +2806,6 @@ html:root:root .kf-markread{min-height:44px!important;display:inline-flex;align-
 .k-story-plus::after{content:'';position:absolute;inset:-11px}
 /* v6.4.2: the floating copy of a photo while it is pinched (src/ui4/pinch.js) */
 .k-pinchcopy{position:fixed;z-index:10000;margin:0;max-width:none;pointer-events:none;transform-origin:0 0;will-change:transform;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+
+/* D-19: the toast sits above every sheet, scrim, camera, scanner and lock layer (highest of those is 1000). */
+#toast>.k-toast,#toast>.toast,#toast>.kf-toast{z-index:1200}

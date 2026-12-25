@@ -80,6 +80,18 @@ foreach ($f in 'app.js', 'sw.js') {
     if ($t -match '(^|[;\s])debugger\s*;') { Fail "$f contains a debugger statement" }
 }
 
+# 9. D-19: the toast sits above every sheet, camera, scanner and lock layer.
+$css = ((Read-Src 'style.css') + (Read-Src 'mono.css') + (Read-Src 'lap.css'))
+$toastZ = 0; $topZ = 0
+foreach ($m in ([regex]'([^{}]+)\{([^{}]*)\}').Matches($css)) {
+    $z = [regex]::Match($m.Groups[2].Value, 'z-index:\s*(\d+)')
+    if (-not $z.Success) { continue }
+    $n = [int64]$z.Groups[1].Value; $sel = $m.Groups[1].Value
+    if ($sel -match '#toast\s*>\s*\.k-toast' -and $sel -match '#toast\s*>\s*\.toast') { if ($n -gt $toastZ) { $toastZ = $n } }
+    elseif ($sel -notmatch 'pinchcopy|kf-busy|kf-rotate|k-toast|\.toast|kf-toast') { if ($n -gt $topZ) { $topZ = $n } }
+}
+if ($toastZ -gt $topZ) { Pass "Toast z-index $toastZ is above every layer ($topZ)" } else { Fail "Toast z-index $toastZ must be above the highest layer ($topZ): add '#toast>.k-toast' z-index in style.css" }
+
 # 8. Warnings only.
 if ($cfg -match 'appCheckKey:\s*""') { Warn 'App Check key is empty in config.js (bots can use your Firestore quota)' }
 
