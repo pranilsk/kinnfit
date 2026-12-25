@@ -525,7 +525,8 @@ service cloud.firestore {
         match /clast/{cu} {
           allow get: if verified() && me() == cu;
           allow create, update: if verified() && notSusp() && me() == cu && me() != uid && newData().keys().hasOnly(['p']) && newData().p == request.time;
-          allow delete: if (signedIn() && (me() == cu || me() == uid)) || isAdmin();
+          // swarm D-13: the commenter may remove their own stamp only once the 30 seconds are over (account deletion), never to skip the wait.
+          allow delete: if (signedIn() && (me() == uid || (me() == cu && resource.data.p < request.time - duration.value(30, 's')))) || isAdmin();
         }
         // Comments: the post's owner, friends who can see the post, and (v5.0.4) anyone on a public account's crew post.
         // You can delete your own comments; the owner can delete any comment on their post.

@@ -3065,3 +3065,13 @@ test('SW D-35: a reply notice goes to the answered comment\'s author (not a frie
   await assertFails(setDoc(doc(bob, 'notifs/carol/items/cm_r1_bob'), note()));               // blocked
 });
 
+// D-13: the 30-second stamp cannot be deleted by the commenter while it still limits them.
+test('SW D-13: a commenter cannot delete their own fresh clast stamp; an old one (wait over) may go', async () => {
+  await seed('public/alice/events/d1/clast/zed', { p: Timestamp.now() });
+  await assertFails(deleteDoc(doc(verified('zed'), 'public/alice/events/d1/clast/zed')));
+  await seed('public/alice/events/d1/clast/zed', { p: Timestamp.fromMillis(Date.now() - 31000) });
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'public/alice/events/d1/clast/zed')));
+  await seed('public/alice/events/d1/clast/zed', { p: Timestamp.now() });
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/events/d1/clast/zed'))); // the post's owner
+});
+
