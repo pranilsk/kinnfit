@@ -15,12 +15,15 @@ export function mapIdentityError(msg){
   if(/USER_DISABLED/.test(m)) return 'auth/user-disabled';
   return 'auth/internal-error';
 }
-export async function updatePasswordREST(apiKey,idToken,newPassword,fetchFn){
-  const f=fetchFn||fetch;
+// D-49: at most ms (15 s) for the request; then auth/timeout instead of spinning for ever.
+export async function updatePasswordREST(apiKey,idToken,newPassword,fetchFn,ms=15000){
+  const f=fetchFn||fetch, ac=typeof AbortController==='function'?new AbortController():null; let timedOut=false;
+  const t=setTimeout(()=>{ timedOut=true; if(ac) ac.abort(); },ms);
   let r;
   try{
-    r=await f(BASE+'?key='+encodeURIComponent(apiKey),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken,password:newPassword,returnSecureToken:true})});
-  }catch(e){ const err=new Error('network'); err.code='auth/network-request-failed'; throw err; }
+    r=await f(BASE+'?key='+encodeURIComponent(apiKey),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken,password:newPassword,returnSecureToken:true}),signal:ac?ac.signal:undefined});
+  }catch(e){ const err=new Error(timedOut?'timeout':'network'); err.code=timedOut?'auth/timeout':'auth/network-request-failed'; throw err; }
+  finally{ clearTimeout(t); }
   let j={}; try{ j=await r.json(); }catch(e){}
   if(!r.ok){ const msg=(j&&j.error&&j.error.message)||'UNKNOWN'; const err=new Error(msg); err.code=mapIdentityError(msg); throw err; }
   return j;

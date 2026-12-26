@@ -184,7 +184,7 @@ export async function submit(name,form,e){
 function su1(){
   const su=SU(), e={}; su.msg='';
   su.name=su.name.trim(); su.email=su.email.trim();
-  if(!su.name) e.name='Enter your first name.'; else if(A.badName(su.name)) e.name='Please use your own first name.';
+  if(!su.name) e.name='Enter your first name.'; else if(A.badName(su.name)) e.name=SETUP.nameHint(su.name)||'Please use your own first name.'; // D-03: say what the server would refuse
   if(!AUTH.validEmail(su.email)) e.email='That email address doesn’t look right.';
   if(su.pw.length<8) e.pw='Use at least 8 characters for your password.';
   su.err=e;
@@ -339,7 +339,7 @@ function finishSetup(){
 function saveProfile(){
   const sh=view().sheet, st=sh.st, S=A.getS(); if(st.busy) return; st.err={}; st.msg='';
   const name=String(st.name||'').trim();
-  if(!name) st.err.name='Enter your first name.'; else if(A.badName(name)) st.err.name='Please use your own first name.';
+  if(!name) st.err.name='Enter your first name.'; else if(A.badName(name)) st.err.name=SETUP.nameHint(name)||'Please use your own first name.';
   const r=AUTH.checkDob(st.d,st.m,st.y); if(!r.ok) st.err.dob=r.minor?'KinnFit is for people aged 18 and over.':r.err;
   if(Object.keys(st.err).length){ redraw(); focusInvalid(); return; }
   S.profile=Object.assign({},S.profile,{name,dob:r.dob,age:r.age});
@@ -374,6 +374,7 @@ async function changePassword(){
     st.busy=false; const c=(e&&e.code)||'';
     if(c.includes('weak')) st.err.nw='Use at least 8 characters.';
     else if(c.includes('network')) st.msg='No internet. Your details are still here.';
+    else if(c.includes('timeout')) st.msg='That took too long. Check your connection, then try again. Your password may not have changed.'; // D-49
     else if(c.includes('too-many')) st.msg='Too many tries. Wait a few minutes and try again.';
     else if(c.includes('recent-login')) st.err.cur='For safety, enter your current password again.';
     else st.msg='Couldn’t change your password ('+(c||'unknown')+'). Try again.';
@@ -466,10 +467,13 @@ export async function click(name,b,e){
       catch(err){ const c=(err&&err.code)||''; v.authMsg=c.includes('too-many')?'Too many tries. Wait a few minutes.':c.includes('network')?'No internet. Try again when you’re back online.':'Couldn’t send it. Try again in a minute.'; v.authOk=false; }
       v.resendUntil=Date.now()+60000; A.render(); return; }
     case 'changeemail': {
-      const U=A.getU(), email=U.email; A.ls.set('kinn-welcomed','1'); A.ls.set('kinn-prefill-email',email);
+      const U=A.getU(), email=U.email;
+      // D-49: ask first; this removes the account that was just made.
+      if(!(await confirmDialog({title:'Change your email?',body:'The account you just made with '+email+' is removed, and you sign up again with the right address.',confirmLabel:'Change email',cancelLabel:'Keep this email'}))) return;
+      A.ls.set('kinn-welcomed','1'); A.ls.set('kinn-prefill-email',email);
       // The account was only just made and nothing else is stored, so remove it and let them sign up again with the right address.
       try{ await withTimeout(A.fb.del('users/'+U.uid),4000); await A.fb.deleteAuthUser(); v.authMode='signup'; v.su=newSu(email); v.authMsg=''; v.focusH1=true; A.render(); }
-      catch(err){ A.ls.set('kinn-auth-next','signup'); await A.signOut(); }
+      catch(err){ v.authMsg='Couldn’t change the email. Check your connection and try again.'; v.authOk=false; A.render(); } // D-49: stay; a retry finishes it
       return; }
     // break prompt at login
     case 'breakstay': v.breakAsked=true; try{sessionStorage.setItem('kinn-break-asked','1');}catch(x){} v.breakPrompt=false; return A.render();

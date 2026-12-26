@@ -29,7 +29,7 @@ import * as LAP from './ui6/lap.js'; // The Lap: rings that close, the opening, 
 import * as NP from './ui6/newp.js'; // v5.1.0: new people, and which notices ring the phone
 import * as POST from './ui6/post.js'; // v6.2.0: one post being saved, with a real Cancel
 import {unflatRoute} from './ui4/log.js';
-import {usernameProblem} from './ui4/setup.js';
+import {usernameProblem,squash,IMPOSTER,okNameRules,nameHint} from './ui4/setup.js';
 import {morph} from './ui4/core/morph.js';
 import {keepWipe} from './ui4/core/keep.js'; // v6.1.0
 import {isOpen as pageOpen,onClose as onPageClose} from './ui4/core/pages.js';
@@ -347,9 +347,10 @@ function addSet(k,x){let s=S.sessions.find(z=>z.date===k);if(!s){s={date:k,sets:
 function addAct(k,kind,min,id){const raw={id:id||('a'+Date.now()),kind:kind,min:min};S.acts.push({date:k,kind:kind,min:min,id:raw.id,_raw:raw});return dayWrite(k,{acts:fb.arrAdd(raw)});}
 function rmAct(a){S.acts=S.acts.filter(x=>x!==a);return dayWrite(a.date,{acts:fb.arrDel(actRaw(a))});}
 // Profile and settings: write only the fields that changed (nested maps merge field by field).
+// D-16: resolves true when saved, false when refused or failed (never throws), so callers can say "done" only when it is.
 function saveUser(patch){
-  if(!U||deleting||!patch) return Promise.resolve();
-  return fb.set(`users/${U.uid}`, patch, true).catch(()=>{});
+  if(!U||deleting||!patch) return Promise.resolve(false);
+  return fb.set(`users/${U.uid}`, patch, true).then(()=>true,()=>false);
 }
 let pubTimer, lastPub='';
 function schedulePublish(){clearTimeout(pubTimer);pubTimer=setTimeout(publish,1500);}
@@ -386,7 +387,8 @@ function hasBadWords(t){return new RegExp(BAD_SRC,'i').test(plainWords(t));}
 // plainWords keeps the length, so a match in the plain copy masks the same letters in the original.
 function maskBad(t){t=String(t||'');const plain=plainWords(t);if(!new RegExp(BAD_SRC,'i').test(plain))return t;const out=t.split(''),re=new RegExp(BAD_SRC,'gi');let m;while((m=re.exec(plain))){const st=m.index+m[1].length;for(let i=st;i<st+m[2].length;i++)out[i]='•';if(!m[0].length)re.lastIndex++;}return out.join('');}
 const BAD_MSG='That has words that aren’t allowed on KinnFit. Please reword it.';
-function badName(n){const l=String(n||'').toLowerCase();return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/.test(l)||hasBadWords(n);}
+function badName(n){const raw=String(n||''), l=raw.replace(/[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g,'').toLowerCase(), q=squash(raw), rtl=/[\u202A-\u202E\u2066-\u2069]/.test(raw);return /^ *kinn *$/.test(l)||/(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/.test(l)||IMPOSTER.test(q)||(rtl&&IMPOSTER.test([...q].reverse().join('')))||(raw!==''&&!okNameRules(raw))||hasBadWords(n);} // D-03: invisible characters, separators, 1/l for i and reversed text no longer slip past
+const badBio=b=>{const q=squash(b);return IMPOSTER.test(q)||IMPOSTER.test([...q].reverse().join(''));}; // D-03: a bio can't pose as KinnFit
 
 // ---------------- loading ----------------
 // v5.3.0 (audit F1): one load at a time. Two auth events in a row used to run two loads and claim two friend codes at once.
@@ -480,6 +482,8 @@ async function loadOlderDays(){
     if(n){S.sessions.sort((a,b)=>a.date<b.date?-1:1);lastPub='';schedulePublish();render();}
   }catch(e){}
   S.olderDone=true; try{render();}catch(e){} // v4.0.0-alpha.7: streak passes are worked out once the 180 days are in
+  pushStatusSoon(500); // D-30: the streak is right now, send it
+  try{P6.replayScores();CH6.replaySync();}catch(e){} // D-31 (+ community goals): a score update cut off by a closed tab is sent now
 }
 // v4.0.0-alpha.7: the Progress one-year range loads older logs once, from this phone's saved copy when it can.
 async function loadDaysRange(from,to){
@@ -515,17 +519,19 @@ async function claimUsername(){
   let base=slugName((myName().split(' ')[0])||''); if(base.length<3) base=('kinn'+base).slice(0,20);
   for(let i=0;i<80;i++){
     const name=(i===0?base:(base+i)).slice(0,20); if(name.length<3) continue;
-    try{ if(await fb.get('usernames/'+name)) continue; await fb.set('usernames/'+name,{uid:U.uid});
-      S.username=name; await fb.set(`users/${U.uid}`,{username:name},true); return name; }catch(e){ /* taken in a race, try next */ }
+    try{ if(await fb.get('usernames/'+name)) continue; await fb.batch(nameOps(name)); // D-12: one batch (the rule reads users/me after it)
+      S.username=name; return name; }catch(e){ /* taken in a race, try next */ }
   }
   return null;
 }
-// First @username (no cooldown stamp): claim it (create-only), then record it on the private doc.
+// D-12: the usernames/{id} create rule needs users/{me}.username == id after the write, so both go in one batch.
+function nameOps(name,extra){return [{op:'set',path:'usernames/'+name,data:{uid:U.uid}},{op:'set',path:`users/${U.uid}`,data:Object.assign({username:name},extra||{}),merge:true}];}
+// First @username (no cooldown stamp): claim it (create-only) and record it on the private doc, in one batch.
 async function claimFirstUsername(next){
   next=slugName(next); const why=usernameProblem(next); if(why) return {err:why};
   try{ if(await fb.get('usernames/'+next)) return {err:'@'+next+' is taken. Try another.',taken:true}; }catch(e){}
-  try{ await fb.set('usernames/'+next,{uid:U.uid}); }catch(e){ return {err:'@'+next+' is taken. Try another.',taken:true}; }
-  S.username=next; await fb.set(`users/${U.uid}`,{username:next},true);
+  try{ await fb.batch(nameOps(next)); }catch(e){ return {err:'@'+next+' is taken. Try another.',taken:true}; }
+  S.username=next;
   lastPub=''; schedulePublish(); return {ok:true,name:next};
 }
 // Change your handle later (F12-04): once every 30 days. The rules need usernameChangedAt == server time on the same write.
@@ -536,10 +542,9 @@ async function changeUsername(next){
   const until=(S.usernameChangedAt||0)+30*864e5;
   if(until>Date.now()) return {err:'You can change it again on '+new Date(until).toLocaleDateString('en-IN',{day:'numeric',month:'short'})+'.'};
   try{ if(await fb.get('usernames/'+next)) return {err:'@'+next+' is taken. Try another.',taken:true}; }catch(e){}
-  try{ await fb.set('usernames/'+next,{uid:U.uid}); }catch(e){ return {err:'@'+next+' is taken, or you changed it recently. Try again later.',taken:true}; }
   const old=S.username;
-  try{ await fb.set(`users/${U.uid}`,{username:next,usernameChangedAt:fb.now()},true); }
-  catch(e){ fb.del('usernames/'+next).catch(()=>{}); return {err:'Couldn’t save your new @username. Try again.'}; }
+  try{ await fb.batch(nameOps(next,{usernameChangedAt:fb.now()})); } // D-12: one batch
+  catch(e){ return {err:'@'+next+' is taken, or you changed it recently. Try again later.',taken:true}; }
   S.username=next; S.usernameChangedAt=Date.now();
   if(old&&old!==next) fb.del('usernames/'+old).catch(()=>{});
   lastPub=''; schedulePublish(); return {ok:true,name:next};
@@ -1245,7 +1250,7 @@ async function signOut(){
 // (kinn-run-<uid>, kinn-wk-<uid>, kinn-workout-<uid>-<day>), so only the same person sees them after logging in again.
 const KEEP_LS=['kinn-theme','kinn-install-dismiss','kinn-push-dismiss','kinn-run-voice','kinn-run-keepon','kinn-rest-sound','kinn-loc-primed','kinn-welcomed',
   'kinn-u18-until','kinn-auth-next','kinn-prefill-email','kinn-wipe-pending','kinn-tracker-v1'];
-const KEEP_LS_RE=[/^kinn-share-purge-/,/^kinn-imported-[A-Za-z0-9]{6,}$/,/^kinn-(run|wk)-[A-Za-z0-9]{6,}$/,/^kinn-workout-[A-Za-z0-9]{6,}-\d{4}-\d{2}-\d{2}$/];
+const KEEP_LS_RE=[/^kinn-share-purge-/,/^kinn-imported-[A-Za-z0-9]{6,}$/,/^kinn-(run|wk)-[A-Za-z0-9]{6,}$/,/^kinn-workout-[A-Za-z0-9]{6,}-\d{4}-\d{2}-\d{2}$/,/^kinn-del-pending-[A-Za-z0-9]{6,}$/]; // swarm (fix-sec): an unfinished account deletion's note survives Log out
 // all=true (account deletion): only device settings and the retry marks stay; the old log and run backups go too.
 const keepLs=(k,all)=>all?(k!=='kinn-tracker-v1'&&KEEP_LS.includes(k))||KEEP_LS_RE[0].test(k):KEEP_LS.includes(k)||KEEP_LS_RE.some(r=>r.test(k));
 // v4.4.0 (security review): Firestore's offline copy (chats, food, weight, friends' posts) can survive sign-out when another
@@ -1383,7 +1388,9 @@ function setBirthday(on){S.shareBday=on;saveUser({shareBday:on});lastPub='';publ
 function setTheme(v){S.theme=v;ls.set('kinn-theme',v);saveUser({theme:v});applyTheme();}
 // Take a break: an away flag on the private doc and on the public card. Others' apps hide you while it is on.
 async function setAway(on){
-  S.away=on; await Promise.race([fb.set(`users/${U.uid}`,{away:on},true),new Promise(r=>setTimeout(r,8000))]);
+  const was=S.away; S.away=on;
+  try{ await Promise.race([fb.set(`users/${U.uid}`,{away:on},true),new Promise(r=>setTimeout(r,8000))]); } // 8 s: offline, queued
+  catch(e){ S.away=was; throw e; } // D-16: refused = the break did not start (or end)
   lastPub=''; publish(); pushStatusSoon(500);
 }
 function waitPending(ms){return new Promise(res=>{const t0=Date.now();(function chk(){if(pendingWrites<=0||Date.now()-t0>ms)res();else setTimeout(chk,150);})();});}
@@ -1567,8 +1574,10 @@ let cmtCache={};
 const cmtLim={}; // v6.1.0 (BUG-064): 100 at a time, with Show more comments
 async function loadComments(uid,id,more){const ck=uid+'/'+id;if(more)cmtLim[ck]=(cmtLim[ck]||100)+100;const lim=cmtLim[ck]||100;try{const rows=await fb.list(`public/${uid}/events/${id}/comments`,{orderBy:['at','asc'],limit:lim});rows.more=rows.length>=lim;cmtCache[ck]=rows;}catch(e){cmtCache[uid+'/'+id]=null;}if(view.sheet&&(view.sheet.type==='cmts'||view.sheet.type==='k2post'))renderLayer();}
 async function deleteComment(uid,id,cid,quiet){
-  try{ await fb.batch([{op:'delete',path:`public/${uid}/events/${id}/comments/${cid}`},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:fb.inc(-1)}}]);
+  try{ await fb.batch([{op:'delete',path:`public/${uid}/events/${id}/comments/${cid}`},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:fb.inc(-1),ncid:cid}}]); // D-10: the rules tie every count change to its comment
     if(uid!==U.uid) fb.del(`notifs/${uid}/items/cm_${cid}_${U.uid}`).catch(()=>{}); // take back the notification too
+    {const l0=cmtCache[uid+'/'+id]||[], c0=l0.find(c=>c.id===cid), aid=c0&&(c0.rt||c0.re), ans=aid&&(l0.find(c=>c.id===aid)||{}).from; // D-35: and the reply notice to the person answered
+     if(ans&&ans!==U.uid&&ans!==uid) fb.del(`notifs/${ans}/items/cm_${cid}_${U.uid}`).catch(()=>{});}
     const key=uid+'/'+id, old=cmtCache[key]||[]; cmtCache[key]=Object.assign(old.filter(c=>c.id!==cid),{more:old.more});
     const ev=(social.feed||[]).find(x=>x.uid===uid&&x.id===id); if(ev) ev.nc=Math.max(0,(ev.nc||1)-1);
     const path=`public/${uid}/events/${id}/comments/${cid}`; if((S.myCmts||[]).includes(path)){S.myCmts=S.myCmts.filter(x=>x!==path);saveUser({myCmts:fb.arrDel(path)});}
@@ -1590,7 +1599,7 @@ function bumpStat(k){ if(!U) return; S.stats=S.stats||{}; S.stats[k]=(S.stats[k]
 function scheduleStats(){clearTimeout(statT);statT=setTimeout(saveStats,2500);}
 function saveStats(){
   if(!U||deleting) return; const st=S.stats||{}; const act=new Set(st.active||[]); act.add(today());
-  st.active=[...act].sort().slice(-90); st.joined=st.joined||today(); S.stats=st;
+  st.active=[...act].filter(d=>d<=today()).sort().slice(-90); /* D-12: never a future day */ st.joined=st.joined||today(); S.stats=st;
   fb.set('stats/'+U.uid,{joined:st.joined,active:st.active,msgs:st.msgs||0,reacts:st.reacts||0,plans:st.plans||0,updatedAt:fb.now()},true).catch(()=>{});
 }
 
@@ -1807,8 +1816,15 @@ function isAdminUser(){return !!U&&(CFG.admins||[]).map(x=>String(x).toLowerCase
 // and the owner sees the real stored text (not the reporter's copy) before removing anything.
 async function loadAdmin(){
   const safe=p=>p.catch(e=>({err:(e&&e.code)||'error'}));
-  const [st,fbk,rep,errs]=await Promise.all([safe(fb.list('stats',{})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(fb.list('reports',{orderBy:['at','desc'],limit:30})),safe(fb.list('errs',{orderBy:['at','desc'],limit:20}))]);
-  social.admin={st,fbk,rep,errs,at:Date.now()}; render();
+  const [st,fbk,rep,errs]=await Promise.all([safe(fb.list('stats',{limit:200})),safe(fb.list('feedback',{orderBy:['at','desc'],limit:50})),safe(P7.readQueue()),safe(fb.list('errs',{orderBy:['at','desc'],limit:20}))]);
+  social.admin={st,fbk,rep,errs,at:Date.now(),stMore:Array.isArray(st)&&st.length===200}; render();
+}
+// D-38: members' stats 200 at a time (by document id), so the dashboard does not read every member on each visit.
+async function moreAdminStats(){
+  const A=social.admin; if(!A||!Array.isArray(A.st)||!A.stMore||A.stBusy) return; A.stBusy=true;
+  try{ const last=A.st[A.st.length-1], l=await fb.list('stats',{idFrom:last.id+'\u0000',limit:200}); const seen=new Set(A.st.map(r=>r.id)); A.st=A.st.concat(l.filter(r=>!seen.has(r.id))); A.stMore=l.length===200; }
+  catch(e){ A.stErr='Couldn’t load more members. Try again.'; }
+  A.stBusy=false; render();
 }
 function vAdmin(){
   const A=social.admin; if(!A){loadAdmin();return header('Owner dashboard','Only you can see this page.')+skelList(3);}
@@ -1832,6 +1848,7 @@ function vAdmin(){
   <section class="card"><div class="row between"><h2 style="font-size:17px">Feedback</h2><button class="linkbtn" style="font-size:12.5px" data-act="adminrefresh">Refresh</button></div>${fbList}</section>
   <section class="card"><h2 style="font-size:17px">App errors (latest 20)</h2>${errList}</section>
   <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">The queue shows child-safety reports first, the stored content, and tells the reporter what you decided. To suspend someone, disable the account in Authentication → Users first.</span></section>
+  ${A.stMore||A.stErr?`<p class="small-note">These numbers cover the first ${fmt(st.length)} members.${A.stErr?' '+esc(A.stErr):''}</p>${A.stMore?`<button class="chip" data-act="adminstatsmore"${A.stBusy?' disabled aria-busy="true"':''}>Load 200 more members</button>`:''}`:''}
   <p class="small-note">Numbers count members on version 2.2 or later. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
 }
 
@@ -2436,18 +2453,31 @@ function hideSplash(){const sp=document.getElementById('splash');if(!sp||sp.data
 // Back button / swipe-back: close the open layer instead of dropping out of the app; press back twice to leave.
 let backOn=false, backArmed=false, backT=null;
 function armBack(){try{history.pushState({k:'kinn'},'');}catch(e){}}
+// D-18: one way to close the top layer, used by Back, Esc and the X/Cancel buttons. A confirm box goes before its sheet (not
+// for X, which closes both); the first-run targets sheet refuses (nothing to go back to); a dirty new post asks before it
+// is thrown away; a running timer stops. Returns true when Back was used up.
+async function closeTopLayer(via){
+  if(via!=='x'&&view.confirm){view.confirm=null;renderLayer();render();return true;}
+  if(via!=='x'&&(view.hmenu||view.fmenu)){view.hmenu=false;view.fmenu=false;renderLayer();return true;}
+  const s=view.sheet; if(!s){ if(view.confirm||view.fmenu||view.hmenu){view.confirm=null;view.fmenu=false;view.hmenu=false;renderLayer();render();return true;} return false; }
+  if(s.posting){askCancelPost();return true;}
+  if(s.type==='onboard') return true;
+  if(s.type==='achieve'&&!s.editId){ readWinForm(); if(P2.composeDirty(s)&&!(await P2.confirmDiscard())) return true; if(view.sheet!==s) return true; }
+  if(s.type==='timer')stopTmr();
+  view.sheet=null;view.confirm=null;view.fmenu=false;view.hmenu=false;renderLayer();render();return true;
+}
 function onPopBack(){
-  if(deleting) return;
+  if(deleting){armBack();return;} // D-01: Back stays guarded while the account is being deleted
   if(view.sheet&&view.sheet.posting){armBack();askCancelPost();return;}
   if(LAP.closeParty()){armBack();return;} // SP-G4: Back closes the streak celebration
   if(SC.camOpen()){SC.closeCam(false);armBack();return;} // v6.2.0 (BUG-074): Back turns the camera off (playbook 17)
   if(P2.storyOpen()&&!view.sheet&&!view.confirm){P2.closeStory();armBack();return;} // and closes an open story // v6.2.0: Back while posting asks, and Stop really stops it
   if(NAV.stopScan()){armBack();return;} // v6.1.0 (BUG-060): Back closes the code scanner and turns the camera off
   // v4.2.4: a post open on top of a full-screen page closes first, the same as Esc.
-  if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
+  if($('#layer').classList.contains('over-k3')&&(view.confirm||view.sheet||view.fmenu||view.hmenu)){armBack();closeTopLayer();return;}
   if(P4.isOpen()){P4.back();armBack();return;}
   if(P3.isOpen()){P3.back();armBack();return;}
-  if(view.confirm||view.sheet||view.fmenu||view.hmenu){view.confirm=null;view.sheet=null;view.fmenu=false;view.hmenu=false;try{renderLayer();}catch(e){}render();armBack();return;}
+  if(view.confirm||view.sheet||view.fmenu||view.hmenu){armBack();closeTopLayer();return;}
   if(view.tab&&view.tab!=='home'){view.tab='home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);armBack();return;}
   if(backArmed){backArmed=false;backOn=false;window.removeEventListener('popstate',onPopBack);history.back();return;}
   backArmed=true;armBack();toast('Press back again to leave KinnFit');clearTimeout(backT);backT=setTimeout(()=>{backArmed=false;},2000);
@@ -2578,11 +2608,13 @@ function bindLayerForms(){
     const dob=$('#pdob').value; const p={name:$('#pn').value.trim().slice(0,40),dob:dob,age:dob&&validDay(dob)?ageOn(dob):NaN,sex:$('#ps').value,height:num($('#ph').value),weight:num($('#pw').value),activity:parseInt($('#pact').value,10),goal:$('#pg').value,targetWeight:num($('#ptw').value)||null,pace:(S.profile&&S.profile.goal===$('#pg').value&&S.profile.pace)||null};
     // v6.1.0 (BUG-050, 051): saving a bio or a name is not a weigh-in, and a goal reached since is not an error.
     const was=S.profile, wSame=!!was&&p.weight===num($('#pw').defaultValue), gSame=wSame&&was.goal===p.goal&&(was.targetWeight||null)===p.targetWeight&&was.height===p.height;
-    const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height, between 120 and 230 cm (4 ft 0 in to 7 ft 6 in). For example 5 ft 9 in or 175 cm.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(!gSame&&p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(!gSame&&p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(!gSame&&p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?'Please use your own first name.':(!gSame&&p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
+    const err=!p.name?'Enter your first name.':!dob||!validDay(dob)?'Enter your date of birth.':!(p.age>=18)?'KinnFit is for people aged 18 and over.':!(p.age<=100)?'Check your date of birth.':!(p.height>=120&&p.height<=230)?'Enter your height, between 120 and 230 cm (4 ft 0 in to 7 ft 6 in). For example 5 ft 9 in or 175 cm.':!(p.weight>=30&&p.weight<=300)?'Enter your weight in kilograms, for example 72.4.':(p.targetWeight&&!(p.targetWeight>=30&&p.targetWeight<=300))?'Enter a target weight in kilograms, or leave it empty.':(!gSame&&p.goal==='lose'&&bmiOf(p.weight,p.height)<18.5)?'Your weight is already at the low end of healthy for your height, so Lose fat isn’t available. Choose Stay where I am or Build muscle.':(!gSame&&p.targetWeight&&p.goal==='lose'&&p.targetWeight<minHealthyKg(p.height))?'That target would be underweight for your height. The lowest healthy target is '+minHealthyKg(p.height)+' kg.':(!gSame&&p.targetWeight&&p.goal==='lose'&&p.targetWeight>=p.weight)?'To lose fat, your target should be below your current weight.':badName(p.name)?(nameHint(p.name)||'Please use your own first name.'):(!gSame&&p.targetWeight&&p.goal==='gain'&&p.targetWeight<=p.weight)?'To build muscle, your target should be above your current weight.':'';
     const lk=$('#plink')?cleanLink($('#plink').value):'';
     if(!err&&lk===null){$('#perr').textContent='Enter a web link that starts with https://, for example https://yoursite.com.';$('#plink').focus();return;}
     if(err){$('#perr').textContent=err;return;}
-    if($('#pbio')){S.bio=cleanBio($('#pbio').value);S.link=lk;saveUser({bio:S.bio,link:S.link});}
+    const bio=$('#pbio')?cleanBio($('#pbio').value):'';
+    if(!err&&bio&&badBio(bio)){$('#perr').textContent='Your bio can’t sound like KinnFit or its team.';return;}
+    if($('#pbio')){S.bio=bio;S.link=lk;saveUser({bio:S.bio,link:S.link});}
     const first=!S.profile; S.profile=p; if(first){S.challenge=S.challenge||{start:today(),v:2};postEvent('joined','joined','joined '+APP+' 👋');} if(!wSame) S.weights[today()]=r1(p.weight); view.sheet=null; saveUser({profile:p,challenge:S.challenge||null}); if(!wSame) dayWrite(today(),{weight:r1(p.weight)}); ls.del('kinn-dob-'+U.uid); lastPub=''; publish(); renderLayer(); render(); const ask=first&&pushOK()&&!pushNeedsInstall()&&!pushOn()&&Notification.permission==='default'; if(ask) setTimeout(()=>{if(!view.sheet){view.sheet={type:'pushask'};renderLayer();}},500); else toast(first?'You’re all set. Log your first meal or workout.':'Profile saved.');});}
   const bgf=$('#bgform'); if(bgf&&!bgf._kb){bgf._kb=1;bgf.addEventListener('submit',e=>{e.preventDefault();saveBgoal();});}
   const fbf=$('#fbform'); if(fbf&&!fbf._kb){fbf._kb=1;fbf.addEventListener('submit',async e=>{e.preventDefault();const t=$('#fbtext').value.trim();if(!t)return;
@@ -2603,7 +2635,7 @@ async function onActClick(e){
   if(a==='v6'){ return V6.dispatch(b,e); } // v6: ui6 modules
   if(a==='k3'){ return P3.click(b.dataset.k3,b,e); } // v4.0.0-alpha.4: logging screens (food, workouts, runs) live in ui4/p3*.js
   if(a==='postcancel'||(a==='closesheet'&&view.sheet&&view.sheet.posting)){ if(a==='closesheet'&&b.classList.contains('sheet-back')&&e.target!==b) return; askCancelPost(); return; }
-  if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){ readWinForm(); if(P2.composeDirty(view.sheet)&&!(await P2.confirmDiscard())) return; } if(view.sheet&&view.sheet.type==='timer')stopTmr(); view.sheet=null; view.confirm=null; view.fmenu=false; view.hmenu=false; renderLayer(); return; }
+  if(a==='closesheet'){ if(b.classList.contains('sheet-back')&&e.target!==b) return; await closeTopLayer('x'); return; }
   if(a==='authmode'){view.authMode=b.dataset.mode;view.tooMany=false;view.loggedOut=false;view.authMsg='';view.authOk=false;render();return;}
   if(a==='verified'){b.disabled=true;await checkVerified(false);return;}
   if(a==='resend'){try{await fb.resendVerify();view.authMsg='Sent again. It can take a minute to arrive. Check Spam too.';view.authOk=true;}catch(err){view.authMsg=authError(err);view.authOk=false;}render();return;}
@@ -2649,7 +2681,7 @@ async function onActClick(e){
   if(a==='tmrreset'){if(tmr){tmr.running=false;tmr.acc=0;stopTmrIv();renderLayer();}return;}
   if(a==='notifopen'){const n=(social.notifs||[]).find(x=>x.id===b.dataset.id);if(!n)return;if(P6.openNotice(n)){render();return;}
     if(n.kind==='reaction'&&n.ref){loadMyEvents(true);view.sheet={type:'reactors',uid:U.uid,id:n.ref};renderLayer();}
-    else if(n.kind==='comment'&&n.ref){const own=(social.myEv||{})[n.ref]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===n.ref);const ouid=own?U.uid:((social.feed||[]).find(x=>x.id===n.ref)||{}).uid||U.uid;view.sheet={type:'k2post',uid:ouid,id:n.ref};renderLayer();loadComments(ouid,n.ref);}
+    else if(n.kind==='comment'&&n.ref){const rs=String(n.ref).split('/'),rid=rs.length===2?rs[1]:n.ref; /* D-35: a reply notice carries '<owner>/<post>' */ const own=(social.myEv||{})[rid]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===rid);const ouid=rs.length===2?rs[0]:own?U.uid:((social.feed||[]).find(x=>x.id===rid)||{}).uid||U.uid;view.sheet={type:'k2post',uid:ouid,id:rid};renderLayer();loadComments(ouid,rid);}
     else if(n.kind==='plan'){const cid=n.ref&&n.ref.startsWith('chat:')?n.ref.slice(5):null;if(cid&&social.chats.find(c=>c.id===cid))openChat(cid);else{view.tab='chats';render();}}
     else if(n.kind==='partnered'){view.tab='couple';onTabEnter();render();}
     else if(n.kind==='partner'){if(social.partnerReq){window.scrollTo(0,0);const el=document.querySelector('.couplecard');if(el){el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600);}}else toast('That request was already answered.');}
@@ -2685,7 +2717,7 @@ async function onActClick(e){
   if(a==='water'){const k=today(),d=parseInt(b.dataset.d,10);S.water=S.water||{};const cur=S.water[k]||0;if((d<0&&cur<=0)||(d>0&&cur>=20))return;S.water[k]=cur+d;dayWrite(k,{water:fb.inc(d)});render();if(S.water[k]===8&&b.dataset.d==='1'){toast('💧 8 glasses. Nicely done.');}return;}
   if(a==='sleep'){const k=today();S.sleep=S.sleep||{};const cur=S.sleep[k];const d=parseFloat(b.dataset.d);S.sleep[k]=cur==null?(d>0?7:6.5):Math.max(0,Math.min(14,cur+d));dayWrite(k,{sleep:S.sleep[k]});render();return;}
   if(a==='avphoto'){ pickImage(f=>openCropper(f)); return; }
-  if(a==='avcropsave'){ const data=cropResult(); if(!data){ toast('That image is too large even after shrinking. Try another one.'); return; } S.photo=data; saveUser({photo:data}); lastPub=''; publish(); cropImg=null; cropSt=null; view.sheet=null; renderLayer(); render(); toast('Photo updated.'); return; }
+  if(a==='avcropsave'){ const data=cropResult(); if(!data){ toast('That image is too large even after shrinking. Try another one.'); return; } const was=S.photo; S.photo=data; const ok=await saveUser({photo:data}); if(!ok){ S.photo=was; render(); toast('Couldn’t save your photo. Check your connection and try again.'); return; } lastPub=''; publish(); cropImg=null; cropSt=null; view.sheet=null; renderLayer(); render(); toast('Photo updated.'); return; }
   if(a==='avphotodel'){ S.photo=null; saveUser({photo:fb.delField()}); lastPub=''; publish(); renderLayer(); render(); return; }
   if(a==='avpick'){const s=view.sheet;s.cur=Object.assign({},s.cur);if(b.dataset.e)s.cur.e=b.dataset.e;if(b.dataset.c)s.cur.c=b.dataset.c;renderLayer();return;}
   if(a==='avsave'){S.avatar=view.sheet.cur;saveUser({avatar:S.avatar});lastPub='';publish();view.sheet=null;renderLayer();render();toast('Avatar saved.');return;}
@@ -2715,6 +2747,7 @@ async function onActClick(e){
   if(a==='bdaywish'){const id=b.dataset.uid,nm=String((social.pubs[id]||{}).name||'').split(' ')[0];view.sheet={type:'shout',uid:id,text:'🎂 Happy birthday'+(nm?', '+nm:'')+'! Have an amazing year',bday:true};renderLayer();return;}
   if(a==='sharerecap'){shareRecap();return;}
   if(a==='adminrefresh'){social.admin=null;loadAdmin();return;}
+  if(a==='adminstatsmore'){moreAdminStats();return;} // D-38
   if(a==='admpurge'){try{const cut=new Date(Date.now()-365*864e5);const old=await fb.list('reports',{where:[['at','<',cut]],limit:200});
     // QA swarm D-07: only closed reports (actioned or dismissed) go; open, in-review and child-safety reports are kept. Ask first, with the count.
     const del=old.filter(r=>(r.status==='actioned'||r.status==='dismissed')&&!SF.isChildSafety(r.reason));
@@ -2762,7 +2795,7 @@ document.addEventListener('touchmove',e=>{if(e.touches.length>1&&!(e.target.clos
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
  document.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)<50)return;const i=view.welcome||0;view.welcome=dx<0?Math.min(2,i+1):Math.max(0,i-1);render();},{passive:true});}
 window.addEventListener('offline',()=>{online=false;try{P3.onNet();}catch(e){}render();});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'&&view.sheet&&view.sheet.posting){askCancelPost();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet&&view.sheet.type==='achieve'&&!view.sheet.editId){readWinForm();if(P2.composeDirty(view.sheet)){P2.confirmDiscard().then(ok=>{if(ok&&view.sheet&&view.sheet.type==='achieve'){view.sheet=null;renderLayer();}});return;}}if(view.sheet&&view.sheet.type!=='onboard'){view.sheet=null;renderLayer();}}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.hmenu){view.hmenu=false;renderLayer();return;}if(e.key==='Escape'&&view.fmenu){view.fmenu=false;renderLayer();const mb=document.querySelector('.morebtn');if(mb)mb.focus();return;}if(e.key==='Escape'&&view.sheet&&view.sheet.posting){askCancelPost();return;}if(e.key==='Escape'){if(view.sheet&&view.sheet.type==='settings4'){P1.click('back',document.body,e);return;}if(view.sheet||view.confirm)closeTopLayer();}}); // D-18
 // ---------------- phone notifications (web push through the kinnfit-push worker) ----------------
 // The worker checks each item in the database with the sender's own login, then pings the other person's phone.
 const PUSH_URL=String(CFG.pushUrl||'').replace(/\/$/,''), PUSH_KEY=CFG.pushKey||'';
@@ -2825,7 +2858,7 @@ async function pushSync(){
 let pushStatusT=null;
 function pushStatusSoon(ms){ if(!pushOn()) return; clearTimeout(pushStatusT); pushStatusT=setTimeout(()=>pushStatus(),ms==null?15000:ms); }
 async function pushStatus(force){
-  if(!pushReady()||!pushOn()||!U||!S.profile||deleting) return;
+  if(!pushReady()||!pushOn()||!U||!S.profile||!S.olderDone||deleting) return; // D-30: the streak needs the older days first
   try{
     const k=today(), meals=[...new Set((S.food[k]||[]).map(f=>f.slot).filter(Boolean))], off=S.pushOff||[];
     const wd=lastWorkoutDay();

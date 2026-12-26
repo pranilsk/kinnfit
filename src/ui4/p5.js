@@ -472,10 +472,13 @@ REG.clicks.cljoin = async b => {
   await doJoin(h);
 };
 async function doJoin(h) {
-  const t = top(); if (t) t.busy = true;
-  const fresh = await X.getClub(h.id).catch(() => null) || h;
-  if (fresh.mode === 'ask') await X.askJoin(fresh); else if (K.isFull(fresh) && fresh.mode === 'open') await X.joinWait(fresh); else if (await X.joinOpen(fresh)) { toast('You’re in! See you there.'); A().announce('You’re in ' + fresh.title + '. The exact spot is shown.'); }
-  if (t) t.busy = false; redraw();
+  return X.once('join:' + h.id, async () => { // D-29: a double tap joins once
+    const t = top(); if (t) t.busy = true;
+    try {
+      const fresh = await X.getClub(h.id).catch(() => null) || h;
+      if (fresh.mode === 'ask') await X.askJoin(fresh); else if (K.isFull(fresh) && fresh.mode === 'open') await X.joinWait(fresh); else if (await X.joinOpen(fresh)) { toast('You’re in! See you there.'); A().announce('You’re in ' + fresh.title + '. The exact spot is shown.'); }
+    } finally { if (t) t.busy = false; redraw(); }
+  });
 }
 REG.clicks.clwait = REG.clicks.cljoin;
 REG.clicks.clunask = async b => { const h = cs.byId[b.dataset.id]; if (h && await X.cancelAsk(h)) redraw(); };

@@ -87,9 +87,25 @@ async function save(cid, c, total) {
   await fb().set(`${path(cid, c.id)}/scores/${me()}`, { name: mem.name, total, at: fb().now() });
 }
 // After anything is logged: wait for a quiet 20 seconds, then update the goals I joined.
+// Like D-31: the 20 s wait is in page memory, so a note (kinn-kcsync-<uid>) stays on the phone until every goal synced, and
+// the next start (after older days load) replays it once.
+const kcKey = () => 'kinn-kcsync-' + me();
+const kcNote = on => { try { if (on) localStorage.setItem(kcKey(), String(Date.now())); else localStorage.removeItem(kcKey()); } catch (e) { /* private mode */ } };
+async function syncAll() {
+  if (!U() || !online()) return false; let ok = true;
+  for (const id of (S().kclubs || []).slice(0, 10)) { try { const b = box(id); if (Date.now() - b.at >= FRESH) await load(id); await sync(id); /* throws when a save fails (load hides its errors) */ } catch (e) { ok = false; /* the next log or start tries again */ } }
+  if (ok) kcNote(false);
+  redraw(); return ok;
+}
 export function onLog() {
-  if (!U() || !(S().kclubs || []).length) return; clearTimeout(syncT);
-  syncT = setTimeout(async () => { if (!U() || !online()) return; for (const id of (S().kclubs || []).slice(0, 10)) { try { const b = box(id); if (Date.now() - b.at >= FRESH) await load(id); else await sync(id); } catch (e) { /* the next log tries again */ } } redraw(); }, 20000);
+  if (!U() || !(S().kclubs || []).length) return; kcNote(true); clearTimeout(syncT);
+  syncT = setTimeout(() => { syncAll().catch(() => {}); }, 20000);
+}
+let kcRun = null;
+export function replaySync() {
+  let on = false; try { on = !!localStorage.getItem(kcKey()); } catch (e) { /* none */ }
+  if (kcRun || !on || !U() || !online()) return kcRun || Promise.resolve(false);
+  kcRun = syncAll().catch(() => false).finally(() => { kcRun = null; }); return kcRun;
 }
 async function loadBoard(cid, ym, force) {
   const k = cid + '/' + ym, x = scores[k] || (scores[k] = { at: 0, list: [] }); if (x.loading || !online() || (!force && Date.now() - x.at < 60000)) return;
