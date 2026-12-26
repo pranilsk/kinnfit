@@ -1,3 +1,8 @@
+UPDATING TO v6.4.3 - tighter security setting (no inline scripts), tidy-up
+  Rules publish: NO. Push Worker deploy: no. Just run the deploy workflow.
+  From now on, after bumping the version run: node tools/csp-hash.mjs  (the gate fails until you do).
+  Check: kinnfit.com opens, the splash goes away, Privacy shows the contact address.
+
 UPDATING TO v6.4.2 - pinch to zoom on post and story photos
   Rules publish: NO. Push Worker deploy: no. Just run the deploy workflow.
   Check: on a phone, pinch a photo in Home or a story; it zooms, then springs back. Pinching elsewhere does nothing.

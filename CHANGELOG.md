@@ -2,7 +2,13 @@
 
 All notable changes to KinnFit. Newest first.
 
-## 6.4.2 - Pinch to zoom on photos (25 Dec 2026)
+## 6.4.3 - Tighter security setting, tidy-up (25 Dec 2026)
+
+- The site's security setting (CSP) no longer lets scripts written straight into a page run, which blocks most injected-script attacks (BUG-002). The splash timeout and the legal pages' contact filler moved into files; the import map is allowed by its exact hash. Run `node tools/csp-hash.mjs` after every version bump; a test fails the gate if you forget.
+- Removed an old, unreachable comment sender (BUG-003). BUG-004 was already fixed in 5.3.1; BUG-102 is a design choice.
+- Rules publish: no. Push Worker deploy: no.
+
+## 6.4.2 - Pinch to zoom on photos (live 25 Dec 2026)
 
 - Pinch any post or story photo (and photos in chats) with two fingers to zoom up to 4x and move it around; it springs back when you let go, like other social apps.
 - The rest of the app still never zooms (ADR 0003). Letting go never also counts as a tap, so a pinch on a story does not skip to the next one.
