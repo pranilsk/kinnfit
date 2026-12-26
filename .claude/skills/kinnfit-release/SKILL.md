@@ -22,6 +22,7 @@ Put the result in the pull request: run folder name, counts, bugs fixed, bugs ac
    - `src/sw.js` `const VERSION = 'kinnfit-vX.Y.Z'` and every `?v=` in `SHELL`
    - `src/index.html` every `?v=X.Y.Z`
    - `project.config.json` `version`
+   - `package.json` `version` and `package-lock.json` (both `version` fields): a unit test pins them to the app version
    - `src/config.js` `legalUpdated` only if privacy.html or terms.html changed
    - `src/firestore.rules` header comment, if the rules changed
    - then run `node tools/csp-hash.mjs` (the import map changed, so its CSP hash in `src/_headers` must too; the gate fails otherwise)

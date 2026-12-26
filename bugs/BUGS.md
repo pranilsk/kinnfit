@@ -402,6 +402,14 @@ Full table: `docs/test-reports/2026-12-24-recheck.md`. Each fix has a test that 
 - **Fix idea:** find your comments at deletion time with a query over all comments by `from` (needs a collection-group index and rule), then cap the list again. A design choice, not built.
 - **Status:** wont-fix (owner, 25 Dec 2026: a design choice; the list only holds the person's own comment paths).
 
+### BUG-104: Two rules tests fail now and then (timing)
+- **Severity:** low (tests only; the app is not affected)
+- **Found by:** gates on feature/qa-guild, 25 Dec 2026
+- **Repro:** run `loops/run-gates.ps1` three times on an unchanged branch. Once `v4.6: slow mode in the chat` (tests/rules/core.test.js:2267) failed, once `v6.4.0: only a comment's author edits its words` (core.test.js:2867) failed, the third run passed. Both said "Expected request to fail, but it succeeded". No other test database was running.
+- **Expected:** the same result every run.
+- **Likely cause:** checks that depend on the emulator clock or on documents seeded a moment before (`secsAgo`, `serverTimestamp`) racing the emulator; the robots also note "the emulator repeated a time".
+- **Status:** open (for the QA Guild: find the timing dependency and make the test deterministic; never skip it).
+
 ## Open
 
 ### TODO-001: Ask for every permission once, at sign-up (owner, 19 Dec 2026; after the UI redesign)

@@ -27,6 +27,7 @@ quality gates pass.
 `bug-fixer` runs inside the fix loop. Use the `orchestrate-feature` skill to run the whole chain.
 The QA team (`qa-manager`, `qa-ux-media`, `qa-api-data`, `qa-load-obs`, `qa-runner`) runs through the `qa-team` skill; see
 `docs/QA-TEAM.md`. Builders read `docs/QA-PLAYBOOK.md` first. Robots: `npm run qa`.
+The bigger **QA Guild** (31 focused testers, 6 department reviewers, `qa-director`) runs through the `qa-swarm` skill; see `docs/QA-GUILD.md`.
 
 ## Working rules (every role)
 
