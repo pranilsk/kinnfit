@@ -19,3 +19,12 @@ test('saveEdit promotes after the save; join clears hNope (source)', () => {
   const jo = s.slice(s.indexOf('export async function joinOpen('), s.indexOf('export async function joinWait('));
   assert.ok(jo.includes("listDel('hNope', h.id); ls.set('kinn-hnope-'"));
 });
+test('join still counts the plan stat and pushes the host (review of 477c82e)', () => {
+  const s = readFileSync(new URL('../../src/ui4/p5x.js', import.meta.url), 'utf8');
+  const jo = s.slice(s.indexOf('export async function joinOpen('), s.indexOf('export async function joinWait('));
+  const line = jo.split('\n').find(l => l.includes("listAdd('hMine', h.id)"));
+  assert.ok(line, 'join success line found');
+  const code = line.split('//')[0];
+  assert.ok(code.includes("A().bumpC('plan')"), 'bumpC not commented out');
+  assert.ok(code.includes("A().pushSend({ t: 'hjoin', h: h.id })"), 'hjoin push not commented out');
+});

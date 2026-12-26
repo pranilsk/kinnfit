@@ -207,7 +207,7 @@ export async function joinOpen(h) {
     if (denied(e) && f && !K.isFull(f) && f.status !== 'off') listAdd('hNope', h.id);
     return false;
   }
-  cs.joinedAt[h.id] = Date.now(); listAdd('hMine', h.id); listDel('hAsks', h.id); listDel('hWait', h.id); if ((S().hNope || []).includes(h.id)) { listDel('hNope', h.id); ls.set('kinn-hnope-' + me(), JSON.stringify(S().hNope)); } // D-27 A().bumpC && A().bumpC('plan'); A().pushSend({ t: 'hjoin', h: h.id });
+  cs.joinedAt[h.id] = Date.now(); listAdd('hMine', h.id); listDel('hAsks', h.id); listDel('hWait', h.id); if ((S().hNope || []).includes(h.id)) { listDel('hNope', h.id); ls.set('kinn-hnope-' + me(), JSON.stringify(S().hNope)); } A().bumpC && A().bumpC('plan'); A().pushSend({ t: 'hjoin', h: h.id }); // D-27: a successful join clears hNope
   await getClub(h.id).catch(() => {}); await getDet(h.id); return true;
 }
 export async function joinWait(h) {
