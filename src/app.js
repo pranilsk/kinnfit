@@ -1248,7 +1248,7 @@ async function signOut(){
 // (kinn-run-<uid>, kinn-wk-<uid>, kinn-workout-<uid>-<day>), so only the same person sees them after logging in again.
 const KEEP_LS=['kinn-theme','kinn-install-dismiss','kinn-push-dismiss','kinn-run-voice','kinn-run-keepon','kinn-rest-sound','kinn-loc-primed','kinn-welcomed',
   'kinn-u18-until','kinn-auth-next','kinn-prefill-email','kinn-wipe-pending','kinn-tracker-v1'];
-const KEEP_LS_RE=[/^kinn-share-purge-/,/^kinn-imported-[A-Za-z0-9]{6,}$/,/^kinn-(run|wk)-[A-Za-z0-9]{6,}$/,/^kinn-workout-[A-Za-z0-9]{6,}-\d{4}-\d{2}-\d{2}$/];
+const KEEP_LS_RE=[/^kinn-share-purge-/,/^kinn-imported-[A-Za-z0-9]{6,}$/,/^kinn-(run|wk)-[A-Za-z0-9]{6,}$/,/^kinn-workout-[A-Za-z0-9]{6,}-\d{4}-\d{2}-\d{2}$/,/^kinn-del-pending-[A-Za-z0-9]{6,}$/]; // swarm (fix-sec): an unfinished account deletion's note survives Log out
 // all=true (account deletion): only device settings and the retry marks stay; the old log and run backups go too.
 const keepLs=(k,all)=>all?(k!=='kinn-tracker-v1'&&KEEP_LS.includes(k))||KEEP_LS_RE[0].test(k):KEEP_LS.includes(k)||KEEP_LS_RE.some(r=>r.test(k));
 // v4.4.0 (security review): Firestore's offline copy (chats, food, weight, friends' posts) can survive sign-out when another
