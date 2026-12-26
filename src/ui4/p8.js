@@ -303,15 +303,17 @@ REG.clicks.kcleave = async b => {
   await fb().del(`${P(c.id)}/last/${me()}`).catch(() => {});
   listDel('kclubs', c.id); delete ks.det[c.id]; delete ks.mems[c.id]; await getK(c.id).catch(() => {}); await loadMy(c.id); toast('You left ' + c.name + '.'); draw();
 };
-async function deleteMyStuff(id) {
+async function deleteMyStuff(id) { // returns how many reads or deletes failed (account deletion counts them; Leave ignores it)
+  let bad = 0;
   const all = async (sub, where, fn) => { for (let i = 0; i < 100; i++) {
-    const l = await fb().list(`${P(id)}/${sub}`, { where: [where], limit: 30 }).catch(() => []);
-    let ok = 0; for (const d of l) await fn(`${P(id)}/${sub}/${d.id}`).then(() => { ok++; }, () => {});
+    const l = await fb().list(`${P(id)}/${sub}`, { where: [where], limit: 30 }).catch(() => { bad++; return []; });
+    let ok = 0; for (const d of l) await fn(`${P(id)}/${sub}/${d.id}`).then(() => { ok++; }, () => { bad++; });
     if (l.length < 30 || !ok) break;
   } };
   await CH6.dropScores(id, me());
   await all('messages', ['from', '==', me()], p => fb().del(p)); await all('posts', ['from', '==', me()], p => fb().del(p));
   await all('posts', ['up', 'array-contains', me()], p => fb().update(p, { up: fb().arrDel(me()) })); // my claps
+  return bad;
 }
 
 // ---------------- more: report, block, delete ----------------
@@ -359,18 +361,20 @@ export async function purgeMine() {
   // My own club ids are fixed ({me}_1 to _3), so they are always checked, even if my list missed one.
   const own = Array.from({ length: ownMax() }, (_, i) => me() + '_' + (i + 1)); // v5.6.2: the owner account may have up to 30
   const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || []), ...own])];
+  let bad = 0; const miss = () => { bad++; }; // swarm (fix-sec): failures are counted and returned, so account deletion can see them
   for (const id of ids) {
     try {
       const c = await getK(id); if (!c) continue;
-      if (c.by === me()) { if (!(await deleteClub(id))) await deleteClub(id); continue; }
-      await fb().del(`${P(id)}/asks/${me()}`).catch(() => {}); await fb().del(`${P(id)}/invites/${me()}`).catch(() => {});
-      await deleteMyStuff(id);
-      const m = await fb().get(`${P(id)}/members/${me()}`).catch(() => null);
-      if (KC.staleMember(m, c)) await fb().del(`${P(id)}/members/${me()}`).catch(() => {});
-      else if (m) await fb().batch(KC.leaveOps(id, me(), fb())).catch(() => {});
-      await fb().del(`${P(id)}/last/${me()}`).catch(() => {});
-    } catch (e) { /* keep going */ }
+      if (c.by === me()) { if (!(await deleteClub(id)) && !(await deleteClub(id))) bad++; continue; }
+      await fb().del(`${P(id)}/asks/${me()}`).catch(miss); await fb().del(`${P(id)}/invites/${me()}`).catch(miss);
+      bad += (await deleteMyStuff(id)) || 0;
+      const m = await fb().get(`${P(id)}/members/${me()}`).catch(() => { bad++; return null; });
+      if (KC.staleMember(m, c)) await fb().del(`${P(id)}/members/${me()}`).catch(miss);
+      else if (m) await fb().batch(KC.leaveOps(id, me(), fb())).catch(miss);
+      await fb().del(`${P(id)}/last/${me()}`).catch(miss);
+    } catch (e) { bad++; /* keep going */ }
   }
+  return bad;
 }
 
 // Data export: the clubs I own or joined, my requests, and the messages I sent in each club chat.
