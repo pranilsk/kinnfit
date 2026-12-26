@@ -370,7 +370,11 @@ export async function postComment(form){
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;
     const list=A.cmtCache()[key]; if(list&&!list.some(c=>c.id===cid)) list.push(mineC); // the list may have reloaded meanwhile
     const s=S(); s.myCmts=(s.myCmts||[]).concat([path]); /* SP-A1: never cut, account deletion uses it */ A.saveUser({myCmts:A.fb.arrAdd(path)});
-    if(uid!==u.uid){ A.sendNotif(uid,'cm_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:id}); A.pushSend({t:'cmt',owner:uid,ev:id,c:cid}); A.bumpC('react'); A.bumpStat('reacts'); }
+    // D-35: a reply tells the author of the comment it answers (rt, else its thread re), friend or not; ref = '<owner>/<post>' (the rules check it)
+    const ansId=rt||re, ans=ansId?(((list||[]).find(c=>c.id===ansId))||{}).from:'', ansTo=ans&&ans!==u.uid&&ans!==uid?ans:'';
+    const replyNote=()=>A.sendNotif(ansTo,'cm_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:uid+'/'+id});
+    if(uid!==u.uid){ A.sendNotif(uid,'cm_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:id}); if(ansTo) replyNote(); A.pushSend({t:'cmt',owner:uid,ev:id,c:cid}); A.bumpC('react'); A.bumpStat('reacts'); }
+    else if(re){ if(ansTo){ replyNote(); A.pushSend({t:'cmt',owner:uid,ev:id,c:cid,to:[ansTo]}); } }
     else {
       const others=[...new Set((list||[]).map(c=>c.from).filter(f=>f!==u.uid&&SO().friends.includes(f)))].slice(0,10);
       others.forEach(f=>A.sendNotif(f,'cr_'+cid+'_'+u.uid,{kind:'comment',text:text.slice(0,140),ref:id}));

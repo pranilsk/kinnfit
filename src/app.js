@@ -1571,6 +1571,8 @@ async function loadComments(uid,id,more){const ck=uid+'/'+id;if(more)cmtLim[ck]=
 async function deleteComment(uid,id,cid,quiet){
   try{ await fb.batch([{op:'delete',path:`public/${uid}/events/${id}/comments/${cid}`},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:fb.inc(-1),ncid:cid}}]); // D-10: the rules tie every count change to its comment
     if(uid!==U.uid) fb.del(`notifs/${uid}/items/cm_${cid}_${U.uid}`).catch(()=>{}); // take back the notification too
+    {const l0=cmtCache[uid+'/'+id]||[], c0=l0.find(c=>c.id===cid), aid=c0&&(c0.rt||c0.re), ans=aid&&(l0.find(c=>c.id===aid)||{}).from; // D-35: and the reply notice to the person answered
+     if(ans&&ans!==U.uid&&ans!==uid) fb.del(`notifs/${ans}/items/cm_${cid}_${U.uid}`).catch(()=>{});}
     const key=uid+'/'+id, old=cmtCache[key]||[]; cmtCache[key]=Object.assign(old.filter(c=>c.id!==cid),{more:old.more});
     const ev=(social.feed||[]).find(x=>x.uid===uid&&x.id===id); if(ev) ev.nc=Math.max(0,(ev.nc||1)-1);
     const path=`public/${uid}/events/${id}/comments/${cid}`; if((S.myCmts||[]).includes(path)){S.myCmts=S.myCmts.filter(x=>x!==path);saveUser({myCmts:fb.arrDel(path)});}
@@ -2672,7 +2674,7 @@ async function onActClick(e){
   if(a==='tmrreset'){if(tmr){tmr.running=false;tmr.acc=0;stopTmrIv();renderLayer();}return;}
   if(a==='notifopen'){const n=(social.notifs||[]).find(x=>x.id===b.dataset.id);if(!n)return;if(P6.openNotice(n)){render();return;}
     if(n.kind==='reaction'&&n.ref){loadMyEvents(true);view.sheet={type:'reactors',uid:U.uid,id:n.ref};renderLayer();}
-    else if(n.kind==='comment'&&n.ref){const own=(social.myEv||{})[n.ref]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===n.ref);const ouid=own?U.uid:((social.feed||[]).find(x=>x.id===n.ref)||{}).uid||U.uid;view.sheet={type:'k2post',uid:ouid,id:n.ref};renderLayer();loadComments(ouid,n.ref);}
+    else if(n.kind==='comment'&&n.ref){const rs=String(n.ref).split('/'),rid=rs.length===2?rs[1]:n.ref; /* D-35: a reply notice carries '<owner>/<post>' */ const own=(social.myEv||{})[rid]||(social.feed||[]).find(x=>x.uid===U.uid&&x.id===rid);const ouid=rs.length===2?rs[0]:own?U.uid:((social.feed||[]).find(x=>x.id===rid)||{}).uid||U.uid;view.sheet={type:'k2post',uid:ouid,id:rid};renderLayer();loadComments(ouid,rid);}
     else if(n.kind==='plan'){const cid=n.ref&&n.ref.startsWith('chat:')?n.ref.slice(5):null;if(cid&&social.chats.find(c=>c.id===cid))openChat(cid);else{view.tab='chats';render();}}
     else if(n.kind==='partnered'){view.tab='couple';onTabEnter();render();}
     else if(n.kind==='partner'){if(social.partnerReq){window.scrollTo(0,0);const el=document.querySelector('.couplecard');if(el){el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600);}}else toast('That request was already answered.');}
