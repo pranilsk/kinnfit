@@ -7,7 +7,7 @@ const src = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8').r
 const i = src.indexOf('async function enablePush()'), code = src.slice(i, src.indexOf('// Turns notifications off for this phone', i));
 function run(err) {
   const toasts = [];
-  const ctx = { pushNeedsInstall: () => false, pushOK: () => true, pushBusy: false, render() {}, Notification: { requestPermission: async () => 'granted' }, toast: (t) => toasts.push(t), console: { warn() {} },
+  const ctx = { NATIVE: () => false, pushNeedsInstall: () => false, pushOK: () => true, pushBusy: false, render() {}, Notification: { requestPermission: async () => 'granted' }, toast: (t) => toasts.push(t), console: { warn() {} },
     pushSubscribe: async () => { throw err; }, ls: { set() {} }, view: {}, renderLayer() {} };
   vm.runInNewContext(code + '\nthis.enablePush = enablePush;', ctx);
   return ctx.enablePush().then(() => toasts);

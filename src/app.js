@@ -1702,7 +1702,7 @@ function recapCard(){
     <div class="kx-six">${c.map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span>${x[2]?`<small>${x[2]}</small>`:''}</div>`).join('')}</div></section>`;
 }
 async function shareRecap(){
-  const w=weekStats(today()), url=location.origin+location.pathname+'?add='+social.myCode;
+  const w=weekStats(today()), url=(window.KNative?window.KNative.origin():location.origin)+location.pathname+'?add='+social.myCode;
   const text=`My week on KinnFit: ${fmt(w.mins)} active minutes, ${w.days} of 7 days logged${w.sets?', '+w.sets+' gym sets':''}. Join me with my code ${social.myCode}:`;
   if(navigator.share){try{await navigator.share({title:'My week on KinnFit',text:text,url:url});}catch(e){}}
   else{try{await navigator.clipboard.writeText(text+' '+url);toast('Copied. Paste it anywhere.');}catch(e){toast(text);}}
@@ -1914,7 +1914,9 @@ function avString(){return S.avatar?S.avatar.e+'|'+S.avatar.c:'';}
 // ---------------- install guide ----------------
 let installEvt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(view.screen==='app')render();});
-const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+// Store apps: inside the Android/iOS app (src/native.js) there is no home-screen install, service worker or web push.
+const NATIVE=()=>!!(window.KNative&&window.KNative.on);
+const isStandalone=()=>NATIVE()||window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function installBanner(){
   if(isStandalone()||ls.get('kinn-install-dismiss')||(+(ls.get('kinn-opens')||0))<3) return '';
@@ -2075,7 +2077,7 @@ async function winImage(w){
 }
 async function shareWin(w){
   const blob=await winImage(w), file=new File([blob],'kinn-'+w.type+'-'+w.date+'.png',{type:'image/png'}), sm=winSummary(w);
-  const text=sm.title+(sm.stat?' · '+sm.stat:'')+' on KinnFit. Join me with code '+social.myCode+': '+location.origin+location.pathname+'?add='+social.myCode;
+  const text=sm.title+(sm.stat?' · '+sm.stat:'')+' on KinnFit. Join me with code '+social.myCode+': '+(window.KNative?window.KNative.origin():location.origin)+location.pathname+'?add='+social.myCode;
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:text});return;}catch(e){if(e&&e.name==='AbortError')return;}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
   toast('Saved the picture. Post it anywhere you like.');
@@ -2483,6 +2485,7 @@ function onPopBack(){
   if(P3.isOpen()){P3.back();armBack();return;}
   if(view.confirm||view.sheet||view.fmenu||view.hmenu){armBack();closeTopLayer();return;}
   if(view.tab&&view.tab!=='home'){view.tab='home';view.confirm=null;try{normTab();onTabEnter();}catch(e){}render();window.scrollTo(0,0);armBack();return;}
+  if(backArmed&&window.KNative&&window.KNative.exit()) return; // Android app: the second Back press closes it
   if(backArmed){backArmed=false;backOn=false;window.removeEventListener('popstate',onPopBack);history.back();return;}
   backArmed=true;armBack();toast('Press back again to leave KinnFit');clearTimeout(backT);backT=setTimeout(()=>{backArmed=false;},2000);
 }
@@ -2713,7 +2716,7 @@ async function onActClick(e){
   if(a==='privacy'){S.private=S.private!==true;saveUser({private:S.private});lastPub='';publish();if(S.private)P2.unpublishAllDiscover().then(ok=>{if(!ok)toast('Some of your Discover posts are still up. KinnFit removes them next time you’re online.');});renderLayer();render();toast(S.private?'Private — only your crew can see your achievements and posts.':'Public — anyone on KinnFit can see your achievements and posts.');return;}
   if(a==='setopen'){if(view.sheet&&view.sheet.type==='settings'){view.sheet.sec=b.dataset.sec;renderLayer();}return;}
   if(a==='setback'){if(view.sheet&&view.sheet.type==='settings'){view.sheet={type:'settings4',sec:'home',st:{},stack:[]};renderLayer();}return;}
-  if(a==='shareuser'){const handle='@'+(S.username||''),url=location.origin+location.pathname,text='Add me on KinnFit: '+handle;try{if(navigator.share){await navigator.share({text:text+' '+url});}else{await navigator.clipboard.writeText(text+' '+url);toast('Copied. Paste it in a message.');}}catch(e){if(!(e&&e.name==='AbortError'))toast('Your username is '+handle+'. Share it with a friend.');}return;}
+  if(a==='shareuser'){const handle='@'+(S.username||''),url=(window.KNative?window.KNative.origin():location.origin)+location.pathname,text='Add me on KinnFit: '+handle;try{if(navigator.share){await navigator.share({text:text+' '+url});}else{await navigator.clipboard.writeText(text+' '+url);toast('Copied. Paste it in a message.');}}catch(e){if(!(e&&e.name==='AbortError'))toast('Your username is '+handle+'. Share it with a friend.');}return;}
   if(a==='pace'){S.profile.pace=b.dataset.v;saveUser({profile:{pace:S.profile.pace}});render();const T=targets();toast('Plan updated: '+fmt(T.kLo)+'–'+fmt(T.kHi)+' kcal a day.');return;}
   if(a==='undo'){const f=undoFn;undoFn=null;toast('');if(f)f();return;}
   if(a==='calprev'){view.calOff=(view.calOff||0)-1;render();return;}
@@ -2808,7 +2811,7 @@ const PUSH_URL=String(CFG.pushUrl||'').replace(/\/$/,''), PUSH_KEY=CFG.pushKey||
 const PUSH_KINDS=[['msg','Messages'],['cmt','Comments and replies'],['req','Friend requests'],['hud','Clubs'],['rem','Health reminders']];
 let pushBusy=false;
 const pushReady=()=>!!(PUSH_URL&&PUSH_KEY&&(!fb.isMock||CFG.pushTest));
-const pushOK=()=>pushReady()&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const pushOK=()=>pushReady()&&!NATIVE()&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const pushNeedsInstall=()=>pushReady()&&isIOS()&&!isStandalone();
 const pushOn=()=>!!(U&&ls.get('kinn-push')===U.uid&&window.Notification&&Notification.permission==='granted');
 function pushKey(){const s=PUSH_KEY.replace(/-/g,'+').replace(/_/g,'/'),b=atob(s+'==='.slice((s.length+3)%4)),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
@@ -2831,6 +2834,7 @@ async function pushSubscribe(){
   pushStatus(true);
 }
 async function enablePush(){
+  if(NATIVE()){toast('Notifications aren’t ready in the app yet. You’ll still see everything when you open KinnFit.');return;} // store apps: native push (FCM) is planned, docs/STORE-LAUNCH.md
   if(pushNeedsInstall()){view.sheet={type:'install'};renderLayer();toast('On iPhone, add KinnFit to your home screen first. Then open it from the icon and turn notifications on.');return;}
   if(!pushOK()){toast('This browser can’t show notifications. Try Chrome on Android, or Safari on iPhone after adding KinnFit to your home screen.');return;}
   if(pushBusy) return; pushBusy=true; render();
@@ -2981,7 +2985,7 @@ P2.init({activeOn,downsizePhoto,renderSoon,fb,ensurePubs,view,ls,busy,announce,t
   winIcon:t=>`<span class="k-sv-gi">${winIcon(t)}</span>`,targets,dayTotals,weekMinutes,activity,statusOf,friendRows,lastDayOf,
   deleteEvent:path=>delEventWithComments(path),sendDMQuiet,
   openCompose:()=>openStoryCompose(),openStoryCam:()=>openStoryCam(),openPostCam:m=>openPostCam(m),
-  shareMyLink:async()=>{const code=social.myCode, t='Add me on KinnFit: @'+(S.username||'')+(code?' '+location.origin+'/?add='+code:''); // v5.2.2: never fail silently
+  shareMyLink:async()=>{const code=social.myCode, t='Add me on KinnFit: @'+(S.username||'')+(code?' '+(window.KNative?window.KNative.origin():location.origin)+'/?add='+code:''); // v5.2.2: never fail silently
     if(navigator.share){ try{ await navigator.share({text:t}); return; }catch(e){ if(e&&e.name==='AbortError') return; } }
     try{ await navigator.clipboard.writeText(t); toast('Copied. Paste it in a message.'); }catch(e){ toast('Your username is @'+(S.username||'')+'. Share it so friends can add you.'); } },
   shareWinEvent:id=>{const w=(S.wins||[]).find(x=>'win-'+x.id===id);if(w)shareWin(w);else toast('You can share a picture of your achievements.');},
@@ -3014,7 +3018,7 @@ V6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>onl
 P3.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,armBack,online:()=>online,getU:()=>U,getS:()=>S,pending:()=>pendingWrites,
   dayWrite,dayEdit,saveUser,foods:()=>FOODS,foodOf,targets,exercises:()=>EXERCISES.concat(S.customEx||[]),exOf,exHistory,nextFor,setText,EQUIP,EX_GROUPS,DEFAULT_GYM,
   countArea,confetti,activity,hasBadWords,BAD_MSG,chLevel,openCompose:()=>openStoryCompose()});
-if('serviceWorker' in navigator && !fb.isMock){
+if('serviceWorker' in navigator && !fb.isMock && !NATIVE()){ // the app shell ships its own files; a service worker would only serve stale copies
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading||!view.updateReady)return;if(liveFlow())return; /* the Reload banner stays up for after the run */reloading=true;location.reload();}); // another tab tapped Reload: a run or workout here is not cut off
   window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(reg=>{
     swReg=reg;

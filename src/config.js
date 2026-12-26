@@ -14,6 +14,8 @@ window.KINN_CONFIG = {
   appCheckKey: "",
   // Phone notifications: the kinnfit-push Cloudflare Worker and its public key (safe to publish).
   pushUrl: "https://push.kinnfit.com",
+  // The live website. Links shared from the Android/iOS app point here (src/native.js).
+  siteUrl: "https://kinnfit.com",
   pushKey: "BJSx-1fVsb0sy2piV4WJzDY7D5XDeVngG8zNidnDL2q6GUz_QQzn6vYx9ue2Bdmuu3gQ1brtbIJEAMRzoqvsQ64",
   // Shown on the Terms and Privacy pages. Fill these in before inviting people.
   ownerName: "Pranil Santoshkumar Khandelwal",

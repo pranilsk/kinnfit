@@ -544,7 +544,7 @@ const newCrew = () => ({q: '', people: [], loading: true, found: null, searching
 async function loadCrew(){
   const s = view().setup; if (!s || s.step !== 'crew') return;
   const c = s.c || (s.c = newCrew()); if (c.started) return; c.started = true;
-  const code = A.getSocial().myCode; c.link = code ? inviteLink(location.origin, code, A.myName()) : '';
+  const code = A.getSocial().myCode; c.link = code ? inviteLink((window.KNative?window.KNative.origin():location.origin), code, A.myName()) : '';
   try { [P4] = await Promise.all([import('../ui4/p4.js'), mods()]); } catch (e) { c.loading = false; A.render(); return; }
   const me = A.getU().uid, social = A.getSocial(), seen = new Set([me].concat(social.friends || []).concat(A.getS().blocked || [])), people = [];
   // 1) whoever invited you (the link is still remembered), 2) people in the communities you just joined.

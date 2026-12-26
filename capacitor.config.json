@@ -1,0 +1,28 @@
+{
+  "appId": "com.kinnfit.app",
+  "appName": "KinnFit",
+  "webDir": "native-web",
+  "backgroundColor": "#08080A",
+  "server": {
+    "hostname": "kinnfit.com",
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
+    }
+  }
+}

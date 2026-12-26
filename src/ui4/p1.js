@@ -54,7 +54,7 @@ export function setupHTML(){
   if(START.isStep(view().setup.step)) return START.setupHTML(); // v6 start: START-03…05
   const s=view().setup, steps=SETUP.stepsFor(A.isStandalone());
   let T=null,capped=false; if(s.step==='targets'){try{T=A.targets();}catch(e){}}
-  const code=A.getSocial().myCode, link=code?location.origin+'/?add='+code:'';
+  const code=A.getSocial().myCode, link=code?(window.KNative?window.KNative.origin():location.origin)+'/?add='+code:'';
   const kinds=A.pushKinds;
   return SETUP.setupHTML(s,steps,{T,link,canShare:!!navigator.share,kinds,ok:A.pushOK(),needsInstall:A.pushNeedsInstall(),denied:window.Notification&&Notification.permission==='denied',ios:A.isIOS(),canInstall:!!A.getInstallEvt()});
 }
@@ -494,8 +494,8 @@ export async function click(name,b,e){
     case 'setstarter': { const s=v.setup; s.starter=!s.starter; b.setAttribute('aria-checked',String(!!s.starter)); return; }
     case 'setinstall': await A.installNow(); return;
     case 'setdone': return finishSetup();
-    case 'copylink': { const code=A.getSocial().myCode; if(!code) return; const link=location.origin+'/?add='+code; try{ await navigator.clipboard.writeText(link); A.toast('Link copied.'); }catch(x){ A.toast('Couldn’t copy. Press and hold the link to copy it.'); } return; }
-    case 'sharelink': { const code=A.getSocial().myCode; if(!code) return; try{ await navigator.share({title:'Join me on KinnFit',url:location.origin+'/?add='+code}); }catch(x){} return; }
+    case 'copylink': { const code=A.getSocial().myCode; if(!code) return; const link=(window.KNative?window.KNative.origin():location.origin)+'/?add='+code; try{ await navigator.clipboard.writeText(link); A.toast('Link copied.'); }catch(x){ A.toast('Couldn’t copy. Press and hold the link to copy it.'); } return; }
+    case 'sharelink': { const code=A.getSocial().myCode; if(!code) return; try{ await navigator.share({title:'Join me on KinnFit',url:(window.KNative?window.KNative.origin():location.origin)+'/?add='+code}); }catch(x){} return; }
     // settings
     case 'go': return openSettings(d.sec,{push:true});
     case 'back': return back();

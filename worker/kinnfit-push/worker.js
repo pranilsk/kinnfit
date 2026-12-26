@@ -14,7 +14,8 @@
 import { shouldPush, sanitizeAlerts, alertsTooBig, clampTz } from './filter.mjs';
 
 const PROJECT = 'kinn-d90ff';
-const ORIGINS = ['https://kinnfit.com', 'https://www.kinnfit.com', 'https://kinnfit.pages.dev'];
+// capacitor://kinnfit.com = the iPhone app (docs/adr/0011-store-apps-capacitor.md); the Android app uses https://kinnfit.com.
+const ORIGINS = ['https://kinnfit.com', 'https://www.kinnfit.com', 'https://kinnfit.pages.dev', 'capacitor://kinnfit.com'];
 const CONTACT = 'mailto:pranilkhandelwal@gmail.com';
 const FRESH_MS = 3 * 60 * 1000;   // the item must have been saved in the last 3 minutes
 const MAX_DEVICES = 5;

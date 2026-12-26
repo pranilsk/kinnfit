@@ -416,7 +416,7 @@ REG.clicks.wish = async b => {
 
 // ---------------- my code (QR) ----------------
 REG.clicks.mycode = () => push({ p: 'mycode' });
-const myLink = () => location.origin + location.pathname + '?add=' + (SO().myCode || '');
+const myLink = () => (window.KNative?window.KNative.origin():location.origin) + location.pathname + '?add=' + (SO().myCode || '');
 REG.views.mycode = () => {
   const code = SO().myCode, un = S().username;
   return page('My code', `<section class="k-card k4-person"><h2>${un ? '@' + esc(un) : 'Your code'}</h2>${code ? `<div class="k4-qr">${qrSvg(myLink(), 'QR code to add you as a friend')}</div><p class="k-help">Friend code <b>${esc(code)}</b></p>` : '<p class="k-help">Your code is getting ready.</p>'}
@@ -440,7 +440,7 @@ async function loadInvites() {
   try { st.invs = (await A().fb.list('invites', { where: [['by', '==', U().uid]], limit: 50 })).sort((a, b) => (b.at || 0) - (a.at || 0)); st.invErr = ''; } catch (e) { st.invs = st.invs || []; st.invErr = 'error'; }
   if (top() && top().p === 'invites') draw();
 }
-const inviteLink = tok => C.inviteUrl(location.origin, location.pathname, tok);
+const inviteLink = tok => C.inviteUrl((window.KNative?window.KNative.origin():location.origin), location.pathname, tok);
 REG.views.invites = () => {
   const now = Date.now(), list = st.invs, live = (list || []).filter(i => C.myInviteState(i, now) === 'live').length;
   return page('Invite link', `<p>Anyone with your link can send you a request until it expires. You still accept each one yourself, so nobody becomes your friend without your OK.</p>
