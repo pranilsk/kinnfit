@@ -931,6 +931,11 @@ service cloud.firestore {
       allow list: if verified() && request.query.limit <= 50 && me() in resource.data.going;
       // v6.3.0 (TS3, owner): the KinnFit owner account lists a suspended person's events and closes them (status off, cause other).
       allow list: if isAdmin() && request.query.limit <= 20;
+      // swarm D-04 (part 2): on Leave, a person lists the events they host (query by == me, limit 20). The summary is public by id anyway.
+      allow list: if verified() && request.query.limit <= 20 && resource.data.by == me();
+      // swarm D-04 (part 2): on Remove, a community's owner or admin lists that community's events (query kc == <community>, limit 50) to cancel
+      // the removed member's ones. Only that community's events; the private detail keeps its own rule.
+      allow list: if verified() && request.query.limit <= 50 && kMod(resource.data.kc);
       allow update: if isAdmin() && resource.data.get('v', 1) == 2 && resource.data.status == 'on' && changed().hasOnly(['status', 'cx', 'cxat'])
         && newData().status == 'off' && newData().cx == 'other' && newData().cxat == request.time;
       // New Clubs (v 2) are created together with their private detail and a free host slot. The old shape is closed (SEC-04).
@@ -944,7 +949,7 @@ service cloud.firestore {
       allow update: if verified() && notSusp() && resource.data.get('v', 1) == 2 && resource.data.by == me() && newData().by == me() && hudOk2(newData())
         && resource.data.status == 'on'
         // swarm D-04: a community event's host must still be in that community to change it (cancelling stays open).
-        && (!('kc' in resource.data) || kSeeInside(resource.data.kc) || newData().status == 'off')
+        && (!('kc' in resource.data) || kSeeInside(resource.data.kc) || (newData().status == 'off' && changed().hasOnly(['status', 'cx', 'cxm', 'cxat']))) // part 2: a removed host's cancel touches only the cancel fields
         && changed().hasOnly(['title', 'kind', 'when', 'dur', 'area', 'lat', 'lng', 'cell', 'mode', 'cap', 'n', 'wn', 'status', 'edited', 'tchg', 'cx', 'cxm', 'cxat', 'cover'])
         && newData().n == getAfter(detPath(hid)).data.going.size() && newData().wn == getAfter(detPath(hid)).data.get('waitlist', []).size()
         && closeTo(getAfter(detPath(hid)).data.plat, newData().lat) && closeTo(getAfter(detPath(hid)).data.plng, newData().lng)
