@@ -200,7 +200,7 @@ test('D-10: when the counter batch is refused (post gone), the comment is still 
 test('D-34: rememberSent keeps all 500 paths and writes them to users/{uid}/private/sent, never cut', () => {
   const sets = [], saves = [];
   const ctx = { U: { uid: 'me' }, S: { sentN: [] }, saveUser: (p) => saves.push(p),
-    fb: { set: (p, d, m) => { sets.push([p, d, m]); return Promise.resolve(); }, arrAdd: (x) => ({ arrAdd: x }) } };
+    console: { warn() {} }, fb: { set: (p, d, m) => { sets.push([p, d, m]); return Promise.resolve(); }, arrAdd: (...x) => ({ arrAdd: x }), now: () => 1 } };
   vm.runInNewContext(lift(APP, 'function rememberSent(path){') + '\nthis.rs=rememberSent;', ctx);
   for (let i = 0; i < 500; i++) ctx.rs('notifs/x/items/n' + i);
   ctx.rs('notifs/x/items/n1'); // a repeat is not written again
@@ -344,4 +344,27 @@ test('D-01 review 3: after the record is gone, a retry works without a new marke
   vm.runInNewContext(lift(APP, 'async function deleteAccount(pw,onStep){') + '\nthis.run=deleteAccount;', c2);
   const r2 = await c2.run('pw', () => {}); assert.equal(r2.ok, true); assert.ok(fb2.log.some((x) => x[0] === 'auth'));
   assert.match(lift(APP, 'async function loadAllNow(forUid){'), /if\(!u0&&ls\.get\('kinn-del-pending-'\+U\.uid\)==='1'\)\{view\.finishDelete=true;view\.screen='auth';render\(\);return;\}/);
+});
+
+// ---------- Part 3: fix-sys contracts ----------
+test('Part 3 (D-34): the sent list is written as {paths, at: now} to users/{uid}/private/sent only; a failed write is retried, never sent to the users doc', async () => {
+  const sets = [], saves = []; let fail = true;
+  const ctx = { U: { uid: 'me' }, S: { sentN: [] }, saveUser: (p) => saves.push(p), Promise,
+    fb: { set: (p, d, m) => { sets.push([p, d, m]); return fail ? Promise.reject(new Error('down')) : Promise.resolve(); }, arrAdd: (...x) => ({ arrAdd: x }), now: () => 'NOW' } };
+  vm.runInNewContext(lift(APP, 'function rememberSent(path){') + '\nthis.rs=rememberSent;', ctx);
+  ctx.rs('notifs/x/items/a'); await new Promise((r) => setImmediate(r));
+  assert.equal(saves.length, 0, 'no users-doc fallback');
+  fail = false; ctx.rs('notifs/x/items/b'); await new Promise((r) => setImmediate(r));
+  assert.ok(sets.every((s) => s[0] === 'users/me/private/sent' && s[1].at === 'NOW' && s[2] === true));
+  assert.deepEqual([...sets.at(-1)[1].paths.arrAdd].sort(), ['notifs/x/items/a', 'notifs/x/items/b'], 'the failed path goes again with the next one');
+  assert.doesNotMatch(lift(APP, 'function rememberSent(path){'), /sentN:/);
+});
+test('Part 3 (D-13): a refused delete of a fresh clast stamp is not a deletion failure', async () => {
+  const cl = 'public/bob/events/e1/clast/me';
+  const fb = fakeFb({ fail: (k, p) => k === 'del' && p === cl, code: 'permission-denied' });
+  const { r } = await runDelete(fb, { S: { myCmts: [], hAsks: [], sentN: [], sentP: [cl], pendingDob: '1990-01-01' } });
+  assert.equal(r.ok, true);
+});
+test('Part 3 (D-50): account deletion does not free community names itself (it goes through the community delete)', () => {
+  assert.doesNotMatch(lift(APP, 'async function deleteAccount(pw,onStep){'), /kcnames|NAMES/);
 });

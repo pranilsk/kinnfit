@@ -2328,8 +2328,10 @@ let storyState=null, storyT=null;
 function sendNotifStrict(to,id,data){return sendNotif(to,id,data,true);}
 // Paths of small documents you leave under other people's things (notices, story views, comment stamps). Account deletion deletes them all.
 function rememberSent(path){ if(!U||!S) return; const l=S.sentP||(S.sentP=[]); if(l.includes(path)||(S.sentN||[]).includes(path)) return; l.push(path);
-  // QA swarm D-34: the erasure list lives in users/{uid}/private/sent, whole (never cut). If that write fails, the old users-doc field keeps the path.
-  fb.set(`users/${U.uid}/private/sent`,{paths:fb.arrAdd(path)},true).catch(()=>saveUser({sentN:fb.arrAdd(path)})); }
+  // QA swarm D-34: the erasure list lives in users/{uid}/private/sent as {paths, at} (the fix-sys rule), whole (never cut).
+  // A path whose write failed stays queued and goes again with the next one; nothing is written to the users doc any more.
+  const q=S.sentQ||(S.sentQ=[]); q.push(path); const sent=q.slice();
+  fb.set(`users/${U.uid}/private/sent`,{paths:fb.arrAdd(...sent),at:fb.now()},true).then(()=>{S.sentQ=(S.sentQ||[]).filter(x=>!sent.includes(x));},e=>console.warn('sent list',e)); }
 function sendNotif(to,id,data,strict){
   if(!U||deleting||!to||to===U.uid) return strict?Promise.reject(new Error('blocked')):Promise.resolve();
   const path=`notifs/${to}/items/${id}`; rememberSent(path);
