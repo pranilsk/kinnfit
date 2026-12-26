@@ -23,6 +23,17 @@ export const RESERVED_PART=/(kinnfit|admin|moderator|official|support)/;
 // Cyrillic or Greek lookalikes are not caught here or in the rules.
 export const squash=s=>String(s==null?'':s).replace(/[\s._\-\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]+/g,'').toLowerCase();
 export const IMPOSTER=/k[i1l]nnf[i1l]t|kinnteam|kinnsupport/;
+// D-03 gap: the exact okName of firestore.rules (nameKey, nameFlat, the control/bidi class, ^kinn$, the lookalike and word
+// lists), so a name the server would refuse ("K.i.n.n", a bidi mark anywhere, a line break) is refused here with a reason.
+const R_KEY=/[\u200B\u2060\uFEFF\u00AD\u180E]/g, R_HIDDEN=/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;
+const rKey=n=>n.toLowerCase().replace(R_KEY,''), rFlat=n=>rKey(n).replace(/[ ._-]/g,'');
+export function okNameRules(n){
+  if(typeof n!=='string') return false; const f=rFlat(n);
+  return n.length>0&&n.length<=40&&f.length>0&&!R_HIDDEN.test(n)&&!/^kinn$/.test(f)&&!/(k[i1l]nnf[i1l]t|kinnteam)/.test(f)
+    &&!/(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/.test(rKey(n).replace(/[._-]/g,' '));
+}
+// The reason to show when okNameRules fails for something the person can't see; '' when there is no such reason.
+export function nameHint(n){ n=String(n==null?'':n); if(R_HIDDEN.test(n)) return 'Remove line breaks and hidden text-direction marks from the name.'; if(n.length>40) return 'Use 40 characters or fewer.'; return ''; }
 
 // The visible list of steps. The install step is dropped when KinnFit is already on the home screen.
 export const stepsFor=standalone=>['goal','body','targets','crew','notif','starter'].concat(standalone?[]:['install']);

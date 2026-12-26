@@ -16,7 +16,7 @@ import {kfMark} from '../ui4/brand.js';
 import {cornerHTML, formProgress} from './lap.js';
 import {kfBtn, kfPill, kfChip, kfSeg, kfAvatar, kfIconBtn} from '../ui4/kf.js';
 import * as AUTH from '../ui4/auth.js';
-import {usernameProblem, slug, checkBody} from '../ui4/setup.js';
+import {usernameProblem, slug, checkBody, nameHint} from '../ui4/setup.js';
 import {qrSvg} from '../ui4/qr.js';
 
 let A = null; // the P1 api (app.js → P1.init → here)
@@ -64,7 +64,7 @@ export function checkBirthday(v, ref){
 export function checkSignup(su, badName, ref){
   const e = {};
   const name = String(su.name || '').trim(), email = String(su.email || '').trim(), un = String(su.uname || '');
-  if (!name) e.name = 'Enter your first name.'; else if (badName && badName(name)) e.name = 'Please use your own first name.';
+  if (!name) e.name = 'Enter your first name.'; else if (badName && badName(name)) e.name = nameHint(name)||'Please use your own first name.'; // D-03
   const up = usernameProblem(un);
   if (!un) e.uname = 'Pick a @username.'; else if (up) e.uname = up; else if (badName && badName(un)) e.uname = 'Please choose a different @username.'; else if (su.unSt === 'taken') e.uname = '@' + un + ' is taken. Try another.';
   if (!AUTH.validEmail(email)) e.email = 'That email address doesn’t look right.';

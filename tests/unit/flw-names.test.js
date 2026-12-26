@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { squash, IMPOSTER, usernameProblem } from '../../src/ui4/setup.js';
+import { squash, IMPOSTER, usernameProblem, okNameRules } from '../../src/ui4/setup.js';
 
 test('squash: separators and format characters go, joiners stay', () => {
   assert.equal(squash('Kinn\u200bFit Supp\u200bort'), 'kinnfitsupport');
@@ -21,7 +21,7 @@ test('handle box: k1nnfit is reserved', () => { assert.equal(usernameProblem('k1
 test('app badName uses squash; the bio is checked (source + run)', () => {
   const app = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
   const line = h => app.slice(app.indexOf(h), app.indexOf('\n', app.indexOf(h)));
-  const c = vm.createContext({ squash, IMPOSTER, hasBadWords: () => false });
+  const c = vm.createContext({ squash, IMPOSTER, okNameRules, hasBadWords: () => false });
   vm.runInContext(line('function badName(') + '\nthis.f=badName;', c);
   for (const n of ['Kinn\u200bFit Supp\u200bort', 'K1nnFit', 'Kinn Fit', '\u202Etroppus tiFnniK', 'Adm\u200bin']) assert.equal(c.f(n), true, n);
   for (const n of ['Asha', 'Ravi Kumar', 'Kinnera', 'Supporter']) assert.equal(c.f(n), false, n);

@@ -184,7 +184,7 @@ export async function submit(name,form,e){
 function su1(){
   const su=SU(), e={}; su.msg='';
   su.name=su.name.trim(); su.email=su.email.trim();
-  if(!su.name) e.name='Enter your first name.'; else if(A.badName(su.name)) e.name='Please use your own first name.';
+  if(!su.name) e.name='Enter your first name.'; else if(A.badName(su.name)) e.name=SETUP.nameHint(su.name)||'Please use your own first name.'; // D-03: say what the server would refuse
   if(!AUTH.validEmail(su.email)) e.email='That email address doesn’t look right.';
   if(su.pw.length<8) e.pw='Use at least 8 characters for your password.';
   su.err=e;
@@ -339,7 +339,7 @@ function finishSetup(){
 function saveProfile(){
   const sh=view().sheet, st=sh.st, S=A.getS(); if(st.busy) return; st.err={}; st.msg='';
   const name=String(st.name||'').trim();
-  if(!name) st.err.name='Enter your first name.'; else if(A.badName(name)) st.err.name='Please use your own first name.';
+  if(!name) st.err.name='Enter your first name.'; else if(A.badName(name)) st.err.name=SETUP.nameHint(name)||'Please use your own first name.';
   const r=AUTH.checkDob(st.d,st.m,st.y); if(!r.ok) st.err.dob=r.minor?'KinnFit is for people aged 18 and over.':r.err;
   if(Object.keys(st.err).length){ redraw(); focusInvalid(); return; }
   S.profile=Object.assign({},S.profile,{name,dob:r.dob,age:r.age});
