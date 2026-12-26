@@ -361,7 +361,10 @@ service cloud.firestore {
       }
       // v6.2.0 (SP-X1): a new community event's notice goes straight to its own check (the others never allow club_kcev), so the
       // added host check stays inside the rules' budget of 1000 steps.
-      allow create: if ((newData().kind == 'club_kcev' ? kcNoteOk() : (noteOk() || clubNoteOk() || chalNoteOk() || kcPeopleOk())) && notSusp()) || ownerNoteOk();
+      // Robot run 2026-12-26: community people notices (ask, approve, role, removal) go straight to kcPeopleOk too. Through the long
+      // chain a friend's notice ran noteOk's friend leg first and the create failed on the rules' evaluation limit.
+      allow create: if ((newData().kind == 'club_kcev' ? kcNoteOk()
+        : (newData().kind in ['club_kcask', 'club_kcok', 'club_kcrole', 'club_kcout'] ? kcPeopleOk() : (noteOk() || clubNoteOk() || chalNoteOk()))) && notSusp()) || ownerNoteOk();
       // A new approval, role or removal replaces the old notice about it.
       allow update: if kcPeopleOk() && notSusp() && resource.data.from == me() && newData().kind in ['club_kcok', 'club_kcrole', 'club_kcout'] && resource.data.kind == newData().kind;
       allow update: if noteOk() && notSusp() && resource.data.from == me() && resource.data.kind != 'nudge' && newData().kind != 'nudge';

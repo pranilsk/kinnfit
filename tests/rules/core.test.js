@@ -3177,3 +3177,10 @@ test('SW R1: anyone who joined an open community event (member or not) reads its
   await assertFails(getDoc(doc(verified('bob'), DET('ev1'))));                // members-only, and bob was removed
   await assertSucceeds(getDoc(doc(verified('bob'), DET('ev0'))));             // open event: still going, still reads it
 });
+test('SW R3: a friend of the community owner can send the join-request notice (club_kcask)', async () => {
+  await adults('alice', 'carol'); await friends('alice', 'carol');
+  await seedK('alice_1', { mode: 'ask' }, ['alice']);
+  await assertSucceeds(setDoc(doc(verified('carol'), 'clubs/alice_1/asks/carol'), { name: 'Carol', at: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(verified('carol'), 'notifs/alice/items/club_kcask_alice_1_carol'),
+    { from: 'carol', fromName: 'Priya Sharma', at: serverTimestamp(), kind: 'club_kcask', text: 'asked to join Lalbagh Walkers', ref: 'kclub:alice_1' }));
+});
