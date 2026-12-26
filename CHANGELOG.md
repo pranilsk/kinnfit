@@ -2,7 +2,29 @@
 
 All notable changes to KinnFit. Newest first.
 
-## 6.4.2 - Pinch to zoom on photos (25 Dec 2026)
+## 6.5.0 - QA swarm fix round: safer account deletion, reports, names and rules (26 Dec 2026)
+Found by the QA Guild swarm (31 testers, 62 sub-testers, 6 department reviewers, a director) and fixed by the fix team
+(6 fixers, each with a reviewer who approved every commit). Includes 6.4.3. Rules publish: yes.
+- Delete account never says "done" while data is left: it stops at the first failed step, keeps the account to retry, deletes the sign-in last, and a second phone shows the finish screen.
+- Couple sharing: a failed switch-off is remembered and retried.
+- Owner dashboard: "Delete old reports" asks with a count and keeps open and child-safety reports; the reports queue can no longer miss reports (time required, rate-limited).
+- Names: look-alike "KinnFit Support" names with invisible characters are refused on phone and server; usernames are claimed in one step and the card must match.
+- Communities: a removed member loses the event meeting point and can only cancel their hosted events; leaving or removing someone cancels their events.
+- Deleted posts, stories and comments stay deleted if the app closes right away; comment counts can't drift.
+- Push: reminders are marked sent only after they are delivered, with a per-run cap; one person can't use up the notification budget.
+- Number boxes read "1,200" as 1200 and refuse junk like "12abc" with a message.
+- Phone Back no longer closes first-run setup; toasts show above open sheets; failed loads show Retry instead of looking empty.
+- Photos stay under the size iPhone Safari can draw (no blank stories); Discover backs off when reads fail.
+- Robots run in CI on every pull request (report only for now).
+Held for the owner: the terms/privacy wording update (needs the re-accept decision), and the open choices in the swarm report.
+
+## 6.4.3 - Tighter security setting, tidy-up (25 Dec 2026)
+
+- The site's security setting (CSP) no longer lets scripts written straight into a page run, which blocks most injected-script attacks (BUG-002). The splash timeout and the legal pages' contact filler moved into files; the import map is allowed by its exact hash. Run `node tools/csp-hash.mjs` after every version bump; a test fails the gate if you forget.
+- Removed an old, unreachable comment sender (BUG-003). BUG-004 was already fixed in 5.3.1; BUG-102 is a design choice.
+- Rules publish: no. Push Worker deploy: no.
+
+## 6.4.2 - Pinch to zoom on photos (live 25 Dec 2026)
 
 - Pinch any post or story photo (and photos in chats) with two fingers to zoom up to 4x and move it around; it springs back when you let go, like other social apps.
 - The rest of the app still never zooms (ADR 0003). Letting go never also counts as a tap, so a pinch on a story does not skip to the next one.

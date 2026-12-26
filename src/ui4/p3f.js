@@ -516,12 +516,15 @@ function removeOne(id) {
   const fd = foodOf(e.food); removeEntries(k, [e]); f.sheet = null; draw();
   A().toastAction(`Removed ${fd ? fd.name.toLowerCase() : 'it'} from ${dayShort(k)}.`, 'Undo', () => { addEntries(k, [e]); if (f) draw(); }, 8000);
 }
+const NAN_MSG = 'Type a number, like 12 or 12.5.'; // num() gives NaN for junk like 12abc; never save it as 0
 function saveCustom(form) {
   const sh = f.sheet; if (!sh) return;
   const v = n => form.elements[n].value.trim();
   const d = { name: v('name'), serving: v('serving'), kcal: v('kcal'), p: v('p'), c: v('c'), f: v('f') };
-  const nd = { name: d.name, serving: d.serving, kcal: num(d.kcal), p: num(d.p) || 0, c: num(d.c) || 0, f: num(d.f) || 0 };
-  const errs = L.foodProblems(nd); sh.draft = d; sh.errs = errs;
+  const mac = x => (x === '' ? 0 : num(x));
+  const nd = { name: d.name, serving: d.serving, kcal: num(d.kcal), p: mac(d.p), c: mac(d.c), f: mac(d.f) };
+  const bad = {}; ['p', 'c', 'f'].forEach(m => { if (Number.isNaN(nd[m])) { bad[m] = NAN_MSG; nd[m] = 0; } });
+  const errs = Object.assign(L.foodProblems(nd), bad); sh.draft = d; sh.errs = errs;
   if (Object.keys(errs).length) { draw(); const first = Object.keys(errs)[0], map = { name: 'name', serving: 'serving', kcal: 'kcal', p: 'p', c: 'c', f: 'f', macros: 'p' }; const el = document.getElementById('k3c-' + map[first]); if (el) el.focus(); return; }
   if (A().hasBadWords(nd.name)) { sh.errs = { name: A().BAD_MSG }; draw(); return; }
   const fd = { id: 'c' + Date.now(), name: nd.name.slice(0, 60), serving: nd.serving.slice(0, 30), kcal: nd.kcal, p: nd.p, c: nd.c, f: nd.f };

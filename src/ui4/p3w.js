@@ -22,14 +22,17 @@ const r2 = n => Math.round(n * 100) / 100;
 export const isOpen = () => !!g;
 // v4.4.0 (audit client 14): a workout in progress holds the update back.
 // A workout left untouched for 8 hours (abandoned) does not hold updates back forever.
-export const isLive = (now = Date.now()) => !!(w && w.startedAt && now - (Number(w.startedAt) || 0) < 8 * 3600e3);
+// D-21: idle is measured from the last change (lastAt), not the start; a workout untouched for 8 hours is over.
+const IDLE = 8 * 3600e3, lastOf = v => Number(v.lastAt) || Number(v.startedAt) || 0;
+export const isLive = (now = Date.now()) => !!(w && w.startedAt && now - (Number(w.lastAt) || Number(w.startedAt) || 0) < 8 * 3600e3);
 export const active = () => w;
 
 // ---------------- storage ----------------
-function save() { if (w) { try { lsSet(KEY(), JSON.stringify(w)); } catch (e) { /* quota */ } } }
+function save() { if (w) { w.lastAt = Date.now(); try { lsSet(KEY(), JSON.stringify(w)); } catch (e) { /* quota */ } } }
 export function restore() {
   if (!U()) return null;
   try { const v = JSON.parse(lsGet(KEY()) || 'null'); w = v && v.rows && v.startedAt ? v : null; } catch (e) { w = null; }
+  if (w && Date.now() - lastOf(w) >= IDLE) { w = null; lsDel(KEY()); } // D-21
   return w;
 }
 export function forget() { w = null; g = null; stopTick(); }
@@ -480,7 +483,8 @@ function rmPastSet(id) {
 }
 function saveEditSet(form) {
   const k = g.day, s = S().sessions.find(x => x.date === k), old = s && s.sets.find(y => y.id === g.sheet.id); if (!old) return;
-  const ex = exOf(old.ex), wv = num(form.elements.w.value) || 0, rv = num(form.elements.r.value);
+  const wt = String(form.elements.w.value).trim(), ex = exOf(old.ex), wv = wt === '' ? 0 : num(wt), rv = num(form.elements.r.value);
+  if (Number.isNaN(wv) || Number.isNaN(rv)) { g.sheet.err = Number.isNaN(wv) ? 'Type the weight as a number, like 20 or 22.5.' : 'Type the reps as a number, like 8.'; draw(); return; }
   const p = L.setProblem(ex, wv, rv); if (p) { g.sheet.err = p; draw(); return; }
   const nw = Object.assign({}, old, { w: wv, r: rv }); s.sets = s.sets.map(y => y.id === old.id ? nw : y);
   A().dayEdit(k, 'sets', old, nw); // v6.2.0 (BUG-077): one batch

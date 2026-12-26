@@ -400,7 +400,7 @@ Full table: `docs/test-reports/2026-12-24-recheck.md`. Each fix has a test that 
 - **Severity:** low (far away: about 12,000 comments before the 1 MB document limit)
 - **Repro:** none today. Since 6.2.1 every comment you write adds its path to `myCmts` and nothing is ever cut (it used to keep the last 300, which made account deletion miss older comments).
 - **Fix idea:** find your comments at deletion time with a query over all comments by `from` (needs a collection-group index and rule), then cap the list again. A design choice, not built.
-- **Status:** open.
+- **Status:** wont-fix (owner, 25 Dec 2026: a design choice; the list only holds the person's own comment paths).
 
 ## Open
 
@@ -451,7 +451,7 @@ Cost 2-3, 5-14; security 1 (birthday and last-active on the public card), 2, 5-1
 - Repro: `src/_headers` line 6, `script-src 'self' 'unsafe-inline' …`
 - Expected: no inline script execution, which blocks most injected-script attacks
 - Actual: any injected inline script would run; the inline scripts are the splash timeout in `src/index.html` and, since v4.2.9, the import map (its text changes every release because it holds the version)
-- Status: open (move the splash timeout into a file; the import map needs a sha256 hash regenerated each release by the check script, because external import maps are not widely supported; then remove `'unsafe-inline'`)
+- Status: fixed in 6.4.3 (`tests/unit/small3.test.js`): splash timeout in `splash.js`, legal pages' filler in `legal.js`, the import map allowed by its sha256 hash (`node tools/csp-hash.mjs` after every version bump; the test fails the gate if the hash is stale). `'unsafe-inline'` is gone from script-src.
 
 ### Secure-phase review of v3.11.0 (2026-11-28)
 Found by security-engineer (SEC), trust-safety-reviewer (TS) and privacy-compliance (PR). File:line refers to v3.11.0 (`releases/v3.11.0/`). Repro for each = the exploit scenario in the review; fixers write a failing test or check first.
@@ -548,7 +548,7 @@ Standing checks passed: browser API key is referrer-restricted to kinnfit.com (o
 - Repro: `src/app.js` around line 1316, the old `postComment` still re-renders only for sheet type `'cmts'`; comments are now sent by `P2.postComment` in `src/ui4/p2.js`
 - Expected: one comment sender
 - Actual: an old copy remains that looks unreachable
-- Status: open (confirm nothing calls it, then remove it)
+- Status: fixed in 6.4.3 (`tests/unit/small3.test.js`): nothing rendered a `.cmtform` any more; the old `postComment` and its submit listener are removed.
 
 ### BUG-004: Other sheets with a text box on the see-through iPhone keyboard
 - Severity: low
@@ -556,7 +556,7 @@ Standing checks passed: browser API key is referrer-restricted to kinnfit.com (o
 - Repro: on iOS 26, open a tall sheet with a text field (log composer, edit caption, shout-out note) and type
 - Expected: the sheet fits above the keyboard, and nothing from the page shows through the keyboard
 - Actual: not checked on a real iPhone; v4.2.6 fits only the comments sheet to the keyboard (`html.kb-open .k-cmtback`), other sheets keep the v4.2.5 behaviour
-- Status: open (check on an iPhone; if needed, apply the same fit and fill to `.sheet-back` with a `max-height` on `.sheet`)
+- Status: fixed in 5.3.1 (`tests/unit/v531.test.js`): every sheet, dialog and story fits the part of the screen the keyboard leaves (`html.kb-open .sheet-back`, `.kf-sheet`, `.k-dialog`, `.k-sv` in mono.css). The list was not updated then; noted 25 Dec 2026. Not re-checked on a real iPhone.
 
 ### BUG-005: Cloudflare served browsers old app modules, so the app stuck on the logo
 - Severity: high (anyone without the offline copy, including new visitors, could not open the app)

@@ -3,6 +3,7 @@
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
+import {retryBanner} from './states.js';
 import * as C from './crew.js';
 import * as K from './clubs.js';
 import {AREAS, searchAreas, nearestArea} from './areas.js';
@@ -227,13 +228,15 @@ REG.clicks.clsavego = async () => {
   const s = st.sheet, ed = cs.hedit; if (!s || s.busy || !ed) return; s.busy = true; s.err = ''; draw();
   const h = cs.byId[ed.id] || ed.h, r = await X.saveEdit(h, ed.d, asForm(cs.hf)); s.busy = false;
   if (r.error) { s.err = r.error; draw(); return; }
-  closeSheet(); leaveHost(); toast(r.told ? 'Event updated. ' + r.told + (r.told === 1 ? ' person was' : ' people were') + ' asked to confirm the new time.' : 'Event updated.'); redraw();
+  closeSheet(); leaveHost(); toast((r.told ? 'Event updated. ' + r.told + (r.told === 1 ? ' person was' : ' people were') + ' asked to confirm the new time.' : 'Event updated.') + (r.moved ? ' ' + r.moved + ' from the waiting list ' + (r.moved === 1 ? 'is' : 'are') + ' now going.' : '')); redraw();
 };
 
 // ---------------- cancel with a reason (F9-15) ----------------
 REG.clicks.clcancel = async b => {
   const h = cs.byId[b.dataset.id]; if (!h) return; if (!online()) { toast('Needs internet.'); return; }
-  const d = await X.getDet(h.id) || {}, asks = await X.loadAsks(h); push({ p: 'clcancel', id: h.id, cause: '', msg: '', told: new Set([...(d.going || []), ...(d.waitlist || []), ...asks.map(a => a.id)].filter(u => u !== me())).size });
+  const d = await X.getDet(h.id) || {}, asks = await X.loadAsks(h);
+  if (cs.detOk[h.id] === false || cs.asksOk[h.id] === false) { toast('Couldn’t load who’s going. Try again.'); return; } // D-15: never tell "no one else has joined" after a failed read
+  push({ p: 'clcancel', id: h.id, cause: '', msg: '', told: new Set([...(d.going || []), ...(d.waitlist || []), ...asks.map(a => a.id)].filter(u => u !== me())).size });
 };
 REG.views.clcancel = t => {
   const h = cs.byId[t.id]; if (!h) return page('Cancel event', '<p class="k-help">This event isn’t available.</p>');
@@ -248,7 +251,7 @@ REG.inputs.clcxm = v => { const t = top(); if (t && t.p === 'clcancel') { t.msg 
 REG.clicks.clcancelgo = async () => {
   const t = top(), h = t && cs.byId[t.id]; if (!h || t.busy || !t.cause) return;
   const ok = await confirmDialog({ title: 'Cancel ' + h.title + '?', body: 'Everyone going and everyone who asked will get a notification. This can’t be undone.', confirmLabel: 'Cancel event', cancelLabel: 'Keep event', danger: true }); if (!ok) return;
-  t.busy = true; t.err = ''; draw(); const r = await X.cancelClub(h, t.cause, t.msg.trim()); t.busy = false;
+  t.busy = true; t.err = ''; draw(); const r = await X.once('cancel:' + h.id, () => X.cancelClub(h, t.cause, t.msg.trim())); t.busy = false; if (r === undefined) return;
   if (r.error) { t.err = r.error; draw(); return; }
   pop(); if (top() && top().p === 'cledit') leaveHost(); // v6.3.0 (E10): cancelled from the Edit screen: back to the event
   toast('Event cancelled. ' + (r.told ? r.told + (r.told === 1 ? ' person was told.' : ' people were told.') : '')); redraw();
@@ -259,9 +262,10 @@ REG.clicks.clreqs = async b => { const h = cs.byId[b.dataset.id]; if (!h) return
 REG.views.clreqs = t => {
   const h = cs.byId[t.id]; if (!h) return page('Requests', '<p class="k-help">This event isn’t available.</p>'); const l = cs.asks[h.id] || [], d = cs.det[h.id], full = d ? (d.going || []).length >= h.cap : K.isFull(h);
   const row = a => `<div class="k-row k-row--static k4-req">${face(a.id, 40, a.name)}<span class="k-row-main">${esc(K.first(a.name))}<small>${A().getSocial().friends.includes(a.id) ? 'In your crew' : 'Asked to join'}</small></span><span class="k4-reqbtns">${small('Let in', 'clletin', { d: { id: h.id, uid: a.id }, dis: !online() || full })}${small('Decline', 'cldecline', { d: { id: h.id, uid: a.id }, dis: !online() })}<button type="button" class="k-iconbtn" ${act('clreqmore', { id: h.id, uid: a.id })} aria-label="More for ${esc(K.first(a.name))}">${icon('more', 22)}</button></span></div>`;
-  return page('Join requests', `${full ? banner('warn', 'users', 'It’s full. Raise max people to let more in.') : ''}${t.load ? '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>' : l.length ? `<div class="k-list">${l.map(row).join('')}</div>` : empty('users', 'No requests', 'When someone asks to join, they show up here.')}`);
+  return page('Join requests', `${cs.asksOk[h.id] === false && !t.load ? retryBanner('Couldn’t load the requests.', small('Try again', 'clreqsretry', { d: { id: h.id } })) : ''}${full ? banner('warn', 'users', 'It’s full. Raise max people to let more in.') : ''}${t.load ? '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>' : l.length ? `<div class="k-list">${l.map(row).join('')}</div>` : cs.asksOk[h.id] === false ? '' : empty('users', 'No requests', 'When someone asks to join, they show up here.')}`);
 };
-REG.clicks.clletin = async b => { const h = cs.byId[b.dataset.id], a = (cs.asks[b.dataset.id] || []).find(x => x.id === b.dataset.uid); if (!h || !a) return; const r = await X.letIn(h, a); toast(r === 'ok' ? K.first(a.name) + ' is in.' : r === 'full' ? 'It’s full. Raise max people to let more in.' : 'Couldn’t let them in. Try again.'); draw(); };
+REG.clicks.clreqsretry = async b => { const h = cs.byId[b.dataset.id]; if (!h) return; const t = top(); if (t && t.p === 'clreqs') { t.load = true; draw(); } await X.loadAsks(h); const t2 = top(); if (t2 && t2.p === 'clreqs') { t2.load = false; draw(); } };
+REG.clicks.clletin = async b => { const h = cs.byId[b.dataset.id], a = (cs.asks[b.dataset.id] || []).find(x => x.id === b.dataset.uid); if (!h || !a) return; const r = await X.once('letin:' + h.id, () => X.letIn(h, a)); if (r === undefined) return; toast(r === 'ok' ? K.first(a.name) + ' is in.' : r === 'full' ? 'It’s full. Raise max people to let more in.' : 'Couldn’t let them in. Try again.'); draw(); };
 REG.clicks.cldecline = async b => { const h = cs.byId[b.dataset.id], a = (cs.asks[b.dataset.id] || []).find(x => x.id === b.dataset.uid); if (!h || !a) return; toast(await X.declineAsk(h, a) ? 'Request declined. They were told.' : 'Couldn’t decline. Try again.'); draw(); };
 REG.clicks.clreqmore = b => openSheet({ t: 'clreqmore', id: b.dataset.id, uid: b.dataset.uid });
 REG.sheets.clreqmore = s => { const a = (cs.asks[s.id] || []).find(x => x.id === s.uid), n = a ? K.first(a.name) : 'this person'; return sheet(n, `<div class="k-list">${`<button type="button" class="k-row is-link" ${act('clreqreport', { uid: s.uid, id: s.id })}>${icon('flag', 22)}<span class="k-row-main">Report ${esc(n)}</span></button>`}<button type="button" class="k-row k-row--danger is-link" ${act('clblockreq', { uid: s.uid })}>${icon('ban', 22)}<span class="k-row-main">Block ${esc(n)}</span></button></div>`); };

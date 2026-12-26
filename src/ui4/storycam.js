@@ -143,6 +143,17 @@ function setMode(m) {
   fresh.querySelector('video').replaceWith(v); st.el.replaceWith(fresh); st.el = fresh; bind(); if (v.play) v.play().catch(() => {}); // moving the video can pause it
 }
 
+// D-45 (STC-8): a swipe up opens the gallery only when it starts on the picture or the gallery pill, not on another button.
+export function swipeFrom(t) { const b = t && t.closest && t.closest('button'); return !b || (b.dataset && b.dataset.cam === 'gallery'); }
+// D-45 (STC-8): the shutter waits for the first frame (a tap before it did nothing, silently).
+export function holdShutter(el) {
+  const sh = el.querySelector('.k-cam-shutter'), v = el.querySelector('video');
+  if (!sh || !v || sh.disabled || v.videoWidth) return false;
+  sh.disabled = true; sh.setAttribute('aria-disabled', 'true');
+  const on = () => { sh.disabled = false; sh.removeAttribute('aria-disabled'); };
+  v.addEventListener('loadeddata', on, { once: true }); v.addEventListener('playing', on, { once: true });
+  return true;
+}
 function bind() {
   const el = st.el;
   el.addEventListener('click', e => {
@@ -157,9 +168,10 @@ function bind() {
     else if (k === 'flip') { st.facing = st.facing === 'user' ? 'environment' : 'user'; start(); }
     else if (k === 'zoom') setZoom(Number(b.dataset.z) || 1);
   });
-  el.addEventListener('pointerdown', e => { st.y0 = e.clientY; });
+  el.addEventListener('pointerdown', e => { st.y0 = swipeFrom(e.target) ? e.clientY : null; }); // D-45 (STC-8): sliding off a button (shutter, zoom) is not a swipe to the gallery
   // pointerup on a touch screen counts as a tap for the browser, so the photo picker is allowed to open here.
   el.addEventListener('pointerup', e => { const y0 = st && st.y0; if (st) st.y0 = null; if (isSwipeUp(y0, e.clientY)) gallery(); });
+  holdShutter(el);
   const f = el.querySelector('.k-cam-shutter:not([disabled]),.k-cam-pill'); if (f) try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
 }
 

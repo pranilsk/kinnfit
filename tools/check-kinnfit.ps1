@@ -80,6 +80,51 @@ foreach ($f in 'app.js', 'sw.js') {
     if ($t -match '(^|[;\s])debugger\s*;') { Fail "$f contains a debugger statement" }
 }
 
+# 9. D-19: the toast sits above every sheet, camera, scanner and lock layer.
+$css = ((Read-Src 'style.css') + (Read-Src 'mono.css') + (Read-Src 'lap.css'))
+$toastZ = 0; $topZ = 0
+foreach ($m in ([regex]'([^{}]+)\{([^{}]*)\}').Matches($css)) {
+    $z = [regex]::Match($m.Groups[2].Value, 'z-index:\s*(\d+)')
+    if (-not $z.Success) { continue }
+    $n = [int64]$z.Groups[1].Value; $sel = $m.Groups[1].Value
+    if ($sel -match '#toast\s*>\s*\.k-toast' -and $sel -match '#toast\s*>\s*\.toast') { if ($n -gt $toastZ) { $toastZ = $n } }
+    elseif ($sel -notmatch 'pinchcopy|kf-busy|kf-rotate|k-toast|\.toast|kf-toast') { if ($n -gt $topZ) { $topZ = $n } }
+}
+if ($toastZ -gt $topZ) { Pass "Toast z-index $toastZ is above every layer ($topZ)" } else { Fail "Toast z-index $toastZ must be above the highest layer ($topZ): add '#toast>.k-toast' z-index in style.css" }
+
+# 10. D-32: every legal page carries a readable date, and TERMS_VERSION is a well-formed date. A page newer than TERMS_VERSION is only a
+#     warning: whether to bump it (everyone accepts again) is the owner's call (Q1), so it never fails the gate.
+$months = @{ January=1; February=2; March=3; April=4; May=5; June=6; July=7; August=8; September=9; October=10; November=11; December=12 }
+$tv = ([regex]"const TERMS_VERSION = '(\d{4}-\d{2}-\d{2})'").Match($app).Groups[1].Value
+$newest = ''; $newestAt = ''; $undated = @()
+foreach ($f in 'privacy.html', 'terms.html', 'guidelines.html') {
+    $t = Read-Src $f
+    $para = [regex]::Match($t, 'Last updated[^<]*(<[^>]+>[^<]*)*').Value
+    if ($f -ne 'privacy.html') { $para = $para + ' ' + ([regex]'legalUpdated:\s*"([^"]*)"').Match($cfg).Groups[1].Value }
+    $found = $false
+    foreach ($m in ([regex]'(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})').Matches($para)) {
+        $found = $true
+        $iso = '{0}-{1:00}-{2:00}' -f $m.Groups[3].Value, $months[$m.Groups[2].Value], [int]$m.Groups[1].Value
+        if ($iso -gt $newest) { $newest = $iso; $newestAt = $f }
+    }
+    if (-not $found) { $undated += $f }
+}
+if (-not $tv) { Fail 'app.js has no well-formed TERMS_VERSION (YYYY-MM-DD)' }
+elseif ($undated.Count) { Fail ("Legal page without a readable date: " + ($undated -join ', ')) }
+else {
+    Pass "Legal pages are dated (newest $newest); TERMS_VERSION ${tv}"
+    if ($newest -gt $tv) { Warn "Legal page $newestAt ($newest) is newer than TERMS_VERSION ${tv} - owner decision Q1 (bump = everyone accepts again)" }
+}
+
+# 11. D-48: small controls (shorter than 44 px) keep the invisible 44 px ring. The list below is the set that was missed before.
+$ringSel = ''
+foreach ($m in ([regex]'([^{}@]+)\{([^{}]*)\}').Matches($css)) { if ($m.Groups[1].Value -match '::after' -and $m.Groups[2].Value -match 'top:min\(-2px') { $ringSel += $m.Groups[1].Value + ',' } }
+$noRing = @()
+foreach ($c in '.kf-psum-btn', '.kcr-seeall', '.kcr-morelink', '.kcr-nudgebtn', '.kf-btn-s', '.kl-seeall', '.kl-filter', '.kcr-backlink', '.kf-markread', '.kf-cmtreply', '.kf-coveredit', '.kf-streakc-more') {
+    if ($ringSel -notmatch ([regex]::Escape($c) + '(?![\w-])')) { $noRing += $c }
+}
+if ($noRing.Count) { Fail ("Small controls without the 44 px touch ring: " + ($noRing -join ', ')) } else { Pass 'Small controls keep the 44 px touch ring' }
+
 # 8. Warnings only.
 if ($cfg -match 'appCheckKey:\s*""') { Warn 'App Check key is empty in config.js (bots can use your Firestore quota)' }
 

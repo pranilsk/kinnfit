@@ -8,7 +8,7 @@ import * as PG from './core/pages.js';
 import * as L from './log.js';
 import * as SH from '../ui6/share.js'; // v5.1.0: the share card
 import {icon} from './icons.js';
-import {esc, today, addDays, fmt, r1, num, MON} from './core/format.js';
+import {plural, esc, today, addDays, fmt, r1, num, MON} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
 import {X, S, U, online, dayShort, dayLbl, syncChip, lsGet, lsSet, lsDel, uk, reduceMotion, time12} from './core/ctx.js';
 
@@ -166,7 +166,7 @@ function onPos(pos) {
   run.gps.state = p.acc > 40 ? 'weak' : 'ok';
   if (run.status === 'live') {
     const last = run.pts[run.pts.length - 1], fix = run.gap ? L.acceptFix(null, p, run.kind) : L.acceptFix(last, p, run.kind);
-    if (fix.ok) { run.gap = false; run.dist += fix.d || 0; run.pts.push(p); voiceCheck(); if (run.pts.length % 10 === 0) persist(); }
+    if (fix.ok) { if (run.gap) p.g = 1; run.gap = false; run.dist += fix.d || 0; run.pts.push(p); voiceCheck(); if (run.pts.length % 10 === 0) persist(); }
   }
   updateGps(); updateStats();
 }
@@ -266,7 +266,7 @@ export function onPointer(e) {
 function pause() { if (!run || run.status !== 'live') return; run.status = 'paused'; run.pausedAt = Date.now(); persist(); draw(); announce('Paused'); }
 // v6.2.0 (BUG-092): a run restored after the app closed has no GPS watch: start it again, and the first fix adds no distance
 // (the time the app was closed is not counted, so neither is the way walked meanwhile).
-function resume2() { if (!run || run.status !== 'paused') return; run.pausedMs += Date.now() - run.pausedAt; run.status = 'live'; if (run.src === 'gps' && run.watchId == null) { run.gps = { state: 'finding', acc: null, at: 0, best: 999 }; run.gap = true; watch(); } draw(); announce('Resumed'); }
+function resume2() { if (!run || run.status !== 'paused') return; run.pausedMs += Date.now() - run.pausedAt; run.status = 'live'; run.gap = true; /* D-20: never join the points across a pause */ if (run.src === 'gps' && run.watchId == null) { run.gps = { state: 'finding', acc: null, at: 0, best: 999 }; watch(); } draw(); announce('Resumed'); }
 
 // ---------------- finish ----------------
 // Held to the end: same short-run check as a tap, then save without the extra question.
@@ -475,7 +475,7 @@ function manualPage() {
       <div class="k3-grid2">${K.field('k3md', 'Date', { type: 'date', name: 'day', value: m.day, min: addDays(today(), -30), maxv: today() })}${K.field('k3mt', 'Start time', { type: 'time', name: 'time', value: m.time })}</div>
       <fieldset class="k3-fs"><legend class="k-label">How hard was it?</legend><div class="k-chips">${L.INTENSITY.map(i => K.chip(i[1], 'r.mint', m.int === i[0], { v: i[0] })).join('')}</div></fieldset>
       <p class="k-card k3-est" role="status">About <b>${kc} kcal</b> burned. This is an estimate from the activity, effort and your weight.</p>
-      <button class="k-btn k-btn--primary" type="submit">Add ${m.min} minutes</button></form>`;
+      <button class="k-btn k-btn--primary" type="submit">Add ${plural(m.min, 'minute')}</button></form>`;
   return K.page('Log an activity', body, { back: 'back' });
 }
 // v5.0.2 (owner): Other asks what the activity was; the name is saved as the activity (calories use the Other estimate).

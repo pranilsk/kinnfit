@@ -37,7 +37,8 @@ export function wirePinch(doc) {
   const end = () => {
     if (!g) return;
     const {clone, img} = g; g = null; quietUntil = Date.now() + 400;
-    const done = () => { clone.remove(); img.style.visibility = ''; };
+    let over = false; // D-45 (MF-3): runs once (transitionend and the 400 ms timer both call it), and never un-hides a photo a newer pinch is using
+    const done = () => { if (over) return; over = true; clone.remove(); if (!g || g.img !== img) img.style.visibility = ''; };
     if (reduce()) return done();
     clone.style.transition = 'transform 220ms cubic-bezier(.2,.8,.2,1)';
     clone.style.transform = 'translate(0px,0px) scale(1)';

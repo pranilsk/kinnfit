@@ -19,6 +19,7 @@ const ORIGINS = ['https://kinnfit.com', 'https://www.kinnfit.com', 'https://kinn
 const CONTACT = 'mailto:pranilkhandelwal@gmail.com';
 const FRESH_MS = 3 * 60 * 1000;   // the item must have been saved in the last 3 minutes
 const MAX_DEVICES = 5;
+const MAX_NEW_PHONES_DAY = 3;     // D-09: new phones one person may add in a day (each costs 2-3 KV writes on a plan that allows 1,000 a day)
 const MAX_PHONES = 40;            // v5.1.0: outgoing pushes in one run
 const MAX_BODY = 16384;           // v4: no request body over 16 KB (a subscription, a status or an alerts record is far smaller)
 const STALE_ROW_MS = 30 * 86400e3; // v4: reminder rows of people who have not opened the app for 30 days are removed (reminders look back 22 days)
@@ -49,6 +50,7 @@ export default {
     try {
       if (url.pathname === '/sub' && !rateOk(uid)) return out({ error: 'slow down' }, 429);
       if (url.pathname === '/sub') return out(await subscribe(env, token, uid, body));
+      if (url.pathname === '/unsub' && !rateOk(uid)) return out({ error: 'slow down' }, 429);
       if (url.pathname === '/unsub') return out(await unsubscribe(env, token, uid, body));
       if (url.pathname === '/status') { if (!rateOk(uid)) return out({ error: 'slow down' }, 429); return out(await saveStatus(env, uid, body)); }
       if (url.pathname === '/send') {
@@ -94,12 +96,19 @@ async function subscribe(env, token, uid, b) {
   const s = b && b.sub;
   if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string') throw httpErr(400, 'bad subscription');
   if (!okPushHost(s.endpoint)) throw httpErr(400, 'unknown push service');
-  const rec = await getRec(env, uid), before = JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts]);
+  const rec = await getRec(env, uid), before = JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts, rec.ne]);
+  // D-09: a phone this person has not registered yet counts against a daily limit, checked before any `e:` write. The counter lives in the `u:` record.
+  const isNew = !rec.subs.some((x) => x.endpoint === s.endpoint), today = new Date(Date.now()).toISOString().slice(0, 10);
+  if (isNew) {
+    const n = rec.ne && rec.ne.d === today ? rec.ne.n : 0;
+    if (n >= MAX_NEW_PHONES_DAY) throw httpErr(429, 'busy');
+    rec.ne = { d: today, n: n + 1 };
+  }
   // v6.1.0 (BUG-061): a phone belongs to the last person who signed in on it. 'e:<hash>' remembers who that is.
   const ek = 'e:' + await topicOf(s.endpoint), was = await env.SUBS.get(ek);
   if (was && was !== uid) {
-    const old = await getRec(env, was); old.subs = old.subs.filter((x) => x.endpoint !== s.endpoint);
-    if (old.subs.length) await env.SUBS.put('u:' + was, JSON.stringify(old)); else await env.SUBS.delete('u:' + was);
+    const old = await getRec(env, was), had0 = old.subs.length; old.subs = old.subs.filter((x) => x.endpoint !== s.endpoint);
+    if (old.subs.length) await env.SUBS.put('u:' + was, JSON.stringify(old)); else if (had0) await env.SUBS.delete('u:' + was); // D-09: no write for a record that is not there
   }
   if (was !== uid) await env.SUBS.put(ek, uid);
   const had = rec.subs.findIndex((x) => x.endpoint === s.endpoint), full = had < 0 && rec.subs.length >= MAX_DEVICES;
@@ -110,7 +119,7 @@ async function subscribe(env, token, uid, b) {
   if (Array.isArray(b.off)) rec.off = b.off.filter((k) => KINDS.includes(k));
   mergeAlerts(rec, b.alerts, undefined);   // v4 apps send `alerts`; /sub has no time zone, so the one from /status is kept
   // v6.1.0: the app checks in once a day. Nothing changed = nothing written (the free plan allows 1,000 writes a day).
-  if (JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts]) !== before) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
+  if (JSON.stringify([rec.subs.map((x) => [x.endpoint, x.keys]), rec.off, rec.alerts, rec.ne]) !== before) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
   return { ok: true, devices: rec.subs.length, full };
 }
 // v4: validate the app's `alerts` and keep them in the same KV record as the subscription. Absent field (3.x apps) leaves the stored alerts alone.
@@ -132,7 +141,9 @@ async function unsubscribe(env, token, uid, b) {
   if (b && b.all) rec.subs = [];
   else rec.subs = rec.subs.filter((x) => x.endpoint !== (b && b.endpoint));
   // {all:true}, or the last phone going: the whole entry goes, alert settings included, and the reminder row with it.
+  const capHit = rec.ne && rec.ne.d === new Date(Date.now()).toISOString().slice(0, 10) && rec.ne.n >= MAX_NEW_PHONES_DAY;
   if (rec.subs.length) await env.SUBS.put('u:' + uid, JSON.stringify(rec));
+  else if (capHit) await env.SUBS.put('u:' + uid, JSON.stringify({ subs: [], off: [], alerts: null, ne: rec.ne }), { expirationTtl: 172800 }); // D-09: only the day's counter stays, so sign-out cannot reset it
   else { await env.SUBS.delete('u:' + uid); if (env.DB) { await ensureDb(env); await env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(uid).run(); } }
   // v5.1.0: {all:true} is sent when an account is deleted: they are no longer announced as new.
   if (b && b.all && env.DB) { await ensureDb(env); await env.DB.prepare('DELETE FROM newp WHERE uid = ?').bind(uid).run(); }
@@ -142,9 +153,9 @@ async function getRec(env, uid) {
   const raw = await env.SUBS.get('u:' + uid);
   try {
     const r = JSON.parse(raw || 'null');
-    if (r && Array.isArray(r.subs)) return { subs: r.subs, off: Array.isArray(r.off) ? r.off : [], alerts: r.alerts && typeof r.alerts === 'object' ? r.alerts : null };
+    if (r && Array.isArray(r.subs)) return { subs: r.subs, off: Array.isArray(r.off) ? r.off : [], alerts: r.alerts && typeof r.alerts === 'object' ? r.alerts : null, ne: r.ne && typeof r.ne.d === 'string' && Number.isFinite(r.ne.n) ? { d: r.ne.d.slice(0, 10), n: r.ne.n } : null };
   } catch (e) {}
-  return { subs: [], off: [], alerts: null };
+  return { subs: [], off: [], alerts: null, ne: null };
 }
 // v4: one place for "may this person get a phone notification right now". `kind` is the legacy push kind (msg, cmt, req, hud, rem).
 const mayPush = (rec, kind, from, now, chat) => shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind, from, chat, nowMs: now }).push;
@@ -315,6 +326,9 @@ async function send(env, token, me, b) {
   } else throw httpErr(400, 'unknown type');
 
   to = [...new Set(to)].filter((u) => u && u !== me && ID.test(u));
+  // D-13: these four are announced once for good, not just for an hour (the in-memory and cache marks below forget): a person could undo and redo
+  // a cheer, a join or an invite and ring the same phone again and again. D1 keeps a row per thing for 30 days.
+  if (['rx', 'hjoin', 'hok', 'inv'].includes(t) && await announcedBefore(env, key, Date.now())) return { ok: true, people: to.length, sent: 0, gone: 0 };
   const wide = t === 'cchal' || t === 'kpost', many = to.length > 1;
   if (many && await seen(key)) return { ok: true, people: to.length, sent: 0, gone: 0 }; // once for everyone: a check per person would pass 50 calls
   let sent = 0, gone = 0, phones = 0;
@@ -366,12 +380,21 @@ async function sendNotes(env, token, me, b) {
       who = who || nameOf(token, me); const nm = first(await who);
       const tx = noteText(n.kind, nm, d.title || d.name, d.when, tzOf(rec.alerts || {}));
       const note = { ...tx, tag: n.kind === 'club_kcask' ? 'kcask-' + m[2] + '-' + me : (m[1] === 'hud' ? 'hud-' : 'kc-') + m[2], url: '/?go=' + (m[1] === 'hud' ? 'hud:' : 'club:') + m[2] };
-      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st >= 200 && st < 300) sent++; }
+      const dead = [];
+      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) dead.push(s.endpoint); }
+      await dropDead(env, to, rec, dead);
     } catch (e) { if (!(e && e.status)) console.warn('note', e && e.message); }
   }));
   return { ok: true, people: l.length, sent };
 }
 
+// D-44: a phone whose push service said 404/410 is gone for good: forget it (its e: row too), and the whole entry when it was the last one.
+async function dropDead(env, uid, rec, dead) {
+  if (!dead.length) return;
+  for (const x of dead) await env.SUBS.delete('e:' + await topicOf(x));
+  rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint));
+  if (rec.subs.length) await env.SUBS.put('u:' + uid, JSON.stringify(rec)); else await env.SUBS.delete('u:' + uid);
+}
 const nameOf = async (token, u) => (await fsGet(token, 'public/' + u).catch(() => ({}))).name;
 async function friendsOnly(token, me, to) {
   const f = await fsGet(token, 'friends/' + (me < to ? me + '_' + to : to + '_' + me));
@@ -402,12 +425,24 @@ export async function runNewPeople(env, now) {
       if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'joined', from: '', nowMs: now, tzMin: tzOf(r) }).push) continue;
       await env.DB.prepare('UPDATE rem SET np = ? WHERE uid = ?').bind(now, r.uid).run(); // marked first, so a cut-short run never sends twice
       phones += rec.subs.length;
-      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'low'); if (st >= 200 && st < 300) sent++; }
+      const dead = [];
+      for (const s of rec.subs) { const st = await pushTo(env, s, note, 'low'); if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) dead.push(s.endpoint); }
+      await dropDead(env, r.uid, rec, dead);
     } catch (e) { console.warn('new people', e && e.message); }
   }
   return { sent };
 }
 
+const ANNOUNCE_MS = 30 * 86400e3;
+// true when this thing was announced before (and records it now when not). Without D1 the caller falls back to the short-lived marks.
+async function announcedBefore(env, key, now) {
+  if (!env.DB) return false;
+  await ensureDb(env);
+  const r = await env.DB.prepare('SELECT at FROM announced WHERE k = ? AND at > ?').bind(key, now - ANNOUNCE_MS).all();
+  if ((r.results || []).length) return true;
+  await env.DB.prepare('INSERT OR REPLACE INTO announced (k, at) VALUES (?, ?)').bind(key, now).run();
+  return false;
+}
 // One notification per thing per person, even if the app asks twice.
 const memo = new Map();
 async function seen(k) {
@@ -464,6 +499,8 @@ async function ensureDb(env) {
   try { await env.DB.prepare('ALTER TABLE rem ADD COLUMN np INTEGER DEFAULT 0').run(); } catch (e) {} // v5.1.0: when they last heard about new people
   try { await env.DB.prepare(`ALTER TABLE rem ADD COLUMN la TEXT DEFAULT ''`).run(); } catch (e) {} // v6.4.0: their last active day, for the streak's last-chance reminder
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS newp (uid TEXT PRIMARY KEY, name TEXT, at INTEGER)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS announced (k TEXT PRIMARY KEY, at INTEGER)').run(); // D-13
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS rem_opened ON rem (opened)').run(); // D-08: the cron reads and purges by `opened`
   dbReady = true;
 }
 const MEALS = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
@@ -582,7 +619,9 @@ export function pickReminder(r, now) {
     return { slot: 'last', title: fill(c[0], R), body: fill(c[1], R), url: '/?go=today' };
   }
   // No workout for 3+ days: one gentle comeback nudge in the evening, at most once per 3 days, 3 times per spell.
-  if (woGap >= 3 && L.min >= 19 * 60 && L.min < 20 * 60) {
+  // D-44: not when today's summary shows a meal, water or movement (they are using the app: "a few days off" would be wrong), and it counts toward the daily limit.
+  const logged = r.day === L.day && (String(r.meals || '').split(',').some(Boolean) || Number(r.water || 0) > 0 || !!r.moved);
+  if (woGap >= 3 && L.min >= 19 * 60 && L.min < 20 * 60 && !logged && sent.length < lim) {
     if (woGap <= 30 && Number(r.cbn || 0) < 3 && !(r.cb && now - r.cb < 3 * DAY)) {
       const c = COPY.comeback[(hashN(String(r.uid), 3) + Number(r.cbn || 0)) % COPY.comeback.length];
       return { slot: 'comeback', title: fill(c[0], r), body: fill(c[1], r), url: '/?go=today' };
@@ -614,13 +653,17 @@ async function runReminders(env, now) {
   await ensureDb(env);
   // v4: forget reminder rows of people who stopped opening the app (they were already ignored after 22 days); the app re-sends on its next open.
   await env.DB.prepare('DELETE FROM rem WHERE opened < ?').bind(now - STALE_ROW_MS).run();
+  await env.DB.prepare('DELETE FROM announced WHERE at < ?').bind(now - ANNOUNCE_MS).run(); // D-13
   const { results } = await env.DB.prepare('SELECT * FROM rem WHERE lim > 0 AND opened > ?').bind(now - 22 * DAY).all();
   // Speed 6.1: only people due in this 15-minute slot do any work (pickReminder needs no I/O); they are handled 25 at a
   // time instead of one after another (Cloudflare itself allows about 6 outgoing connections at once), and the reminder-row
   // updates go to D1 in batches of up to 25.
   const due = [];
   for (const r of results || []) { const p = pickReminder(r, now); if (p) due.push([r, p]); }
-  let sent = 0, failed = 0; const stmts = [];
+  // D-08 (swarm 2026-12-25): a run reminds at most REM_MAX_PEOPLE people and REM_MAX_PHONES phones (the free plan allows 50 outgoing calls a
+  // run); the others are not touched and are taken by the next run, 15 minutes later. "Sent" is saved only after a push service said 2xx.
+  let tried = 0;
+  let sent = 0, failed = 0, pushFailed = 0, phones = 0; const stmts = [];
   // Sent-marks are saved as the run goes (every 25), so a run that is cut short loses at most the last few, never all.
   const flush = async () => { const part = stmts.splice(0); if (!part.length) return; try { if (env.DB.batch) await env.DB.batch(part); else for (const st of part) await st.run(); } catch (e) { for (const st of part) { try { await st.run(); } catch (e2) { console.warn('reminder row', e2 && e2.message); } } } };
   // One person's failure (a KV hiccup) must not lose the others: each is caught, and the rows already marked as sent are
@@ -630,19 +673,27 @@ async function runReminders(env, now) {
     if (!rec.subs.length) { stmts.push(env.DB.prepare('DELETE FROM rem WHERE uid = ?').bind(r.uid)); return; }
     // v4: reminders follow the same rules as pushes (pause, Reminders switched off, quiet hours in the person's own time zone); no sender, so no mute.
     if (!shouldPush({ alerts: rec.alerts, legacyOff: rec.off, kind: 'rem', from: '', nowMs: now, tzMin: tzOf(r) }).push) return;
+    if (tried >= REM_MAX_PEOPLE || (phones += rec.subs.length) > REM_MAX_PHONES) return; // the cap counts only people really reminded; skipped ones (quiet hours, paused) never use it up
+    tried++; // out of calls for this run: not marked, the next run takes them
     const L = localOf(now, tzOf(r));
     const prev = r.sday === L.day ? String(r.sent || '').split(',').filter(Boolean) : [];
-    if (p.slot === 'comeback') stmts.push(env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, last = ? WHERE uid = ?').bind(now, now, r.uid));
-    else stmts.push(env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid));
+    // `last` is saved first (at least 3 hours between two reminders, even if this run is cut short); "sent" only after a 2xx below.
+    await env.DB.prepare('UPDATE rem SET last = ? WHERE uid = ?').bind(now, r.uid).run();
     const note = { title: p.title, body: p.body, tag: 'rem', url: p.url };
-    const dead = [];
-    if (stmts.length >= 25) await flush(); // marked before the push, as before batching
-    for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) sent++; }
+    const dead = []; let ok = 0;
+    for (const s of rec.subs) { const st = await pushTo(env, s, note, 'normal'); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st >= 200 && st < 300) { sent++; ok++; } else pushFailed++; }
+    if (ok) {
+      if (p.slot === 'comeback') stmts.push(env.DB.prepare('UPDATE rem SET cb = ?, cbn = cbn + 1, sday = ?, sent = ?, last = ? WHERE uid = ?').bind(now, L.day, prev.concat(['comeback']).join(','), now, r.uid));
+      else stmts.push(env.DB.prepare('UPDATE rem SET sday = ?, sent = ?, last = ? WHERE uid = ?').bind(L.day, prev.concat([p.slot]).join(','), now, r.uid));
+      if (stmts.length >= 25) await flush();
+    }
     if (dead.length) { rec.subs = rec.subs.filter((s) => !dead.includes(s.endpoint)); if (rec.subs.length) await env.SUBS.put('u:' + r.uid, JSON.stringify(rec)); else await env.SUBS.delete('u:' + r.uid); }
-  } catch (e) { failed++; console.warn('reminder', r.uid, e && e.message); } });
+  } catch (e) { failed++; console.warn('reminder', e && e.message); } });
   } finally { await flush(); }
-  return { sent, due: due.length, failed };
+  console.log('reminders', JSON.stringify({ due: due.length, tried, sent, failed, pushFailed }));
+  return { sent, due: due.length, failed, pushFailed };
 }
+export const REM_MAX_PEOPLE = 40, REM_MAX_PHONES = 40;
 export const REM_PARALLEL = 25;
 // Runs fn over items with at most n running at once.
 export async function pool(items, n, fn) {

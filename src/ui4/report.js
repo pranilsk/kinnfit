@@ -48,7 +48,7 @@ export function reportLines(ym, s, o = {}) {
   L.push('# Food');
   if (!s.foodDays) L.push('No food logged this month.');
   else { L.push(`On the ${s.foodDays} days you logged food: about ${s.kcalAvg} kcal and ${s.protAvg} g protein a day.`); if (o.T) L.push(`${s.inRange} of those days were inside your calorie range (${o.T.kLo}-${o.T.kHi} kcal).`); }
-  L.push('', '# Movement', s.workouts ? `${s.workouts} workouts and activities.` : 'No workouts or activities logged this month.');
+  L.push('', '# Movement', s.workouts ? `${s.workouts} ${s.workouts === 1 ? 'workout or activity' : 'workouts and activities'}.` : 'No workouts or activities logged this month.');
   if (s.runs) L.push(`${s.runs} ${s.runs === 1 ? 'run' : 'runs'}, ${s.runKm} km in total. Longest: ${s.longestKm} km.`);
   L.push('', `Made on your phone by KinnFit${o.made ? ' on ' + o.made : ''}. Only you can see this report unless you share it.`, 'These numbers are estimates from what you logged, not medical advice.');
   return L.map(ascii);

@@ -2,7 +2,7 @@
 // clubs/{cid}/chal/{YYYY-MM} holds the goal (an owner or admin starts it); .../scores/{uid} holds one total per person who chose to
 // join. Joining is what shares your total: nobody who has not tapped Join is on the board. Totals come from your own logs.
 // Cost: a community page reads 2 small documents (3 in the first week of a month); the board, at most 50, only when it is opened.
-import {REG, S, U, online, act, btn, ghost, small, banner, empty, chip, page, push, pop, draw, top, face, blocked} from '../ui4/p4x.js';
+import {REG, S, U, online, act, btn, ghost, small, banner, empty, chip, page, push, pop, popIf, draw, top, face, blocked} from '../ui4/p4x.js';
 import {icon} from '../ui4/icons.js';
 import {esc, today} from '../ui4/core/format.js';
 import {confirmDialog} from '../ui4/core/dialog.js';
@@ -87,9 +87,25 @@ async function save(cid, c, total) {
   await fb().set(`${path(cid, c.id)}/scores/${me()}`, { name: mem.name, total, at: fb().now() });
 }
 // After anything is logged: wait for a quiet 20 seconds, then update the goals I joined.
+// Like D-31: the 20 s wait is in page memory, so a note (kinn-kcsync-<uid>) stays on the phone until every goal synced, and
+// the next start (after older days load) replays it once.
+const kcKey = () => 'kinn-kcsync-' + me();
+const kcNote = on => { try { if (on) localStorage.setItem(kcKey(), String(Date.now())); else localStorage.removeItem(kcKey()); } catch (e) { /* private mode */ } };
+async function syncAll() {
+  if (!U() || !online()) return false; let ok = true;
+  for (const id of (S().kclubs || []).slice(0, 10)) { try { const b = box(id); if (Date.now() - b.at >= FRESH) await load(id); await sync(id); /* throws when a save fails (load hides its errors) */ } catch (e) { ok = false; /* the next log or start tries again */ } }
+  if (ok) kcNote(false);
+  redraw(); return ok;
+}
 export function onLog() {
-  if (!U() || !(S().kclubs || []).length) return; clearTimeout(syncT);
-  syncT = setTimeout(async () => { if (!U() || !online()) return; for (const id of (S().kclubs || []).slice(0, 10)) { try { const b = box(id); if (Date.now() - b.at >= FRESH) await load(id); else await sync(id); } catch (e) { /* the next log tries again */ } } redraw(); }, 20000);
+  if (!U() || !(S().kclubs || []).length) return; kcNote(true); clearTimeout(syncT);
+  syncT = setTimeout(() => { syncAll().catch(() => {}); }, 20000);
+}
+let kcRun = null;
+export function replaySync() {
+  let on = false; try { on = !!localStorage.getItem(kcKey()); } catch (e) { /* none */ }
+  if (kcRun || !on || !U() || !online()) return kcRun || Promise.resolve(false);
+  kcRun = syncAll().catch(() => false).finally(() => { kcRun = null; }); return kcRun;
 }
 async function loadBoard(cid, ym, force) {
   const k = cid + '/' + ym, x = scores[k] || (scores[k] = { at: 0, list: [] }); if (x.loading || !online() || (!force && Date.now() - x.at < 60000)) return;
@@ -122,7 +138,7 @@ export async function exportLines(cid) {
 const bar = (pct, label) => `<div class="k-progress" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>`;
 function cardHTML(cid, c, from) {
   const day = today(), isIn = joined(cid, c.id), total = isIn ? (day > c.end ? box(cid).mine[c.id] : myTotal(c)) : 0, goalN = CH.targetStored(c), pct = Math.min(100, Math.round(total / goalN * 100)), d = { id: cid, ym: c.id };
-  const line = isIn ? `${CH.valueText(c.metric, total)} of ${CH.valueText(c.metric, goalN)}${pct >= 100 ? ' · Goal reached' : ''}` : day > c.end ? 'See how everyone did' : 'Join to count what you log this month';
+  const line = isIn ? `${CH.valueText(c.metric, total)} of ${CH.valueText(c.metric, goalN)}${pct >= 100 ? ' · Goal reached' : ''}` : day > c.end ? 'See how everyone did' : day < c.start ? leftText(c, day) : 'Join to count what you log this month';
   return `<section class="v6-chal" aria-label="Challenge: ${esc(c.title)}"><button type="button" class="v6-chal-open kf-press" ${act('kcchalopen', d)}><span class="v6-chal-ic" aria-hidden="true">${icon('trophy', 22)}</span><span class="v6-chal-t"><b>${esc(c.title)}</b><small>${from ? esc(from) + ' · ' : ''}${esc(leftText(c, day))}</small></span><span class="v6-chal-go" aria-hidden="true">${icon('chevron', 20)}</span></button>
     ${isIn ? bar(pct, 'Your progress') : ''}<div class="v6-chal-foot"><span>${esc(line)}</span>${!isIn && day <= c.end && day >= c.start ? `<button type="button" class="kf-pill kf-btn--primary kf-press" ${act('kcchaljoin', d)}${online() ? '' : ' disabled'}>Join</button>` : ''}</div></section>`;
 }
@@ -150,7 +166,7 @@ REG.views.kcchal = t => {
   const x = scores[t.id + '/' + t.ym] || { list: [] }, day = today(), live = day >= c.start && day <= c.end, isIn = joined(t.id, t.ym), mine = isIn ? (live ? myTotal(c) : box(t.id).mine[t.ym]) : null, goalN = CH.targetStored(c), d = { id: t.id, ym: t.ym };
   const rows = board(x.list, { blocked: blocked(), me: me(), mine }), you = youRow(rows, { isIn, mine, me: me(), full: (x.list || []).length >= BOARD }), done = rows.filter(r => r.total >= goalN).length, pct = isIn ? Math.min(100, Math.round(mine / goalN * 100)) : 0;
   const list = x.err ? banner('error', 'alert', esc(x.err), small('Try again', 'kcchalretry', { d })) : !x.at && online() ? '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>' : !x.at ? '<p class="k-help">Needs internet to load the leaderboard.</p>'
-    : !rows.length ? `<p class="k-help">${live ? 'Nobody has joined yet. Be the first.' : 'Nobody joined this one.'}</p>`
+    : !rows.length ? `<p class="k-help">${live ? 'Nobody has joined yet. Be the first.' : day < c.start ? 'Nobody has joined yet.' : 'Nobody joined this one.'}</p>`
     : `<ol class="v6-board">${rows.map(r => `<li class="${r.uid === me() ? 'is-me' : ''}"><span class="v6-board-n" aria-label="Place ${r.rank}">${r.rank}</span>${face(r.uid, 36, r.name)}<span class="v6-board-w">${esc(r.uid === me() ? 'You' : r.name)}${r.total >= goalN ? `<span class="v6-board-ok">${icon('check', 14)}<span class="k-sr">reached the goal</span></span>` : ''}</span><b>${esc(CH.valueText(c.metric, r.total))}</b></li>`).join('')}${you ? `<li class="is-me"><span class="v6-board-n" aria-label="Place ${you.rank}">${you.rank}</span>${face(you.uid, 36, 'You')}<span class="v6-board-w">You</span><b>${esc(CH.valueText(c.metric, you.total))}</b></li>` : ''}</ol>`;
   return page('Challenge', `<section class="v6-chalhero"><span class="v6-chal-ic" aria-hidden="true">${icon('trophy', 26)}</span><h2>${esc(c.title)}</h2><p>${esc((ks.byId[t.id] || {}).name || '')} · ${esc(leftText(c, day))}</p>
       ${isIn ? `<div class="v6-chal-me"><b>${esc(CH.valueText(c.metric, mine))}</b><span>of ${esc(CH.valueText(c.metric, goalN))}</span></div>${bar(pct, 'Your progress')}` : ''}</section>
@@ -206,7 +222,7 @@ REG.clicks.kcchalgo = async () => {
   f.busy = true; draw();
   const d = { title: String(f.title || '').trim() || autoTitle(f.metric, f.target, f.ym), metric: f.metric, target: Math.round(+f.target), by: me(), at: fb().now() };
   try {
-    await fb().set(path(f.id, f.ym), d); box(f.id).months[f.ym] = Object.assign({}, d, { at: Date.now() }); const ym = f.ym, id = f.id; form = null; pop(); toast('Challenge started. Members see it on the community page.'); A().pushSend({ t: 'cchal', c: id, ym }); A().announce('Challenge started.');
+    await fb().set(path(f.id, f.ym), d); box(f.id).months[f.ym] = Object.assign({}, d, { at: Date.now() }); const ym = f.ym, id = f.id; form = null; popIf('kcchalnew', id); toast('Challenge started. Members see it on the community page.'); A().pushSend({ t: 'cchal', c: id, ym }); A().announce('Challenge started.');
     if (ym === nowYm()) load(id, true);
   } catch (e) { console.warn('start challenge', e); f.busy = false; f.msg = e && e.code === 'permission-denied' ? 'Couldn’t start it. Another admin may have already started one this month. Open the community again.' : 'Couldn’t start it. Check your connection and try again.'; draw(); }
 };
