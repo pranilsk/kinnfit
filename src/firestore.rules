@@ -1010,9 +1010,11 @@ service cloud.firestore {
             && newData().get('waitlist', []).size() <= 50 && newData().nope.size() <= 100
             && mainA().n == newData().going.size() && mainA().wn == newData().get('waitlist', []).size();
         }
-        // swarm D-04: for a community event, going (or hosting) is not enough once you left or were removed from that community.
+        // swarm D-04: the host of a community event must still be in that community. People going need membership only for a
+        // members-only event (mo); an open community event may be joined by anyone, so they keep the detail (robot run 2026-12-26).
         function kcSees() { let m = get(/databases/$(database)/documents/huddles/$(hid)).data; return !('kc' in m) || kSeeInside(m.kc); }
-        allow get: if isAdmin() || (verified() && (me() in resource.data.going || resource.data.by == me()) && kcSees());
+        function kcGoingSees() { let m = get(/databases/$(database)/documents/huddles/$(hid)).data; return !('kc' in m) || m.get('mo', false) != true || kSeeInside(m.kc); }
+        allow get: if isAdmin() || (verified() && ((resource.data.by == me() && kcSees()) || (resource.data.by != me() && me() in resource.data.going && kcGoingSees())));
         allow create: if verified() && !exists(/databases/$(database)/documents/huddles/$(hid)) && existsAfter(/databases/$(database)/documents/huddles/$(hid))
           && newData().keys().hasOnly(['by', 'place', 'plat', 'plng', 'note', 'going', 'names', 'nope', 'waitlist', 'wnames'])
           && newData().by == me() && mainA().by == me() && newData().going == [me()] && newData().names.keys().hasOnly([me()]) && str(newData().names[me()], 20) && okName(newData().names[me()])

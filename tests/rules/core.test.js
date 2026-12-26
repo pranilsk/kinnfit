@@ -3020,7 +3020,7 @@ test('SW D-03: names with hidden characters, separators or 1/l for i cannot pose
 test('SW D-04: removed from the community, the host loses the event detail and edits; the community owner cancels it', async () => {
   await adults('alice', 'rohit', 'bob');
   await seedK('alice_1', {}, ['alice', 'rohit', 'bob']);
-  await seedClub('e1', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit', 'bob'], names: { rohit: 'rohit', bob: 'bob' } });
+  await seedClub('e1', { by: 'rohit', kc: 'alice_1', mo: true }, { by: 'rohit', going: ['rohit', 'bob'], names: { rohit: 'rohit', bob: 'bob' } }); // members-only (robot run 2026-12-26: open events keep the detail for people going)
   const ro = verified('rohit');
   await assertSucceeds(getDoc(doc(ro, DET('e1'))));
   await assertSucceeds(updateDoc(doc(ro, 'huddles/e1'), { title: 'Sunday 6k' }));
@@ -3159,4 +3159,21 @@ test('SW D-04b: a removed host may cancel, but the cancel write changes only the
   await assertFails(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxat: serverTimestamp(), title: 'Other run' }));
   await assertFails(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxat: serverTimestamp(), when: inMs(2 * 864e5), tchg: serverTimestamp() }));
   await assertSucceeds(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxm: 'Left the community', cxat: serverTimestamp() }));
+});
+
+// Robot run 2026-12-26 (full): three refusals found on the combined branch.
+test('SW R1: anyone who joined an open community event (member or not) reads its detail; a members-only event still needs membership', async () => {
+  await adults('alice', 'bob', 'zed', 'rohit');
+  await seedK('alice_1', {}, ['alice', 'bob', 'rohit']);
+  await seedClub('ev0', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
+  for (const u of ['bob', 'zed']) {                                            // a member and someone outside the community tap "I'm in"
+    const g = u === 'bob' ? ['rohit', 'bob'] : ['rohit', 'bob', 'zed'];
+    await assertSucceeds(joinBatch(u, 'ev0', g, Object.fromEntries(g.map(x => [x, x])), g.length));
+    await assertSucceeds(getDoc(doc(verified(u), DET('ev0'))), u + ' reads the detail after joining');
+  }
+  await seedClub('ev1', { by: 'rohit', kc: 'alice_1', mo: true }, { by: 'rohit', going: ['rohit', 'bob'], names: { rohit: 'rohit', bob: 'bob' } });
+  await assertSucceeds(getDoc(doc(verified('bob'), DET('ev1'))));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), KMEM('alice_1', 'bob'))); });
+  await assertFails(getDoc(doc(verified('bob'), DET('ev1'))));                // members-only, and bob was removed
+  await assertSucceeds(getDoc(doc(verified('bob'), DET('ev0'))));             // open event: still going, still reads it
 });
