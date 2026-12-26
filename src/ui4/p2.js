@@ -364,7 +364,7 @@ export async function postComment(form){
   const key=uid+'/'+id, mineC=Object.assign({id:cid,from:u.uid,name:first(A.myName()),text,at:Date.now(),pending:true},rt?{rt}:{},re?{re}:{});
   {const c0=A.cmtCache(); if(!Array.isArray(c0[key])) c0[key]=[]; c0[key].push(mineC);} /* comments still loading: show it on its own */ k.reTo=null; k.draft=''; k.err=''; A.renderLayer(); if(!re) scrollCommentsEnd();
   try{
-    await A.fb.batch([{op:'set',path,data:Object.assign({from:u.uid,name:first(A.myName()),text,at:A.fb.now()},rt?{rt}:{},re?{re}:{})},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1)}}]
+    await A.fb.batch([{op:'set',path,data:Object.assign({from:u.uid,name:first(A.myName()),text,at:A.fb.now()},rt?{rt}:{},re?{re}:{})},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:A.fb.inc(1),ncid:cid}}] /* D-10: the count names its comment, same batch */
       .concat(stranger?[{op:'set',path:`public/${uid}/events/${id}/clast/${u.uid}`,data:{p:A.fb.now()}}]:[]));
     k.lastC=Date.now(); mineC.pending=false; if(stranger){ strangerAt[key]=Date.now(); if(A.rememberSent) A.rememberSent(`public/${uid}/events/${id}/clast/${u.uid}`); } /* SP-P2 */
     const ev=findEv(uid,id); if(ev) ev.nc=(ev.nc||0)+1;

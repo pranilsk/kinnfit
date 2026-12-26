@@ -1569,7 +1569,7 @@ let cmtCache={};
 const cmtLim={}; // v6.1.0 (BUG-064): 100 at a time, with Show more comments
 async function loadComments(uid,id,more){const ck=uid+'/'+id;if(more)cmtLim[ck]=(cmtLim[ck]||100)+100;const lim=cmtLim[ck]||100;try{const rows=await fb.list(`public/${uid}/events/${id}/comments`,{orderBy:['at','asc'],limit:lim});rows.more=rows.length>=lim;cmtCache[ck]=rows;}catch(e){cmtCache[uid+'/'+id]=null;}if(view.sheet&&(view.sheet.type==='cmts'||view.sheet.type==='k2post'))renderLayer();}
 async function deleteComment(uid,id,cid,quiet){
-  try{ await fb.batch([{op:'delete',path:`public/${uid}/events/${id}/comments/${cid}`},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:fb.inc(-1)}}]);
+  try{ await fb.batch([{op:'delete',path:`public/${uid}/events/${id}/comments/${cid}`},{op:'update',path:`public/${uid}/events/${id}`,data:{nc:fb.inc(-1),ncid:cid}}]); // D-10: the rules tie every count change to its comment
     if(uid!==U.uid) fb.del(`notifs/${uid}/items/cm_${cid}_${U.uid}`).catch(()=>{}); // take back the notification too
     const key=uid+'/'+id, old=cmtCache[key]||[]; cmtCache[key]=Object.assign(old.filter(c=>c.id!==cid),{more:old.more});
     const ev=(social.feed||[]).find(x=>x.uid===uid&&x.id===id); if(ev) ev.nc=Math.max(0,(ev.nc||1)-1);
