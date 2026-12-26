@@ -1,3 +1,8 @@
+UPDATING TO v6.5.0 - QA swarm fix round (account deletion, reports, names, communities, push, rules)
+  Rules publish: YES (the deploy workflow publishes src/firestore.rules first). The new rules and this app must go out together.
+  Push Worker: redeploy worker/kinnfit-push after the site (new 3-phones-a-day cap, reminder fixes, D1 table "announced" created on first run).
+  After deploy: close and reopen the app; Settings shows 6.5.0.
+
 UPDATING TO v6.4.3 - tighter security setting (no inline scripts), tidy-up
   Rules publish: NO. Push Worker deploy: no. Just run the deploy workflow.
   From now on, after bumping the version run: node tools/csp-hash.mjs  (the gate fails until you do).

@@ -40,7 +40,7 @@ import {heightField,wireHeight} from './ui4/core/height.js';
 import {wirePinch} from './ui4/pinch.js';
 
 const CFG = window.KINN_CONFIG || {};
-const VERSION = '6.4.3';
+const VERSION = '6.5.0';
 const APP = 'KinnFit';
 // v4.0.0-alpha.3: bumped so every existing account sees the "We've updated our terms" screen once (LC-10). The change list is TERMS_CHANGES in ui4/auth.js.
 // v4.0.0 (pre-release review): bumped again so everyone sees the new 4.0 text once (Clubs areas, challenges, couple sharing, close friends, reports and suspension).

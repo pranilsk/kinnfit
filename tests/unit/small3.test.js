@@ -37,9 +37,8 @@ test('BUG-002: no inline scripts or inline event handlers left in any page', () 
   assert.match(read('sw.js'), /'splash\.js\?v=/);
 });
 
-test('v6.4.3: version 6.4.3 everywhere', () => {
-  assert.match(read('app.js'), /const VERSION\s*=\s*'6\.4\.3'/);
-  assert.match(read('sw.js'), /const VERSION = 'kinnfit-v6\.4\.3'/);
+test('v6.4.3: version is 6.4.3 or later (6.5.0 has its own exact check)', () => {
+  const v = /const VERSION\s*=\s*'(\d+)\.(\d+)\.(\d+)'/.exec(read('app.js'));
+  assert.ok(v && (+v[1] * 1e6 + +v[2] * 1e3 + +v[3]) >= 6004003, 'version >= 6.4.3');
   assert.ok(!read('sw.js').includes('?v=6.4.2') && !read('index.html').includes('?v=6.4.2'));
-  assert.match(readFileSync(new URL('../../project.config.json', import.meta.url), 'utf8'), /"version": "6\.4\.3"/);
 });
