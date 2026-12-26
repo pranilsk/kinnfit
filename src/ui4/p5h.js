@@ -3,6 +3,7 @@
 import {icon} from './icons.js';
 import {esc} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
+import {retryBanner} from './states.js';
 import * as C from './crew.js';
 import * as K from './clubs.js';
 import {AREAS, searchAreas, nearestArea} from './areas.js';
@@ -261,8 +262,9 @@ REG.clicks.clreqs = async b => { const h = cs.byId[b.dataset.id]; if (!h) return
 REG.views.clreqs = t => {
   const h = cs.byId[t.id]; if (!h) return page('Requests', '<p class="k-help">This event isn’t available.</p>'); const l = cs.asks[h.id] || [], d = cs.det[h.id], full = d ? (d.going || []).length >= h.cap : K.isFull(h);
   const row = a => `<div class="k-row k-row--static k4-req">${face(a.id, 40, a.name)}<span class="k-row-main">${esc(K.first(a.name))}<small>${A().getSocial().friends.includes(a.id) ? 'In your crew' : 'Asked to join'}</small></span><span class="k4-reqbtns">${small('Let in', 'clletin', { d: { id: h.id, uid: a.id }, dis: !online() || full })}${small('Decline', 'cldecline', { d: { id: h.id, uid: a.id }, dis: !online() })}<button type="button" class="k-iconbtn" ${act('clreqmore', { id: h.id, uid: a.id })} aria-label="More for ${esc(K.first(a.name))}">${icon('more', 22)}</button></span></div>`;
-  return page('Join requests', `${full ? banner('warn', 'users', 'It’s full. Raise max people to let more in.') : ''}${t.load ? '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>' : l.length ? `<div class="k-list">${l.map(row).join('')}</div>` : empty('users', 'No requests', 'When someone asks to join, they show up here.')}`);
+  return page('Join requests', `${cs.asksOk[h.id] === false && !t.load ? retryBanner('Couldn’t load the requests.', small('Try again', 'clreqsretry', { d: { id: h.id } })) : ''}${full ? banner('warn', 'users', 'It’s full. Raise max people to let more in.') : ''}${t.load ? '<div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>' : l.length ? `<div class="k-list">${l.map(row).join('')}</div>` : cs.asksOk[h.id] === false ? '' : empty('users', 'No requests', 'When someone asks to join, they show up here.')}`);
 };
+REG.clicks.clreqsretry = async b => { const h = cs.byId[b.dataset.id]; if (!h) return; const t = top(); if (t && t.p === 'clreqs') { t.load = true; draw(); } await X.loadAsks(h); const t2 = top(); if (t2 && t2.p === 'clreqs') { t2.load = false; draw(); } };
 REG.clicks.clletin = async b => { const h = cs.byId[b.dataset.id], a = (cs.asks[b.dataset.id] || []).find(x => x.id === b.dataset.uid); if (!h || !a) return; const r = await X.once('letin:' + h.id, () => X.letIn(h, a)); if (r === undefined) return; toast(r === 'ok' ? K.first(a.name) + ' is in.' : r === 'full' ? 'It’s full. Raise max people to let more in.' : 'Couldn’t let them in. Try again.'); draw(); };
 REG.clicks.cldecline = async b => { const h = cs.byId[b.dataset.id], a = (cs.asks[b.dataset.id] || []).find(x => x.id === b.dataset.uid); if (!h || !a) return; toast(await X.declineAsk(h, a) ? 'Request declined. They were told.' : 'Couldn’t decline. Try again.'); draw(); };
 REG.clicks.clreqmore = b => openSheet({ t: 'clreqmore', id: b.dataset.id, uid: b.dataset.uid });

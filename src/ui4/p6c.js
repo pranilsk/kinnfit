@@ -1,7 +1,7 @@
 // KinnFit 4.0 P6 couples (F10): the couple card on You (LC-15), the request and incoming pages with per-category choices, the couple page, sharing settings.
 // What is shared is built by couples.js and written by app.js into share/{uid} (the rules refuse a category that is off or paused).
 import {icon} from './icons.js';
-import {esc, today, fmt, r1, addDays} from './core/format.js';
+import {plural, esc, today, fmt, r1, addDays} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
 import * as CO from './couples.js';
 import {REG, st, U, S, SO, online, push, pop, replace, draw, openSheet, closeSheet, closeAll, act, btn, ghost, small, ibtn, banner, empty, swRow, sw, navRow, page, sheet, face, nm, first, isFriend} from './p4x.js';
@@ -104,7 +104,7 @@ REG.clicks.cpdecline = async () => {
 };
 
 // ---------------- the couple page (F10-04) ----------------
-const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.floor(m / 60) + ' h ago'; };
+const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 48 * 60 ? Math.floor(m / 60) + ' h ago' : plural(Math.floor(m / 1440), 'day') + ' ago'; }; // D-41: days after 48 h, never "72 h ago"
 export function couplePage() {
   const so = SO(), back = `<div class="top"><button type="button" class="k-iconbtn" data-act="tab" data-tab="me" aria-label="Back to You">${icon('back', 24)}</button>`;
   if (!so.partner) {

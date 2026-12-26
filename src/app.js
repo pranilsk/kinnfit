@@ -1,7 +1,7 @@
 import * as fb from './fb.js';
-import {esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
-import {pic, guardPhotos} from './ui4/core/photo.js';
-import {$,ls,announce} from './ui4/core/dom.js';
+import {plural,esc,dayKey,addDays,today,fmt,r1,num,MON,short,validDay,ageOn,fmtTime,ago,cleanLink,cleanBio,bioLinkHTML} from './ui4/core/format.js';
+import {pic, guardPhotos, brokenPhotos, cropKey} from './ui4/core/photo.js';
+import {$,ls,announce,layerInert,tabWrap,FOCUSABLE,dialogName} from './ui4/core/dom.js';
 import {icon as K_ICON} from './ui4/icons.js';
 import * as K from './ui4/shell.js';
 import * as KF from './ui4/kf.js';
@@ -285,6 +285,9 @@ function initCrop(){
   cv.onpointerdown=e=>{drag=true; lx=e.clientX; ly=e.clientY; try{cv.setPointerCapture(e.pointerId);}catch(_){}};
   cv.onpointermove=e=>{if(!drag)return; const r=cv.getBoundingClientRect(), sx=cv.width/r.width; cropSt.tx+=(e.clientX-lx)*sx; cropSt.ty+=(e.clientY-ly)*sx; lx=e.clientX; ly=e.clientY; cropClamp(); cropDraw();};
   cv.onpointerup=cv.onpointercancel=()=>{drag=false;};
+  const nudge=(key,shift)=>{const n=cropKey(cropSt,key,shift,cv.width); if(!n)return false; Object.assign(cropSt,n); cropClamp(); cropDraw(); const z=document.getElementById('cropzoom'); if(z)z.value=String(cropSt.scale/cropSt.min); return true;}; // D-37: no drag needed
+  cv.onkeydown=e=>{ if(nudge(e.key,e.shiftKey)) e.preventDefault(); };
+  const bm=document.getElementById('cropminus'), bp=document.getElementById('cropplus'); if(bm)bm.onclick=()=>nudge('-'); if(bp)bp.onclick=()=>nudge('+');
   cropDraw();
 }
 function cropResult(){const cv=document.getElementById('cropcv'); if(!cv)return null; let q=0.72, data=cv.toDataURL('image/jpeg',q), g=0; while(data.length>52000&&q>0.4&&g++<6){q-=0.1; data=cv.toDataURL('image/jpeg',q);} return (data.length>52000||!jpegOk(data))?null:data;} // D-23: "data:," (canvas too big) is refused
@@ -308,7 +311,7 @@ function authError(e){
   if(c.includes('user-disabled')){view.suspended=true;return 'This account is suspended.';}
   if(c.includes('network')) return 'No internet connection. Check it and try again.';
   if(c.includes('requires-recent-login')) return 'For safety, enter your password again.';
-  return 'Something went wrong ('+(c||'unknown')+'). Try again.';
+  return 'Something went wrong. Check your connection and try again.';
 }
 
 // ---------------- state ----------------
@@ -1017,7 +1020,7 @@ function vProgress(){
   // v5.9.0: one calm page. Goals you set once (birthday, achievements) and the report are rows that open on their own.
   const p=S.profile, nb=p&&p.dob?daysUntil(upcomingBday(p.dob.slice(5))):null, nw=(S.wins||[]).length;
   const more=[
-    ['Birthday goal',nb==null?'Add your birthday':S.bgoal&&S.bgoal.due>=today()?(nb===0?'Today':nb+(nb===1?' day to go':' days to go')):'Set a goal','data-act="sheet" data-sheet="bday"'],
+    ['Birthday goal',nb==null?'Add your birthday':S.bgoal&&S.bgoal.due>=today()?(nb===0?'Today':plural(nb,'day')+' to go'):'Set a goal','data-act="sheet" data-sheet="bday"'],
     ['Achievements',nw?nw+' saved':'Add your first','data-act="sheet" data-sheet="wins"']];
   return trackHead()+`<div class="kx-prog">${P6.progressTopHTML()}${recapCard()}${calendarCard()}${P6.prCard()}${P6.progressRowsHTML(more)}</div>`;
 }
@@ -1039,8 +1042,8 @@ function sheetHTML(){
       <button class="cta ghost" data-act="avsave">Save emoji avatar</button>${S.avatar?'<button class="linkbtn" data-act="avclear">Use my initial instead</button>':''}`;
   } else if(s.type==='avcrop'){
     inner=`<h2>Position your photo</h2>
-      <div class="cropwrap"><canvas id="cropcv" width="256" height="256"></canvas><div class="cropring" aria-hidden="true"></div></div>
-      <label class="sr" for="cropzoom">Zoom</label><input type="range" id="cropzoom" class="cropzoom" aria-label="Zoom">
+      <div class="cropwrap"><canvas id="cropcv" width="256" height="256" tabindex="0" role="img" aria-label="Your photo. Arrow keys move it, plus and minus zoom."></canvas><div class="cropring" aria-hidden="true"></div></div>
+      <label class="sr" for="cropzoom">Zoom</label><div class="cropzrow"><button type="button" class="cropstep" id="cropminus" aria-label="Zoom out">−</button><input type="range" id="cropzoom" class="cropzoom" aria-label="Zoom"><button type="button" class="cropstep" id="cropplus" aria-label="Zoom in">+</button></div>
       <button class="cta" data-act="avcropsave">Use photo ${ICON.arrow}</button>
       <button class="linkbtn" data-act="avphoto">Choose a different photo</button>`;
   } else if(s.type==='pushask'){
@@ -1066,7 +1069,7 @@ function sheetHTML(){
     inner=`<h2>Add an activity</h2>
       <div class="chips" role="group" aria-label="Activity">${['Walk','Run','Cycle','Swim','Hike','Yoga','Sport','Dance'].map(x=>`<button class="chip" data-act="akind" data-kind="${x}" aria-pressed="${s.kind===x}">${x}</button>`).join('')}</div>
       <div class="row"><span class="label" style="width:80px">Minutes</span><div class="stepper"><button data-act="amin" data-d="-5" aria-label="Fewer minutes">−</button><span class="num">${s.min}</span><button data-act="amin" data-d="5" aria-label="More minutes">+</button></div></div>
-      <button class="cta" data-act="addact">Add ${s.min} minutes ${ICON.arrow}</button>`;
+      <button class="cta" data-act="addact">Add ${plural(s.min,'minute')} ${ICON.arrow}</button>`;
   } else if(s.type==='profile'||s.type==='onboard'){
     const p=s.draft;
     inner=`<h2>${s.type==='onboard'?'Let’s set your targets':'Edit profile'}</h2><span class="sub">${s.type==='profile'?'Only your name, bio and link are shared. Your body details stay private.':'Only your first name is shared with friends.'}</span>
@@ -1140,7 +1143,8 @@ function renderLayer(){
   try{const kp=document.getElementById('k3page'),kl=document.getElementById('k3layer'),over=!!(L.firstElementChild&&kp&&kp.firstElementChild);L.classList.toggle('over-k3',over);if(over)L.inert=false;if(kl)kl.inert=over;}catch(e){}
   const sh=L.querySelector('.sheet,.k-page');
   // A full-screen settings page makes the screen behind it inert, so keyboard focus and screen readers stay inside it.
-  try{const kp=document.getElementById('k3page'),full=!!L.querySelector('.k-page')||!!(kp&&kp.firstElementChild);const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');if(ap)ap.inert=full;if(tb)tb.inert=full;}catch(e){}
+  try{const kp=document.getElementById('k3page'),full=!!L.querySelector('.k-page')||!!(kp&&kp.firstElementChild);const ap=document.getElementById('app'),tb=document.querySelector('.k-tabbar');const ni=layerInert({full,sheet:!!L.querySelector('.sheet'),create:!!(view.sheet&&view.sheet.type==='quick')});if(ap)ap.inert=ni.app;if(tb)tb.inert=ni.tabs;}catch(e){}
+  dialogName(L.querySelector('.sheet'));
   if(sh&&(!had||swapped)){if(!had)layerOpener=document.activeElement;const h=sh.querySelector('h1,h2')||sh;h.setAttribute('tabindex','-1');try{h.focus({preventScroll:true});}catch(e){}}
   else if(!sh&&had){const o=layerOpener;layerOpener=null;if(o&&o.isConnected&&o.focus&&!view.sheet){try{o.focus({preventScroll:true});}catch(e){}}}
 }
@@ -1847,9 +1851,9 @@ function vAdmin(){
   <section class="card"><h2 style="font-size:17px">Members who opened KinnFit each day</h2>${chartSvg}</section>
   <section class="card"><div class="row between"><h2 style="font-size:17px">Feedback</h2><button class="linkbtn" style="font-size:12.5px" data-act="adminrefresh">Refresh</button></div>${fbList}</section>
   <section class="card"><h2 style="font-size:17px">App errors (latest 20)</h2>${errList}</section>
-  <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">The queue shows child-safety reports first, the stored content, and tells the reporter what you decided. To suspend someone, disable the account in Authentication → Users first.</span></section>
+  <section class="card"><h2 style="font-size:17px">Safety reports</h2>${repList}<button class="chip" data-act="admpurge" style="margin-top:8px">Delete reports older than 12 months</button><span class="small-note">The queue shows child-safety reports first, the stored content, and tells the reporter what you decided. To suspend someone, tap Mark as suspended on the report, then disable the account in the Firebase console.</span></section>
   ${A.stMore||A.stErr?`<p class="small-note">These numbers cover the first ${fmt(st.length)} members.${A.stErr?' '+esc(A.stErr):''}</p>${A.stMore?`<button class="chip" data-act="adminstatsmore"${A.stBusy?' disabled aria-busy="true"':''}>Load 200 more members</button>`:''}`:''}
-  <p class="small-note">Numbers count members on version 2.2 or later. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
+  <p class="small-note">Numbers count members who have opened KinnFit since it started counting. “Came back next day” means they opened KinnFit the day after joining. Week 2 means they opened it 6–8 days after joining.</p>`;
 }
 
 // ---------------- faster food ----------------
@@ -2247,7 +2251,7 @@ function bgoalCard(){
   const nb=upcomingBday(p.dob.slice(5)), turning=ageOn(p.dob,nb), left=daysUntil(nb), g=S.bgoal;
   if(!g||g.due<today()){
     const last=g?`<span class="small-note">Last goal: ${esc(bgLine(g))} · ${bgProgress(g)>=1?'reached ✅':'you got '+Math.round((bgProgress(g)||0)*100)+'% of the way'}</span>`:'';
-    return `<section class="card bgcard"><div class="row between"><h2 style="font-size:17px">${gi('cake')} Birthday goal</h2><span class="label num">${left} days to go</span></div>
+    return `<section class="card bgcard"><div class="row between"><h2 style="font-size:17px">${gi('cake')} Birthday goal</h2><span class="label num">${plural(left,'day')} to go</span></div>
       <span style="font-weight:700">What do you want to reach by your ${turning}${ordSuffix(turning)} birthday on ${fmtMd(p.dob.slice(5))}?</span>${last}
       <button class="cta" data-act="sheet" data-sheet="bgoal">Set birthday goal ${ICON.arrow}</button></section>`;
   }
@@ -2284,7 +2288,7 @@ function saveBgoal(){
     if(t==='run'&&!(v>0&&v<=200)){toast('Enter a distance in km, for example 10.');return;}
     g.target=v; if(t==='lift') g.ex=$('#bgex').value; g.start=bgCurrent(g)||0;
     if(t==='weight'&&Math.abs(g.target-g.start)/Math.max(1,daysUntil(due)/7)>0.9){toast('That’s more than 0.9 kg a week. Pick a gentler target.');return;}}
-  S.bgoal=g; saveUser({bgoal:g}); view.sheet=null; renderLayer(); render(); toast('🎂 Birthday goal set. '+daysUntil(due)+' days to go!');
+  S.bgoal=g; saveUser({bgoal:g}); view.sheet=null; renderLayer(); render(); toast('🎂 Birthday goal set. '+plural(daysUntil(due),'day')+' to go!');
 }
 // Birthdays now surface in Notifications on the day only (no dedicated home section).
 function bdaysToday(){ const p=S.profile; const self=!!(p&&p.dob&&isBday(p.dob.slice(5))); const friends=friendRows().filter(x=>x.p&&x.p.bday&&isBday(x.p.bday)); return {self,friends}; }
@@ -2789,7 +2793,9 @@ const ZOOM_OK='.maplibregl-map,canvas,#cropcv,[data-pinch]';
 // The reaction picker (one emoji button) closes when you tap anywhere else or press Esc.
 document.addEventListener('click',e=>{document.querySelectorAll('.k-reactpick[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.k-react'))d.open=false;});});
 try{wirePinch(document);}catch(e){} // v6.4.2: pinch to zoom on post and story photos only
-guardPhotos(document); // v4.2.9: no save menu, right-click save or dragging on photos
+brokenPhotos(document); guardPhotos(document); // v4.2.9: no save menu, right-click save or dragging on photos
+// D-24: Tab wraps inside the open sheet, or the story viewer, instead of walking out to the page behind.
+document.addEventListener('keydown',e=>{if(e.key!=='Tab'||e.defaultPrevented)return;const r=document.querySelector('#layer .sheet')||document.querySelector('.k-sv');if(!r)return;const items=[...r.querySelectorAll(FOCUSABLE)].filter(x=>!x.closest('[inert],[hidden]'));const n=tabWrap(items,document.activeElement,e.shiftKey);if(n){e.preventDefault();try{n.focus();}catch(er){}}});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('.k-reactpick[open]');if(d){d.open=false;const s=d.querySelector('summary');if(s)s.focus();e.stopPropagation();}},true);
 document.addEventListener('touchmove',e=>{if(e.touches.length>1&&!(e.target.closest&&e.target.closest(ZOOM_OK)))e.preventDefault();},{passive:false});
 {let sx=null;document.addEventListener('touchstart',e=>{sx=e.target.closest('#welcome')?e.touches[0].clientX:null;},{passive:true});
@@ -3000,7 +3006,7 @@ P5.init({isAdminUser,tabHead,clubHead,fb,view,toast,pickImage,shrinkImage,toastA
 // ---- P6 (v4.0.0-alpha.7): progress, challenges, couples and alerts live in ui4/p6*.js. ----
 P6.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,myName,av,statusOf,friendRows,sendNotif,sendNotifStrict,saveUser,ensurePubs,hasBadWords,maskBad,BAD_MSG,personName,
   dayTotals,activeOn,movedOn,targets,exOf,loadDaysRange,loadPartner,shareApply,clearShare,coupleSummaries,requestPartner,acceptPartner,bdayCard:bdayAlertCard,pushInfo,pushRefresh,
-  openClub:id=>openHudById(id),openKClub:id=>P5.openKClub(id),openQuick:q=>P3.click('log',{dataset:{q}},null),moreNotifs:()=>{notifLimit=Math.min(500,notifLimit+100);watchNotifs();}});
+  openClub:id=>openHudById(id),openKClub:id=>P5.openKClub(id),openQuick:q=>P3.click('log',{dataset:{q}},null),retryNotifs:()=>watchNotifs(),moreNotifs:()=>{notifLimit=Math.min(500,notifLimit+100);watchNotifs();}});
 // ---- P7 (v4.0.0-alpha.8): safety centre, report status, privacy checkup, owner queue and suspension live in ui4/p7*.js and ui4/safety.js. ----
 P7.init({fb,view,ls,toast,toastAction,announce,render,renderLayer,online:()=>online,getU:()=>U,getS:()=>S,getSocial:()=>social,VERSION,pushOn,setPrivate,setBirthday,setNudge,clearArea,suspendedNow,
   supportEmail:()=>CFG.grievanceEmail||CFG.contactEmail||''});

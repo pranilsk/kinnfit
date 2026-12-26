@@ -225,7 +225,7 @@ async function su3(){
     else if(c.includes('weak-password')){ su.step=1; su.err={pw:'Use at least 8 characters for your password.'}; }
     else if(c.includes('network')) su.msg='No internet. Your details are still here.';
     else if(c.includes('too-many-requests')) su.msg='Too many tries. Wait a few minutes and try again. Your details are still here.';
-    else su.msg='Something went wrong ('+(c||'unknown')+'). Your details are still here. Try again.';
+    else su.msg='Something went wrong. Your details are still here. Check your connection and try again.';
     view().focusH1=true; A.render(); if(Object.keys(su.err).length) focusInvalid();
   }
 }
@@ -246,7 +246,7 @@ async function login(){
     else if(c.includes('too-many-requests')){ v.tooMany=true; }
     else if(c.includes('network')) lg.msg='No internet. Your details are still here.';
     else if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found')||c.includes('invalid-email')){ lg.fails=(lg.fails||0)+1; lg.msg='Email or password is wrong. Try again or reset your password.'; }
-    else lg.msg='Something went wrong ('+(c||'unknown')+'). Try again.';
+    else lg.msg='Something went wrong. Check your connection and try again.';
     A.render();
   }
 }
@@ -265,7 +265,7 @@ async function resetPw(){
 // ---- re-consent ----
 async function reconsent(){
   const v=view(), rc=v.rc||(v.rc={}); if(rc.busy||!rc.ok) return;
-  if(!online()){ rc.msg='Needs internet.'; A.render(); return; }
+  if(!online()){ rc.msg='You’re offline. Connect, then try again.'; A.render(); return; }
   rc.busy=true; rc.msg=''; A.render();
   try{
     // Review fix: keep a record of what was agreed and when: consent.version and consent.at (merged into the sign-up consent map) plus a short history (version and time, 10 at most).
@@ -360,7 +360,7 @@ async function changePassword(){
   if(!st.cur) st.err.cur='Enter your current password.';
   if(String(st.nw||'').length<8) st.err.nw='Use at least 8 characters.';
   else if(st.nw===st.cur) st.err.nw='Choose a different password from your current one.';
-  if(!online()){ st.msg='Needs internet.'; }
+  if(!online()){ st.msg='You’re offline. Connect, then try again.'; }
   if(Object.keys(st.err).length||st.msg){ redraw(); focusInvalid(); return; }
   st.busy=true; redraw();
   try{
@@ -523,7 +523,7 @@ export async function click(name,b,e){
 }
 async function setAway(on){
   const sh=view().sheet, st=sh&&sh.st; if(st){ st.msg=''; }
-  if(!online()){ if(st){ st.msg='Needs internet.'; redraw(); } return; }
+  if(!online()){ if(st){ st.msg='You’re offline. Connect, then try again.'; redraw(); } return; }
   try{ await A.setAway(on); if(st){ st.ok=true; st.msg=on?'Your break has started. Your profile is hidden.':'Welcome back. Your profile is visible again.'; } A.toast(on?'You’re on a break.':'Your break has ended.'); }
   catch(e){ if(st){ st.ok=false; st.msg='Couldn’t save. Check your connection and try again.'; } }
   if(sh&&view().sheet===sh) redraw(); A.render();

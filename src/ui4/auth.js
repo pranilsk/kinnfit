@@ -49,7 +49,7 @@ const page=(back,ring,inner)=>`<div class="k-auth lap-auth">${ring==null?'':corn
 const part=list=>list.filter(Boolean).length/list.length;
 const isMail=v=>fieldDone({type:'email',value:v});
 const legal=()=>`<p class="k-legalnote"><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="terms">Terms</button><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="privacy">Privacy</button><button type="button" class="k-linkbtn" data-act="k4" data-k4="legal" data-doc="guidelines">Community guidelines</button></p>`;
-const offNote=off=>off?`<p class="k-help" role="status">Needs internet. Your details are still here.</p>`:'';
+const offNote=off=>off?`<p class="k-help" role="status">You’re offline. Your details are still here.</p>`:'';
 
 // ---- F1-02 Welcome (v5.0 Monochrome, Figma 1.2): one screen. Hero photo, the Lap mark, the line, two buttons. ----
 export function welcomeHTML(){
@@ -188,7 +188,7 @@ export function reconsentHTML(o){
     ${o.msg?banner('error',o.msg):''}
     <form class="k-stack" data-k4form="reconsent" novalidate>
     <label class="k-check"><input type="checkbox" id="rc-ok" data-k4in="rc.ok"${o.ok?' checked':''}><span>I agree to the updated Terms and Privacy Policy.</span></label>
-    ${off?'<p class="k-help" role="status">Needs internet.</p>':''}
+    ${off?'<p class="k-help" role="status">You’re offline. Connect, then try again.</p>':''}
     <button type="submit" class="k-btn k-btn--primary"${off||o.busy||!o.ok?' disabled':''}>${o.busy?'Saving…':'Agree and continue'}</button></form>
     <div class="k-stack"><p class="k-help">Prefer not to agree? You can download your data or delete your account.</p>
     ${btn('Download my data','rcexport',{cls:'k-btn--ghost'})}${btn('Delete my account','rcdelete',{cls:'k-btn--ghost'})}

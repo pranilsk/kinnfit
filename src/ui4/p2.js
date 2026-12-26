@@ -10,6 +10,7 @@ import * as DS from './discover.js'; // v4.5.0: Discover posts from public accou
 import {findPeople} from '../ui6/newp.js'; // v5.2.0: people on the find-me list (v5.2.1: everyone, unless switched off)
 import {icon} from './icons.js';
 import {confirmDialog} from './core/dialog.js';
+import {morph} from './core/morph.js';
 import * as POST from '../ui6/post.js'; // v6.2.0: the new post shows at once
 import {lockScroll} from './core/scrolllock.js'; // v6.2.0: the page behind a story does not move
 import {esc,today,dayKey,addDays,fmt,r1} from './core/format.js';
@@ -254,7 +255,7 @@ export function homeHTML(){
       const all=shown.map(e=>({at:e.at||0,html:()=>F.feedCardHTML(vm(e),ctx)})).concat(mix.items.map(x=>({at:x.at,html:()=>x.html}))).sort((a,b)=>b.at-a.at); // v5.4: friends and communities in one feed
       const cardsH=all.slice(0,k.more).map(x=>x.html()), sug=REG.pymk?REG.pymk():''; // v5.0.5: People you may know after the 2nd post
       body+=`<div class="k-feed">${cardsH.slice(0,2).join('')}</div>${sug}${cardsH.length>2?`<div class="k-feed">${cardsH.slice(2).join('')}</div>`:''}`;
-      body+=all.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML();
+      body+=all.length>k.more?`<button type="button" class="k-btn k-btn--ghost" data-act="k2" data-k2="more">Show more</button>`:F.caughtUpHTML(all.length);
     }
   }
   const recap=F.weekLineHTML(recapData(),Array.from({length:7},(_,i)=>A.activeOn(addDays(today(),i-6)))); // v5.9.0: always there, one line; nothing logged = nothing shown
@@ -984,7 +985,7 @@ async function saveCaption(form){
 }
 
 // ---------------- stories (F2-02, F2-03) ----------------
-let st=null, tickT=null, unlockPage=null;
+let st=null, tickT=null, unlockPage=null, lastTick=0;
 const TICK=100;
 function storyView(uid,ev){
   const w=ev.win, mine=uid===U().uid; let card=null;
@@ -1001,7 +1002,7 @@ export function openStory(uid){
   const seen=seenSet(), first_=g[uid].findIndex(e=>!seen.has(e.uid+'/'+e.id));
   st={g,order,ui:0,si:first_<0?0:first_,paused:false,hold:false,elapsed:0,manual:reduceMotion(),confirmDel:false,reply:'',err:'',running:false,suppress:false,opener:document.activeElement};
   document.body.classList.add('noscroll'); if(unlockPage) unlockPage(); unlockPage=lockScroll(document,window,'.k-sv-reply,#layer');
-  paintStory(true); clearInterval(tickT); tickT=setInterval(tick,TICK);
+  lastTick=0; st.fresh=true; paintStory(true); clearInterval(tickT); tickT=setInterval(tick,TICK);
 }
 function curEv(){ const l=st&&st.g[st.order[st.ui]]; return l&&l[st.si]; }
 function paintStory(focus){
@@ -1016,7 +1017,10 @@ function paintStory(focus){
   if(uid===U().uid&&!removed) loadViews(ev.id);
   const reply=document.getElementById('k2sr'); if(reply) st.reply=reply.value;
   const fa=document.activeElement, keep=fa&&fa!==L&&L.contains(fa)?(fa.id?'#'+fa.id:fa.dataset&&fa.dataset.k2?'[data-k2="'+fa.dataset.k2+'"]':''):''; /* SP-K1: the redraw keeps focus on the same button */
-  L.innerHTML=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed,views:c.mine?viewsOf(c.id,live||ev):null});
+  const html=SV.storyViewerHTML({c,list,pos:st.si,count:list.length,paused:st.paused||st.hold,manual:st.manual,confirmDel:st.confirmDel,online:online(),reply:st.reply,err:st.err,face:(id,n)=>A.av(id,n,38),elapsed:st.elapsed,views:c.mine?viewsOf(c.id,live||ev):null});
+  /* D-22 (MF-2): a live update changes the screen in place (the photo is not decoded again, the reply box and its focus stay); a new story is drawn fresh so its bar starts at the beginning */
+  const fresh=st.fresh; st.fresh=false; /* a new story is drawn fresh so its bar starts at the beginning */
+  if(fresh||!L.firstElementChild){ L.innerHTML=html; } else { try{ morph(L,html); }catch(e){ L.innerHTML=html; } }
   bindHold(L); fitStoryPhoto(L);
   if(focus){ const t=L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus();}catch(e){} }
   else if(keep){ let t=null; try{ t=L.querySelector(keep); }catch(e){} t=t||L.querySelector('.k-sv-btn,.k-btn'); if(t) try{t.focus({preventScroll:true});}catch(e){} }
@@ -1050,7 +1054,7 @@ function redrawViews(){ const sh=view().sheet; if(sh&&sh.type==='k2views') A.ren
 function viewsSheetHTML(s){
   const ev=findEv(U().uid,s.id)||(SO().myEv||{})[s.id]||{}, v=viewsOf(s.id,ev);
   const rows=v.list.map(x=>`<li class="k-row k-row--static">${A.av(x.uid,nm(x.uid),36)}<span class="k-row-main">${esc(nm(x.uid))}${x.at?`<small>${esc(ago(x.at))}</small>`:''}</span></li>`).join('');
-  return F.sheet(v.list.length?'Viewed by '+v.list.length:'Viewed by',v.list.length?`<ul class="k-list k-plain">${rows}</ul>`:`<p class="k-help" role="status">${v.loaded?'Nobody has opened this story yet.':!online()?'Needs internet to see who viewed it.':v.err?'Couldn\'t load who viewed it.':'Loading…'}</p>${v.err&&!v.loaded&&online()?`<button type="button" class="k-btn k-btn--ghost kf-press" data-k2="storyviewsretry" data-id="${esc(s.id)}">Try again</button>`:''}`);
+  return F.sheet(v.list.length?'Viewed by '+(v.list.length>=SV.VIEWS_LIMIT?SV.VIEWS_LIMIT+'+':v.list.length):'Viewed by',v.list.length?`<ul class="k-list k-plain">${rows}</ul>`:`<p class="k-help" role="status">${v.loaded?'Nobody has opened this story yet.':!online()?'Needs internet to see who viewed it.':v.err?'Couldn\'t load who viewed it.':'Loading…'}</p>${v.err&&!v.loaded&&online()?`<button type="button" class="k-btn k-btn--ghost kf-press" data-k2="storyviewsretry" data-id="${esc(s.id)}">Try again</button>`:''}`);
 }
 function fitStoryPhoto(L){
   const img=L.querySelector('.k-sv-photo'), body=img&&img.closest('.k-sv-body'); if(!body) return;
@@ -1082,13 +1086,14 @@ function tick(){
   if(!st) return;
   const run=shouldRun(); const root=document.querySelector('.k-sv');
   if(root&&root.dataset.paused!==String(!run)) root.dataset.paused=String(!run);
+  const step=SV.tickStep(lastTick,Date.now(),run); lastTick=step.last; const add=step.add; /* D-22: real time since the last tick, only while running */
   if(!run) return;
-  st.elapsed+=TICK; if(st.elapsed>=SV.STORY_MS) stepStory(1);
+  st.elapsed+=add; if(st.elapsed>=SV.STORY_MS) stepStory(1);
 }
 function onFocus(){ if(st) syncStory(); }
 function stepStory(d){
   if(!st) return; const n=SV.advance(st,d); if(!n){ closeStory(); return; }
-  st.ui=n.ui; st.si=n.si; st.elapsed=0; st.confirmDel=false; st.err=''; st.reply=''; paintStory();
+  st.ui=n.ui; st.si=n.si; st.elapsed=0; lastTick=0; st.confirmDel=false; st.err=''; st.reply=''; st.fresh=true; paintStory();
 }
 export const storyOpen=()=>!!st; // v6.2.0 (BUG-074): the phone's Back closes the story
 export function closeStory(silent){
@@ -1110,7 +1115,7 @@ async function sendReply(form){
   if(!online()){ st.err='Needs internet to reply.'; paintStory(); return; }
   if(A.hasBadWords(text)){ st.err=A.BAD_MSG; paintStory(); const i=document.getElementById('k2sr'); if(i) i.focus(); return; }
   const bk='sr'+uid; if(!A.busyStart(bk)) return; // v6.2.0 (BUG-075): a double tap sent the reply twice
-  try{ await A.sendDMQuiet(uid,text); if(st){ inp.value=''; st.reply=''; st.err=''; paintStory(); } /* v6.2.0 (BUG-090): the redraw reads the box back, so empty it first */ A.toast('Reply sent to '+first(nm(uid))+'.'); }
+  try{ await A.sendDMQuiet(uid,text); if(st){ inp.value=''; st.reply=''; st.err=''; try{ inp.blur(); }catch(e){} /* D-45 (STC-4): typing paused the story by focus; after a send it plays again */ paintStory(); } /* v6.2.0 (BUG-090): the redraw reads the box back, so empty it first */ A.toast('Reply sent to '+first(nm(uid))+'.'); }
   catch(e){ if(st){ st.err='Couldn’t send. Your text is kept. Try again.'; paintStory(); } }
   finally{ A.busyEnd(bk); }
 }

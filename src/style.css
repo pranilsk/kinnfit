@@ -2301,8 +2301,8 @@ body{padding-left:max(20px, env(safe-area-inset-left, 0px));padding-right:max(20
 .is-busy{opacity:.72;cursor:progress}
 #kf-busy{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0);height:3px;z-index:2147483000;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .15s}
 #kf-busy.on{opacity:1}
-#kf-busy::before{content:"";position:absolute;top:0;bottom:0;left:-40%;width:40%;background:var(--kf-accent);border-radius:3px;animation:kf-busy 1s ease-in-out infinite}
-@keyframes kf-busy{0%{left:-40%}100%{left:100%}}
+#kf-busy::before{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;transform:translateX(-100%);will-change:transform;background:var(--kf-accent);border-radius:3px;animation:kf-busy 1s ease-in-out infinite}
+@keyframes kf-busy{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}} /* D-48 (MF-7): moves with transform, not left, so it never makes the page re-layout */
 @media (prefers-reduced-motion:reduce){.is-tap,.kf-tabbar .is-tap,.kf-tab.is-tap,.k-row.is-tap,.kf-row.is-tap,.kf-chatrow.is-tap,.k4-chatrow.is-tap,.k3-entry-main.is-tap{transform:none}#kf-busy::before{animation:none;left:0;width:100%;opacity:.6}}
 @media (prefers-reduced-motion:reduce){
   .k-ptile--skel{animation:none}
@@ -2806,3 +2806,17 @@ html:root:root .kf-markread{min-height:44px!important;display:inline-flex;align-
 .k-story-plus::after{content:'';position:absolute;inset:-11px}
 /* v6.4.2: the floating copy of a photo while it is pinched (src/ui4/pinch.js) */
 .k-pinchcopy{position:fixed;z-index:10000;margin:0;max-width:none;pointer-events:none;transform-origin:0 0;will-change:transform;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+
+/* D-19: the toast sits above every sheet, scrim, camera, scanner and lock layer (highest of those is 1000). */
+#toast>.k-toast,#toast>.toast,#toast>.kf-toast{z-index:1200}
+
+/* D-22: with Reduce motion on (manual stories) the finished bars are dimmer than the one you are on, so the full bar no longer reads as "done". */
+.k-sv-bars.is-manual .is-done i{opacity:.55}
+/* D-37: the photo cropper's zoom row: - and + buttons are 44 px, the slider takes the rest. */
+.cropzrow{display:flex;align-items:center;gap:var(--k-sp-2,8px)}.cropzrow .cropzoom{flex:1;min-width:0}
+.cropstep{flex:none;width:44px;height:44px;border-radius:50%;font-size:22px;font-weight:700;line-height:1;color:inherit;background:transparent}
+#cropcv:focus-visible{outline:3px solid var(--accent,currentColor);outline-offset:2px}
+/* D-48: a photo that could not load is a quiet tile, not the browser's broken-picture icon (core/photo.js brokenPhotos). */
+img.is-broken{background:var(--kf-surface-2,rgba(128,128,128,.18));color:transparent;font-size:0;text-indent:-9999px;overflow:hidden}
+/* D-48: a chat photo keeps its place while it loads, so the conversation does not jump when it arrives. */
+.k4-img{min-width:120px;min-height:120px;object-fit:contain;background:var(--kf-surface-2,rgba(128,128,128,.12))}
