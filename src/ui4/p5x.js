@@ -5,6 +5,7 @@ import {X as X4, st, REG, U, S, SO, online, ls, lsJson, push, pop, draw, top, cl
 import * as K from './clubs.js';
 import {AREAS} from './areas.js';
 import {confirmDialog} from './core/dialog.js';
+import {readRows, readDoc} from './core/format.js'; // D-15: a failed read is not "none"
 import * as NP from '../ui6/newp.js'; // v6.1.0: which notices ring a phone
 
 export const X5 = { A: null };
@@ -18,7 +19,7 @@ export const detPath = id => `huddles/${id}/private/detail`;
 export const cs = {
   seg: 'discover', mode: 'list', mseg: 'going', f: { kinds: [], when: 'week', maxKm: 10 },
   center: null, rows: [], loading: false, err: '', loadedAt: 0, loadedKey: '', cellsKey: '', cellsWant: '',
-  byId: {}, det: {}, askDoc: {}, asks: {}, slots: undefined, mineAt: 0, mineLoading: false, answered: {}, joinedAt: {}, sel: '',
+  byId: {}, det: {}, detOk: {}, askDoc: {}, asks: {}, asksOk: {}, slots: undefined, mineAt: 0, mineLoading: false, answered: {}, joinedAt: {}, sel: '',
   map: null, mapEl: null, mapFail: false, sim: [],
   hf: null, hstep: 1, hedit: null, hsaving: false, hdirty: false, locState: 'idle', areaQ: ''
 };
@@ -144,7 +145,8 @@ export async function getClub(id) { const d = await fb().get('huddles/' + id); i
 export async function setPace(h, p) { try { await fb().update(detPath(h.id), { ['pace.' + me()]: p || fb().delField() }); return true; } catch (e) { return false; } }
 // Check-in (E1): the host writes the whole "checked" list (rules: host only, people going, inside the check-in window).
 export async function setChecked(h, list) { try { await fb().update(detPath(h.id), { checked: list }); return true; } catch (e) { return false; } }
-export async function getDet(id) { try { const d = await fb().get(detPath(id)); cs.det[id] = d; return d; } catch (e) { return null; } }
+// D-15: cs.detOk[id] is false when the read failed (the screen draws Retry), true when it worked (a missing detail is then really missing).
+export async function getDet(id) { const r = await readDoc(() => fb().get(detPath(id))); cs.detOk[id] = r.ok; if (r.ok) cs.det[id] = r.doc; return r.doc; }
 export const clubsMine = () => Object.values(cs.byId).filter(h => h && (stateOf(h) === 'host' || stateOf(h) === 'in')).sort((a, b) => a.when - b.when);
 // The shape the old Chats list and "Coming up" read: id, title, when, place, going (only its length is used).
 export function myClubsForChats() {
@@ -191,6 +193,9 @@ export const askJoin = async h => {
   catch (e) { toast(denied(e) ? 'You can’t ask to join this event.' : 'Couldn’t send the request. Try again.'); return false; }
 };
 export const cancelAsk = async h => { try { await fb().del(`huddles/${h.id}/asks/${me()}`); } catch (e) { toast('Couldn’t cancel. Try again.'); return false; } listDel('hAsks', h.id); cs.askDoc[h.id] = null; toast('Request cancelled.'); return true; };
+// D-29: one write at a time per key (an event); extra taps while it runs are ignored (resolve undefined).
+const inflight = new Set();
+export async function once(key, fn) { if (inflight.has(key)) return undefined; inflight.add(key); try { return await fn(); } finally { inflight.delete(key); } }
 export async function joinOpen(h) {
   if (!online()) { toast('Needs internet.'); return false; }
   try {
@@ -202,7 +207,7 @@ export async function joinOpen(h) {
     if (denied(e) && f && !K.isFull(f) && f.status !== 'off') listAdd('hNope', h.id);
     return false;
   }
-  cs.joinedAt[h.id] = Date.now(); listAdd('hMine', h.id); listDel('hAsks', h.id); listDel('hWait', h.id); A().bumpC && A().bumpC('plan'); A().pushSend({ t: 'hjoin', h: h.id });
+  cs.joinedAt[h.id] = Date.now(); listAdd('hMine', h.id); listDel('hAsks', h.id); listDel('hWait', h.id); if ((S().hNope || []).includes(h.id)) { listDel('hNope', h.id); ls.set('kinn-hnope-' + me(), JSON.stringify(S().hNope)); } A().bumpC && A().bumpC('plan'); A().pushSend({ t: 'hjoin', h: h.id }); // D-27: a successful join clears hNope
   await getClub(h.id).catch(() => {}); await getDet(h.id); return true;
 }
 export async function joinWait(h) {
@@ -280,22 +285,24 @@ export async function saveEdit(h, det, f) {
   const pub = Object.assign({}, plan.pub); if (plan.timeChanged) pub.tchg = fb().now();
   ops.push({ op: 'update', path: 'huddles/' + h.id, data: pub });
   try { await fb().batch(ops); } catch (e) { console.warn(e); return { error: denied(e) ? 'That couldn’t be saved. Check the details and try again.' : 'Couldn’t save. Check your connection and try again.' }; }
-  await getClub(h.id).catch(() => {}); await getDet(h.id);
+  await getClub(h.id).catch(() => {}); const d2 = await getDet(h.id); let moved = 0;
+  { const up = K.toPromote(cs.byId[h.id] || h, d2); if (up.length) moved = await promoteFromLine(cs.byId[h.id] || h, d2, up); } // D-27: a bigger cap lets waiting people in (they are told)
   if (REG.syncKClubEvent && (pub.title || pub.when)) await REG.syncKClubEvent(h.id, Object.assign({}, h, cs.byId[h.id])).catch(() => {});
   if (plan.timeChanged) await notifyAll(plan.notify, 'club_time', cs.byId[h.id] || h, K.NOTE.time(h, f.when));
-  return { ok: true, told: plan.timeChanged ? plan.count : 0 };
+  return { ok: true, told: plan.timeChanged ? plan.count : 0, moved };
 }
 export async function cancelClub(h, cause, msg) {
   const det = await getDet(h.id) || {};
-  const asksN = await fb().list(`huddles/${h.id}/asks`, { limit: 50 }).catch(() => []);
+  const asksR = await readRows(() => fb().list(`huddles/${h.id}/asks`, { limit: 50 })), asksN = asksR.rows;
   const data = { status: 'off', cx: cause, cxat: fb().now() }; if (msg) data.cxm = msg.slice(0, 140);
   try { await fb().update('huddles/' + h.id, data); } catch (e) { console.warn(e); return { error: 'Couldn’t cancel. Check your connection and try again.' }; }
   const who = [...new Set([...(det.going || []), ...(det.waitlist || []), ...asksN.map(a => a.id)])].filter(u => u !== me());
   if (REG.syncKClubEvent) await REG.syncKClubEvent(h.id, null).catch(() => {});
   await getClub(h.id).catch(() => {}); await notifyAll(who, 'club_cancel', h, K.NOTE.cancel(h, cause, msg));
-  return { ok: true, told: who.length };
+  return { ok: true, told: who.length, partial: !asksR.ok };
 }
-export async function loadAsks(h) { try { cs.asks[h.id] = await fb().list(`huddles/${h.id}/asks`, { limit: 50 }); } catch (e) { cs.asks[h.id] = cs.asks[h.id] || []; } return cs.asks[h.id]; }
+// D-15: cs.asksOk[id] is false when the read failed: keep the last list and let the screen say so instead of "No requests".
+export async function loadAsks(h) { const r = await readRows(() => fb().list(`huddles/${h.id}/asks`, { limit: 50 })); cs.asksOk[h.id] = r.ok; cs.asks[h.id] = r.ok ? r.rows : (cs.asks[h.id] || []); return cs.asks[h.id]; }
 export async function letIn(h, a) {
   const det = await getDet(h.id); if (!det) return 'error';
   if ((det.going || []).length >= h.cap) return 'full';

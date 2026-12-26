@@ -31,12 +31,16 @@ async function phone(name) {
 const kvMap = new Map();
 const SUBS = { get: async (k) => kvMap.get(k) ?? null, put: async (k, v) => { kvMap.set(k, v); }, delete: async (k) => { kvMap.delete(k); } };
 const sql = []; let rows = [];
-const DB = { prepare: (q) => ({ run: async () => { sql.push({ q, a: [] }); return {}; }, bind: (...a) => ({ run: async () => { sql.push({ q, a }); return {}; }, all: async () => ({ results: rows }) }) }) };
+const announced = new Map();   // D-13: the fake `announced` table (key -> time)
+const DB = { prepare: (q) => ({ run: async () => { sql.push({ q, a: [] }); return {}; }, bind: (...a) => ({
+  run: async () => { sql.push({ q, a }); if (/INSERT OR REPLACE INTO announced/.test(q)) announced.set(a[0], a[1]); if (/DELETE FROM announced WHERE at < \?/.test(q)) for (const [k, t] of announced) if (t < a[0]) announced.delete(k); return {}; },
+  all: async () => /FROM announced/.test(q) ? { results: announced.has(a[0]) && announced.get(a[0]) > a[1] ? [{ at: announced.get(a[0]) }] : [] } : { results: rows } }) }) };
 // SEND_DETAIL: test-only switch so the older tests can still read how many phones were reached. Production leaves it unset,
 // and the v4.4.0 test below checks the plain answer.
 const env = { VAPID_JWK, SUBS, DB, SEND_DETAIL: '1', DEV_ORIGIN: 'http://localhost:4173' };
 
 // ---- fake Firestore: the same idea as the rules, a document is readable only by the people named in `canRead` ----
+let pushStatus = null;    // test switch: (url) => status the fake push service answers with
 const docs = new Map();   // path -> { data, canRead(uid) }
 const pushes = [];        // every request the Worker made to a push service: { endpoint, urgency }
 const fv = (v) => typeof v === 'string' ? { stringValue: v } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v }
@@ -51,7 +55,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (!d.canRead(uid)) return new Response('{}', { status: 403 });
     return Response.json({ fields: fv(d.data).mapValue.fields });
   }
-  if (url.startsWith('https://fcm.googleapis.com/')) { pushes.push({ endpoint: url, urgency: init.headers.Urgency }); return new Response(null, { status: 201 }); }
+  if (url.startsWith('https://fcm.googleapis.com/')) { pushes.push({ endpoint: url, urgency: init.headers.Urgency }); return new Response(null, { status: pushStatus ? pushStatus(url) : 201 }); }
   throw new Error('unexpected fetch ' + url);
 };
 
@@ -61,7 +65,7 @@ async function call(path, body, uid, extra = {}) {
   return { status: res.status, json: await res.json() };
 }
 const rec = (uid) => JSON.parse(kvMap.get('u:' + uid) || 'null');
-const reset = () => { kvMap.clear(); docs.clear(); pushes.length = 0; sql.length = 0; rows = []; };
+const reset = () => { announced.clear(); kvMap.clear(); docs.clear(); pushes.length = 0; sql.length = 0; rows = []; };
 const future = (ms) => new Date(Date.now() + ms);
 
 test('/sub stores the alerts the app sends (validated), /status adds the time zone, a 3.x /sub without alerts keeps them', async () => {
@@ -279,7 +283,7 @@ test('speed 6.1: reminder-row updates go to D1 in one batch (not one write per p
   finally { delete DB.batch; }
   assert.equal(pushes.length, 3, 'all three reminded');
   assert.deepEqual(batches, [3], 'one batch with the three updates');
-  assert.ok(!sql.some((s) => /^UPDATE rem/.test(s.q)), 'no single writes');
+  assert.ok(!sql.some((s) => /^UPDATE rem SET (sday|cb)/.test(s.q)), 'no single sent-mark writes'); // D-08: the small `last` stamp before each push is a single write by design
 });
 
 test('speed 6.1 (review): one person failing does not stop the others or lose their "sent" mark', async () => {
@@ -440,7 +444,8 @@ test('v6.1.0: checking in again with nothing new writes nothing; a sixth phone i
   reset(); const p = await phone('w1'); await call('/sub', { sub: p, off: [], alerts: AL0 }, 'bob');
   const put0 = SUBS.put; let writes = 0; SUBS.put = async (...a) => { writes++; return put0(...a); };
   try { await call('/sub', { sub: p, off: [], alerts: AL0 }, 'bob'); assert.equal(writes, 0); } finally { SUBS.put = put0; }
-  for (let i = 2; i <= 5; i++) assert.equal((await call('/sub', { sub: await phone('w' + i), off: [] }, 'bob')).json.full, false);
+  // D-09: a person may add 3 new phones a day, so the other four are seeded straight into the store
+  const seeded = rec('bob'); for (let i = 2; i <= 5; i++) seeded.subs.push({ endpoint: (await phone('w' + i)).endpoint, keys: p.keys, at: Date.now() }); kvMap.set('u:bob', JSON.stringify(seeded));
   const six = await call('/sub', { sub: await phone('w6'), off: [] }, 'bob'); assert.equal(six.json.full, true); assert.equal(rec('bob').subs.length, 5);
 });
 test('v6.1.0 BUG-063: a post by the owner or an admin reaches members; an ordinary member’s post does not', async () => {
@@ -517,4 +522,151 @@ test('v6.4.0 /status stores the last active day (checked), so the cron can tell 
   assert.equal(sql.find((s) => /INSERT INTO rem/.test(s.q)).a[12], '', 'a bad value is dropped');
   sql.length = 0; await call('/status', { day: '2026-12-25', la: '2026-12-30', tz: 330, lim: 2 }, 'asha');
   assert.equal(sql.find((s) => /INSERT INTO rem/.test(s.q)).a[12], '', 'a day after the summary day is dropped');
+});
+
+// ---- swarm 2026-12-25 round 4 (D-08): reminders are marked sent only after the push service said yes; a run has a cap ----
+const remNow = () => { const now = Date.now(), utcMin = Math.floor(now / 60000) % 1440; return { now, tz: (((480 - utcMin) % 1440) + 1440 + 720) % 1440 - 720 }; };
+const remRow = (uid, tz, now) => ({ uid, name: uid, tz, lim: 2, day: '', meals: '', water: 0, moved: 0, streak: 0, prot: 90, opened: now - 3 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: now - 3600e3 });
+const runCron = async () => { const ps = []; await worker.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
+test('D-08: a reminder whose push failed is not marked as sent (only `last` is stamped); a good one is marked', async () => {
+  reset(); const { now, tz } = remNow();
+  for (const u of ['ok1', 'bad1']) await call('/sub', { sub: await phone(u), off: [], alerts: AL0 }, u);
+  rows = [remRow('ok1', tz, now), remRow('bad1', tz, now)]; pushes.length = 0; sql.length = 0;
+  pushStatus = (url) => (url.endsWith('/bad1') ? 500 : 201);
+  try { await runCron(); } finally { pushStatus = null; }
+  const marks = sql.filter((s) => /SET sday/.test(s.q)).map((s) => s.a[s.a.length - 1]);
+  assert.deepEqual(marks, ['ok1'], 'only the person whose push was accepted is marked sent');
+  assert.ok(sql.some((s) => /SET last = \?/.test(s.q) && s.a[1] === 'bad1'), '`last` is stamped first for everyone attempted');
+});
+test('D-08: a run reminds at most REM_MAX_PEOPLE people; the rest wait for the next run, unmarked', async () => {
+  const { REM_MAX_PEOPLE } = await import('./worker.js');
+  reset(); const { now, tz } = remNow(); const ids = Array.from({ length: 200 }, (_, i) => 'c' + i);
+  for (const u of ids.slice(0, 120)) kvMap.set('u:' + u, JSON.stringify({ subs: [{ endpoint: 'https://fcm.googleapis.com/fcm/send/' + u, keys: (await phone(u)).keys }], off: [], alerts: AL0 }));
+  rows = ids.slice(0, 120).map((u) => remRow(u, tz, now)); pushes.length = 0; sql.length = 0;
+  await runCron();
+  assert.ok(REM_MAX_PEOPLE <= 50 && REM_MAX_PEOPLE > 0);
+  assert.ok(pushes.length <= REM_MAX_PEOPLE, 'pushes ' + pushes.length);
+  assert.equal(sql.filter((s) => /SET sday/.test(s.q)).length, pushes.length, 'only the people reached are marked');
+});
+test('D-08: the reminder table has an index on `opened` and a failure count is logged', async () => {
+  reset(); const { now, tz } = remNow(); await call('/sub', { sub: await phone('lg1'), off: [], alerts: AL0 }, 'lg1');
+  rows = [remRow('lg1', tz, now)]; const logs = []; const l0 = console.log; console.log = (...a) => { logs.push(a.join(' ')); };
+  pushStatus = () => 500;
+  const fresh = (await import('./worker.js?fresh-db')).default;   // a new copy of the Worker, so the one-time table setup runs again
+  try { const ps = []; await fresh.scheduled({}, env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); } finally { console.log = l0; pushStatus = null; }
+  assert.ok(sql.some((s) => /CREATE INDEX IF NOT EXISTS \w+ ON rem ?\(opened\)/.test(s.q)));
+  assert.ok(logs.some((l) => /reminders/.test(l) && /"pushFailed":1/.test(l)), logs.join('|'));
+});
+
+// ---- D-09: a person cannot burn the free KV writes with endless new phones, and /unsub is rate limited ----
+const eKeys = () => [...kvMap.keys()].filter((k) => k.startsWith('e:'));
+test('D-09: 10 /sub with new endpoints from one person -> at most 3 `e:` writes, then 429; the same phones again are fine', async () => {
+  reset(); const ps = []; const r = [];
+  for (let i = 0; i < 10; i++) { const p = await phone('abuse' + i); ps.push(p); r.push((await call('/sub', { sub: p, off: [] }, 'mal')).status); }
+  assert.deepEqual(r, [200, 200, 200, 429, 429, 429, 429, 429, 429, 429]);
+  assert.equal(eKeys().length, 3);
+  assert.equal((await call('/sub', { sub: ps[0], off: [] }, 'mal')).status, 200, 'a phone already registered still checks in');
+});
+test('D-09: signing out of everything does not reset the daily count (a tombstone with only the counter is kept once the cap is hit)', async () => {
+  reset();
+  for (let i = 0; i < 3; i++) await call('/sub', { sub: await phone('tomb' + i), off: [] }, 'mal2');
+  await call('/unsub', { all: true }, 'mal2');
+  assert.equal(eKeys().length, 0);
+  assert.equal((await call('/sub', { sub: await phone('tomb9'), off: [] }, 'mal2')).status, 429);
+});
+test('D-09: the counter starts again the next day', async () => {
+  reset(); const d0 = Date.now; 
+  for (let i = 0; i < 3; i++) await call('/sub', { sub: await phone('day' + i), off: [] }, 'dd');
+  assert.equal((await call('/sub', { sub: await phone('day9'), off: [] }, 'dd')).status, 429);
+  Date.now = () => d0() + 26 * 3600e3;
+  try { assert.equal((await call('/sub', { sub: await phone('day10'), off: [] }, 'dd')).status, 200); } finally { Date.now = d0; }
+});
+test('D-09: /unsub is rate limited like /sub', async () => {
+  reset(); let last = 0;
+  for (let i = 0; i < 125; i++) last = (await call('/unsub', { endpoint: 'https://fcm.googleapis.com/x' + i }, 'spam')).status;
+  assert.equal(last, 429);
+});
+test('D-09: moving a phone to a person whose old record is empty does not write a delete for a record that was never there', async () => {
+  reset(); const p = await phone('hand'); kvMap.set('e:' + await topicOf(p.endpoint), 'ghost');
+  const del0 = SUBS.delete; const dels = []; SUBS.delete = async (k) => { dels.push(k); return del0(k); };
+  try { await call('/sub', { sub: p, off: [] }, 'new1'); } finally { SUBS.delete = del0; }
+  assert.ok(!dels.includes('u:ghost'), dels.join(','));
+});
+
+// ---- D-13 (Worker part): a cheer, a Club join, a let-in or an invite is announced once, even when the app asks again hours later ----
+test('D-13: the same cheer 2 hours later (a new Worker copy, nothing in memory) sends 0 pushes; a different cheer still sends', async () => {
+  reset(); await call('/sub', { sub: await phone('bobR'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  put('public/al', { name: 'Al Khan' }); put('public/bob', { name: 'Bob' }); put('public/bob/events/d13a', { text: 'Ran', reactions: { al: '🔥' } }); put('public/bob/events/d13b', { text: 'Ran', reactions: { al: '🔥' } });
+  const ask = async (w, b) => { const res = await w.fetch(new Request('https://push.kinnfit.com/send', { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + await tokenFor('al'), 'Content-Type': 'application/json' }, body: JSON.stringify(b) }), env, {}); return res.status; };
+  assert.equal(await ask(worker, { t: 'rx', owner: 'bob', ev: 'd13a' }), 200); assert.equal(pushes.length, 1);
+  const w2 = (await import('./worker.js?d13-fresh')).default, d0 = Date.now;
+  Date.now = () => d0() + 2 * 3600e3;
+  try { assert.equal(await ask(w2, { t: 'rx', owner: 'bob', ev: 'd13a' }), 200); assert.equal(pushes.length, 1, 'same cheer 2 h later: nothing new'); assert.equal(await ask(w2, { t: 'rx', owner: 'bob', ev: 'd13b' }), 200); assert.equal(pushes.length, 2, 'another post still pings'); } finally { Date.now = d0; }
+});
+test('D-13: a Club join and an invite are announced once too', async () => {
+  reset(); await call('/sub', { sub: await phone('hostD'), off: [], alerts: AL0 }, 'host'); await call('/sub', { sub: await phone('bobD'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  put('huddles/h1', { status: 'on', when: Date.now() + 3600e3, by: 'host', title: 'Run', going: ['bob'], names: { bob: 'Bob' } });
+  put('public/al', { name: 'Al' }); put('friends/al_bob', { members: ['al', 'bob'] }, ['al', 'bob']); put('clubs/al_d13', { by: 'al', status: 'on', name: 'Joggers' });
+  const ask = async (w, b, u) => (await w.fetch(new Request('https://push.kinnfit.com/send', { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + await tokenFor(u), 'Content-Type': 'application/json' }, body: JSON.stringify(b) }), env, {})).status;
+  const w2 = (await import('./worker.js?d13-fresh2')).default;
+  assert.equal(await ask(worker, { t: 'hjoin', h: 'h1' }, 'bob'), 200); assert.equal(pushes.length, 1);
+  assert.equal(await ask(w2, { t: 'hjoin', h: 'h1' }, 'bob'), 200); assert.equal(pushes.length, 1, 'join announced once');
+  assert.equal(await ask(worker, { t: 'inv', to: 'bob', k: 'club', id: 'al_d13' }, 'al'), 200); assert.equal(pushes.length, 2);
+  assert.equal(await ask(w2, { t: 'inv', to: 'bob', k: 'club', id: 'al_d13' }, 'al'), 200); assert.equal(pushes.length, 2, 'invite announced once');
+});
+
+// ---- D-44 (Worker part): dead phones are cleaned by notices and the new-people push; the comeback reminder respects the daily limit and today's logs ----
+test('D-44: a notice to a phone that answers 410 removes that phone from the store', async () => {
+  reset(); await call('/sub', { sub: await phone('gone1'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  put('public/al', { name: 'Al Khan' }); put('huddles/h9', { by: 'al', title: 'Sunday run', when: new Date(), status: 'off' });
+  put('notifs/bob/items/dead_al', { from: 'al', kind: 'club_cancel', ref: 'hud:h9', text: 'x', at: new Date() });
+  pushStatus = () => 410;
+  try { await call('/send', { t: 'note', l: [['bob', 'dead_al']] }, 'al'); } finally { pushStatus = null; }
+  assert.equal(pushes.length, 1); assert.equal(kvMap.has('u:bob'), false, 'the dead phone is gone from u:bob');
+  assert.equal(eKeys().length, 0, 'and its e: row');
+});
+test('D-44: the new-people push removes a phone that answers 410', async () => {
+  const { runNewPeople } = await import('./worker.js'); reset();
+  const at = Date.UTC(2026, 11, 17, 11, 45);
+  const db = { prepare: (q) => ({ run: async () => ({}), bind: () => ({ run: async () => ({}), all: async () => ({ results: q.includes('FROM newp') ? [{ uid: 'new1', name: 'Asha', at: at - 1000 }] : [{ uid: 'bob', tz: 330, np: 0, opened: at }] }) }) }) };
+  await call('/sub', { sub: await phone('np-dead'), off: [], alerts: AL0 }, 'bob'); pushes.length = 0;
+  pushStatus = () => 410;
+  try { await runNewPeople({ ...env, DB: db }, at); } finally { pushStatus = null; }
+  assert.equal(pushes.length, 1); assert.equal(kvMap.has('u:bob'), false);
+});
+const C_NOW = Date.UTC(2026, 11, 25, 19, 30);   // 19:30 UTC, and the person is on UTC
+const cb = (o) => Object.assign({ uid: 'cbp', name: 'Cy', tz: 0, lim: 2, day: '2026-12-25', meals: '', water: 0, moved: 0, streak: 0, prot: 90, opened: C_NOW - 3 * 3600e3, sday: '', sent: '', last: 0, cb: 0, cbn: 0, lastwo: C_NOW - 4 * 86400e3, la: '' }, o);
+test('D-44: no comeback nudge for someone who logged a meal, water or a walk today; one who logged nothing still gets it', async () => {
+  const { pickReminder } = await import('./worker.js');
+  assert.equal(pickReminder(cb({ meals: 'Breakfast,Lunch' }), C_NOW), null, 'meals logged today');
+  assert.equal(pickReminder(cb({ water: 4 }), C_NOW), null, 'water logged today');
+  assert.equal(pickReminder(cb({ moved: 1 }), C_NOW), null, 'moved today');
+  assert.equal(pickReminder(cb({}), C_NOW).slot, 'comeback');
+});
+test('D-44: the comeback nudge counts toward the daily limit', async () => {
+  const { pickReminder } = await import('./worker.js');
+  assert.equal(pickReminder(cb({ lim: 1, sday: '2026-12-25', sent: 'morning' }), C_NOW), null, 'limit 1 already used');
+  assert.equal(pickReminder(cb({ lim: 1 }), C_NOW).slot, 'comeback');
+  reset(); const { now, tz } = remNow(); await call('/sub', { sub: await phone('cbm'), off: [], alerts: AL0 }, 'cbm'); sql.length = 0;
+  rows = [Object.assign(remRow('cbm', 0, C_NOW), { lastwo: C_NOW - 4 * 86400e3 })];
+  const d0 = Date.now; Date.now = () => C_NOW;
+  try { await runCron(); } finally { Date.now = d0; }
+  const mark = sql.find((x) => /SET cb = \?/.test(x.q)); assert.ok(mark, 'comeback marked');
+  assert.match(mark.q, /sent = \?/, 'and saved in the day\'s sent list');
+});
+test('D-50: the reminder error log carries no person id', async () => {
+  reset(); const { now, tz } = remNow(); await call('/sub', { sub: await phone('logid'), off: [], alerts: AL0 }, 'logid');
+  rows = [remRow('logid', tz, now)]; const warns = []; const w0 = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  const get0 = SUBS.get; SUBS.get = async (k) => { if (k === 'u:logid') throw new Error('KV hiccup'); return get0(k); };
+  try { await runCron(); } finally { console.warn = w0; SUBS.get = get0; }
+  assert.ok(warns.some((w) => /reminder/.test(w)), warns.join('|')); assert.ok(!warns.some((w) => /logid/.test(w)), 'no uid in the log');
+});
+
+test('D-08 review: people skipped (quiet hours) do not use up the run cap; the people behind them are still reached', async () => {
+  reset(); const { now, tz } = remNow(); const ids = Array.from({ length: 45 }, (_, i) => 'qh' + i);
+  const quiet = { off: [], mute: {}, quiet: { from: '00:00', to: '23:59' }, pause: 0 };
+  for (const [i, u] of ids.entries()) kvMap.set('u:' + u, JSON.stringify({ subs: [{ endpoint: 'https://fcm.googleapis.com/fcm/send/' + u, keys: (await phone(u)).keys }], off: [], alerts: i < 40 ? quiet : AL0 }));
+  rows = ids.map((u) => remRow(u, tz, now)); pushes.length = 0;
+  await runCron();
+  assert.equal(pushes.length, 5, 'the last 5 are reminded in the same run');
 });

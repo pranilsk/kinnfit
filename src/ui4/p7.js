@@ -18,6 +18,7 @@ export function reset() { X.reset(); }
 export {openReport};
 export const closePages = closeAll;
 export const ownerSummary = PO.ownerSummary;
+export const readQueue = (n) => X.readQueue(n); // D-06: the dashboard counts read the same reports as the queue
 
 const callLink = (n, label) => `<a class="k-link" href="${SF.telHref(n)}" aria-label="Call ${esc(label || n)}">${esc(n)}</a>`;
 

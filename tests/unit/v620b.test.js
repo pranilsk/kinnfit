@@ -95,6 +95,6 @@ test('SP-P2: your story views and comment stamps on others\' posts are remembere
   assert.deepEqual(kept, ['public/ann/events/s1/views/me']); assert.deepEqual(sets, kept);
   assert.match(read('ui4/p2.js'), /if\(stranger\)\{ strangerAt\[key\]=Date\.now\(\); if\(A\.rememberSent\) A\.rememberSent\(`public\/\$\{uid\}\/events\/\$\{id\}\/clast\/\$\{u\.uid\}`\); \}/);
   const app = read('app.js');
-  assert.match(app, /for\(const sp of \(S\.sentN\|\|\[\]\)\)\{try\{await fb\.del\(sp\);\}catch\(e\)\{\}\}/, 'account deletion deletes every remembered path');
+  assert.match(app, /const sent=\[\.\.\.new Set\(\(S\.sentN\|\|\[\]\)\.concat\(S\.sentP\|\|\[\],[^\n]*\n\s*for\(const sp of sent\)\{try\{await fb\.del\(sp\);\}/, 'account deletion deletes every remembered path'); // QA swarm D-34: the whole list (stored doc, this phone, old field); real failures are counted
   assert.match(app, /sendNotifStrict,rememberSent,/);
 });

@@ -18,10 +18,10 @@ export const first = n => String(n || '').split(' ')[0];
 
 export const rs = {
   mine: [], mineAt: 0, mineLoading: false, mineErr: '',
-  q: {rows: [], at: 0, loading: false, err: '', filter: 'open', search: ''},
+  q: {rows: [], at: 0, loading: false, err: '', filter: 'open', search: '', more: 100},
   rev: {}, chk: {}, suspChecked: 0, busy: ''
 };
-export function reset() { Object.assign(rs, {mine: [], mineAt: 0, mineLoading: false, mineErr: '', q: {rows: [], at: 0, loading: false, err: '', filter: 'open', search: ''}, rev: {}, chk: {}, suspChecked: 0, busy: ''}); stopWatch(); }
+export function reset() { Object.assign(rs, {mine: [], mineAt: 0, mineLoading: false, mineErr: '', q: {rows: [], at: 0, loading: false, err: '', filter: 'open', search: '', more: 100}, rev: {}, chk: {}, suspChecked: 0, busy: ''}); stopWatch(); }
 
 // ---------------- sending a report ----------------
 const sentKey = () => 'kinn-reports-sent-' + me();
@@ -68,14 +68,24 @@ export async function withdraw(r) {
 }
 
 // ---------------- the owner queue ----------------
+// D-06: every open or reviewing report (by status, up to 300, so an old open one is never pushed out by newer closed ones; no
+// orderBy, so no composite index), plus the newest `more` reports by time (those from old app versions carry no status).
+// Merged by id, newest first. The dashboard counts read the same way (readQueue).
+const tms = r => (r && r.at && (typeof r.at.toMillis === 'function' ? r.at.toMillis() : +r.at)) || 0;
+export async function readQueue(more = 100) {
+  const [live, recent] = await Promise.all([fb().list('reports', {where: [['status', 'in', ['open', 'reviewing']]], limit: 300}), fb().list('reports', {orderBy: ['at', 'desc'], limit: more})]);
+  const by = {}; recent.concat(live).forEach(r => { by[r.id] = r; });
+  return Object.values(by).sort((a, b) => tms(b) - tms(a));
+}
 export async function loadQueue(force) {
   const q = rs.q; if (!U() || !online() || q.loading) return;
   if (!force && q.at && Date.now() - q.at < 30000) return;
   q.loading = true; q.err = ''; redraw();
-  try { q.rows = await fb().list('reports', {orderBy: ['at', 'desc'], limit: 100}); q.at = Date.now(); }
-  catch (e) { console.warn('queue', e); q.err = 'Couldn’t load the reports (' + ((e && e.code) || 'error') + '). Make sure you published the latest firestore.rules.'; }
+  try { q.rows = await readQueue(q.more || 100); q.at = Date.now(); }
+  catch (e) { console.warn('queue', e); q.err = (e && e.code) === 'permission-denied' ? 'The server refused to show the reports. Check that you are signed in as the owner and the latest firestore.rules are published.' : 'Couldn’t load the reports. Check your connection and try again.'; }
   q.loading = false; redraw();
 }
+export function queueOlder() { rs.q.more = Math.min(500, (rs.q.more || 100) + 100); return loadQueue(true); }
 export const queueRow = id => rs.q.rows.find(r => r.id === id) || null;
 // What is stored now at the reported path (not the reporter's copy). null = the path is gone; {err} = could not read.
 export async function checkStored(r) {
@@ -95,12 +105,24 @@ export async function removeStored(path) {
 }
 // Set a status or outcome, and tell the reporter when it is an outcome. One batch: the report and the notice together.
 export async function resolve(r, kind) {
-  const res = SF.resolution(kind, r, Date.now()); if (!res) return false;
-  const ops = [{op: 'update', path: 'reports/' + r.id, data: {status: res.status, outcome: res.outcome == null ? fb().delField() : res.outcome, hist: res.hist, upd: fb().now()}}];
-  if (res.notice && SF.uidOk(r.by)) ops.push({op: 'set', path: `notifs/${r.by}/items/${SF.noticeId(r.id, kind, me())}`, data: {from: me(), fromName: 'KinnFit', kind: 'report_update', text: res.notice, ref: SF.noticeRef(r.id), at: fb().now()}});
+  const now = Date.now(), res = SF.resolution(kind, r, now); if (!res) return false;
+  const opsFor = (x, rx) => {
+    const o = [{op: 'update', path: 'reports/' + x.id, data: {status: rx.status, outcome: rx.outcome == null ? fb().delField() : rx.outcome, hist: rx.hist, upd: fb().now()}}];
+    if (rx.notice && SF.uidOk(x.by)) o.push({op: 'set', path: `notifs/${x.by}/items/${SF.noticeId(x.id, kind, me())}`, data: {from: me(), fromName: 'KinnFit', kind: 'report_update', text: rx.notice, ref: SF.noticeRef(x.id), at: fb().now()}});
+    return o;
+  };
+  const ops = opsFor(r, res), done = [[r, res]];
+  // QA swarm D-47 (ADM-7): closing a report closes the other still-open reports about the same item too (same chat and msg),
+  // in the same save, and each reporter is told. At most 100 at a time (a batch holds 500 writes).
+  const closed = st => st === 'actioned' || st === 'dismissed';
+  if (closed(res.status) && r.msg) {
+    for (const x of ((rs.q && rs.q.rows) || []).filter(x => x && x.id !== r.id && x.chat === r.chat && x.msg === r.msg && !closed(x.status)).slice(0, 100)) {
+      const rx = SF.resolution(kind, x, now); if (rx) { ops.push(...opsFor(x, rx)); done.push([x, rx]); }
+    }
+  }
   try {
     await fb().batch(ops);
-    Object.assign(r, {status: res.status, hist: res.hist, upd: Date.now()}); if (res.outcome == null) delete r.outcome; else r.outcome = res.outcome;
+    for (const [x, rx] of done) { Object.assign(x, {status: rx.status, hist: rx.hist, upd: Date.now()}); if (rx.outcome == null) delete x.outcome; else x.outcome = rx.outcome; }
     return true;
   } catch (e) { console.warn('resolve', e); toast('Couldn’t save that (' + ((e && e.code) || 'error') + ').'); return false; }
 }
@@ -146,17 +168,25 @@ export async function removeWithStrike(path, author, refId) {
   // Read it fresh first: a second report about something already removed must not count as a new strike.
   let cur0 = null; try { cur0 = await fb().get(path); } catch (e) { toast('Couldn’t check it (' + ((e && e.code) || 'error') + ').'); return {ok: false}; }
   if (!cur0) { toast('It was already removed.'); return {ok: false, gone: true}; }
-  try { await fb().del(path); } catch (e) { toast('Couldn’t remove it (' + ((e && e.code) || 'error') + ').'); return {ok: false}; }
-  const twin = twinOf(path); if (twin) await fb().del(twin).catch(() => {});
-  if (!SF.uidOk(author) || author === me()) return {ok: true, n: 0, ban: false};
+  const del = {op: 'delete', path};
+  if (!SF.uidOk(author) || author === me()) {
+    try { await fb().del(path); } catch (e) { toast('Couldn’t remove it (' + ((e && e.code) || 'error') + ').'); return {ok: false}; }
+    const twin = twinOf(path); if (twin) await fb().del(twin).catch(() => {});
+    return {ok: true, n: 0, ban: false};
+  }
+  // QA swarm D-47 (ADM-4): the strike (and the ban) and the removal are one save: either all happen or nothing does, so a
+  // removed item always has its strike and a failed save can simply be tried again.
+  let s;
   try {
-    const cur = await fb().get('strikes/' + author).catch(() => null), s = SF.nextStrikes(cur, SF.strikeRef(path));
-    const sk = {op: 'set', path: 'strikes/' + author, data: {n: s.n, refs: s.refs, at: fb().now()}};
-    // SP-D6: the strike and the ban are one save, so they are recorded together or not at all.
-    if (s.ban) { await fb().batch([sk, {op: 'set', path: 'suspended/' + author, data: {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), ban: true}}]); await fb().del('public/' + author).catch(() => {}); await dropDiscover(author); await closeTheirs(author, false); }
-    else await fb().set(sk.path, sk.data);
-    return {ok: true, n: s.n, ban: s.ban};
-  } catch (e) { toast('Removed, but couldn’t record the strike (' + ((e && e.code) || 'error') + ').'); return {ok: true, n: 0, ban: false}; }
+    const cur = await fb().get('strikes/' + author).catch(() => null); s = SF.nextStrikes(cur, SF.strikeRef(path));
+    const ops = [{op: 'set', path: 'strikes/' + author, data: {n: s.n, refs: s.refs, at: fb().now()}}];
+    if (s.ban) ops.push({op: 'set', path: 'suspended/' + author, data: {at: fb().now(), ref: String(refId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), ban: true}});
+    ops.push(del);
+    await fb().batch(ops);
+  } catch (e) { toast('Couldn’t remove it or record the strike (' + ((e && e.code) || 'error') + '). Nothing changed; try again.'); return {ok: false}; }
+  const twin = twinOf(path); if (twin) await fb().del(twin).catch(() => {});
+  if (s.ban) { await fb().del('public/' + author).catch(() => {}); await dropDiscover(author); await closeTheirs(author, false); }
+  return {ok: true, n: s.n, ban: s.ban};
 }
 export async function suspendedDoc(uid) { try { return await fb().get('suspended/' + uid); } catch (e) { return undefined; } }
 export async function markSuspended(uid, refId, ban) {

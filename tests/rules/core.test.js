@@ -86,7 +86,7 @@ test('PR-02: a user can delete the reports they filed, not others', async () => 
 
 // Moderation inbox
 test('verified users can file a report as themselves', async () => {
-  await assertSucceeds(setDoc(doc(verified('alice'), 'reports/r1'), { by: 'alice', reason: 'spam', note: '', text: 'x' }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'reports/r1'), { by: 'alice', reason: 'spam', note: '', text: 'x', at: serverTimestamp() })); // swarm D-06: at is required
 });
 test('unverified users cannot file reports', async () => {
   await assertFails(setDoc(doc(unverified('alice'), 'reports/r1'), { by: 'alice', reason: 'spam', note: '', text: 'x' }));
@@ -219,7 +219,7 @@ test('TS-05: 18+ is checked on the full date, not just the year', async () => {
 });
 test('TS-08: reserved usernames cannot be claimed', async () => {
   for (const n of ['admin', 'support', 'kinnfit_help', 'theofficial']) await assertFails(setDoc(doc(verified('alice'), 'usernames/' + n), { uid: 'alice' }));
-  await assertSucceeds(setDoc(doc(verified('alice'), 'usernames/alice_runs'), { uid: 'alice' }));
+  await adults('alice'); await assertSucceeds(claimU('alice', 'alice_runs')); // swarm D-12: claimed together with users/{me}.username
 });
 // P5 (4.0.0-alpha.6): the old-shape create is closed on purpose (SEC-04), so this test now checks the new shape (see the P5 tests at the end of the file).
 test('STORE-02: new Clubs cannot be women-only or charge a fee', async () => {
@@ -292,8 +292,7 @@ test('Profile bio and link: short text and an https link only', async () => {
 });
 test('P1: a first username can be set with no cooldown stamp', async () => {
   await seed('users/alice', { dob: adultDob });
-  await assertSucceeds(setDoc(doc(verified('alice'), 'usernames/alice_runs'), { uid: 'alice' }));
-  await assertSucceeds(updateDoc(doc(verified('alice'), 'users/alice'), { username: 'alice_runs' }));
+  await assertSucceeds(claimU('alice', 'alice_runs')); // swarm D-12: the claim and users/{me}.username in one batch
 });
 test('P1: changing a username must stamp usernameChangedAt with the server time', async () => {
   await seed('users/alice', { dob: adultDob, username: 'alice_runs' });
@@ -309,9 +308,9 @@ test('P1: usernameChangedAt cannot be forged, moved back or removed to dodge the
 });
 test('P1: a new username cannot be claimed within 30 days of the last change, but can after', async () => {
   await seed('users/alice', { dob: adultDob, username: 'alice_runs', usernameChangedAt: Timestamp.fromMillis(Date.now() - 5 * 864e5) });
-  await assertFails(setDoc(doc(verified('alice'), 'usernames/alice_new'), { uid: 'alice' }));
+  await assertFails(claimU('alice', 'alice_new', { usernameChangedAt: serverTimestamp() })); // swarm D-12: as a batch
   await seed('users/bob', { dob: adultDob, username: 'bob_runs', usernameChangedAt: Timestamp.fromMillis(Date.now() - 31 * 864e5) });
-  await assertSucceeds(setDoc(doc(verified('bob'), 'usernames/bob_new'), { uid: 'bob' }));
+  await assertSucceeds(claimU('bob', 'bob_new', { usernameChangedAt: serverTimestamp() }));
 });
 test('P1: the old username can always be released (delete) so it is free for others', async () => {
   await seed('usernames/alice_runs', { uid: 'alice' });
@@ -320,8 +319,8 @@ test('P1: the old username can always be released (delete) so it is free for oth
 test('P1: old apps still work: profile edits and the first username claim need no new fields', async () => {
   await seed('users/carol', { dob: adultDob });
   await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { profile: { name: 'Carol', weight: 60 }, termsVersion: '2026-10-23' }, { merge: true }));
-  await assertSucceeds(setDoc(doc(verified('carol'), 'usernames/carol1'), { uid: 'carol' }));
-  await assertSucceeds(setDoc(doc(verified('carol'), 'users/carol'), { username: 'carol1' }, { merge: true }));
+  await assertFails(setDoc(doc(verified('carol'), 'usernames/carol1'), { uid: 'carol' })); // swarm D-12: a claim alone (old apps) is refused now
+  await assertSucceeds(claimU('carol', 'carol1'));
 });
 
 // v4.0.0-alpha.3 (P2): post audience (aud), Close friends mirror, create-only notifications, one nudge per friend per day
@@ -409,12 +408,13 @@ test('P2: comments follow the post audience (read and write)', async () => {
   await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/events/c3/comments/k5'), { ...cm, from: 'alice', name: 'Alice' }));
 });
 test('P2: the owner deletes any comment on their post; the comment count moves for allowed friends only', async () => {
+  await adults('bob', 'carol'); // swarm D-10: the count now moves with a real comment, which needs the commenter's own private document
   await friends('alice', 'bob'); await friends('alice', 'carol');
   await seed('public/alice/events/c2', evt({ aud: 'close', nc: 1 }));
   await seed('public/alice/events/c2/comments/k1', { from: 'bob', name: 'Bob', text: 'hi', at: 1 });
   await closeDoc('alice', 'bob');
-  await assertSucceeds(updateDoc(doc(verified('bob'), 'public/alice/events/c2'), { nc: 2 }));
-  await assertFails(updateDoc(doc(verified('carol'), 'public/alice/events/c2'), { nc: 2 }));
+  await assertSucceeds(cmtBatch(verified('bob'), 'alice', 'c2', 'k2', 2, { from: 'bob', name: 'Bob', text: 'hi', at: serverTimestamp() })); // swarm D-10: with its comment
+  await assertFails(cmtBatch(verified('carol'), 'alice', 'c2', 'k3', 2, { from: 'carol', name: 'Carol', text: 'hi', at: serverTimestamp() }));
   await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/events/c2/comments/k1')));
 });
 test('P2: only the owner writes their close list, and only friends can be added', async () => {
@@ -1430,7 +1430,7 @@ const OWNER_UPD = (o = {}) => ({ status: 'actioned', outcome: 'action', hist: [{
 
 test('P7 SEC-16: a report must have typed fields and a server time; the old shape without status still works', async () => {
   await assertSucceeds(putReport('alice', 'r1'));
-  await assertSucceeds(setDoc(doc(verified('alice'), 'reports/r2'), { by: 'alice', reason: 'spam', note: '', text: 'x' })); // a cached 3.x app
+  await assertFails(setDoc(doc(verified('alice'), 'reports/r2'), { by: 'alice', reason: 'spam', note: '', text: 'x' })); // swarm D-06: a report with no at (a cached 3.x app) is refused now; it never showed in the queue
   await assertFails(putReport('alice', 'r3', { at: Timestamp.fromMillis(5) })); // an invented time
   await assertFails(putReport('alice', 'r4', { at: 1700000000000 }));
   await assertFails(putReport('alice', 'r5', { chat: 12 }));
@@ -1551,9 +1551,10 @@ test('P7 suspended: posts, comments, reactions and comment counts are refused (a
   await bothWays(async () => {}, (u) => setDoc(doc(verified(u), `public/${u}/events/e9`), evt()));
   await bothWays(bobPost, (u) => setDoc(doc(verified(u), 'public/bob/events/e1/comments/c' + u), { from: u, name: u, text: 'hi', at: serverTimestamp() }));
   await bothWays(bobPost, (u) => updateDoc(doc(verified(u), 'public/bob/events/e1'), { ['reactions.' + u]: '💪' }));
-  await bothWays(bobPost, (u) => updateDoc(doc(verified(u), 'public/bob/events/e1'), { nc: 2 }));
-  await env.clearFirestore(); await seed('suspended/zed', { at: 1 }); await bobPost();
-  await assertSucceeds(updateDoc(doc(verified('zed'), 'public/bob/events/e1'), { nc: 0 })); // taking a comment away (account deletion) is allowed
+  await bothWays(bobPost, (u) => cmtBatch(verified(u), 'bob', 'e1', 'n' + u, 2, { from: u, name: u, text: 'hi', at: serverTimestamp() })); // swarm D-10: with its comment
+  await env.clearFirestore(); await adults('zed'); await seed('suspended/zed', { at: 1 }); await bobPost();
+  await seed('public/bob/events/e1/comments/kz', { from: 'zed', name: 'zed', text: 'hi', at: 1 });
+  await assertSucceeds(unCmtBatch(verified('zed'), 'bob', 'e1', 'kz', 0)); // taking a comment away (account deletion) is allowed
 });
 test('P7 suspended: chats, messages, plans, group invites, requests and friendships are refused', async () => {
   await adults('alice', 'bob', 'carol', 'zed'); // v6.2.0 (BUG-095): people who reach others have their own private document
@@ -2349,7 +2350,7 @@ test('v5.0.4: anyone verified cheers and comments on a public crew post; private
   const send = (db, cid, u = 'zed') => { const b = writeBatch(db);
     b.set(doc(db, `public/alice/events/d1/comments/${cid}`), { from: u, name: u, text: 'Great run', at: serverTimestamp() });
     b.set(doc(db, `public/alice/events/d1/clast/${u}`), { p: serverTimestamp() });
-    b.update(doc(db, 'public/alice/events/d1'), { nc: 1 }); return b.commit(); };
+    b.update(doc(db, 'public/alice/events/d1'), { nc: 1, ncid: cid }); return b.commit(); }; // swarm D-10: ncid
   await assertSucceeds(send(zed, 'c1'));
   await assertFails(send(zed, 'c2')); // 30 seconds between comments for someone who is not a friend
   await seed('public/alice/events/d1/clast/zed', { p: Timestamp.fromMillis(Date.now() - 31000) });
@@ -2417,6 +2418,7 @@ test('v5.1.0: a member writes only their own total, under their own name, within
   await assertSucceeds(deleteDoc(doc(bob, p + '/scores/bob')));
 });
 test('v5.2.0: findme: only I add myself, first name and a mix number only; lists are capped; only I or the owner remove it', async () => {
+  await adults('alice', 'bob'); // swarm D-12: findme needs my own adult private document
   const al = verified('alice'), bob = verified('bob'), n = (o = {}) => ({ name: 'Alice', at: serverTimestamp(), r: 0.42, ...o });
   await assertFails(setDoc(doc(bob, 'findme/alice'), n()));
   await assertFails(setDoc(doc(al, 'findme/alice'), n({ city: 'Bengaluru' })));
@@ -2433,6 +2435,7 @@ test('v5.2.0: findme: only I add myself, first name and a mix number only; lists
   await assertSucceeds(deleteDoc(doc(al, 'findme/alice')));
 });
 test('v5.1.0: newcomers: only I announce myself, once, first name only; lists are short; old ones can be cleared', async () => {
+  await adults('alice', 'bob'); // swarm D-12: newcomers needs my own adult private document
   const al = verified('alice'), bob = verified('bob'), n = (o = {}) => ({ name: 'Alice', at: serverTimestamp(), ...o });
   await assertFails(setDoc(doc(bob, 'newcomers/alice'), n()));
   await assertFails(setDoc(doc(al, 'newcomers/alice'), n({ phone: '1' })));
@@ -2529,6 +2532,7 @@ test('v5.6.2: the owner account hosts events without a host slot; others still n
 
 // ===== v5.7.0: reserved words in names match whole words only (seed bug S1: "Badminton" contains "admin"). =====
 test('v5.7.0: names may contain admin or support inside a word, never as a word', async () => {
+  await adults('n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8'); // swarm D-12: newcomers needs my own adult private document
   for (const [uid, name] of [['n1', 'Badminton'], ['n2', 'Supporters'], ['n3', 'Sadmin']]) {
     const db = verified(uid); await assertSucceeds(setDoc(doc(db, 'newcomers/' + uid), { name, at: serverTimestamp() }));
   }
@@ -2768,7 +2772,7 @@ test('v6.3.0 (P3): a story may carry exp (a timestamp, at most 48 hours ahead) f
   const db = verified('alice'), story = (exp) => ({ kind: 'story', text: 'Ran', at: serverTimestamp(), exp });
   await assertSucceeds(setDoc(doc(db, 'public/alice/events/s1'), story(Timestamp.fromMillis(Date.now() + DAY))));
   await assertSucceeds(updateDoc(doc(db, 'public/alice/events/s1'), { text: 'Ran 5k' }));                  // editing keeps it
-  await assertFails(setDoc(doc(db, 'public/alice/events/s2'), story(Timestamp.fromMillis(Date.now() + 3 * DAY)))); // too far ahead
+  await assertFails(setDoc(doc(db, 'public/alice/events/s2'), story(Timestamp.fromMillis(Date.now() + 8 * DAY)))); // too far ahead (swarm D-33: 7 days, was 48 h)
   await assertFails(setDoc(doc(db, 'public/alice/events/s3'), story('tomorrow')));
   await assertFails(setDoc(doc(db, 'public/alice/events/p1'), { kind: 'win', text: 'Ran', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + DAY) }));
   await assertSucceeds(setDoc(doc(db, 'public/alice/events/p2'), { kind: 'win', text: 'Ran', at: serverTimestamp() }));
@@ -2919,4 +2923,264 @@ test('v6.4.0: a reply must point at an existing top comment on the same post; rt
   await assertFails(setDoc(doc(bob, P + 'b6'), c({ rt: 'r1' })));                                                 // rt without re
   await assertFails(setDoc(doc(bob, P + 'b7'), c({ re: 't1', rt: 'x'.repeat(41) })));
   await assertFails(setDoc(doc(bob, P + 'b8'), c({ re: 't1', rt: 5 })));
+});
+
+// ===== Swarm 2026-12-25 fixes (fix-sys). Test names start with "SW " so they can be run alone (--test-name-pattern "^SW "). =====
+const claimU = (uid, name, extra = {}) => { const db = verified(uid), b = writeBatch(db); // swarm D-12: a handle is claimed with users/{me}.username
+  b.set(doc(db, 'usernames/' + name), { uid }); b.set(doc(db, 'users/' + uid), { username: name, ...extra }, { merge: true }); return b.commit(); };
+// D-10: the comment count moves only with a real comment (ncid = that comment's id, in the same batch).
+const cmtBatch = (db, owner, eid, cid, nc, data) => { const b = writeBatch(db);
+  b.set(doc(db, `public/${owner}/events/${eid}/comments/${cid}`), data); b.update(doc(db, `public/${owner}/events/${eid}`), { nc, ncid: cid }); return b.commit(); };
+const unCmtBatch = (db, owner, eid, cid, nc) => { const b = writeBatch(db);
+  b.delete(doc(db, `public/${owner}/events/${eid}/comments/${cid}`)); b.update(doc(db, `public/${owner}/events/${eid}`), { nc, ncid: cid }); return b.commit(); };
+test('SW D-10: a comment count +1 needs a new comment by me in the same batch; a bare or forged count fails', async () => {
+  await adults('alice', 'bob', 'carol'); await friends('alice', 'bob'); await friends('alice', 'carol');
+  await seed('public/alice/events/e1', evt({ aud: 'crew', nc: 1 }));
+  await seed('public/alice/events/e1/comments/k1', { from: 'carol', name: 'Carol', text: 'hi', at: 1 });
+  const bob = verified('bob'), P = 'public/alice/events/e1';
+  await assertFails(updateDoc(doc(bob, P), { nc: 2 }));                         // no ncid
+  await assertFails(updateDoc(doc(bob, P), { nc: 2, ncid: 'k9' }));             // forged: no such comment
+  await assertFails(updateDoc(doc(bob, P), { nc: 2, ncid: 'k1' }));             // an old comment, not a new one
+  await assertFails(updateDoc(doc(bob, P), { nc: 0, ncid: 'k1' }));             // -1 while carol's comment still exists
+  await assertSucceeds(cmtBatch(bob, 'alice', 'e1', 'k2', 2, { from: 'bob', name: 'Bob', text: 'Nice', at: serverTimestamp() }));
+});
+test('SW D-10: an ex-friend deletes their own comment with the count -1; the owner may remove any comment with -1', async () => {
+  await adults('alice', 'bob', 'carol'); await friends('alice', 'carol');
+  await seed('public/alice/events/e1', evt({ aud: 'crew', nc: 2 }));
+  await seed('public/alice/events/e1/comments/k1', { from: 'bob', name: 'Bob', text: 'hi', at: 1 });
+  await seed('public/alice/events/e1/comments/k2', { from: 'bob', name: 'Bob', text: 'again', at: 2 });
+  await assertFails(unCmtBatch(verified('carol'), 'alice', 'e1', 'k1', 1));      // carol may not delete bob's comment
+  await assertSucceeds(unCmtBatch(verified('bob'), 'alice', 'e1', 'k1', 1));     // bob is no longer a friend: account deletion still works
+  await assertSucceeds(unCmtBatch(verified('alice'), 'alice', 'e1', 'k2', 0));   // the post's owner
+});
+
+// D-34: the erasure list (every path I wrote on other people's things) lives in users/{uid}/private/sent, owner only, uncut.
+test('SW D-34: users/{uid}/private/sent holds the full sent list; only the owner reads or writes it', async () => {
+  await adults('alice', 'bob');
+  const paths = Array.from({ length: 500 }, (_, i) => `public/bob/events/e${i}/views/alice`);
+  await assertSucceeds(setDoc(doc(verified('alice'), 'users/alice/private/sent'), { paths, at: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'users/alice/private/sent')));
+  await assertFails(getDoc(doc(verified('bob'), 'users/alice/private/sent')));
+  await assertFails(setDoc(doc(verified('bob'), 'users/alice/private/sent'), { paths: [] }));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice/private/sent'), { paths, extra: 1 }));
+  await assertFails(setDoc(doc(verified('alice'), 'users/alice/private/other'), { paths }));
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'users/alice/private/sent')));
+});
+
+// D-12: usernames tied to the users doc in one batch; suspended people can't claim handles, codes or cards; card username and numbers checked.
+test('SW D-12: a username is claimed only together with users/{me}.username in the same batch; a second handle fails', async () => {
+  await adults('alice');
+  const al = verified('alice');
+  await assertFails(setDoc(doc(al, 'usernames/alice_x'), { uid: 'alice' }));                // alone, not on the users doc
+  const b = writeBatch(al); b.set(doc(al, 'usernames/alice_x'), { uid: 'alice' }); b.update(doc(al, 'users/alice'), { username: 'alice_x' });
+  await assertSucceeds(b.commit());
+  await assertFails(setDoc(doc(al, 'usernames/alice_y'), { uid: 'alice' }));                // a second handle for the same person
+});
+test('SW D-12: suspended people cannot claim a username or friend code or write their public card', async () => {
+  await adults('zed'); await seed('suspended/zed', { at: 1 });
+  const z = verified('zed');
+  const b = writeBatch(z); b.set(doc(z, 'usernames/zed_x'), { uid: 'zed' }); b.update(doc(z, 'users/zed'), { username: 'zed_x' });
+  await assertFails(b.commit());
+  await assertFails(setDoc(doc(z, 'codes/ZEDX1234'), { uid: 'zed' }));
+  await assertFails(setDoc(doc(z, 'public/zed'), card('Zed')));
+  await seed('public/zed', card('Zed'));
+  await assertFails(updateDoc(doc(z, 'public/zed'), { lastActive: '2026-12-25' }));
+  await assertSucceeds(deleteDoc(doc(z, 'public/zed')));                                     // removing stays open
+});
+test('SW D-12: the card username must be my own handle; streak and week minutes are bounded', async () => {
+  await seed('users/alice', { dob: adultDob, username: 'alice_x' });
+  const al = verified('alice');
+  await assertFails(setDoc(doc(al, 'public/alice'), { ...card('Alice'), username: 'bob_x' }));
+  await assertSucceeds(setDoc(doc(al, 'public/alice'), { ...card('Alice'), username: 'alice_x' }));
+  await assertFails(updateDoc(doc(al, 'public/alice'), { streak: 100000 }));
+  await assertFails(updateDoc(doc(al, 'public/alice'), { streak: -1 }));
+  await assertFails(updateDoc(doc(al, 'public/alice'), { weekMin: 10081 }));
+  await assertSucceeds(updateDoc(doc(al, 'public/alice'), { streak: 3650, weekMin: 10080 }));
+});
+test('SW D-12: newcomers and findme need my own adult private document', async () => {
+  const kid = verified('kid'); // no users doc (made outside the app)
+  await assertFails(setDoc(doc(kid, 'newcomers/kid'), { name: 'Kid', at: serverTimestamp() }));
+  await assertFails(setDoc(doc(kid, 'findme/kid'), { name: 'Kid', at: serverTimestamp(), r: 0.5 }));
+  await adults('alice');
+  await assertSucceeds(setDoc(doc(verified('alice'), 'newcomers/alice'), { name: 'Alice', at: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(verified('alice'), 'findme/alice'), { name: 'Alice', at: serverTimestamp(), r: 0.5 }));
+});
+
+// D-03: names can't hide "KinnFit" behind invisible characters, separators, look-alike digits or reversed text.
+test('SW D-03: names with hidden characters, separators or 1/l for i cannot pose as KinnFit; real names with ZWJ still pass', async () => {
+  await seed('users/alice', { dob: adultDob });
+  const al = verified('alice'), put = (name) => setDoc(doc(al, 'public/alice'), card(name));
+  for (const bad of ['Kinn\u200bFit Supp\u200bort', 'Kinn\u200bFit', '\u202Etroppus tiFnniK', 'Kinn Fit', 'K1nnFit', 'Kinn.Fit', 'kinn_fit', 'KlNN FlT', 'Kinn\u2060Fit', 'Supp\u00adort team', '\u200b', 'Club\nAdmin', 'Run\tClub'])
+    await assertFails(put(bad), 'should refuse ' + JSON.stringify(bad));
+  for (const ok of ['Alice', 'Kinnari', '\u0915\u094d\u200d\u0937\u092e\u093e', 'Supporters Club', 'Badminton Buddies', 'Mary-Jane'])
+    await assertSucceeds(put(ok), 'should accept ' + JSON.stringify(ok));
+});
+
+// D-04: a community event's detail and host edits need current membership; the community owner or an admin may cancel it.
+test('SW D-04: removed from the community, the host loses the event detail and edits; the community owner cancels it', async () => {
+  await adults('alice', 'rohit', 'bob');
+  await seedK('alice_1', {}, ['alice', 'rohit', 'bob']);
+  await seedClub('e1', { by: 'rohit', kc: 'alice_1', mo: true }, { by: 'rohit', going: ['rohit', 'bob'], names: { rohit: 'rohit', bob: 'bob' } }); // members-only (robot run 2026-12-26: open events keep the detail for people going)
+  const ro = verified('rohit');
+  await assertSucceeds(getDoc(doc(ro, DET('e1'))));
+  await assertSucceeds(updateDoc(doc(ro, 'huddles/e1'), { title: 'Sunday 6k' }));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), KMEM('alice_1', 'rohit'))); await deleteDoc(doc(ctx.firestore(), KMEM('alice_1', 'bob'))); });
+  await assertFails(getDoc(doc(ro, DET('e1'))));                                             // host, no longer a member
+  await assertFails(getDoc(doc(verified('bob'), DET('e1'))));                                // going, no longer a member
+  await assertFails(updateDoc(doc(ro, 'huddles/e1'), { title: 'Sunday 7k' }));
+  await assertFails(updateDoc(doc(verified('bob'), 'huddles/e1'), { status: 'off', cx: 'other', cxat: serverTimestamp() })); // not owner/admin
+  await assertSucceeds(updateDoc(doc(verified('alice'), 'huddles/e1'), { status: 'off', cx: 'other', cxm: 'Host left the community', cxat: serverTimestamp() }));
+});
+test('SW D-04: a community admin may cancel; nobody but the host changes other fields', async () => {
+  await adults('alice', 'rohit', 'ada');
+  await seedK('alice_1', {}, ['alice', 'rohit', 'ada']);
+  await seed(KMEM('alice_1', 'ada'), { name: 'ada', role: 'admin', at: 1, kg: 1 });
+  await seedClub('e2', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
+  await assertFails(updateDoc(doc(verified('ada'), 'huddles/e2'), { status: 'off', cx: 'other', cxat: serverTimestamp(), title: 'Mine' }));
+  await assertSucceeds(updateDoc(doc(verified('ada'), 'huddles/e2'), { status: 'off', cx: 'other', cxat: serverTimestamp() }));
+});
+
+// D-06: every new report carries at = server time, so the queue (ordered by at) always shows it.
+test('SW D-06: a report without at is refused; with the server time it is accepted', async () => {
+  const al = verified('alice'), r = { by: 'alice', reason: 'spam', note: '', text: 'x' };
+  await assertFails(setDoc(doc(al, 'reports/r1'), r));
+  await assertSucceeds(setDoc(doc(al, 'reports/r2'), { ...r, at: serverTimestamp() }));
+});
+
+// D-35: a reply notice may go to the author of the answered comment, even if not a friend, on a public post.
+test('SW D-35: a reply notice goes to the answered comment\'s author (not a friend); not to anyone else', async () => {
+  await adults('alice', 'bob', 'carol', 'dan');
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/carol', { ...card('Carol'), private: true });
+  await seed('public/alice/events/e1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/e1/comments/t1', { from: 'carol', name: 'Carol', text: 'Top', at: 1 });
+  await seed('public/alice/events/e1/comments/r1', { from: 'bob', name: 'Bob', text: 'Reply', at: 2, re: 't1' });
+  await seed('public/alice/events/e1/comments/r2', { from: 'bob', name: 'Bob', text: 'Reply 2', at: 3, re: 't1', rt: 'r9' });
+  const bob = verified('bob'), note = (o = {}) => ({ from: 'bob', fromName: 'Bob', kind: 'comment', text: 'Reply', ref: 'alice/e1', at: serverTimestamp(), ...o });
+  await assertSucceeds(setDoc(doc(bob, 'notifs/carol/items/cm_r1_bob'), note()));
+  await assertFails(setDoc(doc(bob, 'notifs/dan/items/cm_r1_bob'), note()));                 // dan wasn't answered
+  await assertFails(setDoc(doc(bob, 'notifs/carol/items/cm_t1_bob'), note()));               // not bob's comment
+  await assertFails(setDoc(doc(bob, 'notifs/carol/items/cm_r2_bob'), note()));               // r2 answers r9, not carol
+  await seed('users/carol', { dob: adultDob, blocked: ['bob'] });
+  await assertFails(setDoc(doc(bob, 'notifs/carol/items/cm_r1_bob'), note()));               // blocked
+});
+
+// D-13: the 30-second stamp cannot be deleted by the commenter while it still limits them.
+test('SW D-13: a commenter cannot delete their own fresh clast stamp; an old one (wait over) may go', async () => {
+  await seed('public/alice/events/d1/clast/zed', { p: Timestamp.now() });
+  await assertFails(deleteDoc(doc(verified('zed'), 'public/alice/events/d1/clast/zed')));
+  await seed('public/alice/events/d1/clast/zed', { p: Timestamp.fromMillis(Date.now() - 31000) });
+  await assertSucceeds(deleteDoc(doc(verified('zed'), 'public/alice/events/d1/clast/zed')));
+  await seed('public/alice/events/d1/clast/zed', { p: Timestamp.now() });
+  await assertSucceeds(deleteDoc(doc(verified('alice'), 'public/alice/events/d1/clast/zed'))); // the post's owner
+});
+
+// D-11: editing a comment needs the same visibility as writing one.
+test('SW D-11: a stranger cannot edit their old comment on a now-private or me-only post', async () => {
+  await adults('pat', 'zed', 'alice');
+  await seed('public/pat', { ...card('Pat'), private: true });
+  await seed('public/pat/events/p1', evt({ aud: 'crew' }));
+  await seed('public/pat/events/p1/comments/z1', { from: 'zed', name: 'Zed', text: 'Nice', at: 1 });
+  await assertFails(updateDoc(doc(verified('zed'), 'public/pat/events/p1/comments/z1'), { text: 'Edited', edited: serverTimestamp() }));
+  await seed('public/alice', { ...card('Alice'), private: false });
+  await seed('public/alice/events/m1', evt({ aud: 'me' }));
+  await seed('public/alice/events/m1/comments/z1', { from: 'zed', name: 'Zed', text: 'Nice', at: 1 });
+  await assertFails(updateDoc(doc(verified('zed'), 'public/alice/events/m1/comments/z1'), { text: 'Edited', edited: serverTimestamp() }));
+  await seed('public/alice/events/c1', evt({ aud: 'crew' }));
+  await seed('public/alice/events/c1/comments/z1', { from: 'zed', name: 'Zed', text: 'Nice', at: 1 });
+  await assertSucceeds(updateDoc(doc(verified('zed'), 'public/alice/events/c1/comments/z1'), { text: 'Edited', edited: serverTimestamp() }));
+});
+
+// D-33: a story is readable by others only while live (server time of posting); its expiry may be set by a phone a few days off.
+test('SW D-33: a friend cannot read a 30 h old story; a live one reads fine; exp may be up to 7 days ahead', async () => {
+  await adults('alice', 'bob'); await friends('alice', 'bob');
+  await seed('public/alice/events/s1', evt({ kind: 'story', at: Timestamp.fromMillis(Date.now() - 30 * 3600e3) }));
+  await seed('public/alice/events/s2', evt({ kind: 'story', at: Timestamp.fromMillis(Date.now() - 2 * 3600e3) }));
+  await assertFails(getDoc(doc(verified('bob'), 'public/alice/events/s1')));
+  await assertSucceeds(getDoc(doc(verified('bob'), 'public/alice/events/s2')));
+  await assertSucceeds(getDoc(doc(verified('alice'), 'public/alice/events/s1')));            // the owner (to delete it)
+  await assertSucceeds(setDoc(doc(verified('alice'), 'public/alice/events/s3'), evt({ kind: 'story', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + 3 * 864e5) })));
+  await assertFails(setDoc(doc(verified('alice'), 'public/alice/events/s4'), evt({ kind: 'story', at: serverTimestamp(), exp: Timestamp.fromMillis(Date.now() + 8 * 864e5) })));
+});
+
+// D-40: a group with no admin left takes no new members; message reactions are one of the app's emoji.
+test('SW D-40: accepting an invite to a group with no admins fails; another admin left = still fine', async () => {
+  await adults('alice', 'bob', 'carol');
+  const g = gid('gz');
+  await seed('chats/' + g, { type: 'group', name: 'Crew', members: [], admins: [], invited: ['bob'], createdBy: 'alice' });
+  await seed('ginvites/' + g + '_bob', { chat: g, to: 'bob', by: 'alice', byName: 'Alice', gname: 'Crew', n: 1, at: Timestamp.now() });
+  await assertFails(updateDoc(doc(verified('bob'), 'chats/' + g), { members: ['bob'], invited: [] }));
+  await seed('chats/' + g, { type: 'group', name: 'Crew', members: ['carol'], admins: ['carol'], invited: ['bob'], createdBy: 'alice' });
+  await assertSucceeds(updateDoc(doc(verified('bob'), 'chats/' + g), { members: ['carol', 'bob'], invited: [] }));
+});
+test('SW D-40: a message reaction must be one of the app\'s emoji', async () => {
+  await adults('alice', 'bob');
+  const g = gid('gr');
+  await seed('chats/' + g, { type: 'group', name: 'Crew', members: ['alice', 'bob'], admins: ['alice'], createdBy: 'alice' });
+  await seed(`chats/${g}/messages/m1`, { from: 'alice', text: 'hi', at: 1 });
+  const P = `chats/${g}/messages/m1`;
+  await assertFails(updateDoc(doc(verified('bob'), P), { 'rx.bob': 'xx' }));
+  await assertFails(updateDoc(doc(verified('bob'), P), { 'rx.bob': '💩' }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), P), { 'rx.bob': '❤️' }));
+  await assertSucceeds(updateDoc(doc(verified('bob'), P), { 'rx.bob': deleteField() }));
+});
+
+// D-04 part 2: the two event lists the app needs on Leave and Remove, and nothing wider; a removed host's cancel changes only the cancel fields.
+test('SW D-04b: I list my own hosted events (by == me, limit 20); not someone else\'s, not over 20', async () => {
+  await adults('rohit', 'zed');
+  await seedClub('e1', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
+  const H = (db) => collection(db, 'huddles');
+  await assertSucceeds(getDocs(query(H(verified('rohit')), where('by', '==', 'rohit'), limit(20))));
+  await assertFails(getDocs(query(H(verified('rohit')), where('by', '==', 'rohit'), limit(21))));
+  await assertFails(getDocs(query(H(verified('zed')), where('by', '==', 'rohit'), limit(20))));
+  await assertFails(getDocs(query(H(verified('zed')), limit(20))));
+});
+test('SW D-04b: a community owner or admin lists that community\'s events (kc == cid, limit 50); members, strangers and other communities no', async () => {
+  await adults('alice', 'ada', 'bob', 'zed', 'carl');
+  await seedK('alice_1', {}, ['alice', 'ada', 'bob']);
+  await seed(KMEM('alice_1', 'ada'), { name: 'ada', role: 'admin', at: 1, kg: 1 });
+  await seedK('carl_1', { by: 'carl' }, ['carl']);
+  await seedClub('e1', { by: 'bob', kc: 'alice_1' }, { by: 'bob', going: ['bob'], names: { bob: 'bob' } });
+  const Q = (u, cid, n = 50) => getDocs(query(collection(verified(u), 'huddles'), where('kc', '==', cid), limit(n)));
+  await assertSucceeds(Q('alice', 'alice_1'));
+  await assertSucceeds(Q('ada', 'alice_1'));
+  await assertFails(Q('alice', 'alice_1', 51));
+  await assertFails(Q('bob', 'alice_1'));      // a plain member
+  await assertFails(Q('zed', 'alice_1'));      // a stranger
+  await assertFails(Q('alice', 'carl_1'));     // another community
+  await assertFails(getDoc(doc(verified('alice'), DET('e1')))); // the private detail stays closed
+});
+test('SW D-04b: a removed host may cancel, but the cancel write changes only the cancel fields', async () => {
+  await adults('alice', 'rohit');
+  await seedK('alice_1', {}, ['alice', 'rohit']);
+  await seedClub('e2', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), KMEM('alice_1', 'rohit'))); });
+  const ro = verified('rohit');
+  await assertFails(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxat: serverTimestamp(), title: 'Other run' }));
+  await assertFails(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxat: serverTimestamp(), when: inMs(2 * 864e5), tchg: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxm: 'Left the community', cxat: serverTimestamp() }));
+});
+
+// Robot run 2026-12-26 (full): three refusals found on the combined branch.
+test('SW R1: anyone who joined an open community event (member or not) reads its detail; a members-only event still needs membership', async () => {
+  await adults('alice', 'bob', 'zed', 'rohit');
+  await seedK('alice_1', {}, ['alice', 'bob', 'rohit']);
+  await seedClub('ev0', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
+  for (const u of ['bob', 'zed']) {                                            // a member and someone outside the community tap "I'm in"
+    const g = u === 'bob' ? ['rohit', 'bob'] : ['rohit', 'bob', 'zed'];
+    await assertSucceeds(joinBatch(u, 'ev0', g, Object.fromEntries(g.map(x => [x, x])), g.length));
+    await assertSucceeds(getDoc(doc(verified(u), DET('ev0'))), u + ' reads the detail after joining');
+  }
+  await seedClub('ev1', { by: 'rohit', kc: 'alice_1', mo: true }, { by: 'rohit', going: ['rohit', 'bob'], names: { rohit: 'rohit', bob: 'bob' } });
+  await assertSucceeds(getDoc(doc(verified('bob'), DET('ev1'))));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), KMEM('alice_1', 'bob'))); });
+  await assertFails(getDoc(doc(verified('bob'), DET('ev1'))));                // members-only, and bob was removed
+  await assertSucceeds(getDoc(doc(verified('bob'), DET('ev0'))));             // open event: still going, still reads it
+});
+test('SW R3: a friend of the community owner can send the join-request notice (club_kcask)', async () => {
+  await adults('alice', 'carol'); await friends('alice', 'carol');
+  await seedK('alice_1', { mode: 'ask' }, ['alice']);
+  await assertSucceeds(setDoc(doc(verified('carol'), 'clubs/alice_1/asks/carol'), { name: 'Carol', at: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(verified('carol'), 'notifs/alice/items/club_kcask_alice_1_carol'),
+    { from: 'carol', fromName: 'Priya Sharma', at: serverTimestamp(), kind: 'club_kcask', text: 'asked to join Lalbagh Walkers', ref: 'kclub:alice_1' }));
 });

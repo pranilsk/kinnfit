@@ -68,8 +68,11 @@ export const ACTION = {
 };
 // The club's event list: upcoming ones soonest first, and past ones (most recent first) for the owner dashboard.
 const ms = w => (w && typeof w.toMillis === 'function' ? w.toMillis() : w instanceof Date ? w.getTime() : +w || 0);
-export const upcoming = (c, now) => (c.evs || []).filter(e => ms(e.when) > now).sort((a, b) => ms(a.when) - ms(b.when));
-export const pastEvs = (c, now) => (c.evs || []).filter(e => ms(e.when) <= now).sort((a, b) => ms(b.when) - ms(a.when));
+// D-28: an event stays "coming" until it ends (the list keeps no length, so an hour after the start); off(id) true = cancelled,
+// left out of both lists (a host who is not an admin cannot take it off the community's list).
+const EV_LEN = 60 * 60e3;
+export const upcoming = (c, now, off) => (c.evs || []).filter(e => ms(e.when) + EV_LEN > now && !(off && off(e.id))).sort((a, b) => ms(a.when) - ms(b.when));
+export const pastEvs = (c, now, off) => (c.evs || []).filter(e => ms(e.when) + EV_LEN <= now && !(off && off(e.id))).sort((a, b) => ms(b.when) - ms(a.when));
 // One entry on the club list: the rules accept only these three fields, with the time as a date.
 export const evOf = ev => ({ id: String(ev.id).slice(0, 60), title: String(ev.title || '').slice(0, 60), when: new Date(ms(ev.when)) });
 // Adding an event keeps at most 10: every upcoming one first, then the most recent past ones.
@@ -86,6 +89,7 @@ export function changeEvent(evs, id, ev) {
 }
 // Owner dashboard (spec 37). members: [{at}], past: [{going, checked}] for the club's past events the owner hosted.
 export function dashStats(o) {
+  o = Object.assign({}, o, { past: (o.past || []).filter(p => !p.off) }); // D-28: a cancelled event was not held
   const week = o.now - 7 * 864e5, used = o.past.filter(p => (p.checked || []).length);
   const going = used.reduce((a, p) => a + (p.going || []).length, 0), came = used.reduce((a, p) => a + (p.checked || []).filter(u => (p.going || []).includes(u)).length, 0);
   return {
@@ -120,6 +124,10 @@ export const joinOps = (cid, uid, name, f, o) => [{ op: 'set', path: P(cid) + '/
 export const staleMember = (m, c) => !!m && (!c || !m.kg || ms(m.kg) !== ms(c.at));
 export const leaveOps = (cid, uid, f) => [{ op: 'delete', path: P(cid) + '/members/' + uid }, { op: 'update', path: P(cid), data: { n: f.inc(-1) } }];
 // The owner removes someone: they leave, and a "nope" note stops them joining again.
+// D-04: a person's live events in one community (on, theirs, not more than 6 hours past the start). Leaving is blocked while
+// there are any; removing someone cancels them (the owner may set status off with cx/cxm/cxat only).
+export const liveHosted = (list, cid, uid, now) => (list || []).filter(h => h && h.kc === cid && h.by === uid && h.status === 'on' && ms(h.when) > now - 6 * 3600e3);
+export const hostOffOps = (list, f) => (list || []).map(h => ({ op: 'update', path: 'huddles/' + h.id, data: { status: 'off', cx: 'other', cxm: 'The host left the community.', cxat: f.now() } }));
 export const removeOps = (cid, uid, f) => leaveOps(cid, uid, f).concat([{ op: 'set', path: P(cid) + '/nope/' + uid, data: { at: f.now() } }]);
 // Deleting a club clears everything under it first. Member documents must go too: the owner can reuse the id for a new club.
 export const SUBS = ['messages', 'posts', 'last', 'asks', 'invites', 'nope', 'members'];
@@ -156,7 +164,13 @@ export const hasLink = t => /(https?:\/\/|www\.|wa\.me|t\.me\/|chat\.whatsapp)/i
 const MONEY_RE = /(₹\s*\d|\brs\.?\s*\d|\binr\s*\d|\bupi\b|\bg ?pay\b|\bphone ?pe\b|\bpaytm\b|\bpaypal\b|[a-z0-9._-]{2,}@(ok(axis|hdfcbank|icici|sbi)|ybl|ibl|axl|apl|upi|paytm)\b|\bpay\s+(me|us|here|now|first|in advance)\b|\b(send|transfer)\s+(the\s+|me\s+)?(money|amount|payment|cash)\b|\badvance\s+(payment|fees?)\b|\b(registration|joining|entry|membership)\s+fees?\b)/i;
 export const hasMoney = t => MONEY_RE.test(String(t || ''));
 export const MONEY_MSG = 'Please don’t ask for money or UPI here. Communities and events on KinnFit are free.';
-export const hasPhone = t => /(^|[^\d])(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)/.test(String(t || ''));
+// QA swarm D-47 (CE GAP-3): number words become digits and spaces, dots, dashes, brackets and slashes between digits are dropped
+// before the check, so "98765.43210", "(987) 654-3210" and "nine eight seven ..." are caught too.
+const NUM_W = {zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9};
+export const hasPhone = t => {
+  const s = String(t || '').toLowerCase().replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine)\b/g, w => NUM_W[w]).replace(/(\d)[\s().\/_-]+(?=[\d(])/g, '$1').replace(/\((\d)/g, '$1');
+  return /(^|[^\d])(?:\+?91|0)?[6-9]\d{9}(?!\d)/.test(s);
+};
 // What stops this text being posted ('' = fine). o = {links, badWords(t), badMsg}.
 export function textProblem(text, o) {
   if (o.badWords && o.badWords(text)) return o.badMsg;

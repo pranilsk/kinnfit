@@ -56,6 +56,7 @@ export function show(page, sheet, c) {
   if (opening) sheetOpener = active && active !== document.body ? active : null;
   const sheetKey = opening ? keyOf(sheetOpener) : null;
   if (opening) cfg._sheetKey = sheetKey;
+  if (!sheet && hadSheet) ghostOut(sheetEl); // D-48 (MF-6): a closing sheet fades out (150 ms) instead of vanishing
   if (opening || !sheet) sheetEl.innerHTML = sheet || ''; else morph(sheetEl, sheet);
   if (sheet && !opening) sheetEl.querySelectorAll('.k-scrim,.k-sheet').forEach(n => { n.style.animation = 'none'; });
   pageEl.inert = !!sheet;
@@ -73,6 +74,19 @@ export function show(page, sheet, c) {
     const again = refind(pageEl, activeKey); if (again && document.activeElement === document.body) focusEl(again);
   }
   hadSheet = !!sheet;
+}
+// D-48 (MF-6): the closed sheet is kept for 150 ms in an inert, unclickable copy and faded out (the same way the old sheets do in app.js
+// fadeOut). Its ids are removed so nothing finds it; focus has already moved on, so screen readers are not kept waiting.
+export function ghostOut(host) {
+  try {
+    const n = host && host.firstElementChild; if (!n || typeof n.animate !== 'function' || document.hidden) return false;
+    n.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); n.removeAttribute('id');
+    const g = document.createElement('div'); g.className = 'kf-ghost'; g.style.zIndex = '92'; g.setAttribute('aria-hidden', 'true'); g.inert = true; g.appendChild(n); document.body.appendChild(g);
+    const done = () => { try { g.remove(); } catch (e) { /* gone already */ } }; setTimeout(done, 400);
+    const an = n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    if (an && an.finished) an.finished.then(done, done);
+    return true;
+  } catch (e) { return false; }
 }
 export function close() {
   if (!host) return;

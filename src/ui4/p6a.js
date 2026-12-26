@@ -4,6 +4,7 @@
 import {icon} from './icons.js';
 import {esc, today, short} from './core/format.js';
 import * as AL from './alerts.js';
+import {retryBanner} from './states.js';
 import * as K2 from './kf.js';
 import * as CH from './challenges.js';
 import {cs} from './p5x.js';
@@ -62,6 +63,8 @@ export function alertsPage() {
   try { body += A().bdayCard() || ''; } catch (e) { /* optional */ }
   // v2 grouped Inbox (D6, spec 25/25b/44): Requests (pinned, actionable), For you, Updates. Unread rows keep the dot and get a tint.
   const sect = (label, n, inner) => `<h2 class="k-group-title kf-inboxsec">${esc(label)}${n ? ` <span class="kf-inboxsec-n">${n}</span>` : ''}</h2>${inner}`;
+  const readErr = !!so.notifsErr; // D-15: the list could not be read: say so, never "all caught up"
+  if (readErr) body += retryBanner('Couldn’t load your alerts.', small('Try again', 'alretry'));
   if (needs.length && fl !== 'men') body += sect('Requests', 0, `<div class="kcr-list">${needs.join('')}</div>`);
   if (fl === 'all') body += newp;
   if (fl !== 'req') {
@@ -70,16 +73,18 @@ export function alertsPage() {
     if (tday.length) body += sect('Today', 0, `<div class="kcr-list k6-allist">${tday.map(n => row(n, seen)).join('')}</div>`);
     if (older.length) body += sect('Earlier', 0, `<div class="kcr-list k6-allist">${older.map(n => row(n, seen)).join('')}</div>`);
     if (fl === 'men' && !all.length) body += '<p class="k-help" role="status">No mentions or comments yet.</p>';
-  } else if (!needs.length) body += '<p class="k-help" role="status">No requests waiting.</p>';
+  } else if (!needs.length && !readErr) body += '<p class="k-help" role="status">No requests waiting.</p>';
   if (!nothing && list.length >= 60) body += `<div class="k4-stack">${ghost('Show older alerts', 'almoreold')}</div>`;
-  if (nothing) body += !so.friends.length ? empty('bell', 'Alerts show up here', 'When friends react, comment or invite you, you will see it here.', `<div class="k4-stack">${btn('Find friends', 'alfind', {icon: 'search'})}</div>`)
+  if (nothing && readErr) { /* the banner above is the whole message */ }
+  else if (nothing) body += !so.friends.length ? empty('bell', 'Alerts show up here', 'When friends react, comment or invite you, you will see it here.', `<div class="k4-stack">${btn('Find friends', 'alfind', {icon: 'search'})}</div>`)
     : `<div class="kf-empty kf-caughtup" role="status">${K2.kfKinni({ pose: 'celebrate', icon: 'check', size: 120, alt: '' })}<h2 class="t-title2">You’re all caught up</h2><p class="t-callout">No requests or new activity. We’ll let you know when your crew moves.</p><div class="k4-stack">${ghost('Notification settings', 'alsettings')}</div></div>`;
-  else if (!sec.unread && !needs.length) body = body.replace('<h2 class="k-group-title kf-inboxsec">', `<p class="k-help k6-caught" role="status">${icon('check', 14)} You’re all caught up.</p><h2 class="k-group-title kf-inboxsec">`);
+  else if (!sec.unread && !needs.length && !readErr) body = body.replace('<h2 class="k-group-title kf-inboxsec">', `<p class="k-help k6-caught" role="status">${icon('check', 14)} You’re all caught up.</p><h2 class="k-group-title kf-inboxsec">`);
   return head + `<div class="k4-body">${body}</div>`;
 }
 REG.clicks.alfilter = b => { ps.alf = b.dataset.v; A().render(); };
 REG.clicks.alfind = () => { A().view.tab = 'friends'; A().render(); window.scrollTo(0, 0); };
 REG.clicks.alpushno = () => { ls.set('kinn-alpush-dismiss', '1'); A().render(); };
+REG.clicks.alretry = () => { A().retryNotifs(); toast('Trying again…'); };
 REG.clicks.almoreold = () => A().moreNotifs();
 REG.clicks.alsettings = () => openSettings();
 // v5.0.1: Settings > Notifications opens this page straight away; Back returns to Settings.

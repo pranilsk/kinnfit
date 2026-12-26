@@ -11,7 +11,7 @@ import * as KC from './kclub.js';
 import {searchAreas, nearestArea} from './areas.js';
 import {i3d} from './art.js';
 import {REG, st, U, S, online, first, face, blocked, lsJson, act, btn, ghost, small, ibtn, banner, empty, navRow, page, sheet,
-  push, pop, draw, top, openSheet, closeSheet, copyText, openReport} from './p4x.js';
+  push, pop, popIf, draw, top, openSheet, closeSheet, copyText, openReport} from './p4x.js';
 import * as X from './p5x.js';
 import {cs, A, me, toast} from './p5x.js';
 import * as H from './p5h.js';
@@ -30,8 +30,7 @@ export function reset() { Object.assign(ks, { near: [], nearAt: 0, nearKey: '', 
 const denied = e => e && (e.code === 'permission-denied' || /permission/i.test(String(e.message || '')));
 const areaOf = c => String(c.area || 'Nearby');
 const kindBlock = c => 'k-block--' + K.kindOf(c.kind)[3];
-const nopeKey = () => 'kinn-knope-' + me();
-const nopes = () => lsJson(nopeKey(), []);
+const evOff = id => ((X.cs.byId || {})[id] || {}).status === 'off'; // D-28: a cancelled event (from the events already read)
 // My clubs (member or owner) and my requests, kept on my own user document so they load on any phone.
 const listAdd = (key, id) => { const l = (S()[key] || []).filter(x => x !== id); l.push(id); S()[key] = l.slice(-30); A().saveUser({ [key]: fb().arrAdd(id) }); };
 const listDel = (key, id) => { if (!(S()[key] || []).includes(id)) return; S()[key] = S()[key].filter(x => x !== id); A().saveUser({ [key]: fb().arrDel(id) }); };
@@ -85,7 +84,7 @@ async function loadMy(id) {
   // A membership left from an older club in the same slot does not count: clear it so joining works.
   const fresh = member ? await fb().get(P(id)).catch(() => undefined) : undefined; // undefined: couldn't read, so judge nothing
   if (fresh !== undefined && KC.staleMember(member, fresh)) { await fb().del(`${P(id)}/members/${me()}`).catch(() => {}); member = null; }
-  ks.my[id] = { member: !!member, mem: member, ask, invite, nope: nopes().includes(id) };
+  ks.my[id] = { member: !!member, mem: member, ask, invite };
   const c = ks.byId[id], inside = !!member || (c && c.by === me());
   if (inside) { if (!(S().kclubs || []).includes(id)) listAdd('kclubs', id); } else listDel('kclubs', id);
   if (!ask) listDel('kasks', id);
@@ -220,7 +219,7 @@ REG.views.kclub = t => {
   const c = ks.byId[t.id];
   if (t.load && !c) return page('Community', '<div class="k-skel k-skel--block"></div><div class="k-skel k-skel--line"></div><div class="k-skel k-skel--line"></div>');
   if (!c || !visible(c)) return page('Community', empty('users', 'This community isn’t available', t.fail ? 'Check your connection and try again.' : 'It may have closed, or be hidden because you blocked the owner.', `<div class="k4-stack">${ghost('Back', 'back')}</div>`));
-  const s = stateOf(c), k = K.kindOf(c.kind), own = s === 'owner', isIn = inside(c), det = ks.det[c.id], now = Date.now(), up = KC.upcoming(c, now);
+  const s = stateOf(c), k = K.kindOf(c.kind), own = s === 'owner', isIn = inside(c), det = ks.det[c.id], now = Date.now(), up = KC.upcoming(c, now, evOff);
   const role = CO.roleOf(c), mod = KC.isMod(role), tag = own ? 'Yours' : isIn ? KC.roleLabel(role) || 'Member' : '';
   // v5.0 Monochrome (Figma 7.1 / 7.2): a full-width picture band, a big title, then kind · area · members.
   const hero = `${CV.heroHTML(c.cover, k[2], own && online() ? act('kccoveredit', { id: c.id }) : '', 'Cover photo of ' + c.name, act('kccoverdel', { id: c.id }), { name: c.name, kind: k[0] })}<div class="kf-chead"><h2 class="kf-ctitle">${esc(c.name)}</h2><p class="kf-csub">${esc(k[1])} · ${esc(areaOf(c))} · ${c.n.toLocaleString('en-IN')} ${c.n === 1 ? 'member' : 'members'}${tag && !isIn ? ' · ' + esc(tag) : ''}</p></div>`;
@@ -291,7 +290,11 @@ REG.clicks.kcunask = async b => {
 };
 REG.clicks.kcleave = async b => {
   const c = ks.byId[b.dataset.id]; if (!c) return; if (!online()) { toast('Needs internet.'); return; } /* SP-C4: never delete your posts and then fail to leave */ st.sheet = null;
-  if (!(await confirmDialog({ title: 'Leave ' + c.name + '?', body: c.mode === 'open' ? 'You can join again later.' : 'To come back you’ll need to ask or be invited again.', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true }))) { draw(); return; }
+  let unchecked = false;
+  { const mine = await fb().list('huddles', { where: [['by', '==', me()]], limit: 20 }).catch(e => { console.warn('kcleave events check', e); return null; }); // D-04
+    if (!mine) unchecked = true; // review: a failed check must not block Leave for good; the person is told below
+    else { const live = KC.liveHosted(mine, c.id, me(), Date.now()); if (live.length) { toast('Cancel your event first: ' + (live[0].title || 'your event') + '. Then you can leave.'); draw(); return; } } }
+  if (!(await confirmDialog({ title: 'Leave ' + c.name + '?', body: (c.mode === 'open' ? 'You can join again later.' : 'To come back you’ll need to ask or be invited again.') + (unchecked ? ' We couldn’t check your events here, so if you host one, cancel it from its page.' : ''), confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true }))) { draw(); return; }
   const wipe = await confirmDialog({ title: 'Delete what you wrote too?', body: 'Your posts and chat messages can stay or go. Deleting them can’t be undone.', confirmLabel: 'Delete them', cancelLabel: 'Keep them' });
   if (!online()) { toast('Needs internet.'); draw(); return; } // SP-C4: the connection went while you chose
   if (wipe) await deleteMyStuff(c.id); // before leaving: only members can read what they wrote
@@ -300,15 +303,17 @@ REG.clicks.kcleave = async b => {
   await fb().del(`${P(c.id)}/last/${me()}`).catch(() => {});
   listDel('kclubs', c.id); delete ks.det[c.id]; delete ks.mems[c.id]; await getK(c.id).catch(() => {}); await loadMy(c.id); toast('You left ' + c.name + '.'); draw();
 };
-async function deleteMyStuff(id) {
+async function deleteMyStuff(id) { // returns how many reads or deletes failed (account deletion counts them; Leave ignores it)
+  let bad = 0;
   const all = async (sub, where, fn) => { for (let i = 0; i < 100; i++) {
-    const l = await fb().list(`${P(id)}/${sub}`, { where: [where], limit: 30 }).catch(() => []);
-    let ok = 0; for (const d of l) await fn(`${P(id)}/${sub}/${d.id}`).then(() => { ok++; }, () => {});
+    const l = await fb().list(`${P(id)}/${sub}`, { where: [where], limit: 30 }).catch(() => { bad++; return []; });
+    let ok = 0; for (const d of l) await fn(`${P(id)}/${sub}/${d.id}`).then(() => { ok++; }, () => { bad++; });
     if (l.length < 30 || !ok) break;
   } };
   await CH6.dropScores(id, me());
   await all('messages', ['from', '==', me()], p => fb().del(p)); await all('posts', ['from', '==', me()], p => fb().del(p));
   await all('posts', ['up', 'array-contains', me()], p => fb().update(p, { up: fb().arrDel(me()) })); // my claps
+  return bad;
 }
 
 // ---------------- more: report, block, delete ----------------
@@ -329,11 +334,12 @@ REG.clicks.kcsetmode = async b => { const c = ks.byId[b.dataset.id], v = b.datas
 REG.clicks.kcdelete = async b => {
   const c = ks.byId[b.dataset.id]; if (!c || c.by !== me()) return; st.sheet = null;
   if (!(await confirmDialog({ title: 'Delete ' + c.name + '?', body: 'The community, its posts, chat, members list and meeting point are deleted for everyone. Events you already planned stay on.', confirmLabel: 'Delete community', cancelLabel: 'Keep', danger: true }))) { draw(); return; }
-  if (await deleteClub(c.id)) { toast('Community deleted.'); pop(); redraw(); } else toast('Couldn’t delete the community. Try again.');
+  if (await deleteClub(c.id)) { toast('Community deleted.'); popIf('kclub', c.id); redraw(); } else toast('Couldn’t delete the community. Try again.');
 };
 // Everything under the club goes first, page by page; the club itself only when all of that worked, so a retry can finish the job.
 async function deleteClub(id) { const c = ks.byId[id];
   try {
+    const name = (c && c.name) || ((await fb().get(P(id)).catch(() => null)) || {}).name || ''; // D-50
     await CH6.wipe(id); // v5.1.0: challenges and their leaderboards
     for (const sub of KC.SUBS) {
       for (let round = 0; round < 200; round++) {
@@ -342,8 +348,11 @@ async function deleteClub(id) { const c = ks.byId[id];
         for (const d of l) await fb().del(`${P(id)}/${sub}/${d.id}`);
       }
     }
-    await fb().del(`${P(id)}/private/detail`); await fb().del(P(id)); await fb().del(`${P(id)}/members/${me()}`).catch(() => {});
-    if (c && c.name) await fb().del(KC.NAMES + '/' + KC.nameKey(c.name)).catch(() => {}); // v5.0.2: the name is free again
+    await fb().del(`${P(id)}/private/detail`);
+    // D-50: the name is free again in the same batch as the community document (a failure returns false; a retry finishes it)
+    const held = name ? await fb().get(KC.NAMES + '/' + KC.nameKey(name)) : null; // a name already gone (or another's) must not block the delete
+    if (held && held.cid === id) await fb().batch([{ op: 'delete', path: KC.NAMES + '/' + KC.nameKey(name) }, { op: 'delete', path: P(id) }]); else await fb().del(P(id));
+    await fb().del(`${P(id)}/members/${me()}`).catch(() => {});
   } catch (e) { console.warn('kclub delete', e); return false; }
   listDel('kclubs', id); ks.byId[id] = null; ks.near = ks.near.filter(x => x.id !== id); return true;
 }
@@ -352,18 +361,20 @@ export async function purgeMine() {
   // My own club ids are fixed ({me}_1 to _3), so they are always checked, even if my list missed one.
   const own = Array.from({ length: ownMax() }, (_, i) => me() + '_' + (i + 1)); // v5.6.2: the owner account may have up to 30
   const ids = [...new Set([...(S().kclubs || []), ...(S().kasks || []), ...own])];
+  let bad = 0; const miss = () => { bad++; }; // swarm (fix-sec): failures are counted and returned, so account deletion can see them
   for (const id of ids) {
     try {
       const c = await getK(id); if (!c) continue;
-      if (c.by === me()) { if (!(await deleteClub(id))) await deleteClub(id); continue; }
-      await fb().del(`${P(id)}/asks/${me()}`).catch(() => {}); await fb().del(`${P(id)}/invites/${me()}`).catch(() => {});
-      await deleteMyStuff(id);
-      const m = await fb().get(`${P(id)}/members/${me()}`).catch(() => null);
-      if (KC.staleMember(m, c)) await fb().del(`${P(id)}/members/${me()}`).catch(() => {});
-      else if (m) await fb().batch(KC.leaveOps(id, me(), fb())).catch(() => {});
-      await fb().del(`${P(id)}/last/${me()}`).catch(() => {});
-    } catch (e) { /* keep going */ }
+      if (c.by === me()) { if (!(await deleteClub(id)) && !(await deleteClub(id))) bad++; continue; }
+      await fb().del(`${P(id)}/asks/${me()}`).catch(miss); await fb().del(`${P(id)}/invites/${me()}`).catch(miss);
+      bad += (await deleteMyStuff(id)) || 0;
+      const m = await fb().get(`${P(id)}/members/${me()}`).catch(() => { bad++; return null; });
+      if (KC.staleMember(m, c)) await fb().del(`${P(id)}/members/${me()}`).catch(miss);
+      else if (m) await fb().batch(KC.leaveOps(id, me(), fb())).catch(miss);
+      await fb().del(`${P(id)}/last/${me()}`).catch(miss);
+    } catch (e) { bad++; /* keep going */ }
   }
+  return bad;
 }
 
 // Data export: the clubs I own or joined, my requests, and the messages I sent in each club chat.
@@ -562,7 +573,14 @@ REG.clicks.kcrole = async b => {
 REG.clicks.kcremove = async b => {
   const c = ks.byId[b.dataset.id], u = b.dataset.uid; if (!c) return; const n = nameOf(c, u); st.sheet = null; draw();
   if (!(await confirmDialog({ title: 'Remove ' + n + '?', body: 'They lose access to the meeting point and chat, can’t join again, and are told.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true }))) return;
-  try { await CH6.dropScores(c.id, u); await fb().batch(KC.removeOps(c.id, u, fb())); ks.mems[c.id] = (ks.mems[c.id] || []).filter(m => m.id !== u); c.n = Math.max(1, c.n - 1); tellOne(u, 'club_kcout', c, 'removed you from ' + c.name); toast(n + ' was removed.'); } catch (e) { toast('Couldn’t remove. Try again.'); }
+  try { await CH6.dropScores(c.id, u); await fb().batch(KC.removeOps(c.id, u, fb())); ks.mems[c.id] = (ks.mems[c.id] || []).filter(m => m.id !== u); c.n = Math.max(1, c.n - 1);
+    let evNote = ''; // D-04 review: a failed read or cancel is said, never swallowed
+    { const rows = await fb().list('huddles', { where: [['kc', '==', c.id]], limit: 50 }).catch(e => { console.warn('kcremove events read', e); return null; }); // their events here end too
+      if (!rows) evNote = ' We couldn’t check their events here. Cancel any they host from the event page.';
+      else { const evs = KC.liveHosted(rows, c.id, u, Date.now());
+        if (evs.length) { const ok = await fb().batch(KC.hostOffOps(evs, fb())).then(() => true, e => { console.warn('kcremove events cancel', e); return false; });
+          if (!ok) evNote = ' Couldn’t cancel their events. Cancel them from the event page.'; else for (const h of evs) if (REG.syncKClubEvent) await REG.syncKClubEvent(h.id, null).catch(() => {}); } } }
+    tellOne(u, 'club_kcout', c, 'removed you from ' + c.name); toast(n + ' was removed.' + evNote); } catch (e) { toast('Couldn’t remove. Try again.'); }
   draw();
 };
 // v6.3.0 (C2): blocking someone takes them out of every community you own, as the block screen says (they can't see your
@@ -625,7 +643,8 @@ REG.clicks.kcinv = async b => {
 REG.clicks.kcdash = async b => {
   const c = ks.byId[b.dataset.id]; if (!c) return; const t = { p: 'kcdash', id: c.id, load: true }; push(t);
   await Promise.all([loadInside(c), loadMems(c)]); const past = KC.pastEvs(c, Date.now());
-  t.past = (await Promise.all(past.map(e => X.getDet(e.id)))).map(d => d ? { going: d.going || [], checked: d.checked || [] } : { going: [], checked: [] });
+  await Promise.all(past.map(e => X.getClub(e.id).catch(() => {}))); // D-28: know which ones were cancelled
+  t.past = (await Promise.all(past.map(e => X.getDet(e.id)))).map((d, i) => Object.assign(d ? { going: d.going || [], checked: d.checked || [] } : { going: [], checked: [] }, { off: evOff(past[i].id) }));
   t.load = false; if (top() === t) draw();
 };
 REG.views.kcdash = t => {

@@ -145,8 +145,10 @@ export function firstRunHTML(o){
     <ol class="k-checklist" aria-label="Getting started">${item(o.friend,'Add your first friend','Find them by @username','data-act="tab" data-tab="friends"')}${item(o.logged,'Log your first meal or workout','Takes under a minute','data-act="quick"')}${item(o.win,'Share a win with your crew','Only when you choose','data-act="k2" data-k2="compose"')}</ol></section>`;
 }
 export const quietDayHTML=()=>`<section class="k-card k-quiet"><span class="k-empty-ic" aria-hidden="true">${icon('clock',32)}</span><h2>Quiet day</h2><p>Nothing new from your crew yet. Share a win or log a workout.</p><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="k2" data-k2="compose">Share a win</button></section>`;
-export const feedErrorHTML=(t)=>`<section class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>${t||'Couldn’t load your feed.'}</b><span>Try again.</span><span class="k-banner-actions"><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="k2" data-k2="feedretry">Retry</button></span></span></section>`;
-export const caughtUpHTML=()=>`<div class="k-caughtup" role="status">${icon('check',20)}<b>You’re all caught up</b><span>That’s everything from your crew.</span></div>`;
+export const feedErrorHTML=(t)=>`<section class="k-banner k-banner--error" role="alert">${icon('alert',20)}<span class="k-banner-main"><b>${esc(t||'Couldn’t load your feed.')}</b><span>Try again.</span><span class="k-banner-actions"><button type="button" class="k-btn k-btn--primary k-btn--small is-auto" data-act="k2" data-k2="feedretry">Retry</button></span></span></section>`;
+export const FEED_CAP=60; // the most posts Kin loads (p2.js merged())
+// D-46: at the cap, older posts exist, so it must not say "all caught up".
+export const caughtUpHTML=(n)=>n>=FEED_CAP?`<div class="k-caughtup" role="status">${icon('check',20)}<b>That’s the latest ${FEED_CAP} posts</b><span>Older posts from your crew aren’t shown here.</span></div>`:`<div class="k-caughtup" role="status">${icon('check',20)}<b>You’re all caught up</b><span>That’s everything from your crew.</span></div>`;
 export function offlineFeedBanner(updatedLabel){
   return `<div class="k-banner k-banner--warn" role="status">${icon('wifi-off',20)}<span class="k-banner-main"><b>Showing your feed from earlier.</b><span>${updatedLabel?'Feed last updated '+esc(updatedLabel)+'. ':''}Reacting, commenting and posting need internet.</span></span></div>`;
 }

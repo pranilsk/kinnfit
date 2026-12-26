@@ -1,7 +1,7 @@
 // KinnFit 4.0 P6 couples (F10): the couple card on You (LC-15), the request and incoming pages with per-category choices, the couple page, sharing settings.
 // What is shared is built by couples.js and written by app.js into share/{uid} (the rules refuse a category that is off or paused).
 import {icon} from './icons.js';
-import {esc, today, fmt, r1, addDays} from './core/format.js';
+import {plural, esc, today, fmt, r1, addDays} from './core/format.js';
 import {confirmDialog} from './core/dialog.js';
 import * as CO from './couples.js';
 import {REG, st, U, S, SO, online, push, pop, replace, draw, openSheet, closeSheet, closeAll, act, btn, ghost, small, ibtn, banner, empty, swRow, sw, navRow, page, sheet, face, nm, first, isFriend} from './p4x.js';
@@ -104,7 +104,7 @@ REG.clicks.cpdecline = async () => {
 };
 
 // ---------------- the couple page (F10-04) ----------------
-const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.floor(m / 60) + ' h ago'; };
+const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 48 * 60 ? Math.floor(m / 60) + ' h ago' : plural(Math.floor(m / 1440), 'day') + ' ago'; }; // D-41: days after 48 h, never "72 h ago"
 export function couplePage() {
   const so = SO(), back = `<div class="top"><button type="button" class="k-iconbtn" data-act="tab" data-tab="me" aria-label="Back to You">${icon('back', 24)}</button>`;
   if (!so.partner) {
@@ -166,18 +166,18 @@ REG.clicks.cpcat = async b => {
 REG.clicks.cppause = async () => {
   const was = paused(), before = myCats();
   S().sharePaused = !was; A().saveUser({sharePaused: !was}); draw();
-  await A().shareApply(!was ? CO.purgeKeys(before, before, true) : [], was);
-  toast(was ? 'Sharing resumed.' : 'Sharing paused. What you shared was cleared.');
+  const ok = await A().shareApply(!was ? CO.purgeKeys(before, before, true) : [], was);
+  if (ok !== false) toast(was ? 'Sharing resumed.' : 'Sharing paused. What you shared was cleared.'); // QA swarm D-02: on a failure shareApply already said it will try again
 };
 REG.clicks.cpunlink = async () => {
   const n = partnerName(), ok = await confirmDialog({title: `Stop partner sharing with ${n}?`, body: `You’ll both stop seeing each other’s logs. ${n} will see that sharing ended. You stay friends.`, confirmLabel: 'Stop sharing', cancelLabel: 'Keep sharing', danger: true});
   if (!ok) return;
   const d = SO().partnerDoc, other = SO().partner; if (!d) return;
   try {
-    await A().fb.del('partners/' + d.id); A().clearShare(me()); SO().partnerData = null; SO().partner = null; SO().partnerDoc = null;
+    await A().fb.del('partners/' + d.id); const cleared = await A().clearShare(me()); SO().partnerData = null; SO().partner = null; SO().partnerDoc = null;
     S().shareCats = CO.noCats(); S().sharePaused = false; A().saveUser({shareCats: S().shareCats, sharePaused: false});
     A().sendNotif(other, 'pend_' + me(), {kind: 'partner_end', text: ''});
-    closeAll(); A().view.tab = 'me'; A().view.trackSeg = 'profile'; A().render(); toast('Partner sharing ended. ' + n + ' will see a neutral notice.');
+    closeAll(); A().view.tab = 'me'; A().view.trackSeg = 'profile'; A().render(); toast('Partner sharing ended. ' + n + ' will see a neutral notice.' + (cleared === false ? ' Some shared logs couldn’t be removed yet. Email us if this keeps happening.' : '')); // QA swarm D-02: say so when the copy is not gone
   } catch (e) { toast('Couldn’t unlink. Check your connection and try again.'); }
 };
 // Called by app.js loadPartner with the partner's share document and recent days.

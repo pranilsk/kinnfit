@@ -10,7 +10,7 @@ import * as K from './clubs.js';
 import * as KC from './kclub.js';
 import {i3d} from './art.js';
 import * as CV from './cover.js'; // v5.0.2 (owner): cover photos
-import {REG, X as PX, S, act, btn, ghost, small, ibtn, banner, navRow, page, sheet, swRow, chip, push, pop, draw, top, openSheet, closeSheet, openReport,
+import {REG, X as PX, S, act, btn, ghost, small, ibtn, banner, navRow, page, sheet, swRow, chip, push, pop, popIf, draw, top, openSheet, closeSheet, openReport,
   face, first, blocked, online, lsJson} from './p4x.js';
 import {cs, A, me, toast} from './p5x.js';
 import * as PX5 from './p5x.js';
@@ -138,7 +138,7 @@ REG.clicks.kcpostgo = async () => {
     const pf = ks.posts[c.id] || (ks.posts[c.id] = { list: [], loaded: true });
     pf.list = [{ id: pid, from: me(), name: mem.name, role: mem.role, kind: f.kind, text, photo: f.photo, at: Date.now() }].concat(pf.list);
     if (KC.isMod(mem.role) || c.by === me()) A().pushSend({ t: 'kpost', c: c.id, p: pid }); // v6.1.0 (BUG-063): posts by the owner or an admin ring members' phones
-    ks.lastPost = Date.now(); ks.pf = null; pop(); toast('Posted.'); A().announce('Posted to the community.');
+    ks.lastPost = Date.now(); ks.pf = null; popIf('kcpost', c.id); toast('Posted.'); A().announce('Posted to the community.');
   } catch (e) {
     console.warn('community post', e); f.busy = false;
     f.err = !(e && e.code === 'permission-denied') ? 'Couldn’t post. Check your connection and try again.' : Date.now() - (ks.lastPost || 0) < KC.WAIT_MS ? 'You just posted. Wait 30 seconds and try again.' : 'You can’t post this here. The admins may have changed who can post.';
@@ -171,8 +171,8 @@ REG.clicks.kcsetsave = async () => {
   const all = { post: f.post, talk: f.talk, host: f.host, photos: f.photos, links: f.links, slow: f.slow, rules: f.rules, about: f.about }, o = f.orig || {};
   // SP-W5: only what you changed is saved, so an older copy on another phone never undoes changes made elsewhere.
   const d = {}; Object.keys(all).forEach(k => { if (!f.orig || all[k] !== o[k]) d[k] = all[k]; });
-  if (!Object.keys(d).length) { ks.sf = null; pop(); toast('Nothing changed.'); return; }
-  try { await fb().update(P(c.id), d); Object.assign(c, d); ks.sf = null; pop(); toast('Saved.'); } catch (e) { f.busy = false; f.err = 'Couldn’t save. Try again.'; draw(); }
+  if (!Object.keys(d).length) { ks.sf = null; popIf('kcset', c.id); toast('Nothing changed.'); return; }
+  try { await fb().update(P(c.id), d); Object.assign(c, d); ks.sf = null; popIf('kcset', c.id); toast('Saved.'); } catch (e) { f.busy = false; f.err = 'Couldn’t save. Try again.'; draw(); }
 };
 export const rulesHTML = c => { const l = KC.settingsOf(c).rules.split('\n').map(x => x.trim()).filter(Boolean); return l.length ? `<section class="k-card kc-rules" aria-labelledby="kcrh"><h3 class="k-group-title" id="kcrh">House rules</h3><ol>${l.map(x => `<li>${esc(A().maskBad(x))}</li>`).join('')}</ol></section>` : ''; };
 

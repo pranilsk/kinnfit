@@ -18,6 +18,22 @@ const optCard=(g,on,art)=>`<button type="button" class="k-opt-card kf-optcard kf
 const actRadios=cur=>`<fieldset class="k-radios kf-optradios"><legend class="k-label">How active are you on a normal day?</legend>${ACT_OPTS.map((it,i)=>`<label class="k-opt kf-optcard"><input type="radio" name="act" value="${it[0]}" data-k4in="set.act"${String(cur)===it[0]?' checked':''}>${i3d(ACT_ART[i],40)}<span class="k-opt-main"><b>${esc(it[1])}</b><small>${esc(it[2])}</small></span></label>`).join('')}</fieldset>`;
 export const RESERVED=/^(admin|administrator|root|system|staff|team|mod|moderator|support|help|helpdesk|official|security|safety|kinn|kinnfit)$/;
 export const RESERVED_PART=/(kinnfit|admin|moderator|official|support)/;
+// D-03 (mirrors okName in firestore.rules): drop separators and invisible format characters (soft hyphen, zero-width space,
+// direction marks and overrides, word joiner, BOM) before comparing; U+200C/U+200D stay (they shape Indian scripts).
+// Cyrillic or Greek lookalikes are not caught here or in the rules.
+export const squash=s=>String(s==null?'':s).replace(/[\s._\-\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]+/g,'').toLowerCase();
+export const IMPOSTER=/k[i1l]nnf[i1l]t|kinnteam|kinnsupport/;
+// D-03 gap: the exact okName of firestore.rules (nameKey, nameFlat, the control/bidi class, ^kinn$, the lookalike and word
+// lists), so a name the server would refuse ("K.i.n.n", a bidi mark anywhere, a line break) is refused here with a reason.
+const R_KEY=/[\u200B\u2060\uFEFF\u00AD\u180E]/g, R_HIDDEN=/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;
+const rKey=n=>n.toLowerCase().replace(R_KEY,''), rFlat=n=>rKey(n).replace(/[ ._-]/g,'');
+export function okNameRules(n){
+  if(typeof n!=='string') return false; const f=rFlat(n);
+  return n.length>0&&n.length<=40&&f.length>0&&!R_HIDDEN.test(n)&&!/^kinn$/.test(f)&&!/(k[i1l]nnf[i1l]t|kinnteam)/.test(f)
+    &&!/(kinnfit|kinn ?team|(^|[^a-z])(official|admin|moderator|support)s?([^a-z]|$))/.test(rKey(n).replace(/[._-]/g,' '));
+}
+// The reason to show when okNameRules fails for something the person can't see; '' when there is no such reason.
+export function nameHint(n){ n=String(n==null?'':n); if(R_HIDDEN.test(n)) return 'Remove line breaks and hidden text-direction marks from the name.'; if(n.length>40) return 'Use 40 characters or fewer.'; return ''; }
 
 // The visible list of steps. The install step is dropped when KinnFit is already on the home screen.
 export const stepsFor=standalone=>['goal','body','targets','crew','notif','starter'].concat(standalone?[]:['install']);
@@ -42,7 +58,7 @@ export function checkBody(s,bmiOf,minHealthyKg){
 export function usernameProblem(n){
   n=String(n||'');
   if(!/^[a-z0-9_]{3,20}$/.test(n)) return n.length<3?'Use at least 3 characters.':n.length>20?'Use 20 characters or fewer.':'Use only lowercase letters, numbers or _.';
-  if(RESERVED.test(n)||RESERVED_PART.test(n)) return 'That name is reserved.';
+  if(RESERVED.test(n)||RESERVED_PART.test(n)||IMPOSTER.test(squash(n))) return 'That name is reserved.';
   return '';
 }
 export const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9_]+/g,'').slice(0,20);

@@ -26,7 +26,7 @@ export function start() {
 export function stop() { PA.stopAlerts && PA.stopAlerts(); }
 export function reset() { X.reset(); }
 export const isOpen = () => st.stack.some(t => ['chlist', 'chnew', 'chdet', 'cpask', 'cppick', 'cpin', 'cpset', 'alset', 'almore'].includes(t.p));
-export const alertCount = X.alertCount, onLog = X.onLog, purgeMine = X.purgeMine, pushPayload = X.pushPayload, flushDeletes = X.flushDeletes, remLimit = X.remLimit;
+export const alertCount = X.alertCount, onLog = X.onLog, replayScores = X.replayScores, purgeMine = X.purgeMine, pushPayload = X.pushPayload, flushDeletes = X.flushDeletes, remLimit = X.remLimit;
 export const coupleCard = PC.coupleCard, couplePage = PC.couplePage, openRequest = PC.openRequest, partnerExtras = PC.partnerExtras;
 export const alertsPage = PA.alertsPage, openNotice = PA.openNotice, openAlertSettings = PA.openSettings;
 export const passInfo = X.passInfo;
@@ -165,14 +165,15 @@ function reportSummary(ym) {
 function reportCard() {
   const t = today(), ym = ps.repMonth || RP.prevMonth(t), s = reportSummary(ym), keys = RP.monthKeys(ym);
   const cur = ym === RP.thisMonth(t), range = `1–${cur ? +t.slice(8) : keys.length} ${RP.monthTitle(ym).slice(0, 3)}`;
-  const lines = [`Logged on ${s.logged} of ${cur ? 'the days so far' : s.days + ' days'}`, s.wChange != null ? `Weight ${s.wChange > 0 ? '+' : ''}${s.wChange} kg` : s.wStart != null ? `One weigh-in: ${s.wStart} kg` : 'No weight logged', `${s.workouts} workouts and activities${s.runs ? ' · ' + s.runKm + ' km run' : ''}`];
+  const lines = [`Logged on ${s.logged} of ${cur ? 'the days so far' : s.days + ' days'}`, s.wChange != null ? `Weight ${s.wChange > 0 ? '+' : ''}${s.wChange} kg` : s.wStart != null ? `One weigh-in: ${s.wStart} kg` : 'No weight logged', `${s.workouts} ${s.workouts === 1 ? 'workout or activity' : 'workouts and activities'}${s.runs ? ' · ' + s.runKm + ' km run' : ''}`];
   const seg = subTabsHTML({ options: [['p', RP.monthTitle(RP.prevMonth(t))], ['c', 'This month so far']], selected: cur ? 'c' : 'p', label: 'Report month', act: v => act('repmonth', { v: v === 'c' ? RP.thisMonth(t) : RP.prevMonth(t) }) });
-  return `<div class="k4-body kx-report">${seg}<h2 class="kx-say">${esc(RP.monthTitle(ym))}</h2><p class="kx-note">${esc(range)} · weight, calories, protein, workouts, runs</p><ul class="kx-replines">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${btn('Download PDF', 'repdl', { icon: 'download', d: { v: ym } })}<p class="kf-lockline">${icon('lock', 16)}<span>Only you can see this. Your crew never sees weight or food.</span></p></div>`;
+  return `<div class="k4-body kx-report">${seg}<h2 class="kx-say">${esc(RP.monthTitle(ym))}</h2><p class="kx-note">${esc(range)} · weight, calories, protein, workouts, runs</p><ul class="kx-replines">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${btn('Download PDF', 'repdl', { icon: 'download', d: { v: ym }, dis: !S().olderDone })}<p class="kf-lockline">${icon('lock', 16)}<span>Only you can see this. Your crew never sees weight or food.</span></p></div>`;
 }
 REG.views.monthrep = () => page('Monthly report', reportCard());
 REG.clicks.repopen = () => push({ p: 'monthrep' });
 REG.clicks.repmonth = b => { ps.repMonth = b.dataset.v; redraw(); };
 REG.clicks.repdl = b => {
+  if (!S().olderDone) return; // D-30: not from part of the data
   const ym = b.dataset.v, s = reportSummary(ym), T = X.targetsOrNull();
   const doc = RP.pdf(RP.reportLines(ym, s, { T: T ? { kLo: Math.round(T.kLo), kHi: Math.round(T.kHi) } : null, made: short(today()) }));
   toast(download(RP.fileName(ym), doc, 'application/pdf') ? 'Report saved. Find it in your downloads.' : 'Couldn’t save the report.');

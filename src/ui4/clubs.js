@@ -2,6 +2,7 @@
 // A new-shape Club (v 2) is two documents: huddles/{id} (public summary) and huddles/{id}/private/detail (exact spot, note, who is going).
 // An old-shape Club (no v) is one document with going and names inside; it is only read here until it expires (60 days at most).
 import {nearestArea} from './areas.js';
+import {cut} from './core/format.js';
 export const DAY = 864e5, MIN = 60000;
 export const MAX_HOST = 3;                // upcoming events one host can hold (rules: hostslots)
 export const MIN_AHEAD = 30;              // an event starts at least 30 minutes ahead
@@ -50,6 +51,8 @@ export const waitOf = h => (h && h.wn) || 0;
 export const capOf = h => (h && h.cap) || 2;
 export const spotsLeft = h => Math.max(0, capOf(h) - countOf(h));
 export const isFull = h => countOf(h) >= capOf(h);
+// D-27: after a cap rise, the waiting people who now fit (in waiting order).
+export const toPromote = (h, det) => { if (!det) return []; const free = capOf(h) - (det.going || []).length; return free > 0 ? (det.waitlist || []).slice(0, free) : []; };
 export const endsAt = h => (h.when || 0) + (h.dur || 60) * MIN;
 // Check-in (v2 E1, spec 41). The host keeps "checked" on the private detail; the rules allow it from an hour before the start
 // to three hours after the end, only for people going. People removed later may stay on the stored list, so it is read as checked ∩ going.
@@ -209,7 +212,6 @@ export const waitPos = (det, uid) => { const i = ((det && det.waitlist) || []).i
 
 // ---------------- notices ----------------
 const clock = ms => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-const cut = (s, n) => String(s || '').slice(0, n);
 export const NOTE = {
   cancel: (h, cause, msg) => cut('cancelled ' + h.title + (causeLabel(cause) ? ' (' + causeLabel(cause).toLowerCase() + ')' : '') + (msg ? ': ' + msg : ''), 140),
   time: (h, when) => cut('changed the time of ' + h.title + ' to ' + clock(when) + '. Still going?', 140),
