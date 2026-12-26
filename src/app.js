@@ -2738,10 +2738,7 @@ async function onActClick(e){
   if(a==='bdaywish'){const id=b.dataset.uid,nm=String((social.pubs[id]||{}).name||'').split(' ')[0];view.sheet={type:'shout',uid:id,text:'🎂 Happy birthday'+(nm?', '+nm:'')+'! Have an amazing year',bday:true};renderLayer();return;}
   if(a==='sharerecap'){shareRecap();return;}
   if(a==='adminrefresh'){social.admin=null;loadAdmin();return;}
-<<<<<<< HEAD
   if(a==='adminstatsmore'){moreAdminStats();return;} // D-38
-  if(a==='admpurge'){try{const cut=new Date(Date.now()-365*864e5);const old=await fb.list('reports',{where:[['at','<',cut]],limit:200});for(const r of old)await fb.del('reports/'+r.id);toast(old.length?'Deleted '+old.length+' old reports.':'No reports older than 12 months.');social.admin=null;loadAdmin();}catch(err){toast('Couldn’t delete old reports ('+((err&&err.code)||'error')+').');}return;}
-=======
   if(a==='admpurge'){try{const cut=new Date(Date.now()-365*864e5);const old=await fb.list('reports',{where:[['at','<',cut]],limit:200});
     // QA swarm D-07: only closed reports (actioned or dismissed) go; open, in-review and child-safety reports are kept. Ask first, with the count.
     const del=old.filter(r=>(r.status==='actioned'||r.status==='dismissed')&&!SF.isChildSafety(r.reason));
@@ -2750,7 +2747,6 @@ async function onActClick(e){
     if(!ok)return;
     let n=0,bad=0;for(const r of del){try{await fb.del('reports/'+r.id);n++;}catch(e){bad++;}}
     toast('Deleted '+n+' old '+(n===1?'report':'reports')+'.'+(bad?' '+bad+' couldn’t be deleted.':''));social.admin=null;loadAdmin();}catch(err){toast('Couldn’t delete old reports ('+((err&&err.code)||'error')+').');}return;}
->>>>>>> fix/swarm-2026-12-25
   if(a==='accept'){const u=b.dataset.uid;once('acc'+u,()=>acceptReq(u));return;}
   if(a==='decline'){try{await fb.del(`requests/${b.dataset.uid}_${U.uid}`);toast('Request declined.');}catch(err){}return;}
   if(a==='friend'){P4.openFriend(b.dataset.uid);return;}
