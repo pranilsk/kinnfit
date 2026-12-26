@@ -24,3 +24,14 @@ test('Leave checks hosted events first; Remove cancels them (source)', () => {
   const rm = s.slice(s.indexOf('REG.clicks.kcremove'), s.indexOf('\n};', s.indexOf('REG.clicks.kcremove')));
   assert.ok(rm.includes('KC.hostOffOps('));
 });
+test('review: a failed events check never blocks Leave for good, and Remove says when it could not check (source)', () => {
+  const s = readFileSync(new URL('../../src/ui4/p8.js', import.meta.url), 'utf8');
+  const leave = s.slice(s.indexOf('REG.clicks.kcleave'), s.indexOf('async function deleteMyStuff'));
+  assert.ok(!/if \(!mine\) \{[^}]*return;/.test(leave), 'Leave does not stop when the check fails');
+  assert.ok(leave.includes('unchecked = true'), 'the failed check is remembered');
+  assert.ok(leave.includes('We couldn’t check your events here'), 'and the person is told in the Leave question');
+  const rm = s.slice(s.indexOf('REG.clicks.kcremove'), s.indexOf('\n};', s.indexOf('REG.clicks.kcremove')));
+  assert.ok(!rm.includes(".catch(() => [])"), 'the events read error is not swallowed as "no events"');
+  assert.ok(rm.includes('We couldn’t check their events here'), 'the owner is told');
+  assert.ok(rm.includes("toast(n + ' was removed.' + evNote)"), 'one toast carries the note (not overwritten)');
+});

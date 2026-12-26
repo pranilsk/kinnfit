@@ -290,10 +290,11 @@ REG.clicks.kcunask = async b => {
 };
 REG.clicks.kcleave = async b => {
   const c = ks.byId[b.dataset.id]; if (!c) return; if (!online()) { toast('Needs internet.'); return; } /* SP-C4: never delete your posts and then fail to leave */ st.sheet = null;
-  { const mine = await fb().list('huddles', { where: [['by', '==', me()]], limit: 20 }).catch(() => null); // D-04
-    if (!mine) { toast('Couldn’t check your events. Try again.'); draw(); return; }
-    const live = KC.liveHosted(mine, c.id, me(), Date.now()); if (live.length) { toast('Cancel your event first: ' + (live[0].title || 'your event') + '. Then you can leave.'); draw(); return; } }
-  if (!(await confirmDialog({ title: 'Leave ' + c.name + '?', body: c.mode === 'open' ? 'You can join again later.' : 'To come back you’ll need to ask or be invited again.', confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true }))) { draw(); return; }
+  let unchecked = false;
+  { const mine = await fb().list('huddles', { where: [['by', '==', me()]], limit: 20 }).catch(e => { console.warn('kcleave events check', e); return null; }); // D-04
+    if (!mine) unchecked = true; // review: a failed check must not block Leave for good; the person is told below
+    else { const live = KC.liveHosted(mine, c.id, me(), Date.now()); if (live.length) { toast('Cancel your event first: ' + (live[0].title || 'your event') + '. Then you can leave.'); draw(); return; } } }
+  if (!(await confirmDialog({ title: 'Leave ' + c.name + '?', body: (c.mode === 'open' ? 'You can join again later.' : 'To come back you’ll need to ask or be invited again.') + (unchecked ? ' We couldn’t check your events here, so if you host one, cancel it from its page.' : ''), confirmLabel: 'Leave', cancelLabel: 'Stay', danger: true }))) { draw(); return; }
   const wipe = await confirmDialog({ title: 'Delete what you wrote too?', body: 'Your posts and chat messages can stay or go. Deleting them can’t be undone.', confirmLabel: 'Delete them', cancelLabel: 'Keep them' });
   if (!online()) { toast('Needs internet.'); draw(); return; } // SP-C4: the connection went while you chose
   if (wipe) await deleteMyStuff(c.id); // before leaving: only members can read what they wrote
@@ -569,8 +570,13 @@ REG.clicks.kcremove = async b => {
   const c = ks.byId[b.dataset.id], u = b.dataset.uid; if (!c) return; const n = nameOf(c, u); st.sheet = null; draw();
   if (!(await confirmDialog({ title: 'Remove ' + n + '?', body: 'They lose access to the meeting point and chat, can’t join again, and are told.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true }))) return;
   try { await CH6.dropScores(c.id, u); await fb().batch(KC.removeOps(c.id, u, fb())); ks.mems[c.id] = (ks.mems[c.id] || []).filter(m => m.id !== u); c.n = Math.max(1, c.n - 1);
-    { const evs = KC.liveHosted(await fb().list('huddles', { where: [['kc', '==', c.id]], limit: 50 }).catch(() => []), c.id, u, Date.now()); // D-04: their events here end too
-      if (evs.length) { await fb().batch(KC.hostOffOps(evs, fb())).catch(() => toast('Couldn’t cancel their events. Cancel them from the event page.')); for (const h of evs) if (REG.syncKClubEvent) await REG.syncKClubEvent(h.id, null).catch(() => {}); } } tellOne(u, 'club_kcout', c, 'removed you from ' + c.name); toast(n + ' was removed.'); } catch (e) { toast('Couldn’t remove. Try again.'); }
+    let evNote = ''; // D-04 review: a failed read or cancel is said, never swallowed
+    { const rows = await fb().list('huddles', { where: [['kc', '==', c.id]], limit: 50 }).catch(e => { console.warn('kcremove events read', e); return null; }); // their events here end too
+      if (!rows) evNote = ' We couldn’t check their events here. Cancel any they host from the event page.';
+      else { const evs = KC.liveHosted(rows, c.id, u, Date.now());
+        if (evs.length) { const ok = await fb().batch(KC.hostOffOps(evs, fb())).then(() => true, e => { console.warn('kcremove events cancel', e); return false; });
+          if (!ok) evNote = ' Couldn’t cancel their events. Cancel them from the event page.'; else for (const h of evs) if (REG.syncKClubEvent) await REG.syncKClubEvent(h.id, null).catch(() => {}); } } }
+    tellOne(u, 'club_kcout', c, 'removed you from ' + c.name); toast(n + ' was removed.' + evNote); } catch (e) { toast('Couldn’t remove. Try again.'); }
   draw();
 };
 // v6.3.0 (C2): blocking someone takes them out of every community you own, as the block screen says (they can't see your
