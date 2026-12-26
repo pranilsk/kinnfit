@@ -3124,3 +3124,39 @@ test('SW D-40: a message reaction must be one of the app\'s emoji', async () => 
   await assertSucceeds(updateDoc(doc(verified('bob'), P), { 'rx.bob': '❤️' }));
   await assertSucceeds(updateDoc(doc(verified('bob'), P), { 'rx.bob': deleteField() }));
 });
+
+// D-04 part 2: the two event lists the app needs on Leave and Remove, and nothing wider; a removed host's cancel changes only the cancel fields.
+test('SW D-04b: I list my own hosted events (by == me, limit 20); not someone else\'s, not over 20', async () => {
+  await adults('rohit', 'zed');
+  await seedClub('e1', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
+  const H = (db) => collection(db, 'huddles');
+  await assertSucceeds(getDocs(query(H(verified('rohit')), where('by', '==', 'rohit'), limit(20))));
+  await assertFails(getDocs(query(H(verified('rohit')), where('by', '==', 'rohit'), limit(21))));
+  await assertFails(getDocs(query(H(verified('zed')), where('by', '==', 'rohit'), limit(20))));
+  await assertFails(getDocs(query(H(verified('zed')), limit(20))));
+});
+test('SW D-04b: a community owner or admin lists that community\'s events (kc == cid, limit 50); members, strangers and other communities no', async () => {
+  await adults('alice', 'ada', 'bob', 'zed', 'carl');
+  await seedK('alice_1', {}, ['alice', 'ada', 'bob']);
+  await seed(KMEM('alice_1', 'ada'), { name: 'ada', role: 'admin', at: 1, kg: 1 });
+  await seedK('carl_1', { by: 'carl' }, ['carl']);
+  await seedClub('e1', { by: 'bob', kc: 'alice_1' }, { by: 'bob', going: ['bob'], names: { bob: 'bob' } });
+  const Q = (u, cid, n = 50) => getDocs(query(collection(verified(u), 'huddles'), where('kc', '==', cid), limit(n)));
+  await assertSucceeds(Q('alice', 'alice_1'));
+  await assertSucceeds(Q('ada', 'alice_1'));
+  await assertFails(Q('alice', 'alice_1', 51));
+  await assertFails(Q('bob', 'alice_1'));      // a plain member
+  await assertFails(Q('zed', 'alice_1'));      // a stranger
+  await assertFails(Q('alice', 'carl_1'));     // another community
+  await assertFails(getDoc(doc(verified('alice'), DET('e1')))); // the private detail stays closed
+});
+test('SW D-04b: a removed host may cancel, but the cancel write changes only the cancel fields', async () => {
+  await adults('alice', 'rohit');
+  await seedK('alice_1', {}, ['alice', 'rohit']);
+  await seedClub('e2', { by: 'rohit', kc: 'alice_1' }, { by: 'rohit', going: ['rohit'], names: { rohit: 'rohit' } });
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), KMEM('alice_1', 'rohit'))); });
+  const ro = verified('rohit');
+  await assertFails(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxat: serverTimestamp(), title: 'Other run' }));
+  await assertFails(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxat: serverTimestamp(), when: inMs(2 * 864e5), tchg: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(ro, 'huddles/e2'), { status: 'off', cx: 'personal', cxm: 'Left the community', cxat: serverTimestamp() }));
+});
